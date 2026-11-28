@@ -1,8 +1,8 @@
 schema = 1
 
 [route]
-allow = ["claude-session"]
-on_window_exhausted = { claude-session = "stop" }
+allow = ["claude-session", "claude-api"]
+on_window_exhausted = { claude-session = "stop", claude-api = "continue" }
 exclude = []
 max_task_chars = 6000
 timeout_ms = 20000

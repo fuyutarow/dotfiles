@@ -42,10 +42,11 @@ case "$HOST" in
   # +0900, so the prompt is rebuilt before each line with the :00 dropped — the same shape as
   # agents/claude/hooks/prompt-stamp.ts (statusline, /quote). Rebuilt per prompt, so a DST change
   # or a TZ= edit shows at once.
-  # A main checkout (~/Workspace/<repo>, jj) says when it is stale: `trunk⇣N` counts trunk()
-  # commits (alpha@origin as of the last fetch) that @ does not contain, and `@✎` marks an @ with
-  # changes and no description. Nothing is printed when @ is current and clean. The read skips
-  # the snapshot (--ignore-working-copy), so the prompt never waits on a large tree.
+  # A main checkout (~/Workspace/<repo>, jj) says how @ stands against the bookmark trunk()
+  # resolves to (alpha@origin, else main@origin ..., as of the last fetch): `⇣N` commits of that
+  # bookmark @ lacks, `⇡M` described commits @ has beyond it, then the bookmark's name; `@✎` marks
+  # an @ with changes and no description. Nothing is printed when @ is current and clean. The read
+  # skips the snapshot (--ignore-working-copy), so the prompt never waits on a large tree.
   _prompt_trunk_lag() {
     _prompt_lag=""
     [[ $PWD == $HOME/Workspace/?* ]] || return 0
@@ -63,12 +64,27 @@ case "$HOST" in
       return 0
     fi
     local -a jjr=(jj --ignore-working-copy -R "$repo" --no-pager --color never log --no-graph)
-    local marks dirty
-    marks=$("${jjr[@]}" -n 100 -r '::trunk() ~ ::@' -T '"x"' 2>/dev/null) || return 0
+    local names name behind ahead dirty
+    names=$("${jjr[@]}" -r 'trunk()' \
+      -T 'remote_bookmarks.filter(|b| b.remote() == "origin").map(|b| b.name()).join(" ")' \
+      2>/dev/null) || return 0
+    for name in alpha main master trunk ${=names}; do
+      [[ " $names " == *" $name "* ]] && break
+      name=""
+    done
+    if [[ -n $name ]]; then
+      behind=$("${jjr[@]}" -n 100 -r '::trunk() ~ ::@' -T '"x"' 2>/dev/null)
+      ahead=$("${jjr[@]}" -n 100 -r '(::@ ~ ::trunk()) ~ (@ & description(exact:""))' -T '"x"' \
+        2>/dev/null)
+      behind=${#behind} ahead=${#ahead}
+      (( behind >= 100 )) && behind=99+
+      (( ahead >= 100 )) && ahead=99+
+      local rel=""
+      [[ $behind != 0 ]] && rel+="%F{red}⇣${behind}%f"
+      [[ $ahead != 0 ]] && rel+="%F{green}⇡${ahead}%f"
+      [[ -n $rel ]] && _prompt_lag+=" ${rel} %F{240}${name}@origin%f"
+    fi
     dirty=$("${jjr[@]}" -r '@ & ~empty() & description(exact:"")' -T '"@"' 2>/dev/null)
-    local behind=${#marks}
-    (( behind >= 100 )) && behind=99+
-    [[ $behind != 0 ]] && _prompt_lag+=" %F{red}trunk⇣${behind}%f"
     [[ $dirty == @ ]] && _prompt_lag+=" %F{yellow}@✎%f"
     _prompt_lag_key[$repo]=${stamp[1]}
     _prompt_lag_val[$repo]=$_prompt_lag

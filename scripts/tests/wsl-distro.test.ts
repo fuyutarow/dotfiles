@@ -85,7 +85,7 @@ describe("wsl:distro argument contract and dry-run plan", () => {
     const plan = generatePlan(options, "cHVibGljLWtleQ==");
     expect(plan.map(({ label }) => label)).toEqual([
       "install the distro if absent (adopt it if already installed), then configure sshd, the port drop-in, the login user and its authorized key over the Windows host",
-      "write marked ~/.ssh/config.local block for r99-test (HostName localhost, Port 2233, ProxyJump r99-lan)",
+      "write marked ~/.ssh/config.local block for r99-test (HostName 127.0.0.1, HostKeyAlias r99-test, Port 2233, ProxyJump r99-lan)",
       "verify ssh r99-test and print OS identity",
     ]);
     expect(
@@ -133,7 +133,8 @@ describe("~/.ssh/config.local writer", () => {
       "# WSL-Wake: off",
       "Host r99-u26 r99-u26-code",
       "    Tag smart-open",
-      "    HostName localhost",
+      "    HostName 127.0.0.1",
+      "    HostKeyAlias r99-u26",
       "    Port 2226",
       "    User fuyu",
       "    ProxyJump r99",
@@ -200,13 +201,85 @@ describe("~/.ssh/config.local writer", () => {
       "# END dotfiles-wsl:r99-u26",
       "",
     ].join("\r\n");
-    const expected = fixture.replace(
-      "Host r99-u26\r\n",
-      "Host r99-u26 r99-u26-code\r\n",
-    );
+    const expected = fixture
+      .replace("Host r99-u26\r\n", "Host r99-u26 r99-u26-code\r\n")
+      .replace(
+        "HostName localhost\r\n",
+        "HostName 127.0.0.1\r\n    HostKeyAlias r99-u26\r\n",
+      );
 
     expect(normalizeManagedWslConfig(fixture).contents).toBe(expected);
     expect(normalizeManagedWslConfig(expected).contents).toBe(expected);
+  });
+
+  test("repairs a localhost block to 127.0.0.1 with a per-alias HostKeyAlias, idempotently", () => {
+    const fixture = [
+      "Host unmanaged",
+      "    HostName localhost",
+      "",
+      "# BEGIN dotfiles-wsl:r99-u27",
+      "# WSL-Distro: r99-u27",
+      "Host r99-u27 r99-u27-code",
+      "    Tag smart-open",
+      "    HostName localhost",
+      "    Port 2227",
+      "    User fuyutarow",
+      "    ProxyJump r99",
+      "# END dotfiles-wsl:r99-u27",
+      "",
+    ].join("\n");
+    const repaired = normalizeManagedWslConfig(fixture);
+    expect(repaired.contents).toBe(
+      fixture.replace(
+        "    HostName localhost\n    Port 2227",
+        "    HostName 127.0.0.1\n    HostKeyAlias r99-u27\n    Port 2227",
+      ),
+    );
+    // the unmanaged block keeps its own `localhost`
+    expect(repaired.contents).toContain(
+      "Host unmanaged\n    HostName localhost",
+    );
+    expect(repaired.blocks).toEqual([{ id: "r99-u27", missing: [] }]);
+    expect(normalizeManagedWslConfig(repaired.contents).contents).toBe(
+      repaired.contents,
+    );
+  });
+
+  test("an existing HostKeyAlias and a direct-address HostName are left alone", () => {
+    const fixture = [
+      "# BEGIN dotfiles-wsl:r99-u27",
+      "Host r99-u27 r99-u27-code",
+      "    Tag smart-open",
+      "    HostName 127.0.0.1",
+      "    HostKeyAlias custom-key",
+      "    Port 2227",
+      "# END dotfiles-wsl:r99-u27",
+      "# BEGIN dotfiles-wsl:r99-u26",
+      "Host r99-u26 r99-u26-code",
+      "    Tag smart-open",
+      "    HostName 100.110.117.86",
+      "    Port 2226",
+      "# END dotfiles-wsl:r99-u26",
+    ].join("\n");
+    expect(normalizeManagedWslConfig(fixture).contents).toBe(fixture);
+  });
+
+  test("repairConfigLocal check mode shows the HostName and HostKeyAlias rewrite", async () => {
+    const root = mkdtempSync(join(tmpdir(), "wsl-repair-loopback-"));
+    const path = join(root, "config.local");
+    writeFileSync(
+      path,
+      "# BEGIN dotfiles-wsl:box\nHost box box-code\n    Tag smart-open\n    HostName localhost\n    Port 2230\n# END dotfiles-wsl:box\n",
+      { mode: 0o600 },
+    );
+    const result = await repairConfigLocal(path, true);
+    expect(result).not.toBeInstanceOf(Error);
+    if (result instanceof Error) return;
+    expect(result.changed).toBe(true);
+    expect(result.diff).toContain("-    HostName localhost");
+    expect(result.diff).toContain("+    HostName 127.0.0.1");
+    expect(result.diff).toContain("+    HostKeyAlias box");
+    rmSync(root, { recursive: true, force: true });
   });
 
   test("check mode returns a unified diff and leaves a fixture untouched", async () => {
@@ -329,7 +402,7 @@ describe("~/.ssh/config.local writer", () => {
     );
   });
 
-  test("writes a ProxyJump/localhost block with the given user, idempotently, leaving other blocks intact", async () => {
+  test("writes a ProxyJump/127.0.0.1 block with the given user, idempotently, leaving other blocks intact", async () => {
     const root = mkdtempSync(join(tmpdir(), "wsl-distro-config-"));
     const path = join(root, "config.local");
     const unrelated = `Host sol sol-code\n    HostName sol.invalid\n    User researcher\n`;
@@ -351,7 +424,8 @@ describe("~/.ssh/config.local writer", () => {
         "# WSL-Distro: Ubuntu-Test",
         "Host r99-test r99-test-code",
         "    Tag smart-open",
-        "    HostName localhost",
+        "    HostName 127.0.0.1",
+        "    HostKeyAlias r99-test",
         "    Port 2233",
         "    User fuyutarow",
         "    ProxyJump r99",
@@ -398,7 +472,8 @@ describe("~/.ssh/config.local writer", () => {
         "# WSL-Wake: off",
         "Host r99-u27 r99-u27-code",
         "    Tag smart-open",
-        "    HostName localhost",
+        "    HostName 127.0.0.1",
+        "    HostKeyAlias r99-u27",
         "    Port 2227",
         "    User fuyutarow",
         "    ProxyJump r99-lan",
@@ -538,7 +613,7 @@ describe("dry-run output", () => {
     expect(err).toBe("");
     expect(code).toBe(0);
     expect(out).toContain(
-      "HostName localhost\n    Port 2227\n    User fuyutarow\n    ProxyJump r99\n",
+      "HostName 127.0.0.1\n    HostKeyAlias r99-u27\n    Port 2227\n    User fuyutarow\n    ProxyJump r99\n",
     );
     expect(out).toContain("ssh r99 pwsh -NoProfile -EncodedCommand");
     expect(out).toContain("already installed");

@@ -20,6 +20,12 @@ export type Options = {
 /** The Windows host alias a managed block jumps through when --host is not given. */
 const DEFAULT_JUMP_HOST = "r99";
 const USER_MARKER = "dotfiles-wsl-user:";
+/**
+ * WSL localhost forwarding binds the IPv4 loopback only, and the Windows jump host resolves
+ * `localhost` to ::1 first (connection refused), so managed blocks name 127.0.0.1 literally.
+ * Every alias carries its own HostKeyAlias because 127.0.0.1:<port> is a different guest per block.
+ */
+const LOOPBACK_HOST = "127.0.0.1";
 
 type PlannedCommand = { label: string; argv: string[] };
 
@@ -65,6 +71,7 @@ function markedBlock(spec: BlockSpec): string {
     `Host ${spec.id} ${spec.id}-code`,
     "    Tag smart-open",
     `    HostName ${spec.hostName}`,
+    `    HostKeyAlias ${spec.id}`,
     `    Port ${spec.port}`,
     `    User ${spec.user}`,
     `    ProxyJump ${spec.proxyJump}`,
@@ -149,6 +156,30 @@ export type ManagedWslNormalization = {
   blocks: ManagedWslBlockNormalization[];
 };
 
+/**
+ * Rewrite a loopback block's `HostName localhost` to 127.0.0.1 and add the per-alias
+ * HostKeyAlias when absent. Blocks with any other HostName (a direct address) and an existing
+ * HostKeyAlias are left untouched. Line endings are preserved.
+ */
+function pinLoopbackBlock(contents: string, id: string, begin: number): string {
+  const block = markedContents(contents.slice(begin), id);
+  if (block === undefined) return contents;
+  const lines = block.split("\n");
+  const hostNameAt = lines.findIndex((line) =>
+    /^[ \t]*HostName[ \t]+(?:localhost|127\.0\.0\.1)[ \t]*\r?$/iu.test(line),
+  );
+  if (hostNameAt === -1) return contents;
+  const hostName = lines[hostNameAt] ?? "";
+  const eol = hostName.endsWith("\r") ? "\r" : "";
+  const indent = /^[ \t]*/u.exec(hostName)?.[0] ?? "    ";
+  lines[hostNameAt] = `${indent}HostName ${LOOPBACK_HOST}${eol}`;
+  if (!lines.some((line) => /^[ \t]*HostKeyAlias[ \t]+\S/iu.test(line))) {
+    lines.splice(hostNameAt + 1, 0, `${indent}HostKeyAlias ${id}${eol}`);
+  }
+  const rewritten = lines.join("\n");
+  return `${contents.slice(0, begin)}${rewritten}${contents.slice(begin + block.length)}`;
+}
+
 /** Normalize all marked WSL blocks and report which declared pieces were absent. */
 export function normalizeManagedWslConfig(
   contents: string,
@@ -196,6 +227,7 @@ export function normalizeManagedWslConfig(
       const tagAt = hostStart + hostReplacement.length;
       updated = `${updated.slice(0, tagAt)}    Tag smart-open${hostLine[4]}${updated.slice(tagAt)}`;
     }
+    updated = pinLoopbackBlock(updated, id, begin);
     blocks.push({ id, missing });
   }
   return { contents: updated, blocks };
@@ -391,7 +423,7 @@ export type AliasBlockSpec = Omit<BlockSpec, "hostName" | "wakeDirective">;
  * Update only this alias's marked block; unrelated SSH blocks remain byte-for-byte intact.
  * The guest is reached through the Windows host's own SSH/Tailscale node: WSL localhost
  * forwarding (config/wsl/wslconfig.win localhostForwarding=true) exposes the guest sshd port on
- * the Windows host's localhost, so no in-VM tailscaled is involved.
+ * the Windows host's IPv4 loopback (127.0.0.1), so no in-VM tailscaled is involved.
  */
 export function writeAliasBlock(
   contents: string,
@@ -404,7 +436,7 @@ export function writeAliasBlock(
       : /^\s*# WSL-Wake:\s*\S+\s*$/imu.exec(existing)?.[0].trim();
   const replacement = markedBlock({
     ...spec,
-    hostName: "localhost",
+    hostName: LOOPBACK_HOST,
     wakeDirective,
   });
   const updated = replaceMarked(contents, spec.id, replacement);
@@ -552,7 +584,7 @@ export function plannedBlock(options: Options, user?: string): string {
   return markedBlock({
     id: options.alias,
     distro: options.name,
-    hostName: "localhost",
+    hostName: LOOPBACK_HOST,
     port: options.port,
     user: user ?? options.user ?? "<guest /etc/wsl.conf [user] default>",
     proxyJump: jumpHost(options),
@@ -573,7 +605,7 @@ export function generatePlan(
       argv: ["ssh", jumpHost(options), hostCommand],
     },
     {
-      label: `write marked ~/.ssh/config.local block for ${options.alias} (HostName localhost, Port ${options.port}, ProxyJump ${jumpHost(options)})`,
+      label: `write marked ~/.ssh/config.local block for ${options.alias} (HostName ${LOOPBACK_HOST}, HostKeyAlias ${options.alias}, Port ${options.port}, ProxyJump ${jumpHost(options)})`,
       argv: ["write-config-local", configLocalPath()],
     },
     {
@@ -677,7 +709,7 @@ async function main(): Promise<number | Error> {
       parameters: ["[action]"],
       help: {
         description:
-          "Create or adopt a named WSL distro and add its SSH alias. The alias reaches the guest by ProxyJump through the Windows host's Tailscale node and WSL localhost forwarding, so no in-VM tailscaled and no other distro is needed.",
+          "Create or adopt a named WSL distro and add its SSH alias. The alias reaches the guest by ProxyJump through the Windows host's Tailscale node and WSL localhost forwarding (the block pins HostName 127.0.0.1 with a per-alias HostKeyAlias), so no in-VM tailscaled and no other distro is needed.",
       },
       flags: {
         name: { type: String, description: "WSL distro registration name" },
@@ -729,7 +761,7 @@ async function main(): Promise<number | Error> {
     if (parsed.flags.check) return repaired.changed ? 1 : 0;
     process.stdout.write(
       repaired.changed
-        ? "repaired managed WSL code aliases and smart-open tags in ~/.ssh/config.local\n"
+        ? "repaired managed WSL blocks (code aliases, smart-open tags, 127.0.0.1 HostName, HostKeyAlias) in ~/.ssh/config.local\n"
         : "managed WSL config in ~/.ssh/config.local is already normalized\n",
     );
     return 0;

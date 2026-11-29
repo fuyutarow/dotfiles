@@ -961,12 +961,12 @@ run = "bun scripts/wsl-host-pressure.ts"
 
 [tasks."wsl:distro"]
 depends = ["bun:check"]
-description = "Create or adopt a named WSL distro and SSH alias reached by ProxyJump through the Windows host (--host r99 default, or r99-lan) over WSL localhost forwarding; no in-VM Tailscale and no other distro needed. --user names the guest login user (required unless the distro's /etc/wsl.conf already sets one). --dry-run prints the plan."
+description = "Create or adopt a named WSL distro and SSH alias reached by ProxyJump through the Windows host (--host r99 default, or r99-lan) over WSL localhost forwarding (HostName 127.0.0.1 + per-alias HostKeyAlias); no in-VM Tailscale and no other distro needed. --user names the guest login user (required unless the distro's /etc/wsl.conf already sets one). --dry-run prints the plan."
 run = 'bun ~/dotfiles/scripts/wsl-distro.ts'
 
 [tasks."wsl:repair"]
 depends = ["bun:check"]
-description = "Add missing <alias>-code aliases and Tag smart-open to dotfiles-managed WSL blocks in ~/.ssh/config.local. --check prints a diff without writing."
+description = "Add missing <alias>-code aliases and Tag smart-open to dotfiles-managed WSL blocks in ~/.ssh/config.local, and pin loopback blocks to HostName 127.0.0.1 (was localhost) with a per-alias HostKeyAlias. --check prints a diff without writing."
 dir = "{{config_root}}"
 run = "bun scripts/wsl-distro.ts repair-config"
 

@@ -961,7 +961,7 @@ run = "bun scripts/wsl-host-pressure.ts"
 
 [tasks."wsl:distro"]
 depends = ["bun:check"]
-description = "Create a named WSL distro and SSH alias; requires r99-u24 running because its Tailscale daemon owns the shared utility-VM address. --dry-run prints the plan."
+description = "Create or adopt a named WSL distro and SSH alias reached by ProxyJump through the Windows host (--host r99 default, or r99-lan) over WSL localhost forwarding; no in-VM Tailscale and no other distro needed. --user names the guest login user (required unless the distro's /etc/wsl.conf already sets one). --dry-run prints the plan."
 run = 'bun ~/dotfiles/scripts/wsl-distro.ts'
 
 [tasks."wsl:repair"]

@@ -490,6 +490,17 @@ describe("guest setup script", () => {
     );
   });
 
+  test("the host script strips NUL with a string overload pwsh 7 accepts, never Replace(char, string)", () => {
+    const host = hostProvisionScript(
+      { ...options, user: "fuyutarow" },
+      "cHVibGljLWtleQ==",
+    );
+    // PowerShell binds .Replace([char]0, '') to Replace(char, char) and fails: '' is not one char
+    expect(host).not.toContain(".Replace([char]0, '')");
+    expect(host).not.toContain(".Replace([char]0,");
+    expect(host.split(".Replace([string][char]0, '')")).toHaveLength(3);
+  });
+
   test("parseGuestUser reads the reported user and rejects junk", () => {
     expect(parseGuestUser("x\ndotfiles-wsl-user: fuyutarow\n")).toBe(
       "fuyutarow",

@@ -503,14 +503,14 @@ $Distro = '${options.name}'
 $Image = '${options.image ?? ""}'
 $User = '${options.user ?? ""}'
 $Port = ${options.port}
-$Installed = ((wsl.exe --list --quiet 2>&1 | Out-String).Replace([char]0, '') -split '\\r?\\n' | ForEach-Object { $_.Trim().TrimStart('*').Trim() })
+$Installed = ((wsl.exe --list --quiet 2>&1 | Out-String).Replace([string][char]0, '') -split '\\r?\\n' | ForEach-Object { $_.Trim().TrimStart('*').Trim() })
 if ($Installed -notcontains $Distro) {
   if ($Image -eq '') { throw "$Distro is not installed: --image is required to install it" }
   if ($User -eq '') { throw "$Distro is not installed: --user is required to create its login user" }
   $Help = (wsl.exe --help 2>&1 | Out-String)
   if ($LASTEXITCODE -ne 0) { throw 'wsl.exe --help failed' }
   if ($Help -notmatch '--name' -or $Help -notmatch '--no-launch') { throw 'Installed wsl.exe does not support --name and --no-launch' }
-  $Online = (wsl.exe --list --online 2>&1 | Out-String).Replace([char]0, '')
+  $Online = (wsl.exe --list --online 2>&1 | Out-String).Replace([string][char]0, '')
   if ($LASTEXITCODE -ne 0) { throw 'wsl.exe --list --online failed' }
   if ($Online -notmatch ('(?im)^\\s*' + [regex]::Escape($Image) + '(?:\\s|$)')) { throw "Image not listed online: $Image" }
   if ($Help -match '--distribution') {

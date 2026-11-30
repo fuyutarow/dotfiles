@@ -2,7 +2,7 @@
 name: running-python-tools
 description: >-
   Run ALL Python-based tooling through uv — `uvx <tool>` for CLI tools (ruff, pytest, jupyter, …)
-  and `uv run --with <pkg>` for scripts/snippets needing libraries (pypdf, numpy, pandas, …).
+  and `uv run --with <pkg>` for scripts/snippets needing libraries (pdf_oxide, numpy, pandas, …).
   Read this BEFORE running
   any Python command. Trigger whenever you would otherwise type `pip install`, `pip3`,
   `python3 -m pip`, `pipx`, `conda`, a bare `python3 script.py` that imports third-party packages,
@@ -30,7 +30,7 @@ home: `writing-bun-scripts`).
 | Tool whose **command name ≠ package name** | `uvx --from <pkg> <command>` — e.g. `uvx --from httpie http GET …` |
 | **Pin** a tool version | `uvx <tool>@<version>` — e.g. `uvx ruff@0.6.9` |
 | Run a **script/snippet** that imports libraries | `uv run --with <pkg> [--with <pkg2>] python script.py` |
-| **Inline** snippet | `uv run --with pypdf python - <<'PY' … PY` |
+| **Inline** snippet | `uv run --with pdf_oxide python - <<'PY' … PY` |
 | Don't pick up a local `pyproject.toml` | add `--no-project` |
 | Choose the interpreter | add `--python 3.12` |
 | A tool you reuse constantly | `uv tool install <tool>` once (then it's on PATH) |
@@ -40,10 +40,14 @@ The user noted strict ephemerality is *not* required: `uvx` caches the tool's en
 ## Recipes
 
 ```bash
-# PDF text extraction (pypdf / pdfplumber — the anthropic pdf skill's libs)
-uv run --with pypdf --no-project python - <<'PY'
-from pypdf import PdfReader
-r = PdfReader("doc.pdf"); print(r.pages[0].extract_text())
+# PDF text: no Python needed — the pdf-oxide CLI (`mise run tool:get pdf-oxide`, Brewfile.ondemand)
+pdf-oxide text doc.pdf                 # plain text; Japanese punctuation kept
+pdf-oxide markdown doc.pdf -o doc.md   # headings and lists kept; it dropped 。 in a 2026-12-03 check
+pdf-oxide text doc.pdf --pages 1-3     # a page range
+# The same engine as a library, for per-page or per-word work
+uv run --with pdf_oxide --no-project python - <<'PY'
+from pdf_oxide import PdfDocument
+with PdfDocument("doc.pdf") as doc: print(doc[0].text)
 PY
 
 # format / lint / test without installing anything globally

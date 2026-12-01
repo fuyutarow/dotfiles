@@ -436,7 +436,7 @@ describe.skipIf(ccc === null)(
       expect(planned.isOk()).toBe(true);
       if (planned.isErr()) return;
       expect(
-        planned.value.violations.some((item) =>
+        planned.value.warnings.some((item) =>
           item.includes("dump.txt: dump/data"),
         ),
       ).toBe(true);
@@ -820,15 +820,15 @@ test("incremental share uses the corpus while cost and byte limits use the delta
     summarize(over, budget, null, basis, "1").violations.join("\n"),
   ).toContain("data share");
   expect(summarize(over, budget).violations.join("\n")).toContain("data share");
-  expect(
-    summarize(
-      [{ ...changedData, bytes: 65_537 }, ...unchanged],
-      budget,
-      null,
-      basis,
-      "1",
-    ).violations.join("\n"),
-  ).toContain("data-file limit 65536");
+  const oneLargeData = summarize(
+    [{ ...changedData, bytes: 65_537 }, ...unchanged],
+    budget,
+    null,
+    basis,
+    "1",
+  );
+  expect(oneLargeData.warnings.join("\n")).toContain("data-file limit 65536");
+  expect(oneLargeData.violations.join("\n")).not.toContain("data-file limit");
   const smallByteBudget = { ...budget, max_total_bytes: 1_000 };
   expect(
     summarize(
@@ -866,11 +866,10 @@ test("content byte boundaries include equality and enforce aggregate bytes indep
       "\n",
     ),
   ).toContain("per-file limit 1048576");
-  expect(
-    summarize([{ ...data, bytes: data.bytes + 1 }], budget).violations.join(
-      "\n",
-    ),
-  ).toContain("data-file limit 65536");
+  // One data file over the per-file limit warns; the aggregate data limits still refuse a dump.
+  const largeData = summarize([{ ...data, bytes: data.bytes + 1 }], budget);
+  expect(largeData.violations).toEqual([]);
+  expect(largeData.warnings.join("\n")).toContain("data-file limit 65536");
   const dataBudget = { ...budget, max_data_share: 0.2 };
   const sources = Array.from({ length: 40 }, (_, i) => ({
     ...source,

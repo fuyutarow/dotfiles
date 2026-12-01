@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.5 — 2026-12-02
+
+- One data file over 64 KiB no longer refuses the index plan; it is indexed with a PLAN WARNINGS line, and the aggregate data limits still refuse a dump.
+
 ## 1.15.4 — 2026-11-27
 
 - Paths follow the repository's move of topic directories under config/ (for example config/cocoindex, config/zsh).

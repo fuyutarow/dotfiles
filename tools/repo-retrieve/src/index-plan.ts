@@ -125,6 +125,8 @@ export type IndexPlan = {
   rate_history?: string;
   chunks_per_second: number;
   violations: string[];
+  /** Admitted with a note: they do not refuse the plan. */
+  warnings: string[];
   directories: (Totals & { directory: string })[];
   extensions: (Totals & { extension: string })[];
   contributors: (Totals & {
@@ -273,6 +275,7 @@ export function summarize(
   const chunks_per_second = measuredRate ?? budget.est_chunks_per_second;
   const est_seconds = chunks / chunks_per_second;
   const violations = [];
+  const warnings: string[] = [];
   const bytes = files.reduce((sum, file) => sum + file.bytes, 0);
   const dataBytes = files
     .filter((file) => file.kind === "data")
@@ -297,12 +300,15 @@ export function summarize(
       violations.push(
         `${file.path}: ${file.bytes} bytes > per-file limit ${allowance ?? CONTENT_LIMITS.max_file_bytes}; ${inadequate}`,
       );
+    // One large data file (a JSON schema, a lock file) costs a bounded number of chunks; the
+    // aggregate data bytes and data share below refuse a dump. Refusing the whole plan for it
+    // left consumer roots unindexed (coralbase, 2026-12-02), so it warns instead.
     else if (
       file.kind === "data" &&
       file.bytes > (allowance ?? CONTENT_LIMITS.max_data_file_bytes)
     )
-      violations.push(
-        `${file.path}: dump/data candidate ${file.bytes} bytes > data-file limit ${allowance ?? CONTENT_LIMITS.max_data_file_bytes}; ${inadequate}`,
+      warnings.push(
+        `${file.path}: dump/data candidate ${file.bytes} bytes > data-file limit ${allowance ?? CONTENT_LIMITS.max_data_file_bytes}; indexed; exclude it in .cocoindex_code/settings.yml if it is not worth retrieving`,
       );
   }
   if (bytes > aggregateLimits.max_total_bytes)
@@ -346,6 +352,7 @@ export function summarize(
     rate_source,
     chunks_per_second,
     violations,
+    warnings,
     directories,
     extensions,
     contributors,
@@ -589,6 +596,9 @@ export function planReport(plan: IndexPlan): string {
     (plan.violations.length === 0
       ? "PLAN: within budget\n"
       : "PLAN REFUSED: " + plan.violations.join("; ") + "\n") +
+    (plan.warnings.length === 0
+      ? ""
+      : "PLAN WARNINGS: " + plan.warnings.join("; ") + "\n") +
     "Top contributors (informational):\n" +
     contributors +
     (plan.violations.length === 0 ? "" : suggestions)

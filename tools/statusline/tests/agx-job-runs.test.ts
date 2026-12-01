@@ -4,6 +4,8 @@ import { stale } from "#src/errors.ts";
 import { render } from "#src/format.ts";
 import type { Dataframe } from "#src/dataframe.ts";
 import { readAgxJobRuns, Rows } from "#src/agx-job-runs.ts";
+import { AgxStatusSchema, adaptAgxStatus } from "#src/agx-snapshot.ts";
+import { jsonOf, z } from "#src/zod.ts";
 import { buildDataframe } from "#src/build-dataframe.ts";
 import { mkdtemp, writeFile, chmod } from "node:fs/promises";
 import { rmSync } from "node:fs";
@@ -218,4 +220,63 @@ test("render omits the Job row for live agx results", () => {
     );
     expect(plain).not.toMatch(/^Job:/mu);
   }
+});
+
+// Sanitized from `agx worker ls --json --running` on agx 11.6.0: two running `agx worker run`
+// workers under one dispatcher session. Paths and ticket names are placeholders.
+const AGX_11_6_0_SESSION = "75f7601f-a75c-474f-8373-39c9776a5e18";
+const agx116Listing = await Bun.file(
+  new URL("./fixtures/agx-11.6.0-worker-ls.json", import.meta.url),
+).text();
+
+test("the agx 11.6.0 worker listing parses into live job rows for its session", () => {
+  const decoded = jsonOf(Rows).safeParse(agx116Listing);
+  expect(decoded.success).toBe(true);
+  if (!decoded.success) return;
+  expect(decoded.data).toHaveLength(2);
+  for (const row of decoded.data) {
+    expect(row.dispatcher_session).toBe(AGX_11_6_0_SESSION);
+    expect(row.worker_name?.startsWith("agt_")).toBe(true);
+    expect(row.phase).toBe("working");
+  }
+});
+
+test("the agx 11.6.0 status envelope keeps its rows and session counts", () => {
+  const decoded = jsonOf(z.array(z.unknown())).safeParse(agx116Listing);
+  expect(decoded.success).toBe(true);
+  if (!decoded.success) return;
+  const parsed = AgxStatusSchema.safeParse({
+    schema: 1,
+    poll_after_ms: 60000,
+    runs: {
+      source: "current",
+      captured_at: 1796140187315,
+      age_s: 0,
+      reason: null,
+      rows: decoded.data,
+      summary: {
+        running: 2,
+        unattributed: 0,
+        sessions: { [AGX_11_6_0_SESSION]: { here: 2, other: 0 } },
+        noSession: { here: 0, other: 2 },
+      },
+    },
+    workspaces: null,
+    findings: null,
+    judgments: {
+      by_session: {},
+      repository: 0,
+      land: 0,
+      why: "repository scope unavailable; agx worker doctor",
+    },
+  });
+  expect(parsed.success).toBe(true);
+  if (!parsed.success) return;
+  const snapshot = adaptAgxStatus(parsed.data);
+  expect(snapshot.rows).toHaveLength(2);
+  expect(snapshot.summary?.sessions[AGX_11_6_0_SESSION]).toEqual({
+    here: 2,
+    other: 0,
+  });
+  expect(snapshot.runSource.kind).toBe("current");
 });

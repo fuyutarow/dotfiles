@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.5 — 2026-12-02
+
+- statusline sampler: run agx with the ja_JP.UTF-8 locale so agx 11.6.0 lease liveness matches the lease start written by interactive shells
+
 ## 0.25.4 — 2026-11-27
 
 - Paths follow the repository's move of topic directories under config/ (for example config/cocoindex, config/zsh).

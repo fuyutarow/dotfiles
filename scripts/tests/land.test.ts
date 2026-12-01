@@ -10,9 +10,11 @@ import {
 import {
   appendFile,
   chmod,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
+  readlink,
   realpath,
   readdir,
   rename,
@@ -26,6 +28,7 @@ import { basename, delimiter, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
+  linkLanderModules,
   packageBinProblems,
   parseWorkspaceList,
   removedCommandCallers,
@@ -201,6 +204,31 @@ async function appendListingRun(
 afterEach(async () => {
   for (const path of temporary.splice(0))
     await rm(path, { recursive: true, force: true });
+});
+
+test("a stale real node_modules in the lander root is replaced by the running tool's link", async () => {
+  const root = await mkdtemp(join(tmpdir(), "land-stale-modules-"));
+  temporary.push(root);
+  const lander = join(root, "state", "workspace");
+  const graveyard = join(root, "graveyard");
+  await mkdir(join(lander, "node_modules", "stale-only"), { recursive: true });
+  await writeFile(join(lander, "package.json"), "{}");
+  await writeFile(
+    join(lander, "node_modules", "stale-only", "package.json"),
+    "{}",
+  );
+  await withProcessEnv(
+    { GRAVEYARD: graveyard, RIP_GRAVEYARD: graveyard },
+    async () => {
+      const linked = await linkLanderModules(lander);
+      expect(linked.isOk()).toBe(true);
+    },
+  );
+  const link = join(lander, "node_modules");
+  expect((await lstat(link)).isSymbolicLink()).toBe(true);
+  expect(await readlink(link)).toBe(join(REPO, "node_modules"));
+  // The stale tree was renamed aside and removed through rip; nothing remains in the state dir.
+  expect(await readdir(join(root, "state"))).toEqual(["workspace"]);
 });
 
 test("package bin targets must be executable and start with a shebang", async () => {

@@ -9,13 +9,16 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readlink,
   realpath,
+  rename,
   rm,
   stat,
   symlink,
   unlink,
   writeFile,
 } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -831,16 +834,37 @@ function prepareLander(
       return reject("land tree has conflicts");
     const alpha = yield* await at(root, "alpha");
     yield* await jj(root, ["new", alpha]);
-    // Dependencies are installation state, not candidate source. Reuse the running tool's
-    // installed packages without running deps (which also changes global command links).
+    yield* await linkLanderModules(root);
+    return Result.ok(alpha);
+  });
+}
+
+// Dependencies are installation state, not candidate source. The lander root's node_modules must
+// be the running tool's installed packages, reached without running deps (which also changes
+// global command links). Any other node_modules (a real tree left by the deps stage of an earlier
+// land, or a link elsewhere) is removed through rip before the link is made, so gates never reuse
+// packages that predate this candidate's lock file. Idempotent: a correct link is left alone.
+export function linkLanderModules(root: string): Promise<Result<void, Error>> {
+  return Result.gen(async function* () {
+    const link = join(root, "node_modules");
     const modules = resolve(import.meta.dir, "../node_modules");
+    const current = await lstat(link).catch(() => null);
+    const correct =
+      current?.isSymbolicLink() === true && (await readlink(link)) === modules;
+    if (current !== null && !correct) {
+      // Rename within the lander's state dir first, so the stale tree is out of the way even if
+      // rip is interrupted; rip then makes the removal recoverable through the graveyard.
+      const aside = join(dirname(root), `node_modules.stale-${randomUUID()}`);
+      await rename(link, aside);
+      yield* await run(root, ["rip", aside]);
+    }
     if (
       (await pathExists(join(root, "package.json"))) &&
       (await pathExists(modules)) &&
-      !(await pathExists(join(root, "node_modules")))
+      (await lstat(link).catch(() => null)) === null
     )
-      await symlink(modules, join(root, "node_modules"), "dir");
-    return Result.ok(alpha);
+      await symlink(modules, link, "dir");
+    return Result.ok(undefined);
   });
 }
 
@@ -1361,6 +1385,13 @@ async function main(
   });
   if (landedRoot !== undefined)
     await rm(join(landedRoot, ".jj", "land-release.json"), { force: true });
+  // The deps stage may have left a real node_modules for this land's gates; restore the link form
+  // so the next land starts from the symlink (its prepareLander also replaces any stale tree).
+  if (landedRoot !== undefined) {
+    const relinked = await linkLanderModules(landedRoot);
+    if (relinked.isErr())
+      emit(`[land] modules: ${errorMessage(relinked.error)}`);
+  }
   const result = captured.isOk()
     ? captured.value
     : reject(errorMessage(captured.error));

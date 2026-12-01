@@ -15,13 +15,22 @@ import { arr, at, parseJson, str, strAt } from "@dotfiles/hooks/narrow.ts";
 export type TranscriptEntry = {
   type?: string | undefined;
   message?: { content?: unknown } | undefined;
+  // Provenance fields, read only by turn-boundary logic (quote-turns.ts).
+  isMeta?: boolean | undefined;
+  isSidechain?: boolean | undefined;
+  originKind?: string | undefined;
 };
 
 // One transcript line, read field by field (a field of the wrong type is simply absent).
 export function entryOf(line: unknown): TranscriptEntry {
+  const isMeta = at(line, "isMeta");
+  const isSidechain = at(line, "isSidechain");
   return {
     type: strAt(line, "type"),
     message: { content: at(line, "message", "content") },
+    isMeta: typeof isMeta === "boolean" ? isMeta : undefined,
+    isSidechain: typeof isSidechain === "boolean" ? isSidechain : undefined,
+    originKind: strAt(line, "origin", "kind"),
   };
 }
 

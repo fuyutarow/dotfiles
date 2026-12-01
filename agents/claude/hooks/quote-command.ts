@@ -32,6 +32,7 @@ import { basename, join } from "node:path";
 import { readStdinJson } from "#hooks/lib.ts";
 import { at, parseJson, str, strAt } from "@dotfiles/hooks/narrow.ts";
 import { promptParts, stampMDHMZ } from "#hooks/prompt-stamp.ts";
+import { turnBodiesTail } from "#hooks/lib/quote-turns.ts";
 import {
   CLIPBOARD_TURN_LIMIT,
   MAX_QUOTE_TURNS as MAX_TURNS,
@@ -170,6 +171,7 @@ function downloadCommand(file: string): string | undefined {
 let sid = "";
 let count = 1;
 let rawArgs = "";
+let transcriptPath = "";
 const stdinRead = Result.try({
   try: readStdinJson,
   catch: (e: unknown) => e,
@@ -179,6 +181,7 @@ if (stdinRead.isErr() || stdinRead.value === undefined) {
 } else {
   const payload = stdinRead.value;
   sid = strAt(payload, "session_id") ?? sid;
+  transcriptPath = strAt(payload, "transcript_path") ?? transcriptPath;
   const args = at(payload, "command_args");
   const argText =
     typeof args === "number" || typeof args === "boolean"
@@ -207,32 +210,59 @@ if (rawArgs !== "") {
   count = n;
 }
 
-// Written every turn by capture-last-response.ts (Stop hook); newest last.
-// no history file -> handled as "nothing captured" below
-const turnsRead = await Result.tryPromise({
-  try: async () => {
-    const turns: string[] = [];
-    for (const line of (
-      await readFile(`${HOME}/.cache/claude/last-response/${sid}.jsonl`, "utf8")
-    )
-      .split("\n")
-      .filter((value) => value.trim() !== "")) {
-      const parsed = parseJson(line);
-      if (parsed === undefined) return null;
-      const text = strAt(parsed, "text");
-      if (text !== undefined) turns.push(text);
-    }
-    return turns;
-  },
-  catch: (e: unknown) => e,
-});
-const turns: string[] =
-  turnsRead.isOk() && turnsRead.value !== null ? turnsRead.value : [];
+// A turn is everything from one genuine user prompt to the next, read from the transcript: every
+// assistant text block of it, in order (see lib/quote-turns.ts). The Stop-hook history below keeps
+// only the last block of each Stop round — one-line status declarations, not the report — so it is
+// the fallback for a payload without a readable transcript, and the reason says so.
+const transcriptRead =
+  transcriptPath === ""
+    ? undefined
+    : await Result.tryPromise({
+        try: () => turnBodiesTail(transcriptPath, count),
+        catch: (e: unknown) => e,
+      });
+let turns: string[] = [];
+let fallbackWhy = "the hook input names no transcript";
+if (transcriptRead?.isOk() === true) {
+  turns = transcriptRead.value;
+  fallbackWhy = "the transcript has no assistant text";
+} else if (transcriptRead?.isErr() === true) {
+  fallbackWhy = `the transcript could not be read: ${errorMessage(transcriptRead.error)}`;
+}
+let source = "";
+if (turns.length === 0) {
+  // Written every turn by capture-last-response.ts (Stop hook); newest last.
+  // no history file -> handled as "nothing captured" below
+  const turnsRead = await Result.tryPromise({
+    try: async () => {
+      const entries: string[] = [];
+      for (const line of (
+        await readFile(
+          `${HOME}/.cache/claude/last-response/${sid}.jsonl`,
+          "utf8",
+        )
+      )
+        .split("\n")
+        .filter((value) => value.trim() !== "")) {
+        const parsed = parseJson(line);
+        if (parsed === undefined) return null;
+        const text = strAt(parsed, "text");
+        if (text !== undefined) entries.push(text);
+      }
+      return entries;
+    },
+    catch: (e: unknown) => e,
+  });
+  turns = turnsRead.isOk() && turnsRead.value !== null ? turnsRead.value : [];
+  if (turns.length > 0)
+    source = ` — ${fallbackWhy}, so each entry is only the last reply of one Stop round`;
+}
 
 if (turns.length === 0) {
   block(
-    "Nothing captured for this session yet — capture-last-response.ts writes it on each Stop, " +
-      "so there is nothing to quote until Claude has finished a turn here.",
+    "Nothing to quote for this session yet — the transcript has no assistant text and " +
+      "capture-last-response.ts has not recorded a Stop, so there is nothing to quote until " +
+      "Claude has finished a turn here.",
   );
 }
 
@@ -265,6 +295,7 @@ if (selected.length < count) {
   const plural = selected.length === 1 ? "" : "s";
   short = ` — only ${selected.length} turn${plural} captured so far`;
 }
+short += source;
 
 // A request over 50 turns can be much larger than a useful clipboard payload. Save the
 // contents on this host and copy a small scp command through the same clipboard route

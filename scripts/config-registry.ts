@@ -44,7 +44,7 @@ export const LAND_HOSTS: readonly {
     hostnames: ["sol.cc.uec.ac.jp"],
   },
   {
-    alias: "r99-u26",
+    alias: "r99-u27",
     deploy: true,
     role: "workstation",
     brewPrefix: "/home/linuxbrew/.linuxbrew",

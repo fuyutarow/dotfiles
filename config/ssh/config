@@ -48,7 +48,7 @@ Include ~/.ssh/config.local
 # therefore scoped to this slow link, never `Host *`. For a bulk transfer of compressed data:
 #     ssh -o Compression=no ...
 # Explicit aliases serve Remote SSH; r99-u* also covers future WSL distro aliases.
-Host r99 r99-u24 r99-u24-code r99-u26 r99-u26-code r99-u*
+Host r99 r99-u24 r99-u24-code r99-u27 r99-u27-code r99-u*
     Compression yes
 
 # --- smart-open: open a URL on the machine you sit at, not on the box you drive ----------------

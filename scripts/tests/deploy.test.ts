@@ -58,10 +58,10 @@ test("deploy reports host failures independently and continues later hosts", () 
   const out = result.stdout.toString();
   expect(result.exitCode).toBe(1);
   expect(out).toContain("[deploy] sol: FAIL remote command exited 7");
-  expect(out).toContain("[deploy] r99-u26: ok; doctor PASS 1 / FAIL 0");
+  expect(out).toContain("[deploy] r99-u27: ok; doctor PASS 1 / FAIL 0");
   expect(out).toContain('"r99-u24":"skipped (damaged)"');
   const rows = readFileSync(events, "utf8").trim().split("\n");
-  expect(rows.map((row) => row.split("\t")[0])).toEqual(["sol", "r99-u26"]);
+  expect(rows.map((row) => row.split("\t")[0])).toEqual(["sol", "r99-u27"]);
   expect(rows[0]).toContain("DOTFILES_RENDER_REV=");
   expect(rows[0]).toContain("deadbeef");
 });
@@ -86,7 +86,7 @@ test("unresolvable deploy host is skipped without hiding later host results", ()
     "[deploy] sol: skipped: unresolvable",
   );
   expect(result.stdout.toString()).toContain(
-    "[deploy] r99-u26: ok; doctor PASS 1 / FAIL 0",
+    "[deploy] r99-u27: ok; doctor PASS 1 / FAIL 0",
   );
 });
 
@@ -135,7 +135,7 @@ test("deploy relays started and preserved timer/path reports for local and remot
     timeout: 20_000,
   });
   expect(result.exitCode, result.stderr.toString()).toBe(0);
-  for (const host of ["local", "sol", "r99-u26"])
+  for (const host of ["local", "sol", "r99-u27"])
     for (const line of [started, startedPath, preserved, preservedPath])
       expect(result.stdout.toString()).toContain(`[deploy] ${host}: ${line}`);
 });

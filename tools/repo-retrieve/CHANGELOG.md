@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.7 — 2026-12-04
+
+- A semantic route answers from an index up to 50 commits behind HEAD (REPO_RETRIEVE_LAG_SERVE_COMMITS) as status=lagging, naming its commit and the indexed paths changed since, instead of NO_INDEX; a daemon status read that times out is reported as busy, not unavailable.
+
 ## 1.15.6 — 2026-12-03
 
 - A search-route denial names each denied segment with its alternative (Read for a known file, rr files for an enumeration) and leaves the segments that passed unblamed.

@@ -166,7 +166,7 @@ export function citationToken(
 // null (`null !== null` is false in JS, so a still-no-git project correctly reads as fresh) and
 // when only one side is null (a project that gained or lost its git history correctly reads as
 // stale, forcing a re-index).
-type Watermark = {
+export type Watermark = {
   head: string | null;
   indexedAt: string;
   // "index" is the only value this file writes anymore -- it is produced solely by observing a
@@ -334,6 +334,12 @@ export async function catchUpIndex(
   };
   const first = await checkIndexFreshness(project, route);
   if (first.isErr() || first.value.status === "fresh") return first;
+  // A lagging index answers now; the reindex that catches it up runs in the background.
+  if (first.value.servable !== undefined) {
+    if ((await lastReindexFailure(project)) === undefined)
+      await requestAutoReindex(project);
+    return first;
+  }
   const bound = Number(process.env["REPO_RETRIEVE_CATCH_UP_MS"] ?? 180_000);
   if (!Number.isFinite(bound) || bound <= 0) return first;
   // A reindex that already failed at this HEAD (an admission refusal is deterministic) cannot
@@ -935,7 +941,25 @@ type Freshness =
       note?: string;
       reindexPid?: number;
     }
-  | { status: "stale"; message: string };
+  | { status: "stale"; message: string; servable?: LaggingIndex };
+
+/**
+ * A real index a few commits behind HEAD. Refusing it made semantic search unusable after every
+ * commit until a reindex finished (soks, 2026-12-04: NO_INDEX for 18+ minutes at gap=1). It is
+ * served instead, labelled status=lagging with the commit it was built at and the in-scope paths
+ * changed since, which a lexical route covers; a larger gap is still refused.
+ */
+export type LaggingIndex = {
+  watermark: Watermark;
+  behind: number;
+  inScope: string[];
+};
+
+/** The most commits an index may trail HEAD and still answer (REPO_RETRIEVE_LAG_SERVE_COMMITS). */
+export function lagServeLimit(): number {
+  const raw = Number(process.env["REPO_RETRIEVE_LAG_SERVE_COMMITS"] ?? 50);
+  return Number.isInteger(raw) && raw >= 0 ? raw : 50;
+}
 
 // Deliberately NOT self-healing: an earlier design considered treating "the index DB's mtime is
 // newer than the watermark" as proof of an out-of-band `ccc index`, and auto-adopting current
@@ -1058,8 +1082,17 @@ export async function checkIndexFreshness(
   } else if (watermark.value.head !== currentHead) {
     // Refuse this semantic request immediately. The caller starts one rate-limited detached
     // `index --detach` request while keeping NO_INDEX as the observable result.
+    const servable =
+      drift !== null && distance !== null && distance <= lagServeLimit()
+        ? {
+            watermark: watermark.value,
+            behind: distance,
+            inScope: drift.inScope,
+          }
+        : undefined;
     return Result.ok({
       status: "stale",
+      ...(servable === undefined ? {} : { servable }),
       // indexedAt is surfaced here (2026-09-04) because this is the ONE NO_INDEX case where a
       // real index exists and was genuinely fresh at some point -- the launch checklist's row 7
       // requires a PI to declare `--hit NO_INDEX:<timestamp+watermark>` naming exactly how far

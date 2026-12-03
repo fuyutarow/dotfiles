@@ -73,6 +73,8 @@ import {
   runIndexStatus,
   runIndexWrapper,
   runningIndexPid,
+  type LaggingIndex,
+  type Watermark,
 } from "#src/ccc-index.ts";
 import { requireExecutable, runChild, runChildCaptured } from "#src/child.ts";
 import {
@@ -683,6 +685,26 @@ async function mapBackingResultPaths(
   return mapped + output.slice(cursor);
 }
 
+/** A lagging index as the result stamp sees it, after naming what it cannot see on stderr. */
+function lagging(index: LaggingIndex): {
+  status: "lagging";
+  watermark: Watermark;
+  reindexPid?: number;
+} {
+  const shown = index.inScope.slice(0, 20);
+  const more = index.inScope.length > shown.length ? ", …" : "";
+  const changed =
+    index.inScope.length === 0
+      ? "No indexed path changed since.\n"
+      : `${index.inScope.length} indexed path(s) changed since; check them lexically (rr text / rr regex): ` +
+        `${shown.join(", ")}${more}\n`;
+  process.stderr.write(
+    `INDEX: lagging ${index.behind} commit(s) behind HEAD (built at ${headLabel(index.watermark.head)}); ` +
+      `results reflect that commit and a reindex is catching up in the background. ${changed}`,
+  );
+  return { status: "lagging", watermark: index.watermark };
+}
+
 async function daemonAvailability(project: string): Promise<string> {
   const ccc = requireExecutable("ccc");
   if (ccc.isErr()) return "ccc is not available on PATH";
@@ -693,6 +715,10 @@ async function daemonAvailability(project: string): Promise<string> {
   });
   if (status.isErr())
     return `ccc daemon status could not be read: ${status.error.message}`;
+  // Exit 124 is this 2 s read timing out: a daemon busy indexing answers late, so the timeout says
+  // "busy", not "down" (soks, 2026-12-04: "available" and "unavailable" 18 s apart mid-index).
+  if (status.value.exitCode === 124)
+    return "ccc daemon did not answer its status within 2 s (busy, often indexing); see 'rr index --status'";
   if (status.value.exitCode !== 0)
     return `ccc daemon status failed (exit ${status.value.exitCode}); the daemon is unavailable`;
   const parsed = parseDaemonStatus(status.value.stdout);
@@ -961,11 +987,17 @@ async function runCccSearch(
 
   const freshnessResult = await catchUpIndex(project, route);
   if (freshnessResult.isErr()) return Result.err(freshnessResult.error);
-  const freshness = freshnessResult.value;
-  if (freshness.status === "stale") {
-    await writeNoIndexDiagnostic(route, project, freshness.message, json);
+  const observed = freshnessResult.value;
+  let freshness: {
+    status: "fresh" | "lagging";
+    watermark: Watermark;
+    reindexPid?: number | undefined;
+  };
+  if (observed.status === "fresh") freshness = observed;
+  else if (observed.servable === undefined) {
+    await writeNoIndexDiagnostic(route, project, observed.message, json);
     return Result.ok(3);
-  }
+  } else freshness = lagging(observed.servable);
   // The fresh state carries a watermark; the refusal branch above returns unconditionally. A watermark
   // can only reach this point if checkIndexFreshness confirmed source === "index" (a legacy
   // "stamp" watermark is refused as stale before it ever gets here -- see the source === "stamp"

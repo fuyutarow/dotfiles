@@ -37,6 +37,7 @@ function run(
     entries?: unknown[];
     active?: boolean;
     mode?: string;
+    last?: string;
   } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), "coord-idle-"));
@@ -60,6 +61,9 @@ function run(
       session_id: "session",
       transcript_path: transcript,
       stop_hook_active: options.active ?? false,
+      ...(options.last === undefined
+        ? {}
+        : { last_assistant_message: options.last }),
     }),
     encoding: "utf8",
     timeout: 18000,
@@ -125,6 +129,18 @@ describe("idle coordinator Stop hook", () => {
         entries: [user("work"), assistant("workers=0\nnext check 14:30 JST")],
       }).status,
     ).toBe(2);
+  });
+  test("the Stop payload's closing text counts when the transcript lags behind it", () => {
+    // The transcript still ends at the tool result; the declaration exists only in the payload.
+    const lagging = [user("work"), assistant("checking"), result];
+    expect(run({ entries: lagging }).status).toBe(2);
+    expect(
+      run({ entries: lagging, last: "done\nworkers=0, next check 21:15 JST" })
+        .status,
+    ).toBe(0);
+    expect(run({ entries: lagging, last: "done, no declaration" }).status).toBe(
+      2,
+    );
   });
   test("loop guard and unavailable agx fail open", () => {
     expect(run({ active: true }).status).toBe(0);

@@ -61,8 +61,12 @@ async function main(): Promise<number> {
     path === ""
   )
     return 0;
-  const { dispatched, text } = await readCurrentTurn(path);
+  const { dispatched, text: transcriptText } = await readCurrentTurn(path);
   if (dispatched) return 0;
+  // The transcript is written asynchronously and can still end at the last tool result when Stop
+  // fires, so the turn's closing text is missing from it (coralbase-fellow, 2026-12-03: five
+  // declared turns blocked in a row). Stop carries that text as last_assistant_message.
+  const text = strAt(payload, "last_assistant_message") ?? transcriptText;
   if (
     text
       .split("\n")

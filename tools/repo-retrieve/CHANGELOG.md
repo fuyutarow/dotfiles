@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.6 — 2026-12-03
+
+- A search-route denial names each denied segment with its alternative (Read for a known file, rr files for an enumeration) and leaves the segments that passed unblamed.
+
 ## 1.15.5 — 2026-12-02
 
 - One data file over 64 KiB no longer refuses the index plan; it is indexed with a PLAN WARNINGS line, and the aggregate data limits still refuse a dump.

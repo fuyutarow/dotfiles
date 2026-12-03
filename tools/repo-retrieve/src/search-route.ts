@@ -646,20 +646,59 @@ async function isAllowedStreamFilterPipeline(
   return true;
 }
 
-async function rawSearchBySyntax(
+/** Every segment that makes the command a raw search, in order; empty when it is allowed. */
+async function rawSearchSegments(
   parsed: ParsedShell,
   command: string,
-): Promise<boolean> {
+): Promise<ShellCommand[]> {
   const allowed = await allowedFilterStages(parsed, command);
+  const offenders: ShellCommand[] = [];
   for (const c of parsed.commands) {
     if (
       !allowed.has(c) &&
       commandSearches(c, command) &&
       !(await fileScopedSearch(c))
     )
-      return true;
+      offenders.push(c);
   }
-  return false;
+  return offenders;
+}
+
+async function rawSearchBySyntax(
+  parsed: ParsedShell,
+  command: string,
+): Promise<boolean> {
+  return (await rawSearchSegments(parsed, command)).length > 0;
+}
+
+// Why one segment was denied, and what to use instead; the rest of the command is not judged
+// unless it is listed too.
+function offenderReason(c: ShellCommand): string {
+  const eff = effective(c);
+  const name = eff?.name ?? c.words[0] ?? "";
+  const shown = c.words.join(" ").slice(0, 160);
+  if (c.dynamic)
+    return `\`${shown}\`: an operand is not known before it runs ($var, $(…), backtick), so it may search the project; write the literal path`;
+  if (SEARCH_PROGRAMS.has(name) || name === "xargs")
+    return `\`${shown}\`: ${name} reads repository files itself; read a known file with the Read tool, or pipe rr output into one grep with no file operand`;
+  if (ENUMERATORS.has(name))
+    return `\`${shown}\`: ${name} enumerates repository files; use rr files '<glob>'`;
+  return `\`${shown}\`: searches the project outside the router`;
+}
+
+/** The denied segments with reasons, or undefined when the command cannot be parsed. */
+async function rawSearchBlame(
+  command: string | undefined,
+  cwd: string,
+): Promise<string[] | undefined> {
+  if (command === undefined || command === "") return undefined;
+  const parsed = parseShell(command, cwd);
+  if (parsed === undefined) return undefined;
+  const offenders = await rawSearchSegments(
+    resolveLocalOperands(parsed),
+    command,
+  );
+  return offenders.map((c) => offenderReason(c));
 }
 
 function commandSearches(c: ShellCommand, command: string): boolean {
@@ -1304,8 +1343,14 @@ async function decidePayload(
     };
   }
   const unresolved = unresolvedOperands(command, cwd);
+  const blame =
+    tool === "Bash" ? ((await rawSearchBlame(command, cwd)) ?? []) : [];
+  const parts = blame.length === 1 ? "part" : "parts";
   return {
     reason:
+      (blame.length === 0
+        ? ""
+        : `Denied ${parts} (every other segment passed): ${blame.join("; ")}. `) +
       (unresolved.length > 0
         ? `Unresolved operand: ${unresolved.join(", ")}. `
         : "") +

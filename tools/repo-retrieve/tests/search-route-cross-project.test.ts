@@ -45,3 +45,25 @@ test("recorded filters and project file producers", async () => {
   const prefixed = `cd ${project} && export PATH=/some/bin:$PATH && mise run view 2>&1 | grep -F -e x | head -14 | cut -c1-300`;
   expect(await decide(prefixed)).toBeUndefined();
 });
+
+test("a denial names each denied segment and its alternative, not the segments that passed", async () => {
+  const root = mkdtempSync(join(tmpdir(), "route-blame-"));
+  mkdirSync(join(root, ".cocoindex_code"), { recursive: true });
+  writeFileSync(join(root, ".cocoindex_code", "settings.yml"), "x: 1\n");
+  writeFileSync(join(root, "a.md"), "one\n");
+  writeFileSync(join(root, "b.md"), "two\n");
+  // The firedancer-retriever report (2026-12-03): a sed line read beside a file-operand grep.
+  const command = `sed -n '1p' ${join(root, "a.md")} | cut -c1-80; grep -n -E 'x|y' ${join(root, "b.md")} | head -8; find ${root} -name '*.md'`;
+  const decision = await decideSearchRoute({
+    payload: { tool_name: "Bash", tool_input: { command }, cwd: root },
+  });
+  const reason = decision?.reason ?? "";
+  expect(reason).toContain("Denied parts (every other segment passed):");
+  expect(reason).toContain(
+    "grep reads repository files itself; read a known file with the Read tool",
+  );
+  expect(reason).toContain("find enumerates repository files; use rr files");
+  // The sed read and the pass-through stages are not blamed.
+  expect(reason).not.toContain("`sed -n");
+  expect(reason).not.toContain("`cut");
+});

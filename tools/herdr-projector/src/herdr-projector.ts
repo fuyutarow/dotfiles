@@ -65,6 +65,69 @@ const PaneListSchema = z.object({
 });
 
 /**
+ * Subcommands that make `claude` / `codex` a one-shot CLI run rather than a session. Herdr detects an
+ * agent by its foreground process name, so `m up` running `claude update` in a shell pane read as a
+ * Claude agent with no session, and the projector drew a "claude · n/a(no session id)" row with a
+ * red alert for it (2026-12-04, recurring with every topgrade run). A bare positional word is not on
+ * these lists because both CLIs take an initial prompt that way and stay interactive.
+ */
+const ONE_SHOT: Record<string, ReadonlySet<string>> = {
+  claude: new Set(
+    "update upgrade install plugin plugins mcp config doctor setup-token migrate-installer auth -p --print -v --version -h --help".split(
+      " ",
+    ),
+  ),
+  codex: new Set(
+    "exec e login logout mcp mcp-server apply a completion debug sandbox app-server update -V --version -h --help".split(
+      " ",
+    ),
+  ),
+};
+
+/** Whether argv (as /proc/<pid>/cmdline splits it) is a one-shot CLI run of the vendor's tool. */
+export function oneShotCli(vendor: string, args: readonly string[]): boolean {
+  const words = ONE_SHOT[vendor];
+  return words !== undefined && args.slice(1).some((arg) => words.has(arg));
+}
+
+/**
+ * The pane, when its detected claude/codex agent has no session and whose foreground process of that
+ * name is a one-shot CLI run. An unreadable process keeps the pane an agent: the row then says
+ * "no session id", which is true, rather than hiding a session.
+ */
+async function oneShotPane(agent: Agent): Promise<string | undefined> {
+  const { pane_id: pane, agent: vendor } = agent;
+  if (
+    pane === undefined ||
+    vendor === undefined ||
+    agent.agent_session?.value !== undefined ||
+    ONE_SHOT[vendor] === undefined
+  )
+    return undefined;
+  const info = PaneProcessInfo.safeParse(
+    await run("herdr", ["pane", "process-info", "--pane", pane]),
+  );
+  const procs = (
+    info.data?.result.process_info.foreground_processes ?? []
+  ).filter((proc) => proc.name === vendor);
+  const cmdlines = await Promise.all(
+    procs.map((proc) =>
+      Bun.file(`/proc/${proc.pid}/cmdline`)
+        .text()
+        .catch(() => ""),
+    ),
+  );
+  return cmdlines.some((cmdline) => oneShotCli(vendor, cmdline.split("\0")))
+    ? pane
+    : undefined;
+}
+
+async function oneShotPanes(agents: Agent[]): Promise<Set<string>> {
+  const panes = await Promise.all(agents.map((agent) => oneShotPane(agent)));
+  return new Set(panes.flatMap((pane) => pane ?? []));
+}
+
+/**
  * The clear-token calls for panes that carry tokens but are no longer agents. Herdr keeps a pane's
  * metadata after its agent leaves (or after a moment it misread a shell as one), and projection
  * only visits agents, so the old identity row stayed on a plain shell (2026-12-04: a phantom
@@ -1648,13 +1711,18 @@ export function nativeTitleCacheInputs(
 
 async function project(dryRun = false): Promise<number> {
   const cpuSnapshot = await readAgentCpu();
-  const agents = await agentList();
-  if (agents === undefined) {
+  const listed = await agentList();
+  if (listed === undefined) {
     process.stderr.write(
       "herdr-projector: herdr agent list unavailable or invalid\n",
     );
     return 1;
   }
+  // A one-shot CLI run is not an agent: it gets no row, and its pane's old tokens are cleared below.
+  const cliPanes = await oneShotPanes(listed);
+  const agents = listed.filter(
+    (agent) => agent.pane_id === undefined || !cliPanes.has(agent.pane_id),
+  );
   const runtime = process.env["XDG_RUNTIME_DIR"];
   let applied = true;
   const apply = async (args: string[]) => {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { staleProjectionClears } from "#src/herdr-projector.ts";
+import { oneShotCli, staleProjectionClears } from "#src/herdr-projector.ts";
 
 test("a pane that is no longer an agent has its projected tokens cleared; agents and bare shells are left alone", () => {
   const panes = [
@@ -27,4 +27,18 @@ test("a pane that is no longer an agent has its projected tokens cleared; agents
       "alert_err",
     ],
   ]);
+});
+
+test("a one-shot claude/codex CLI run is not an agent; an interactive session, even with a prompt word, is", () => {
+  expect(oneShotCli("claude", ["claude", "update"])).toBe(true);
+  expect(
+    oneShotCli("claude", ["claude", "plugin", "marketplace", "update"]),
+  ).toBe(true);
+  expect(oneShotCli("claude", ["claude", "-p", "hi"])).toBe(true);
+  expect(oneShotCli("codex", ["codex", "exec", "x"])).toBe(true);
+  expect(oneShotCli("claude", ["claude"])).toBe(false);
+  expect(oneShotCli("claude", ["claude", "--resume", "abc"])).toBe(false);
+  expect(oneShotCli("claude", ["claude", "fix the bug"])).toBe(false);
+  expect(oneShotCli("codex", ["codex"])).toBe(false);
+  expect(oneShotCli("agy", ["agy", "update"])).toBe(false);
 });

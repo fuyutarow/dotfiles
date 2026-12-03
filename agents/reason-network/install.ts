@@ -14,7 +14,26 @@ function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+// `upgrade` is the `mise run up` (topgrade) step: the installed binary updates itself. A machine
+// without Reason Network has nothing to update, so that is a skip, not a failed step.
+async function upgrade(): Promise<string | undefined> {
+  const present = Bun.which("reason-network");
+  if (present === null) {
+    console.log("reason-network is not installed here; nothing to upgrade");
+    return undefined;
+  }
+  const child = Bun.spawn([present, "upgrade"], {
+    stdin: "ignore",
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  return (await child.exited) === 0
+    ? undefined
+    : "reason-network upgrade failed";
+}
+
 async function main(): Promise<string | undefined> {
+  if (process.argv[2] === "upgrade") return upgrade();
   if (process.platform !== "linux" || process.arch !== "x64") {
     return "reason-network bootstrap supports Linux x86_64 only";
   }
@@ -28,7 +47,8 @@ async function main(): Promise<string | undefined> {
     if ((await child.exited) !== 0) return "reason-network --version failed";
     return undefined;
   }
-  if (process.argv[2] !== "install") return "expected install or check";
+  if (process.argv[2] !== "install")
+    return "expected install, check or upgrade";
   if (existing !== null) {
     console.log(`Already present: ${existing}`);
     return undefined;

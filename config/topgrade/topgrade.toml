@@ -51,3 +51,6 @@ pull_predefined = false
 # As agents/codex/codex-update.ts it is covered by the existing fmt:ts / lint:bun tasks.
 [commands]
 "Codex CLI (declared provider)" = 'bun ~/dotfiles/agents/codex/codex-update.ts'
+# Reason Network updates itself (`reason-network upgrade`); topgrade has no step for it. The script
+# skips a machine without it, so a shared mac/WSL run does not fail. (owner 2026-12-04)
+"Reason Network" = 'bun ~/dotfiles/agents/reason-network/install.ts upgrade'

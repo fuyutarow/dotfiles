@@ -467,6 +467,17 @@ test("a Claude footer's `N shell(s)` pill is the session's background shell coun
       claudeTail("⏵⏵ auto mode on (shift+tab to cycle) · 1 shell"),
     ),
   ).toBe(1);
+  // Live footers of working sessions (2026-12-04): a part the text view does not carry leaves an
+  // empty pill or a trailing ` ·`. Both read `? sh` before.
+  expect(
+    claudeFooterShells(
+      claudeTail("⏵⏵ auto mode on · 1 shell ·  · ↓ to manage"),
+    ),
+  ).toBe(1);
+  expect(
+    claudeFooterShells(claudeTail("⏵⏵ auto mode on (shift+tab to cycle) ·")),
+  ).toBe(0);
+  expect(claudeFooterShells(claudeTail("⏵⏵ auto mode on ·"))).toBe(0);
 });
 
 test("an unreadable or unrecognised Claude footer has no shell count", () => {
@@ -477,7 +488,6 @@ test("an unreadable or unrecognised Claude footer has no shell count", () => {
     claudeTail("⏵⏵ auto mode on · 1 shell · 2 shells"),
     // A pill list that is not ` · `-joined is not the footer.
     claudeTail("⏵⏵ auto mode on, 1 shell"),
-    claudeTail("⏵⏵ auto mode on ·"),
     // Only the auto-mode label is recognised.
     claudeTail("⏵⏵ accept edits on · 1 shell"),
     claudeTail("? for shortcuts"),

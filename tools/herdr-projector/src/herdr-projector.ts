@@ -982,16 +982,18 @@ function unavailableLabel(agent: Agent, why: string): string {
  * The Claude Code mode row that ends the visible screen: `⏵⏵ auto mode on`, optionally followed by
  * `(shift+tab to cycle)`, then zero or more ` · <pill>` parts (Claude Code joins its pills with
  * ` · `: `1 shell`, `2 shells`, `1 feedback draft`, monitors, agents, ...). Capture 1 is the pills.
+ * A pill may read empty: while the session works, a part the text view does not carry leaves
+ * `· 1 shell ·  · ↓ to manage` or a trailing ` ·` (2026-12-04: every working session read `? sh`).
  * Only the auto-mode label is recognised: no footer sample of the other labels is on record.
  */
 const CLAUDE_MODE_ROW =
-  /^\s*⏵⏵ auto mode on(?: \(shift\+tab to cycle\))?((?: · [^·]+)*)\s*$/u;
+  /^\s*⏵⏵ auto mode on(?: \(shift\+tab to cycle\))?((?: ·(?: [^·]*)?)*)\s*$/u;
 const CLAUDE_SHELL_PILL = /^(\d+) shells?$/u;
 
 /** The background shell count a footer's pills carry: N from `N shell(s)`, 0 with no shell pill. */
 function footerPillShells(pills: string): number | undefined {
   const counts = pills
-    .split(" · ")
+    .split(" ·")
     .slice(1)
     .flatMap((pill) => {
       const shell = CLAUDE_SHELL_PILL.exec(pill.trim());

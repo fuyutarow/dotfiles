@@ -26,6 +26,8 @@ test("router degradation allows lexical search with context and keeps other gate
     "slugs.ts",
     "zod.ts",
     "hooks.toml",
+    // The import map: the hook loads its decision through `#root/lib.ts`.
+    "package.json",
   ])
     copyFileSync(join(root, "agents/hooks", file), join(hooks, file));
   copyFileSync(

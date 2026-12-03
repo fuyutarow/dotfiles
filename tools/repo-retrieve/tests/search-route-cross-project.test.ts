@@ -53,7 +53,7 @@ test("a denial names each denied segment and its alternative, not the segments t
   writeFileSync(join(root, "a.md"), "one\n");
   writeFileSync(join(root, "b.md"), "two\n");
   // The firedancer-retriever report (2026-12-03): a sed line read beside a file-operand grep.
-  const command = `sed -n '1p' ${join(root, "a.md")} | cut -c1-80; grep -n -E 'x|y' ${join(root, "b.md")} | head -8; find ${root} -name '*.md'`;
+  const command = `sed -n '1p' ${join(root, "a.md")} | cut -c1-80; grep -n -E 'x|y' ${join(root, "a.md")} ${join(root, "b.md")} | head -8; find ${root} -name '*.md'`;
   const decision = await decideSearchRoute({
     payload: { tool_name: "Bash", tool_input: { command }, cwd: root },
   });
@@ -66,4 +66,38 @@ test("a denial names each denied segment and its alternative, not the segments t
   // The sed read and the pass-through stages are not blamed.
   expect(reason).not.toContain("`sed -n");
   expect(reason).not.toContain("`cut");
+});
+
+test("grep over one named file is a read of that file; more files, a directory or recursion is a search", async () => {
+  const root = mkdtempSync(join(tmpdir(), "route-one-file-"));
+  mkdirSync(join(root, ".cocoindex_code"), { recursive: true });
+  writeFileSync(join(root, ".cocoindex_code", "settings.yml"), "x: 1\n");
+  writeFileSync(join(root, "schema.ts"), "export const A = 1;\n");
+  writeFileSync(join(root, "b.md"), "two\n");
+  const decide = async (command: string) =>
+    (
+      await decideSearchRoute({
+        payload: { tool_name: "Bash", tool_input: { command }, cwd: root },
+      })
+    )?.reason;
+  // The 2026-12-04 report: each of these single-file reads was denied.
+  for (const command of [
+    `grep -c '^ignore' ${join(root, ".cocoindex_code", "settings.yml")}`,
+    `grep -n COMMON ${join(root, "schema.ts")} | head -5`,
+    "grep -n COMMON schema.ts",
+  ])
+    expect({ command, reason: await decide(command) }).toEqual({
+      command,
+      reason: undefined,
+    });
+  for (const command of [
+    `grep -n x ${join(root, "schema.ts")} ${join(root, "b.md")}`,
+    `grep -n x ${root}`,
+    `grep -rn x ${join(root, "schema.ts")}`,
+    `grep -n x ${join(root, "*.ts")}`,
+  ])
+    expect({ command, denied: (await decide(command)) !== undefined }).toEqual({
+      command,
+      denied: true,
+    });
 });

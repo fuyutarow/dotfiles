@@ -23,6 +23,7 @@ const DB_ROOT_DECLARATION = join(
   "..",
   "..",
   "..",
+  "config",
   "cocoindex",
   "db-root",
 );

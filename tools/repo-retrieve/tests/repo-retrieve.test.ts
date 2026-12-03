@@ -2284,7 +2284,10 @@ describe("repo-retrieve route contract", () => {
       `${Temporal.Now.instant().epochMilliseconds}\n`,
     );
     for (const route of routes) {
-      const result = run(dir, route, { FAKE_SCOPE_RESULT: '["later.md"]' });
+      const result = run(dir, route, {
+        FAKE_SCOPE_RESULT: '["later.md"]',
+        REPO_RETRIEVE_LAG_SERVE_COMMITS: "0",
+      });
       expect(result.code, `${route.join(" ")}: ${result.stderr}`).toBe(3);
       expect(result.stderr).toContain("RESULT: NO_INDEX");
       expect(result.stderr).toContain("gap=2 commits");
@@ -2295,6 +2298,23 @@ describe("repo-retrieve route contract", () => {
     }
   });
 
+  // cc493260a: an index a few commits behind HEAD answers at once, naming the lag and the changed
+  // paths, and requests the reindex in the background. Past REPO_RETRIEVE_LAG_SERVE_COMMITS the
+  // stale index is caught up or refused, as the tests around this one pin with a limit of 0.
+  test("an index within the lag limit answers now, naming the lag and the changed paths", () => {
+    const { dir } = registerFreshGitProject();
+    writeFileSync(join(dir, "later.md"), "later\n");
+    gitCmd(dir, ["add", "later.md"]);
+    gitCmd(dir, ["commit", "-q", "-m", "later"]);
+    const result = run(dir, ["about", "x"], {
+      FAKE_SCOPE_RESULT: '["later.md"]',
+    });
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout + result.stderr).toContain("INDEX: lagging 1 commit");
+    expect(result.stdout + result.stderr).toContain("later.md");
+    expect(result.log).toContain("ccc search");
+  });
+
   test("a stale request reports a newly requested reindex", () => {
     const { dir } = registerFreshGitProject();
     writeFileSync(join(dir, "later.md"), "later\n");
@@ -2302,6 +2322,7 @@ describe("repo-retrieve route contract", () => {
     gitCmd(dir, ["commit", "-q", "-m", "later"]);
     const result = run(dir, ["about", "x"], {
       FAKE_SCOPE_RESULT: '["later.md"]',
+      REPO_RETRIEVE_LAG_SERVE_COMMITS: "0",
     });
     expect(result.code).toBe(3);
     expect(result.stderr).toContain("gap=1 commits");
@@ -2316,7 +2337,11 @@ describe("repo-retrieve route contract", () => {
     const result = run(
       dir,
       ["about", "x"],
-      { FAKE_SCOPE_RESULT: '["later.md"]', REPO_RETRIEVE_CATCH_UP_MS: "20000" },
+      {
+        FAKE_SCOPE_RESULT: '["later.md"]',
+        REPO_RETRIEVE_CATCH_UP_MS: "20000",
+        REPO_RETRIEVE_LAG_SERVE_COMMITS: "0",
+      },
       30_000,
     );
     expect(result.stderr).toContain("waiting up to 20 s for the reindex");
@@ -2339,6 +2364,7 @@ describe("repo-retrieve route contract", () => {
         FAKE_SCOPE_RESULT: '["later.md"]',
         FAKE_CCC_INDEX_SECONDS: "11",
         REPO_RETRIEVE_CATCH_UP_MS: "40000",
+        REPO_RETRIEVE_LAG_SERVE_COMMITS: "0",
       },
       60_000,
     );

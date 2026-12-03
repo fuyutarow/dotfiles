@@ -679,6 +679,12 @@ function offenderReason(c: ShellCommand): string {
   const shown = c.words.join(" ").slice(0, 160);
   if (c.dynamic)
     return `\`${shown}\`: an operand is not known before it runs ($var, $(…), backtick), so it may search the project; write the literal path`;
+  if (
+    (name === "grep" || name === "rg") &&
+    searchOperands(c).length === 0 &&
+    !(eff?.args.some(isRecursiveOption) ?? false)
+  )
+    return `\`${shown}\`: a pipeline may carry one grep/rg filter on its producer's output; merge the patterns into it (grep -e a -e b) or filter with awk`;
   if (SEARCH_PROGRAMS.has(name) || name === "xargs")
     return `\`${shown}\`: ${name} reads repository files itself; read a known file with the Read tool, or pipe rr output into one grep with no file operand`;
   if (ENUMERATORS.has(name))
@@ -759,9 +765,7 @@ function commandSearches(c: ShellCommand, command: string): boolean {
   return FILE_SCAN_PRIMITIVE.test(text);
 }
 
-const OUTPUT_FILE = /\.(?:log|jsonl|tsv|txt|out|err)$/iu;
-
-/** One nonrecursive grep/rg over explicit output files or paths outside ccc roots is not a repo search. */
+/** One nonrecursive grep/rg over one named file, or over paths outside ccc roots, is not a repo search. */
 async function fileScopedSearch(c: ShellCommand): Promise<boolean> {
   const eff = effective(c);
   if (eff === undefined || (eff.name !== "grep" && eff.name !== "rg"))
@@ -774,14 +778,14 @@ async function fileScopedSearch(c: ShellCommand): Promise<boolean> {
       const target = operandPath(operand, c);
       if (!target.resolved) return null;
       if (await globReadsProject(operand, target.path)) return false;
-      const outputFile =
+      // One named regular file is a read of that file, not a search of the project.
+      const namedFile =
         operands.length === 1 &&
-        OUTPUT_FILE.test(target.path) &&
         (await stat(target.path).then(
           (stats) => stats.isFile(),
           () => false,
         ));
-      if (outputFile) return true;
+      if (namedFile) return true;
       const project = await registeredProject(target.path);
       return project === null;
     }),

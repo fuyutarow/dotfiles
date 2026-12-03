@@ -156,7 +156,8 @@ for (const refused of [false, true]) {
     expect(calls.filter((call) => !call.includes("ccc_plan.py"))).toEqual([]);
     expect(calls).toHaveLength(2);
     expect(result.stderr).not.toContain("catalog");
-    expect(readdirSync(f.home)).toEqual([]);
+    // Bun itself may create ~/.bun (its runtime cache); repo-retrieve writes nothing to HOME.
+    expect(readdirSync(f.home).filter((name) => name !== ".bun")).toEqual([]);
     expect(readdirSync(join(f.root, ".cocoindex_code"))).toEqual(
       settingsBefore,
     );

@@ -44,7 +44,6 @@ test("unknown daemon status is reported during indexing and index status", () =>
     HOME: root,
     COCOINDEX_CODE_DB_PATH_MAPPING: "",
   };
-  const modulePath = join(import.meta.dir, "../src/ccc-index.ts");
   const router = join(import.meta.dir, "../src/repo-retrieve.ts");
   for (const [fakeStatus, fakeExit] of [
     ["reformatted status", "0"],
@@ -52,16 +51,6 @@ test("unknown daemon status is reported during indexing and index status", () =>
     ["", "1"],
   ]) {
     const childEnv = { ...env, FAKE_STATUS: fakeStatus, FAKE_EXIT: fakeExit };
-    const wait = Bun.spawnSync(
-      [
-        process.execPath,
-        "-e",
-        `import { waitForProjectIdle } from ${JSON.stringify(modulePath)}; process.exit(await waitForProjectIdle(${JSON.stringify(root)}, 1));`,
-      ],
-      { cwd: root, env: childEnv, stdout: "pipe", stderr: "pipe" },
-    );
-    expect(wait.exitCode).toBe(2);
-    expect(wait.stderr.toString()).toContain("daemon status is unknown");
     const status = Bun.spawnSync(
       [process.execPath, router, "index", "--status"],
       { cwd: root, env: childEnv, stdout: "pipe", stderr: "pipe" },

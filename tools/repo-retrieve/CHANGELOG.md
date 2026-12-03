@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.8 — 2026-12-04
+
+- rr index certifies a scan when 'ccc index' exits 0 instead of waiting for the daemon to go idle, which never happened while commits kept queueing builds and left every finished build without a watermark.
+
 ## 1.15.7 — 2026-12-04
 
 - A semantic route answers from an index up to 50 commits behind HEAD (REPO_RETRIEVE_LAG_SERVE_COMMITS) as status=lagging, naming its commit and the indexed paths changed since, instead of NO_INDEX; a daemon status read that times out is reported as busy, not unavailable.

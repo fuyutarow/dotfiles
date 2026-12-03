@@ -519,48 +519,6 @@ export function buildAfterClientStop(daemon: "idle" | "indexing" | "unknown"): {
   };
 }
 
-export async function waitForProjectIdle(
-  project: string,
-  stallMs: number,
-  timeBudget?: { plan: IndexPlan; startedAt: number },
-): Promise<number> {
-  let progressAt = Temporal.Now.instant().epochMilliseconds;
-  let state = await indexProgressSample(project);
-  while (state.daemon === "indexing") {
-    if (
-      timeBudget !== undefined &&
-      (Temporal.Now.instant().epochMilliseconds - timeBudget.startedAt) / 1000 >
-        timeBudget.plan.budget.max_seconds
-    ) {
-      process.stderr.write(
-        `FATAL: repo-retrieve elapsed time exceeds max_seconds=${timeBudget.plan.budget.max_seconds} while daemon is still indexing (exit 125); ` +
-          `left the daemon running; BUILD_AFTER_BUDGET=${buildAfterClientStop("indexing").token}: ${buildAfterClientStop("indexing").text}; watermark left unchanged\n${planReport(timeBudget.plan)}`,
-      );
-      return 125;
-    }
-    await Bun.sleep(INDEX_POLL_MS);
-    const next = await indexProgressSample(project);
-    if (next.daemon !== "indexing") {
-      state = next;
-      break;
-    }
-    if (next.signature !== state.signature) {
-      state = next;
-      progressAt = Temporal.Now.instant().epochMilliseconds;
-      continue;
-    }
-    if (Temporal.Now.instant().epochMilliseconds - progressAt >= stallMs)
-      return 124;
-  }
-  if (state.daemon === "unknown") {
-    process.stderr.write(
-      `FATAL: ccc daemon status is unknown for ${project}; watermark left unwritten\n`,
-    );
-    return 2;
-  }
-  return 0;
-}
-
 // The watermark lives beside the DB it certifies — in ccc's DB dir, which is outside the repo
 // whenever COCOINDEX_CODE_DB_PATH_MAPPING relocates it (see ccc-db-dir.ts).
 async function watermarkPath(project: string): Promise<Result<string, Error>> {
@@ -1210,18 +1168,10 @@ async function reindexCertified(
     return Result.ok({ code: 2, head: null });
   }
 
-  const idle = await waitForProjectIdle(
-    project,
-    timeoutMs,
-    plan === undefined ? undefined : { plan, startedAt },
-  );
-  if (idle !== 0) {
-    if (idle === 124)
-      process.stderr.write(
-        `FATAL: ccc daemon kept indexing ${project} without progress for ${timeoutMs}ms (exit 124); watermark left unwritten\n`,
-      );
-    return Result.ok({ code: idle, head: null });
-  }
+  // `ccc index` exits 0 only after the daemon's build for this request completes (its client
+  // streams progress until the final IndexResponse), so that exit certifies the scan. Waiting
+  // afterwards for the daemon to go idle never ended while commits kept queueing builds, and a
+  // status read that timed out left every finished build uncertified (soks, 2026-12-04).
 
   // The daemon wrote the index wherever ITS COCOINDEX_CODE_DB_PATH_MAPPING points; this process
   // resolves the DB dir from its own. If the two disagree (a daemon started before the mapping

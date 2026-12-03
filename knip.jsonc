@@ -47,6 +47,11 @@
         "!**/fixtures/**!",
       ],
     },
+    "config/cocoindex": {
+      // config/topgrade/topgrade.toml runs the upgrade step; no import names it.
+      "entry": ["upgrade.ts!"],
+      "project": ["**/*.{ts,tsx,js,jsx}!", "!**/*.{test,spec}.{ts,tsx,js,jsx}!"],
+    },
     "config/obsidian": {
       // Shell and remote launchers invoke these scripts; Obsidian loads the plugin.
       "entry": [

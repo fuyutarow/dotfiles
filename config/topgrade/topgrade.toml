@@ -54,3 +54,6 @@ pull_predefined = false
 # Reason Network updates itself (`reason-network upgrade`); topgrade has no step for it. The script
 # skips a machine without it, so a shared mac/WSL run does not fail. (owner 2026-12-04)
 "Reason Network" = 'bun ~/dotfiles/agents/reason-network/install.ts upgrade'
+# ccc is a uv tool, and topgrade's uv step only self-updates uv (and is disabled above). The script
+# waits while a project is indexing, verifies what dotfiles patches, rolls back on failure, restarts the daemon.
+"ccc (cocoindex-code)" = 'bun ~/dotfiles/config/cocoindex/upgrade.ts'

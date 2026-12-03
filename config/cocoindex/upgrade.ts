@@ -1,0 +1,72 @@
+// `mise run up` (topgrade) step: upgrade cocoindex-code (ccc), prove the new version still carries
+// what dotfiles patches, and restart the daemon; nothing changes while a project is indexing.
+// Exit: 0 when ccc is current, upgraded and verified, absent, or deferred by an index build; 1 when
+// the upgrade failed or a new version failed verification and was rolled back to the old one.
+import { $ } from "bun";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const TOOL = "cocoindex-code";
+const PYTHON = join(homedir(), ".local/share/uv/tools", TOOL, "bin/python");
+// config/cocoindex/ccc_gpu_only.py replaces this method; a version without it would silently
+// embed through ccc's own loader, off the fixed GPU reservation.
+const CONTRACT = [
+  "from cocoindex.ops.sentence_transformers import SentenceTransformerEmbedder as E",
+  "assert callable(getattr(E, '_get_model', None)), 'SentenceTransformerEmbedder._get_model is gone'",
+  "import cocoindex_code.cli, cocoindex_code.daemon",
+].join("\n");
+
+async function installedVersion(): Promise<string | undefined> {
+  const list = await $`uv tool list`.nothrow().quiet().text();
+  return new RegExp(`^${TOOL} v(\\S+)`, "mu").exec(list)?.[1];
+}
+
+async function verified(): Promise<string | undefined> {
+  const check = await $`${PYTHON} -c ${CONTRACT}`.nothrow().quiet();
+  if (check.exitCode !== 0)
+    return check.stderr.toString().trim().split("\n").at(-1);
+  return undefined;
+}
+
+// uv replaces the tool's environment in place, so a daemon mid-build would import a mix of old and
+// new modules. Both the upgrade and the restart therefore wait for a daemon with no build running.
+async function indexing(): Promise<boolean> {
+  const status = await $`ccc daemon status`.nothrow().quiet().text();
+  return /\[indexing\]/u.test(status);
+}
+
+async function main(): Promise<number> {
+  const before = await installedVersion();
+  if (before === undefined) {
+    console.log("ccc is not installed here; nothing to upgrade");
+    return 0;
+  }
+  if (await indexing()) {
+    console.log(
+      `ccc ${before}: a project is indexing, so the upgrade waits for the next run ` +
+        "(`ccc daemon status` lists no [indexing] project when it can go)",
+    );
+    return 0;
+  }
+  const upgrade = await $`uv tool upgrade ${TOOL}`.nothrow();
+  if (upgrade.exitCode !== 0) return 1;
+  const after = await installedVersion();
+  if (after === before) {
+    console.log(`ccc ${before} is current`);
+    return 0;
+  }
+  const failure = await verified();
+  if (failure !== undefined) {
+    console.error(
+      `ccc ${after} failed verification (${failure}); rolling back to ${before}`,
+    );
+    await $`uv tool install --force ${`${TOOL}[full]==${before}`}`.nothrow();
+    return 1;
+  }
+  console.log(`ccc ${before} -> ${after}; patched entry points verified`);
+  await $`systemctl --user restart ccc-daemon`.nothrow();
+  console.log("ccc: daemon restarted on the new version");
+  return 0;
+}
+
+process.exitCode = await main();

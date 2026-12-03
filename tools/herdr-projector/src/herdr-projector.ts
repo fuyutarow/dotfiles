@@ -53,6 +53,46 @@ export const AgentSchema = z.object({
 const ListSchema = z.object({
   result: z.object({ agents: z.array(AgentSchema) }),
 });
+const PaneListSchema = z.object({
+  result: z.object({
+    panes: z.array(
+      z.object({
+        pane_id: z.string(),
+        tokens: z.record(z.string(), z.string()).nullish(),
+      }),
+    ),
+  }),
+});
+
+/**
+ * The clear-token calls for panes that carry tokens but are no longer agents. Herdr keeps a pane's
+ * metadata after its agent leaves (or after a moment it misread a shell as one), and projection
+ * only visits agents, so the old identity row stayed on a plain shell (2026-12-04: a phantom
+ * "claude · n/a(no session id)" row). Clearing is scoped to this projector's --source, so tokens
+ * another reporter wrote under its own source are untouched.
+ */
+export function staleProjectionClears(
+  panes: readonly {
+    pane_id: string;
+    tokens?: Record<string, string> | null | undefined;
+  }[],
+  agentPaneIds: ReadonlySet<string>,
+): string[][] {
+  return panes.flatMap((pane) => {
+    const names = Object.keys(pane.tokens ?? {});
+    if (agentPaneIds.has(pane.pane_id) || names.length === 0) return [];
+    return [
+      [
+        "pane",
+        "report-metadata",
+        pane.pane_id,
+        "--source",
+        "dotfiles:herdr-projector",
+        ...names.flatMap((name) => ["--clear-token", name]),
+      ],
+    ];
+  });
+}
 const AgentCpuSchemaV1 = z.object({
   schema: z.literal(1),
   at: z.iso.datetime(),
@@ -1763,6 +1803,19 @@ async function project(dryRun = false): Promise<number> {
   ) {
     process.stdout.write("herdr-projector: unchanged; projected 0 pane(s)\n");
     return 0;
+  }
+  const paneList = jsonOf(PaneListSchema).safeParse(
+    (await run("herdr", ["pane", "list"])) ?? "",
+  );
+  if (paneList.success) {
+    const agentPaneIds = new Set(
+      agents.flatMap((agent) => agent.pane_id ?? []),
+    );
+    for (const args of staleProjectionClears(
+      paneList.data.result.panes,
+      agentPaneIds,
+    ))
+      await apply(args);
   }
   const result = await projectAgents(
     agents,

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.6 — 2026-12-04
+
+- A pane that stops being an agent has this projector's tokens cleared, so a shell no longer shows a phantom agent row.
+
 ## 0.7.5 — 2026-11-27
 
 - Paths follow the repository's move of topic directories under config/ (for example config/cocoindex, config/zsh).

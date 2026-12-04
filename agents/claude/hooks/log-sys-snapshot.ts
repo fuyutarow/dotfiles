@@ -29,7 +29,7 @@ import {
 //
 // Fail-open: this is a log, never a gate. Any problem -> exit 0 with no output.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { arr, at, parseJson, str, strAt } from "@dotfiles/hooks/narrow.ts";
 import { readStdinJson } from "#hooks/lib.ts";
 import { promptParts } from "#hooks/prompt-stamp.ts";
@@ -47,6 +47,7 @@ const RST = "\u001B[0m";
 const DIM = "\u001B[2m";
 const SEP = ` ${DIM}|${RST} `; // the statusline's own separator
 const MIN_GAP_MS = 60_000;
+const CLAIM_STALE_MS = 10_000;
 
 const unavailable = (value: unknown) =>
   `n/a (${FleetSessionUnavailableSchema.safeParse(value).data?.why ?? "not recorded"})`;
@@ -123,6 +124,27 @@ async function main(): Promise<void> {
   // (sessions now span machines), and this event's time (the mobile app shows none), in the
   // prompt's own head shape (prompt-stamp.ts); the separator is SEP.
   const statePath = `${STATE_DIR}/${key}.last`;
+  // Parallel tool calls run this hook concurrently: each read the same old time and printed, so one
+  // batch of four Reads showed four identical lines (2026-12-05). Only the hook that creates the
+  // claim file goes on; a claim older than CLAIM_STALE_MS (a killed hook) is taken over.
+  await mkdir(STATE_DIR, { recursive: true });
+  const claimPath = `${STATE_DIR}/${key}.claim`;
+  const claimed = await Result.tryPromise({
+    try: () => writeFile(claimPath, `${now}\n`, { flag: "wx" }),
+    catch: (e: unknown) => e,
+  });
+  if (claimed.isErr()) {
+    const held = await Result.tryPromise({
+      try: async () => Number(await readFile(claimPath, "utf8")),
+      catch: (e: unknown) => e,
+    });
+    if (held.isOk() && now - held.value < CLAIM_STALE_MS) return;
+    await writeFile(claimPath, `${now}\n`);
+  }
+  await using release = {
+    [Symbol.asyncDispose]: () => rm(claimPath, { force: true }),
+  };
+  void release;
   const last = await Result.tryPromise({
     try: async () => Number(await readFile(statePath, "utf8")),
     catch: (e: unknown) => e,
@@ -144,7 +166,6 @@ async function main(): Promise<void> {
     agx,
   ].join(SEP);
 
-  await mkdir(STATE_DIR, { recursive: true });
   await writeFile(statePath, `${now}\n`);
   process.stdout.write(`${hookJson({ systemMessage: shown })}\n`);
 }

@@ -204,6 +204,37 @@ describe("log-sys-snapshot", () => {
     }
   });
 
+  // 2026-12-05: four parallel Reads printed four identical lines; their hooks raced the state file.
+  test("hooks fired together by parallel tool calls print one line", async () => {
+    const home = homeWithCache(1_000);
+    // A slow agx widens the window between reading and writing the last time, as the real
+    // `agx status` (up to 500 ms) does; with no agx the window is too short to show the race.
+    const bin = join(home, "bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "agx"), "#!/bin/sh\nsleep 0.3\nexit 1\n", {
+      mode: 0o755,
+    });
+    const runs = Array.from({ length: 4 }, () =>
+      Bun.spawn([process.execPath, join(import.meta.dir, "..", HOOK)], {
+        stdin: new Blob([
+          JSON.stringify({ hook_event_name: "PostToolUse", session_id: "s1" }),
+        ]),
+        stdout: "pipe",
+        env: {
+          ...process.env,
+          HOME: home,
+          PATH: `${bin}:/usr/bin:/bin`,
+          XDG_STATE_HOME: join(home, ".local", "state"),
+          XDG_RUNTIME_DIR: join(home, "runtime"),
+        },
+      }),
+    );
+    const outs = await Promise.all(
+      runs.map(async (run) => (await new Response(run.stdout).text()).trim()),
+    );
+    expect(outs.filter((out) => out !== "")).toHaveLength(1);
+  });
+
   test("a stale reading is not shown", () => {
     const r = fire(homeWithCache(10 * 60_000), "Stop");
     expect(r.code).toBe(0);

@@ -147,14 +147,19 @@ function emptyCounts(): Counts {
  * (`自然的態度 (1)、無限後退 (2)、本体・認識問題`) separates its nouns with 、・：, brackets or spaces,
  * so those split segments too; a Chinese sentence runs its Han on without them and still counts
  * (2026-12-05: Japanese lectures with one such list line were blocked as non-Japanese).
+ *
+ * The long Han-only segments decide only when their Han is at least twice all the kana in the reply: a
+ * short acknowledgement before Chinese prose still fails, while a kana-rich Japanese reply holding
+ * an unbroken proper noun (`国立研究開発法人産業技術総合研究所`) passes. The owner chose fewer false
+ * rejections over catching a short Chinese passage inside long Japanese prose (2026-12-05).
  */
-function hasSubstantialHanOnlySegment(text: string): boolean {
-  return text
+function hasSubstantialHanOnlySegment(text: string, kana: number): boolean {
+  const hanOnly = text
     .split(/[。！？!?；;、・：:（）()「」『』*\s]+/u)
-    .some((segment) => {
-      const value = counts(segment);
-      return value.kana === 0 && value.han >= 16;
-    });
+    .map((segment) => counts(segment))
+    .filter((value) => value.kana === 0 && value.han >= 16)
+    .reduce((sum, value) => sum + value.han, 0);
+  return hanOnly > 0 && hanOnly >= 2 * kana;
 }
 
 /**
@@ -222,7 +227,7 @@ export function classifyJapanesePrimary(text: string): JapaneseClassification {
       evidence: stats,
     };
 
-  if (hasSubstantialHanOnlySegment(prose))
+  if (hasSubstantialHanOnlySegment(prose, measured.kana))
     return {
       outcome: "non-japanese",
       reason: "han-only-without-kana",

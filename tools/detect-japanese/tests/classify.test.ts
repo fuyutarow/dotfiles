@@ -45,6 +45,12 @@ test.each([
     "japanese-primary",
   ],
   [
+    // Owner 2026-12-05: fewer false rejections; an unbroken 17-Han proper noun in kana-rich prose.
+    "an unbroken Han-only proper noun inside kana-rich Japanese prose remains admissible",
+    "所属を確認しました。\n国立研究開発法人産業技術総合研究所\nに問い合わせて、回答を待っています。",
+    "japanese-primary",
+  ],
+  [
     "a Chinese sentence after a Japanese acknowledgement still fails without a full stop split",
     "了解しました。\n这个问题我们需要进一步检查和测试",
     "non-japanese",

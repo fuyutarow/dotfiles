@@ -39,6 +39,17 @@ test.each([
     "japanese-primary",
   ],
   [
+    // soks-哲学 2026-12-05: a Japanese term list (、・：() and spaces between nouns) is not Chinese.
+    "a Han-only Japanese term list beside Japanese prose remains admissible",
+    "現象学の論点を整理します。\n- **難問**：自然的態度 (1)、無限後退 (2)、本体・認識問題・独断論・懐疑論 (3)\nこの順に読みます。",
+    "japanese-primary",
+  ],
+  [
+    "a Chinese sentence after a Japanese acknowledgement still fails without a full stop split",
+    "了解しました。\n这个问题我们需要进一步检查和测试",
+    "non-japanese",
+  ],
+  [
     "short Han-only heading beside Japanese prose remains admissible",
     "確認しました。\n概要",
     "japanese-primary",

@@ -143,13 +143,18 @@ function emptyCounts(): Counts {
 /**
  * A long Han-only authored segment has no Japanese-specific evidence.  Evaluate segments rather
  * than only the aggregate so a short Japanese acknowledgement cannot mask a subsequent Chinese
- * sentence.  This deliberately keeps short headings/labels ambiguous.
+ * sentence.  This deliberately keeps short headings/labels ambiguous.  A Japanese term list
+ * (`自然的態度 (1)、無限後退 (2)、本体・認識問題`) separates its nouns with 、・：, brackets or spaces,
+ * so those split segments too; a Chinese sentence runs its Han on without them and still counts
+ * (2026-12-05: Japanese lectures with one such list line were blocked as non-Japanese).
  */
 function hasSubstantialHanOnlySegment(text: string): boolean {
-  return text.split(/[。！？!?；;\n]+/u).some((segment) => {
-    const value = counts(segment);
-    return value.kana === 0 && value.han >= 16;
-  });
+  return text
+    .split(/[。！？!?；;、・：:（）()「」『』*\s]+/u)
+    .some((segment) => {
+      const value = counts(segment);
+      return value.kana === 0 && value.han >= 16;
+    });
 }
 
 /**

@@ -641,9 +641,10 @@ const OTHER: readonly Surface[] = [
       "Brewfile.core",
       "Brewfile.ondemand",
       "tools/tool-tiers/src/tool-commands.tsv",
+      "tools/tool-tiers/src/command-routes.tsv",
     ],
     deployed:
-      "Homebrew formulas and casks; core/on-demand tier declarations plus the shared formula-to-command map",
+      "Homebrew formulas and casks; core/on-demand tier declarations, the shared formula-to-command map, and the routes a missing command's hint names instead of installing it",
     consumer: "every shell, tool lookup, and doctor",
     writer:
       "human, in the repo; brew bundle --file=Brewfile installs the union",

@@ -118,10 +118,14 @@ tool_pty_run() {
   print -r -- "$out"
 }
 
-out=$(tool_pty_run pdftoppm)
+out=$(tool_pty_run tex-fmt)
 want "zshenv explains a missing on-demand command" \
-  'zsh: pdftoppm is declared on-demand (formula poppler) → mise run tool:get pdftoppm' "$out"
+  'zsh: tex-fmt is declared on-demand (formula tex-fmt) → mise run tool:get tex-fmt' "$out"
 want "on-demand missing command returns 127" 'STATUS=127' "$out"
+out=$(tool_pty_run pdftotext)
+want "a declared route replaces the install hint" \
+  'zsh: pdftotext is not installed here; use: pdf-oxide text <file>' "$out"
+want "routed missing command returns 127" 'STATUS=127' "$out"
 out=$(tool_pty_run bun)
 want "zshenv explains a missing core command" \
   'zsh: bun is a core tool but missing → mise run install:tools' "$out"
@@ -138,7 +142,7 @@ notfound_path=$(mktemp -d) || exit 1
 mkdir -p "$notfound_path/home/.config/dotfiles"
 print -r -- "$notfound_path/no-brew-prefix" >| "$notfound_path/home/.config/dotfiles/brew-prefix"
 typeset zsh_bin=${commands[zsh]}
-typeset tool_probe="source $ROOT/config/zsh/zshenv; pdftoppm -v"
+typeset tool_probe="source $ROOT/config/zsh/zshenv; tex-fmt -v"
 zpty -d TOOL_COMMAND_SHELL 2>/dev/null
 zpty TOOL_COMMAND_SHELL zsh -f || { print -r -- "[FAIL] could not start pty wrapper"; exit 1 }
 zpty -w TOOL_COMMAND_SHELL "export HOME=${(q)notfound_path}/home PATH=${(q)notfound_path} LANG= LC_ALL="
@@ -149,7 +153,7 @@ out=""
 while zpty -r TOOL_COMMAND_SHELL chunk; do out+=$chunk; done
 zpty -d TOOL_COMMAND_SHELL 2>/dev/null
 want "non-interactive zshenv lookup finds the workspace on-demand formula" \
-  'zsh: pdftoppm is declared on-demand (formula poppler) → mise run tool:get pdftoppm' "$out"
+  'zsh: tex-fmt is declared on-demand (formula tex-fmt) → mise run tool:get tex-fmt' "$out"
 command rm -rf "$notfound_path"
 unset zsh_bin tool_probe
 

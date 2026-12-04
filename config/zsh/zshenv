@@ -387,7 +387,15 @@ _command_not_found_handler() {
 }
 
 _dotfiles_command_not_found() {
-  local cmd="${1:-}"
+  local cmd="${1:-}" route_command route
+  # A declared route replaces the install hint (tools/tool-tiers/src/command-routes.tsv).
+  if [[ -r $_zshenv_dotfiles_root/tools/tool-tiers/src/command-routes.tsv ]]; then
+    while IFS=$'\t' read -r route_command route; do
+      [[ $route_command == "$cmd" ]] || continue
+      print -u2 -- "zsh: $cmd is not installed here; use: $route"
+      return 127
+    done < "$_zshenv_dotfiles_root/tools/tool-tiers/src/command-routes.tsv"
+  fi
   if _dotfiles_tool_lookup "$cmd"; then
     if [[ $_DOTFILES_TOOL_TIER == ondemand ]]; then
       print -u2 -- "zsh: $cmd is declared on-demand (formula $_DOTFILES_TOOL_FORMULA) → mise run tool:get $cmd"

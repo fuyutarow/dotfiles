@@ -1,0 +1,9 @@
+# command<TAB>the route to use instead when the command is missing. A row here wins over the
+# command's tier declaration: the missing-command hint names this route and does not suggest
+# installing the formula (the formula stays declared for the tools that still call it).
+# PDF (owner choice 2026-12-04): pdf-oxide, not poppler. poppler stays on-demand only because
+# compiling-latex's tex-oracle.ts reads `pdftotext -bbox`.
+pdftotext	pdf-oxide text <file>   (Markdown: pdf-oxide markdown <file> -o out.md)
+pdfinfo	pdf-oxide info <file>
+pdfimages	pdf-oxide images <file>
+pdftoppm	pdf-oxide render <file> -o page.png

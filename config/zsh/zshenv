@@ -371,7 +371,22 @@ _dotfiles_tool_lookup() {
   return 1
 }
 
+# Two entry points share one body. `mise activate zsh` (zshrc) replaces command_not_found_handler
+# with its own, after saving the old one as _command_not_found_handler, and falls back to that
+# name. Claude Code's Bash runs zshenv and then sources a snapshot of an interactive shell, which
+# carries mise's handler but not the saved one, so its fallback found nothing and a missing
+# command read plain "command not found" (2026-12-04: `pdftotext` lost its tool:get hint). zshenv
+# therefore defines the fallback name itself. Neither entry calls the other: mise copies
+# command_not_found_handler into _command_not_found_handler, and a delegating copy would recurse.
 command_not_found_handler() {
+  _dotfiles_command_not_found "$@"
+}
+
+_command_not_found_handler() {
+  _dotfiles_command_not_found "$@"
+}
+
+_dotfiles_command_not_found() {
   local cmd="${1:-}"
   if _dotfiles_tool_lookup "$cmd"; then
     if [[ $_DOTFILES_TOOL_TIER == ondemand ]]; then

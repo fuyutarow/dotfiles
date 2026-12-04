@@ -684,7 +684,7 @@ function offenderReason(c: ShellCommand): string {
     searchOperands(c).length === 0 &&
     !(eff?.args.some(isRecursiveOption) ?? false)
   )
-    return `\`${shown}\`: a pipeline may carry one grep/rg filter on its producer's output; merge the patterns into it (grep -e a -e b) or filter with awk`;
+    return `\`${shown}\`: a stdin grep/rg passes only as the one filter right after a single producer command (not a second grep, not inside a loop or subshell); merge patterns into one grep (-e a -e b) or filter with awk`;
   if (SEARCH_PROGRAMS.has(name) || name === "xargs")
     return `\`${shown}\`: ${name} reads repository files itself; read a known file with the Read tool, or pipe rr output into one grep with no file operand`;
   if (ENUMERATORS.has(name))

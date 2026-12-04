@@ -12,6 +12,7 @@
 import { dirname, relative, resolve } from "node:path";
 import { $ } from "bun";
 import { cli, command } from "cleye";
+import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
 const writeResult = (message: string): void => {
   process.stdout.write(`${message}\n`);
@@ -120,21 +121,39 @@ async function census(files: string[]): Promise<number> {
 }
 
 type Word = { page: number; x: number; y: number; t: string };
-async function bboxWords(pdf: string): Promise<Word[]> {
-  const html = await $`pdftotext -bbox ${pdf} -`.text();
-  const out: Word[] = [];
-  let page = 0;
-  for (const line of html.split("\n")) {
-    if (line.includes("<page ")) page++;
-    const m = line.match(/xMin="([\d.]+)" yMin="([\d.]+)"[^>]*>(.*)<\/word>/u);
-    if (m !== null)
-      out.push({ page, x: Number(m[1]), y: Number(m[2]), t: m[3] ?? "" });
-  }
-  return out;
+// Word boxes from pdf-oxide (`text --format words --json`): pages[].content[] carries each word's
+// text and bbox {x, y} in PDF coordinates (origin bottom-left, y grows upward). Both PDFs go
+// through the same extractor, so dx/dy compare like with like.
+const WordsJson = jsonOf(
+  z.object({
+    pages: z.array(
+      z.object({
+        page: z.number(),
+        content: z.array(
+          z.object({
+            text: z.string(),
+            bbox: z.object({ x: z.number(), y: z.number() }),
+          }),
+        ),
+      }),
+    ),
+  }),
+);
+/** The PDF's word boxes, or why pdf-oxide's output could not be read as them. */
+async function bboxWords(pdf: string): Promise<Word[] | string> {
+  const out = await $`pdf-oxide text --format words --json ${pdf}`.text();
+  const parsed = WordsJson.safeParse(out);
+  if (!parsed.success)
+    return `pdf-oxide words JSON for ${pdf} is not the expected shape: ${parsed.error.message}`;
+  return parsed.data.pages.flatMap(({ page, content }) =>
+    content.map((w) => ({ page, x: w.bbox.x, y: w.bbox.y, t: w.text })),
+  );
 }
 
 async function boxes(a: string, b: string): Promise<number> {
   const [wa, wb] = await Promise.all([bboxWords(a), bboxWords(b)]);
+  if (typeof wa === "string") return usageError(wa);
+  if (typeof wb === "string") return usageError(wb);
   writeResult(`words: ${wa.length} vs ${wb.length}`);
   let bad = 0;
   for (let i = 0; i < Math.min(wa.length, wb.length); i++) {
@@ -157,7 +176,7 @@ async function boxes(a: string, b: string): Promise<number> {
 }
 
 async function proseWords(pdf: string): Promise<string[]> {
-  let t = await $`pdftotext ${pdf} -`.text();
+  let t = await $`pdf-oxide text ${pdf}`.text();
   for (const [k, v] of Object.entries(LIGATURES)) t = t.replaceAll(k, v);
   t = t.replaceAll("-\n", "");
   return t.match(/\b[A-Za-z]{3,}\b/gu) ?? [];

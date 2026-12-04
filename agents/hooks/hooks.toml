@@ -271,3 +271,14 @@ position = 5
 matcher = "Bash"
 fail_closed = true
 vendors = ["claude", "codex"]
+
+# Claude and Codex: a command with a declared route (tools/tool-tiers/src/command-routes.tsv, e.g.
+# pdftotext → pdf-oxide text) is denied with that route, even where the command is installed.
+[[hook]]
+slug = "command-routes"
+script = "enforce-command-routes.ts"
+event = "PreToolUse"
+position = 6
+matcher = "Bash"
+fail_closed = true
+vendors = ["claude", "codex"]

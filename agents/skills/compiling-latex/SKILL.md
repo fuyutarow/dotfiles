@@ -27,7 +27,7 @@ Use executable repo configuration over long natural-language procedures. For pro
 - Use `latexmk` for builds; do not hand-roll repeated `lualatex`/`bibtex` loops for normal projects.
 - Use `tex-fmt` as the formatter for new LaTeX setup.
 - Use `chktex` for LaTeX linting, with explicit suppressions for known Beamer noise rather than accepting arbitrary warnings.
-- Get the base TeX distribution from Homebrew via the repo `Brewfile` (`mactex-no-gui` on mac, `texlive` on linuxbrew); get non-TeX tools (`tex-fmt`, `poppler`) from Homebrew too. See **Environment** below.
+- Get the base TeX distribution from Homebrew via the repo `Brewfile` (`mactex-no-gui` on mac, `texlive` on linuxbrew); get non-TeX tools (`tex-fmt`, `pdf-oxide`) from Homebrew too; read and render PDFs with `pdf-oxide`, not poppler's `pdftotext`/`pdftoppm`. See **Environment** below.
 - Use `tlmgr` for extra TeX Live packages — but on linuxbrew it MUST be **user mode** (`tlmgr --usermode install`), not system mode (which is blocked there). See **Environment**.
 - Put generated PDFs and aux files under a build directory whenever possible.
 - Name each paper/slide directory `{yymm}_{seq}-{title_name}`, where `title_name` uses underscores.
@@ -53,7 +53,7 @@ Evidence tool: `scripts/tex-oracle.ts`; contract template: `assets/NOTATION.md`.
 
 ## Environment (toolchain install)
 
-Install differs by OS. **Rule: Homebrew owns the base distribution; `tlmgr` only adds extras.** Probe first — `which lualatex latexmk tlmgr chktex kpsewhich` (all should resolve) and `tlmgr --version`. If anything is missing, install the per-OS base described below plus `tex-fmt` and `poppler` (Homebrew: `brew install tex-fmt poppler`, then the OS-specific TeX package below; a dotfiles repo may bundle all three in its `Brewfile`).
+Install differs by OS. **Rule: Homebrew owns the base distribution; `tlmgr` only adds extras.** Probe first — `which lualatex latexmk tlmgr chktex kpsewhich` (all should resolve) and `tlmgr --version`. If anything is missing, install the per-OS base described below plus `tex-fmt` and `pdf-oxide` (Homebrew: `brew install tex-fmt yfedoseev/tap/pdf-oxide`, then the OS-specific TeX package below; a dotfiles repo may bundle all three in its `Brewfile`).
 
 - **macOS** — `mactex-no-gui` cask (full TeX Live, no GUI). Binaries via `/Library/TeX/texbin` (stable across year upgrades; add once to shell PATH). Add packages with `sudo tlmgr install <pkg>` — the tree is root-owned, so **sudo is required** (running without it fails).
 - **WSL / linuxbrew (default)** — `texlive` formula. Effectively full TeX Live: complete `texmf-dist` tree incl. Japanese (`luatexja` + Harano Aji), only docs stripped. All binaries are already on PATH at `$(brew --prefix)/bin` — **no TEXBIN, no PATH export, no sudo**. Update the base with `brew upgrade texlive`, never `tlmgr update`.
@@ -91,7 +91,7 @@ After meaningful edits:
 
 - Run format check, lint, and build through `mise`.
 - Inspect the LaTeX log for `Overfull`, `Underfull`, and warnings.
-- Render representative PDF pages with Poppler (`pdftoppm`) and inspect PNGs visually when layout matters.
+- Render representative PDF pages with `pdf-oxide render <file> --pages N -o page.png` and inspect PNGs visually when layout matters.
 - Check generated artifacts are ignored or intentionally tracked.
 
 ## Gitignore Policy

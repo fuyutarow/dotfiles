@@ -12,7 +12,6 @@ bottom	btm
 rustup	rustup cargo
 bun	bun bunx
 uv	uv uvx
-poppler	pdftoppm pdfinfo pdftotext
 pdf-oxide	pdf-oxide
 wl-clipboard	wl-copy wl-paste
 bubblewrap	bwrap

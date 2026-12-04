@@ -30,9 +30,9 @@ else
 end
 brew "tex-fmt"      # Rust LaTeX formatter (NOT in TeX Live) — formula, bottles on both OSes
 brew "rumdl"        # Rust Markdown linter+formatter ("ruff for markdown", markdownlint-compatible) — dotfiles & example-repo `mise run fmt:md`/`lint:md`
-brew "poppler"      # pdftoppm/pdfinfo — PDF→PNG visual verification
 # PDF → text/Markdown (owner choice 2026-12-03): one Rust binary, no model download, MIT/Apache-2.0.
-# `pdf-oxide text f.pdf`, `pdf-oxide markdown f.pdf -o f.md`; poppler stays for page images.
+# `pdf-oxide text f.pdf`, `pdf-oxide markdown f.pdf -o f.md`, `pdf-oxide render f.pdf -o p.png`;
+# poppler is not declared (tools/tool-tiers/src/command-routes.tsv routes its commands here).
 tap "yfedoseev/tap"
 brew "yfedoseev/tap/pdf-oxide"
 brew "biber"        # BibLaTeX backend — brew `texlive` bundles bibtex but NOT biber; match its version to TeX Live's biblatex

@@ -695,7 +695,7 @@ describe("enforce-search-route", () => {
     }
   }, 20_000);
 
-  test("allows external logs and single output files but denies project source searches", () => {
+  test("allows external logs and one named project file but denies project source searches", () => {
     const fixture = tempDir("search-route-log-scope-");
     const project = join(fixture, "project");
     const outside = join(fixture, "scratch");
@@ -720,7 +720,9 @@ describe("enforce-search-route", () => {
         [project, `grep -E '^[[]land[]]' ${landLog}`, undefined],
         [project, `awk '/x/' ${sessionLog}`, undefined],
         [project, `grep statusline ${projectOutput}`, undefined],
-        [project, `grep foo ${source}`, "deny"],
+        // One named file is a read of it (0e02606af); two files are a search.
+        [project, `grep foo ${source}`, undefined],
+        [project, `grep foo ${source} ${projectOutput}`, "deny"],
         [project, "grep -rn foo .", "deny"],
       ];
     for (const [cwd, command, expected] of cases) {

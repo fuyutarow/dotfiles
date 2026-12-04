@@ -53,3 +53,8 @@ position = 0
 script = "enforce-gated-commit.ts"
 event = "PreToolUse"
 position = 5
+
+[[slot]]
+script = "enforce-command-routes.ts"
+event = "PreToolUse"
+position = 6

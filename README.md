@@ -439,8 +439,8 @@ mise tasks --hidden   # list every task, parts included
 mise run up           # update everything (topgrade)
 mise run link:dots    # (re)create symlinks   — scripts/link-dots.ts
 mise run tools:audit  # audit CLI toolbox     — scripts/check-tools.sh
-mise run tool:which pdftoppm # declaration tier and formula
-mise run tool:get pdftoppm  # install a declared formula on first need
+mise run tool:which tex-fmt # declaration tier and formula
+mise run tool:get tex-fmt  # install a declared formula on first need
 mise run doctor       # does this machine realize the repo? (read-only) — scripts/doctor.ts; reports ownerless ref locks in registered repos too
 mise run install:tools  # install core + on-demand formulas and casks — Brewfile union
 mise run agents:link      # deploy commands + Codex guidance links

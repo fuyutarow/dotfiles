@@ -82,7 +82,9 @@ case "$HOST" in
       local rel=""
       [[ $behind != 0 ]] && rel+="%F{red}⇣${behind}%f"
       [[ $ahead != 0 ]] && rel+="%F{green}⇡${ahead}%f"
-      [[ -n $rel ]] && _prompt_lag+=" ${rel} %F{240}${name}@origin%f"
+      # The bookmark in the terminal's own foreground: 240 (dark gray) vanished on a dark background
+      # (owner 2026-12-05).
+      [[ -n $rel ]] && _prompt_lag+=" ${rel} ${name}@origin"
     fi
     dirty=$("${jjr[@]}" -r '@ & ~empty() & description(exact:"")' -T '"@"' 2>/dev/null)
     [[ $dirty == @ ]] && _prompt_lag+=" %F{yellow}@✎%f"

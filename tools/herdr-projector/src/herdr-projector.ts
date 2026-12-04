@@ -91,33 +91,39 @@ export function oneShotCli(vendor: string, args: readonly string[]): boolean {
 }
 
 /**
- * The pane, when its detected claude/codex agent has no session and whose foreground process of that
- * name is a one-shot CLI run. An unreadable process keeps the pane an agent: the row then says
- * "no session id", which is true, rather than hiding a session.
+ * Whether a detected agent with no session is not an agent at all, from its pane's foreground
+ * processes: none of them is the vendor's process, or one runs the vendor's CLI one-shot.
+ * Herdr keeps a detected name after the process ends (`herdr agent explain`:
+ * `default_known_agent_idle_fallback`), so `m up` briefly running `claude update` or `agy` left its
+ * shell pane an idle "claude"/"agy" agent for the rest of the run, with no such process in it
+ * (2026-12-05, after the one-shot rule alone had shipped). Unknown processes (undefined) keep the
+ * pane an agent: the row then says "no session id", which is true, rather than hiding a session.
  */
+export function notAnAgent(
+  vendor: string,
+  procs:
+    | readonly { name: string; argv?: readonly string[] | undefined }[]
+    | undefined,
+): boolean {
+  if (procs === undefined) return false;
+  const own = procs.filter((proc) => proc.name === vendor);
+  return (
+    own.length === 0 || own.some((proc) => oneShotCli(vendor, proc.argv ?? []))
+  );
+}
+
 async function oneShotPane(agent: Agent): Promise<string | undefined> {
   const { pane_id: pane, agent: vendor } = agent;
   if (
     pane === undefined ||
     vendor === undefined ||
-    agent.agent_session?.value !== undefined ||
-    ONE_SHOT[vendor] === undefined
+    agent.agent_session?.value !== undefined
   )
     return undefined;
   const info = PaneProcessInfo.safeParse(
     await run("herdr", ["pane", "process-info", "--pane", pane]),
   );
-  const procs = (
-    info.data?.result.process_info.foreground_processes ?? []
-  ).filter((proc) => proc.name === vendor);
-  const cmdlines = await Promise.all(
-    procs.map((proc) =>
-      Bun.file(`/proc/${proc.pid}/cmdline`)
-        .text()
-        .catch(() => ""),
-    ),
-  );
-  return cmdlines.some((cmdline) => oneShotCli(vendor, cmdline.split("\0")))
+  return notAnAgent(vendor, info.data?.result.process_info.foreground_processes)
     ? pane
     : undefined;
 }
@@ -232,7 +238,11 @@ const PaneProcessInfo = jsonOf(
     result: z.object({
       process_info: z.object({
         foreground_processes: z.array(
-          z.object({ pid: z.number().int().positive(), name: z.string() }),
+          z.object({
+            pid: z.number().int().positive(),
+            name: z.string(),
+            argv: z.array(z.string()).optional(),
+          }),
         ),
       }),
     }),

@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { oneShotCli, staleProjectionClears } from "#src/herdr-projector.ts";
+import {
+  notAnAgent,
+  oneShotCli,
+  staleProjectionClears,
+} from "#src/herdr-projector.ts";
 
 test("a pane that is no longer an agent has its projected tokens cleared; agents and bare shells are left alone", () => {
   const panes = [
@@ -41,4 +45,28 @@ test("a one-shot claude/codex CLI run is not an agent; an interactive session, e
   expect(oneShotCli("claude", ["claude", "fix the bug"])).toBe(false);
   expect(oneShotCli("codex", ["codex"])).toBe(false);
   expect(oneShotCli("agy", ["agy", "update"])).toBe(false);
+});
+
+test("a sessionless agent with no process of its vendor in the pane is not an agent (herdr's idle fallback)", () => {
+  // The 2026-12-05 pane: m up's topgrade had run agy and claude, herdr still said agent "agy".
+  const mUp = [
+    { name: "mise", argv: ["mise", "run", "up"] },
+    { name: "topgrade", argv: ["topgrade", "--disable", "containers"] },
+    { name: "ruby", argv: ["ruby", "brew.rb", "upgrade"] },
+  ];
+  expect(notAnAgent("agy", mUp)).toBe(true);
+  expect(notAnAgent("claude", mUp)).toBe(true);
+  expect(
+    notAnAgent("claude", [
+      ...mUp,
+      { name: "claude", argv: ["claude", "update"] },
+    ]),
+  ).toBe(true);
+  // A live session process, even before herdr binds its session id, stays an agent.
+  expect(notAnAgent("claude", [{ name: "claude", argv: ["claude"] }])).toBe(
+    false,
+  );
+  expect(notAnAgent("btm", [{ name: "bun" }, { name: "btm" }])).toBe(false);
+  // Unknown processes keep the pane an agent.
+  expect(notAnAgent("claude", undefined)).toBe(false);
 });

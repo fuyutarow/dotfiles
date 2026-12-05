@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
-const hook = join(import.meta.dir, "..", "enforce-reply-language.ts");
-const shellEntry = join(import.meta.dir, "..", "run-reply-language.sh");
+const hook = join(import.meta.dir, "..", "enforce-reply-rules.ts");
+const shellEntry = join(import.meta.dir, "..", "run-reply-rules.sh");
 
 function run(payload: unknown) {
   return Bun.spawnSync([process.execPath, hook], {
     stdin: Buffer.from(JSON.stringify(payload)),
-    env: { ...process.env, HOOK_SLUG: "reply-language" },
+    env: { ...process.env, HOOK_SLUG: "reply-rules" },
     timeout: 5_000,
   });
 }
@@ -16,19 +16,30 @@ function runShellEntry(payload: unknown) {
   return Bun.spawnSync(["sh", shellEntry], {
     stdin: Buffer.from(JSON.stringify(payload)),
     // This is the rendered Codex command's declaration. The shim must preserve it.
-    env: { ...process.env, HOOK_SLUG: "dotfiles:reply-language" },
+    env: { ...process.env, HOOK_SLUG: "dotfiles:reply-rules" },
     timeout: 5_000,
   });
 }
 
-describe("Codex enforce-reply-language", () => {
+describe("Codex enforce-reply-rules", () => {
   test("blocks the actual Chinese incident from the supported Stop payload", () => {
     const result = run({
       last_assistant_message: "已将正本收回为通用版本…它保留了原来的五项指令…",
     });
     expect(result.exitCode).toBe(0);
     expect(result.stdout.toString()).toContain('"decision":"block"');
-    expect(result.stdout.toString()).toContain("[dotfiles:reply-language]");
+    expect(result.stdout.toString()).toContain("[dotfiles:reply-rules]");
+  });
+
+  test("blocks dollar-less math but not math inside code", () => {
+    const math = run({
+      last_assistant_message: "得られる利得は \\(\\ln 2\\) nat です。",
+    });
+    expect(math.stdout.toString()).toContain("$…$");
+    const code = run({
+      last_assistant_message: "MathJax は `\\(x\\)` を拾います。",
+    });
+    expect(code.stdout.toString()).toBe("");
   });
 
   test("allows Japanese technical prose and code-only final replies", () => {
@@ -71,6 +82,6 @@ describe("Codex enforce-reply-language", () => {
     });
     expect(result.exitCode).toBe(0);
     expect(result.stdout.toString()).toContain('"decision":"block"');
-    expect(result.stdout.toString()).toContain("[dotfiles:reply-language]");
+    expect(result.stdout.toString()).toContain("[dotfiles:reply-rules]");
   });
 });

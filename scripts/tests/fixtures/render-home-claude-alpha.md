@@ -38,7 +38,7 @@
 # Compact instructions
 
 - **In-house skill names:** invoke skills by their bare name. `dotfiles:` is reserved for hook
-  slugs such as `dotfiles:reply-language`.
+  slugs such as `dotfiles:reply-rules`.
 
 For a bound long-running task, preserve the exact canonical `TASK-CONTINUATION.md` locus, objective,
 validation state, blockers, and single `NEXT`. After compact, use `continuing-long-running-tasks` to

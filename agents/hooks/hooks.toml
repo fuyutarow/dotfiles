@@ -135,11 +135,11 @@ script = "claude/hooks/detect-leaked-toolcall.ts"
 commands = ["sh ~/.claude/hooks/run.sh detect-leaked-toolcall.ts"]
 
 [[vendor_hook]]
-slug = "reply-language"
-script = "claude/hooks/enforce-reply-language.ts"
+slug = "reply-rules"
+script = "claude/hooks/enforce-reply-rules.ts"
 commands = [
-  "sh ~/.claude/hooks/run.sh enforce-reply-language.ts",
-  "sh ~/.codex/hooks/run-reply-language.sh",
+  "sh ~/.claude/hooks/run.sh enforce-reply-rules.ts",
+  "sh ~/.codex/hooks/run-reply-rules.sh",
 ]
 
 [[vendor_hook]]

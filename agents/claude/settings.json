@@ -215,7 +215,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "HOOK_SLUG=dotfiles:reply-language sh ~/.claude/hooks/run.sh enforce-reply-language.ts"
+            "command": "HOOK_SLUG=dotfiles:reply-rules sh ~/.claude/hooks/run.sh enforce-reply-rules.ts"
           }
         ]
       },

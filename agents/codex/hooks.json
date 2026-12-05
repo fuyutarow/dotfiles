@@ -192,7 +192,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "HOOK_SLUG=dotfiles:reply-language sh ~/.codex/hooks/run-reply-language.sh"
+            "command": "HOOK_SLUG=dotfiles:reply-rules sh ~/.codex/hooks/run-reply-rules.sh"
           }
         ]
       },

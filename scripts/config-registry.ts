@@ -891,7 +891,7 @@ const OTHER: readonly Surface[] = [
     ],
     deployed: "the checkout, via ~/.agents/hooks",
     consumer:
-      "the storage-headroom, model-floor, and reply-language hooks (Claude Code, Codex)",
+      "the storage-headroom, model-floor, and reply-rules hooks (Claude Code, Codex)",
     writer: "human, in the repo",
     verify: "mise run test:hooks",
   },

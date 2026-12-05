@@ -278,9 +278,9 @@ export async function roots(root: string): Promise<string[]> {
       "agents/codex/hooks/quote-command.ts",
     ],
     [
-      "agents/codex/hooks/run-reply-language.sh",
-      'exec "$p" "$dir/enforce-reply-language.ts"',
-      "agents/codex/hooks/enforce-reply-language.ts",
+      "agents/codex/hooks/run-reply-rules.sh",
+      'exec "$p" "$dir/enforce-reply-rules.ts"',
+      "agents/codex/hooks/enforce-reply-rules.ts",
     ],
   ]) {
     if (

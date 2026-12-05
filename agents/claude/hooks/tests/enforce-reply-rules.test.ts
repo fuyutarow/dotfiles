@@ -25,8 +25,30 @@ function settingsHome(language: string | undefined): string {
   return home;
 }
 
-describe("enforce-reply-language", () => {
-  const HOOK = "enforce-reply-language.ts";
+describe("enforce-reply-rules", () => {
+  const HOOK = "enforce-reply-rules.ts";
+
+  const MATH_REPLY =
+    "利得は次のとおりです。\n\n\\[\n\\ln\\!\\Big(1+\\frac{m}{\\alpha+E}\\Big)\n\\]\n\n\\(m\\) は見た回数です。";
+
+  test.each([["japanese"], [undefined]])(
+    "a Japanese reply with backslash math blocks for math only (language %p)",
+    (language) => {
+      const home = settingsHome(language);
+      const result = runHook(
+        HOOK,
+        {
+          ...stopPayload(writeTranscript([user("数式を見せて")])),
+          last_assistant_message: MATH_REPLY,
+        },
+        { HOME: home },
+      );
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain('"decision":"block"');
+      expect(result.stdout).toContain("$$…$$");
+      expect(result.stdout).not.toContain("日本語中心ではありません");
+    },
+  );
 
   test("Stop payload blocks the live English reply before its transcript entry is flushed", () => {
     const transcript = writeTranscript([
@@ -60,7 +82,7 @@ describe("enforce-reply-language", () => {
     expect(result.stderr).toBe("");
     const record = parseJson(
       readFileSync(
-        join(home, ".local/state/claude-hooks/reply-language.jsonl"),
+        join(home, ".local/state/claude-hooks/reply-rules.jsonl"),
         "utf8",
       ).trim(),
     );
@@ -72,7 +94,8 @@ describe("enforce-reply-language", () => {
       text_source: "last_assistant_message",
       message_chars: text.length,
       decision: "block",
-      reason: "english-prose",
+      reason: "language",
+      rules: { classifier_reason: "english-prose" },
     });
     expect(JSON.stringify(record)).not.toContain(text);
   });
@@ -169,7 +192,7 @@ describe("enforce-reply-language", () => {
     expect(
       parseJson(
         readFileSync(
-          join(home, ".local/state/claude-hooks/reply-language.jsonl"),
+          join(home, ".local/state/claude-hooks/reply-rules.jsonl"),
           "utf8",
         ).trim(),
       ),
@@ -217,7 +240,7 @@ describe("enforce-reply-language", () => {
     expect(
       parseJson(
         readFileSync(
-          join(home, ".local/state/claude-hooks/reply-language.jsonl"),
+          join(home, ".local/state/claude-hooks/reply-rules.jsonl"),
           "utf8",
         ).trim(),
       ),
@@ -232,7 +255,7 @@ describe("enforce-reply-language", () => {
     summary: "Exempted agx worker sessions from the reply-language Stop hook.",
     changes: [
       {
-        path: "agents/claude/hooks/enforce-reply-language.ts",
+        path: "agents/claude/hooks/enforce-reply-rules.ts",
         what: "allow when AGX_RUN_ID is non-empty",
       },
     ],
@@ -258,7 +281,7 @@ describe("enforce-reply-language", () => {
     expect(
       parseJson(
         readFileSync(
-          join(home, ".local/state/claude-hooks/reply-language.jsonl"),
+          join(home, ".local/state/claude-hooks/reply-rules.jsonl"),
           "utf8",
         ).trim(),
       ),
@@ -298,7 +321,7 @@ describe("enforce-reply-language", () => {
       JSON.stringify({
         decision: "block",
         reason:
-          "[dotfiles:reply-language] 直前の返答が日本語中心ではありません。日本語で書き直してください（コードや識別子は原文のままで構いません）。",
+          "[dotfiles:reply-rules] 直前の返答が日本語中心ではありません。日本語で書き直してください（コードや識別子は原文のままで構いません）。",
       }),
     );
     expect(result.stderr).toBe("");

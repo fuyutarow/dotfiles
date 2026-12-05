@@ -1,22 +1,21 @@
 import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
 import { hookJson, hookStderr } from "#hooks/lib.ts";
-// Stop hook: enforce the user's Japanese reply preference against the final assistant message.
+// Claude Stop hook: select the final assistant message once and run the shared reply rules
+// (agents/hooks/reply-rules.ts) over it; a broken rule blocks with one reason naming them all.
 // Safety: FAIL OPEN on every hook error (including unreadable/malformed transcripts), with one
-// stderr line explaining the failure. A broken language check must never trap a session.
+// stderr line explaining the failure. A broken check must never trap a session.
 
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { arr, at, parseJson, str, strAt } from "@dotfiles/hooks/narrow.ts";
 import {
-  classifyJapanesePrimary,
-  JAPANESE_REPLY_BLOCK_REASON,
+  checkReply,
   requiredReplyLanguage,
-  type JapaneseClassification,
-} from "@dotfiles/hooks/reply-language.ts";
+} from "@dotfiles/hooks/reply-rules.ts";
 
 function stderrLine(reason: string): void {
-  hookStderr(`enforce-reply-language: ${reason.replaceAll(/\s+/gu, " ")}\n`);
+  hookStderr(`enforce-reply-rules: ${reason.replaceAll(/\s+/gu, " ")}\n`);
 }
 
 type DecisionAudit = {
@@ -26,12 +25,42 @@ type DecisionAudit = {
   transcript_path?: string | undefined;
   stop_hook_active?: boolean;
   language?: string | undefined;
+  /** Why the language rule is off, when it is. */
+  language_rule_off?: string;
   text_source?: "last_assistant_message" | "transcript";
   message_chars?: number;
-  classifier_outcome?: JapaneseClassification["outcome"];
-  classifier_reason?: JapaneseClassification["reason"];
-  classifier_scope?: JapaneseClassification["scope"];
+  /** The rules' audit fields (the language classifier's outcome, reason and scope). */
+  rules?: Readonly<Record<string, string>>;
 };
+
+/** The language the reply must be in, or undefined (recorded in audit) when the rule is off. */
+async function requiredLanguage(
+  audit: DecisionAudit,
+): Promise<string | undefined> {
+  const settingsFile = Bun.file(audit.settings_path);
+  if (!(await settingsFile.exists())) {
+    audit.language_rule_off = "missing_settings";
+    return undefined;
+  }
+  const settings = parseJson(await settingsFile.text());
+  if (settings === undefined) {
+    stderrLine("language rule off: malformed ~/.claude/settings.json");
+    audit.language_rule_off = "malformed_settings";
+    return undefined;
+  }
+  const policy = await requiredReplyLanguage("claude");
+  if (policy instanceof Error) {
+    stderrLine(`language rule off: ${policy.message}`);
+    audit.language_rule_off = "policy_error";
+    return undefined;
+  }
+  audit.language = strAt(settings, "language");
+  if (audit.language !== policy) {
+    audit.language_rule_off = "language_not_japanese";
+    return undefined;
+  }
+  return audit.language;
+}
 
 // Metadata only: distinguish loop guards, HOME/settings mismatches, stale input and errors
 // without persisting the user's response. Logging is best-effort and never changes a decision.
@@ -46,7 +75,7 @@ async function recordDecision(
       const dir = join(audit.home, ".local", "state", "claude-hooks");
       await mkdir(dir, { recursive: true, mode: 0o700 });
       await appendFile(
-        join(dir, "reply-language.jsonl"),
+        join(dir, "reply-rules.jsonl"),
         `${JSON.stringify({
           at: Temporal.Now.instant().toString(),
           ...audit,
@@ -153,38 +182,16 @@ async function main(audit: DecisionAudit): Promise<number> {
     return recordDecision(audit, "allow", "malformed_payload");
   }
 
-  const settingsFile = Bun.file(audit.settings_path);
-  if (!(await settingsFile.exists()))
-    return recordDecision(audit, "allow", "missing_settings");
-  const settingsText = await settingsFile.text();
-  const settings = parseJson(settingsText);
-  if (settings === undefined) {
-    stderrLine("check failed open: malformed ~/.claude/settings.json");
-    return recordDecision(audit, "allow", "malformed_settings");
-  }
-  const policy = await Result.tryPromise({
-    try: () => requiredReplyLanguage("claude"),
-    catch: (e: unknown) => e,
-  });
-  if (policy.isErr()) {
-    const error = errorMessage(policy.error);
-    stderrLine(`check failed open: ${error}`);
-    return recordDecision(audit, "allow", "policy_error", error);
-  }
-  if (policy.value instanceof Error) {
-    stderrLine(`check failed open: ${policy.value.message}`);
-    return recordDecision(audit, "allow", "policy_error", policy.value.message);
-  }
-  audit.language = strAt(settings, "language");
-  if (audit.language !== policy.value)
-    return recordDecision(audit, "allow", "language_not_japanese");
-
   // agx workers end with a JSON report (summary/changes/checks) that agx parses as the run
-  // result. A Japanese rewrite of that report makes agx fail the run as malformed, so an
-  // agx-dispatched session (non-empty AGX_RUN_ID) is exempt from the reply-language check.
+  // result. A rewrite of that report makes agx fail the run as malformed, so an agx-dispatched
+  // session (non-empty AGX_RUN_ID) is exempt from every reply rule.
   const agxRunId = process.env["AGX_RUN_ID"];
   if (agxRunId !== undefined && agxRunId !== "")
     return recordDecision(audit, "allow", "agx_worker_run");
+
+  // The language rule applies only when settings.json names the declared policy language; a
+  // missing or unreadable setting or policy turns that rule off, never the other rules.
+  const language = await requiredLanguage(audit);
 
   // Keep the Stop response when it contains visible prose, but remove tool_use input strings
   // echoed into it. The transcript supplies typed text blocks when the response is only tool data
@@ -241,17 +248,19 @@ async function main(audit: DecisionAudit): Promise<number> {
     text = responseText ?? "";
   }
   audit.message_chars = text.length;
-  const classification = classifyJapanesePrimary(text);
-  audit.classifier_outcome = classification.outcome;
-  audit.classifier_reason = classification.reason;
-  audit.classifier_scope = classification.scope;
-  if (classification.outcome !== "non-japanese")
-    return recordDecision(audit, "allow", classification.reason);
+  const verdict = checkReply({ text, language });
+  audit.rules = verdict.audit;
+  if (verdict.reason === undefined)
+    return recordDecision(
+      audit,
+      "allow",
+      verdict.audit["classifier_reason"] ?? audit.language_rule_off ?? "pass",
+    );
 
   process.stdout.write(
-    `${hookJson({ decision: "block", reason: JAPANESE_REPLY_BLOCK_REASON })}\n`,
+    `${hookJson({ decision: "block", reason: verdict.reason })}\n`,
   );
-  return recordDecision(audit, "block", classification.reason);
+  return recordDecision(audit, "block", verdict.broken.join(","));
 }
 
 if (import.meta.main) {

@@ -43,10 +43,31 @@ type RuleResult = {
   readonly audit?: Readonly<Record<string, string>>;
 };
 
+/** What a rule sees: the reply, and its prose (the text with code removed, computed once). */
+type RuleInput = Reply & { readonly prose: string };
+
 type ReplyRule = {
   readonly id: string;
-  readonly check: (reply: Reply) => RuleResult;
+  readonly check: (reply: RuleInput) => RuleResult;
 };
+
+// Fenced blocks (closed, or open to the end) and inline code spans: text there is literal source,
+// so the notation rules below do not apply to it.
+const FENCED_CODE =
+  /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*$|(?![\s\S]))/gmu;
+const INLINE_CODE = /(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/gu;
+
+function withoutCode(text: string): string {
+  return text.replaceAll(FENCED_CODE, "").replaceAll(INLINE_CODE, "");
+}
+
+/** A rule that blocks with `reason` when `pattern` matches the reply's prose. */
+function proseRule(id: string, pattern: RegExp, reason: string): ReplyRule {
+  return {
+    id,
+    check: (reply) => (pattern.test(reply.prose) ? { block: reason } : {}),
+  };
+}
 
 const language: ReplyRule = {
   id: "language",
@@ -67,29 +88,30 @@ const language: ReplyRule = {
 export const MATH_DELIMITER_BLOCK_REASON =
   "数式を \\( \\) や \\[ \\] で囲んでいます。インラインの数式は $…$、別行の数式は $$…$$ に書き直してください（コードの中は対象外です）。";
 
-// Fenced blocks (closed, or open to the end) and inline code spans: math there is literal source.
-const FENCED_CODE =
-  /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*$|(?![\s\S]))/gmu;
-const INLINE_CODE = /(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/gu;
-// A \( … \) or \[ … \] pair outside code. A doubled backslash is TeX's line break (`\\[4pt]`
-// inside $$ … $$), not a delimiter.
-const BACKSLASH_MATH =
-  /(?<!\\)\\\((?:[^\\]|\\(?!\)))*?\\\)|(?<!\\)\\\[(?:[^\\]|\\(?!\]))*?\\\]/u;
+// A \( … \) or \[ … \] pair. A doubled backslash is TeX's line break (`\\[4pt]` inside
+// $$ … $$), not a delimiter.
+const mathDelimiters = proseRule(
+  "math-delimiters",
+  /(?<!\\)\\\((?:[^\\]|\\(?!\)))*?\\\)|(?<!\\)\\\[(?:[^\\]|\\(?!\]))*?\\\]/u,
+  MATH_DELIMITER_BLOCK_REASON,
+);
 
-/** Whether the reply writes math with \( \) or \[ \] instead of $ and $$. */
-export function usesBackslashMath(text: string): boolean {
-  return BACKSLASH_MATH.test(
-    text.replaceAll(FENCED_CODE, "").replaceAll(INLINE_CODE, ""),
-  );
-}
+export const CIRCLED_NUMBER_BLOCK_REASON =
+  "丸数字（①、②、❶ など）は端末で崩れて表示されます。(1)、(2) のように括弧の数字に書き直してください（コードの中は対象外です）。";
 
-const mathDelimiters: ReplyRule = {
-  id: "math-delimiters",
-  check: (reply) =>
-    usesBackslashMath(reply.text) ? { block: MATH_DELIMITER_BLOCK_REASON } : {},
-};
+// Circled, negative circled and double-circled digits/numbers: ①–⑳ U+2460–2473, ⓪ and ⓫–⓿
+// U+24EA–24FF, ❶–➓ U+2776–2793, ㉑–㉟ U+3251–325F, ㊱–㊿ U+32B1–32BF.
+const circledNumbers = proseRule(
+  "circled-numbers",
+  /[①-⑳⓪-⓿❶-➓㉑-㉟㊱-㊿]/u,
+  CIRCLED_NUMBER_BLOCK_REASON,
+);
 
-const REPLY_RULES: readonly ReplyRule[] = [language, mathDelimiters];
+const REPLY_RULES: readonly ReplyRule[] = [
+  language,
+  mathDelimiters,
+  circledNumbers,
+];
 
 type ReplyVerdict = {
   /** The ids of the broken rules, in REPLY_RULES order; empty when the reply passes. */
@@ -104,8 +126,9 @@ export function checkReply(reply: Reply): ReplyVerdict {
   const broken: string[] = [];
   const reasons: string[] = [];
   const audit: Record<string, string> = {};
+  const input = { ...reply, prose: withoutCode(reply.text) };
   for (const rule of REPLY_RULES) {
-    const result = rule.check(reply);
+    const result = rule.check(input);
     Object.assign(audit, result.audit);
     if (result.block === undefined) continue;
     broken.push(rule.id);

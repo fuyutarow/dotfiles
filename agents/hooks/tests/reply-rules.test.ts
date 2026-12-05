@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import {
   checkReply,
+  CIRCLED_NUMBER_BLOCK_REASON,
   JAPANESE_REPLY_BLOCK_REASON,
   MATH_DELIMITER_BLOCK_REASON,
-  usesBackslashMath,
 } from "#root/reply-rules.ts";
+
+/** The rules a reply breaks when no reply language is required. */
+const broken = (text: string) =>
+  checkReply({ text, language: undefined }).broken;
 
 describe("math-delimiters", () => {
   test.each([
@@ -13,7 +17,7 @@ describe("math-delimiters", () => {
     "\\(m\\) は見た回数です。",
     "前置き \\(\\alpha=\\tfrac12\\) のとき",
   ])("backslash delimiters outside code are flagged: %#", (text) => {
-    expect(usesBackslashMath(text)).toBe(true);
+    expect(broken(text)).toEqual(["math-delimiters"]);
   });
 
   test.each([
@@ -28,7 +32,30 @@ describe("math-delimiters", () => {
     "正規表現 \\( だけを書いた行",
     "数式はありません。",
   ])("dollar math, code and plain prose pass: %#", (text) => {
-    expect(usesBackslashMath(text)).toBe(false);
+    expect(broken(text)).toEqual([]);
+  });
+});
+
+describe("circled-numbers", () => {
+  test.each([
+    // The 2026-12-07 reply that asked for this rule.
+    "は①で、②は < これやめさせて。",
+    "⑳ 番目",
+    "❶ と ➓",
+    "⓪ から ⓿",
+    "㉑ と ㊿",
+  ])("circled numbers outside code are flagged: %#", (text) => {
+    expect(broken(text)).toEqual(["circled-numbers"]);
+  });
+
+  test.each([
+    "(1)、(2) のように書きます。",
+    "1. 箇条書き\n2. 二つ目",
+    "記号 ○ と ● と ◎ は数字ではありません。",
+    "引用 `①` はコードです。",
+    "```\n② を含む出力\n```",
+  ])("parenthesized numbers, circle symbols and code pass: %#", (text) => {
+    expect(broken(text)).toEqual([]);
   });
 });
 
@@ -45,12 +72,20 @@ describe("checkReply", () => {
 
   test("every broken rule is named in one reason, in rule order", () => {
     const verdict = checkReply({
-      text: "The gain is \\(\\ln 2\\) nats for one observation, as computed above.",
+      text: "① The gain is \\(\\ln 2\\) nats for one observation, as computed above.",
       language: "japanese",
     });
-    expect(verdict.broken).toEqual(["language", "math-delimiters"]);
+    expect(verdict.broken).toEqual([
+      "language",
+      "math-delimiters",
+      "circled-numbers",
+    ]);
     expect(verdict.reason).toBe(
-      `${JAPANESE_REPLY_BLOCK_REASON}\n${MATH_DELIMITER_BLOCK_REASON}`,
+      [
+        JAPANESE_REPLY_BLOCK_REASON,
+        MATH_DELIMITER_BLOCK_REASON,
+        CIRCLED_NUMBER_BLOCK_REASON,
+      ].join("\n"),
     );
   });
 

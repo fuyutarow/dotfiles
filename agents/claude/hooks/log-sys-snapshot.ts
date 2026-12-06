@@ -23,9 +23,12 @@ import {
 // it, so a tool call never pays for a sample. A reading older than STALE_MS is not shown — it
 // would be a claim about a moment it does not describe.
 //
-// Cadence: at most once per MIN_GAP_MS per session, Stop and PostToolUse alike. Stop is not
-// exempt: a Stop hook that blocks, or a background task that re-invokes the session, makes
-// several Stops a minute, and each used to print a line.
+// Cadence, per session: a Stop line at most once per STOP_GAP_MS, a PostToolUse line at most once
+// per TOOL_GAP_MS after the last line of either kind. Stop is not exempt: a Stop hook that blocks,
+// or a background task that re-invokes the session, makes several Stops a minute. PostToolUse is
+// sparser: Claude Code folds a run of tool calls into one group and stacks their hook messages, so
+// a line a minute during a long turn read as one hook firing many times at once (2026-12-07: five
+// lines in 07:32-07:40 under one group).
 //
 // Fail-open: this is a log, never a gate. Any problem -> exit 0 with no output.
 
@@ -46,7 +49,8 @@ const STALE_MS = 120_000;
 const RST = "\u001B[0m";
 const DIM = "\u001B[2m";
 const SEP = ` ${DIM}|${RST} `; // the statusline's own separator
-const MIN_GAP_MS = 60_000;
+const STOP_GAP_MS = 60_000;
+const TOOL_GAP_MS = 10 * 60_000;
 const CLAIM_STALE_MS = 10_000;
 
 const unavailable = (value: unknown) =>
@@ -150,7 +154,7 @@ async function main(): Promise<void> {
     catch: (e: unknown) => e,
   });
   const lastAt = last.isOk() && Number.isFinite(last.value) ? last.value : 0;
-  if (now - lastAt < MIN_GAP_MS) return;
+  if (now - lastAt < (event === "Stop" ? STOP_GAP_MS : TOOL_GAP_MS)) return;
 
   // This session's agx runs, last: "Agx: 0 running" or the running/unjudged runs, or n/a (why).
   const runs = await Result.tryPromise({

@@ -204,6 +204,24 @@ describe("log-sys-snapshot", () => {
     }
   });
 
+  // 2026-12-07: a line a minute during a long turn stacked five lines under one tool group.
+  test("two minutes after the last line, a Stop prints but a PostToolUse stays silent", () => {
+    const home = homeWithCache(1_000);
+    const stateDir = join(home, ".cache", "claude", "sys-log");
+    const lastLineAt = (msAgo: number) => {
+      mkdirSync(stateDir, { recursive: true });
+      writeFileSync(
+        join(stateDir, "s1.last"),
+        `${Temporal.Now.instant().epochMilliseconds - msAgo}\n`,
+      );
+    };
+    lastLineAt(2 * 60_000);
+    expect(fire(home, "PostToolUse", true).stdout.trim()).toBe("");
+    expect(fire(home, "Stop", true).stdout).toContain(LINE);
+    lastLineAt(11 * 60_000);
+    expect(fire(home, "PostToolUse", true).stdout).toContain(LINE);
+  });
+
   // 2026-12-05: four parallel Reads printed four identical lines; their hooks raced the state file.
   test("hooks fired together by parallel tool calls print one line", async () => {
     const home = homeWithCache(1_000);

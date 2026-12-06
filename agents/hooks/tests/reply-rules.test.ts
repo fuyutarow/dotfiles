@@ -89,6 +89,16 @@ describe("checkReply", () => {
     );
   });
 
+  test.each([
+    JAPANESE_REPLY_BLOCK_REASON,
+    MATH_DELIMITER_BLOCK_REASON,
+    CIRCLED_NUMBER_BLOCK_REASON,
+  ])("a block reason quoted in a reply breaks no rule: %#", (reason) => {
+    expect(checkReply({ text: reason, language: "japanese" }).broken).toEqual(
+      [],
+    );
+  });
+
   test("with no required language, only the other rules run", () => {
     const verdict = checkReply({
       text: "The gain is \\(\\ln 2\\) nats.",

@@ -86,7 +86,7 @@ const language: ReplyRule = {
 };
 
 export const MATH_DELIMITER_BLOCK_REASON =
-  "数式を \\( \\) や \\[ \\] で囲んでいます。インラインの数式は $…$、別行の数式は $$…$$ に書き直してください（コードの中は対象外です）。";
+  "数式を `\\(` `\\)` や `\\[` `\\]` で囲んでいます。インラインの数式は `$…$`、別行の数式は `$$…$$` に書き直してください（コードの中は対象外です）。";
 
 // A \( … \) or \[ … \] pair. A doubled backslash is TeX's line break (`\\[4pt]` inside
 // $$ … $$), not a delimiter.
@@ -97,7 +97,7 @@ const mathDelimiters = proseRule(
 );
 
 export const CIRCLED_NUMBER_BLOCK_REASON =
-  "丸数字（①、②、❶ など）は端末で崩れて表示されます。(1)、(2) のように括弧の数字に書き直してください（コードの中は対象外です）。";
+  "丸で囲んだ数字は端末で崩れて表示されます。(1)、(2) のように括弧の数字に書き直してください（コードの中は対象外です）。";
 
 // Circled, negative circled and double-circled digits/numbers: ①–⑳ U+2460–2473, ⓪ and ⓫–⓿
 // U+24EA–24FF, ❶–➓ U+2776–2793, ㉑–㉟ U+3251–325F, ㊱–㊿ U+32B1–32BF.

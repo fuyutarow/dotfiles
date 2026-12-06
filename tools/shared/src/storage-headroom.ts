@@ -562,6 +562,7 @@ const READ_ONLY_RULES: ReadonlyMap<string, ArgRule> = new Map<string, ArgRule>([
   // Read, filter or print; none opens a file for writing.
   ...[
     "df",
+    "duf",
     "du",
     "dust",
     "ls",

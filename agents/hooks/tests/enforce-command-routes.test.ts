@@ -53,3 +53,11 @@ test("the installed hook denies pdftotext with the pdf-oxide route and passes pd
   const allowed = run("pdf-oxide text paper.pdf");
   expect(allowed).toMatchObject({ code: 0, stdout: "" });
 });
+
+test("the installed hook denies df with the duf route and passes duf and dust", () => {
+  const denied = run("df -h / /mnt/c");
+  expect(denied.stdout).toContain('"permissionDecision":"deny"');
+  expect(denied.stdout).toContain("duf --json");
+  for (const command of ["duf /", "dust -d 1 /tmp"])
+    expect(run(command)).toMatchObject({ code: 0, stdout: "" });
+});

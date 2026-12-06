@@ -294,6 +294,7 @@ test("the queue never changes the verdict: a failing systemctl still allows", ()
 test.each([
   "cat /proc/1/cmdline | tr '\\0' ' '",
   "cd /home/x && df -h /",
+  "duf /",
   "ps -o pid,etime,args -p 1",
   "jq -c . ~/.claude/settings.json",
   "while [ -d /proc/1 ]; do sleep 5; done; df -h /",

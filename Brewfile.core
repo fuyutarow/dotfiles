@@ -58,6 +58,7 @@ brew "jj"           # Jujutsu (config: jj/)
 brew "direnv"
 brew "fzf"
 brew "dust"         # better du (du2)
+brew "duf"          # better df; the command-routes hook sends agent df here
 brew "procs"        # better ps
 brew "gping"        # ping with a graph
 brew "sd"           # sed replacement

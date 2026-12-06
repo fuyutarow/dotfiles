@@ -499,6 +499,7 @@ function launcherByText(
 
 const READ_ONLY = new Set([
   "df",
+  "duf",
   "du",
   "dust",
   "ls",
@@ -1146,7 +1147,7 @@ export async function decide(payload: unknown): Promise<Verdict> {
 }
 
 const ALLOWLIST =
-  "Allowlist: cleanup: disk-reclaim, storage-headroom, mise run reclaim*, m reclaim*, jj workspace forget, jj abandon; read-only: df, du, dust, ls, cat, head, tail, rr, jj st, jj log, jj workspace list.";
+  "Allowlist: cleanup: disk-reclaim, storage-headroom, mise run reclaim*, m reclaim*, jj workspace forget, jj abandon; read-only: df, duf, du, dust, ls, cat, head, tail, rr, jj st, jj log, jj workspace list.";
 
 async function denyLowSpace(
   drives: Array<{

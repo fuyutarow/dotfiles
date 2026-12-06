@@ -187,6 +187,7 @@ describe("read-only Bash is decided by effect", () => {
   test.each([
     "cat /proc/1/cmdline | tr '\\0' ' '",
     "cd /home/x && df -h /",
+    "duf --json",
     "while [ -d /proc/1 ]; do sleep 5; done; df -h /",
     "ps -o pid,etime,args -p 1",
     "jq -c . ~/.claude/settings.json",

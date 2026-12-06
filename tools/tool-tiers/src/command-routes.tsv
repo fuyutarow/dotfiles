@@ -7,3 +7,5 @@ pdftotext	pdf-oxide text <file>   (Markdown: pdf-oxide markdown <file> -o out.md
 pdfinfo	pdf-oxide info <file>
 pdfimages	pdf-oxide images <file>
 pdftoppm	pdf-oxide render <file> -o page.png
+# Disk free (owner choice 2026-12-08): duf, not df. Same statfs data, grouped and sortable.
+df	duf   (one mount: duf /; machine-readable: duf --json; sort: duf --sort usage)

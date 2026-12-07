@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   commandFromWrapper,
+  UNRECOGNIZED_WRAPPER,
   compactCommand,
   scanShells,
   shellLines,
@@ -235,7 +236,34 @@ test("wrapper argv yields the user's command; the wrapper text is stripped", () 
     commandFromWrapper(
       "/usr/bin/zsh -c source /home/x/shell-snapshots/s.sh && eval 'sleep 1'",
     ),
-  ).toBeUndefined();
+  ).toBe(UNRECOGNIZED_WRAPPER);
+});
+
+// The wrapper Claude Code wrote from 2026-12 (observed on pid 25768, 2026-12-08): a `'eval' 'case …'`
+// LD_LIBRARY_PATH prelude, '"'"' quoting, and no `< /dev/null` before the tail.
+const wrapperArgv2612 = (quoted: string) =>
+  `/usr/bin/zsh -c source /home/fuyu/.claude/shell-snapshots/snapshot-zsh-1-x.sh 2>/dev/null || true && { 'eval' 'case ":\${LD_LIBRARY_PATH:-/}:" in *) :;; esac' 2>/dev/null || :; } && eval '${quoted}' && pwd -P >| /tmp/claude-0d60-cwd`;
+
+test("the 2026-12 wrapper yields its command, unquoted", () => {
+  expect(
+    commandFromWrapper(
+      wrapperArgv2612(
+        `for i in 1 2; do cut -d'"'"' '"'"' -f1 /proc/loadavg; done`,
+      ),
+    ),
+  ).toBe("for i in 1 2; do cut -d' ' -f1 /proc/loadavg; done");
+});
+
+test("an unrecognized wrapper is shown as such, not as a row without a command", () => {
+  const line = shellLines(
+    {
+      kind: "known",
+      rows: [{ id: "abc", seconds: 5, commandUnrecognized: true }],
+    },
+    120,
+  );
+  expect(line).toContain("$ ");
+  expect(line).toContain("(Claude Code wrapper not recognized)");
 });
 
 test("a readable wrapper labels its row; a plain holder keeps the task id", async () => {

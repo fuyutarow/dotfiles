@@ -276,3 +276,10 @@ describe("Claude auto-compact window", () => {
     ).toBeUndefined();
   });
 });
+
+test("the stdin payload's transcript_path reaches the session, so shell rows get descriptions", async () => {
+  const transcript = join(directory, "shells-transcript.jsonl");
+  writeFileSync(transcript, "");
+  const parsed = await parse("{}", "claude-sonnet-5-5", 200_000, transcript);
+  expect(parsed?.transcriptPath).toBe(transcript);
+});

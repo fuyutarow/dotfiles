@@ -1,7 +1,7 @@
 import { opendir, open, readlink, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
-import { DIM, RST } from "#src/ansi.ts";
+import { DIM, pctColor, roles, RST } from "#src/ansi.ts";
 import { padDisplay, truncateDisplay } from "#src/dispatch-display.ts";
 import { dur } from "#src/jobs.ts";
 import { jsonOf, z } from "#src/zod.ts";
@@ -16,8 +16,10 @@ const DEFAULT_COLUMNS = 80;
 const SHELL_STATE_CELLS = 10;
 /** Cells of " │ working · $ " between a shell row's prefix and its command. */
 const SHELL_ACTIVITY_CELLS = 15;
-const EVAL_OPEN = "eval '";
-const WRAPPER_TAIL = "' < /dev/null && pwd -P >|";
+const EVAL_OPEN = "&& eval '";
+// The wrapper's tail after the quoted command. Claude Code dropped the stdin redirect in 2026-12
+// (`' < /dev/null && pwd -P >|` became `' && pwd -P >|`); both forms are read.
+const WRAPPER_TAIL = /' (?:< \/dev\/null )?&& pwd -P >\|/gu;
 const TASK_FILE = /^[a-zA-Z0-9-]+\.output$/u;
 /** Bytes read from the end of the session transcript to find shell descriptions. */
 const TRANSCRIPT_TAIL = 8 * 1024 * 1024;
@@ -33,8 +35,14 @@ export type ShellRow = {
   id: string;
   seconds: number;
   command?: string;
+  /** A Claude Code wrapper whose shape this parser does not know: shown, never dropped. */
+  commandUnrecognized?: true;
   description?: string;
 };
+
+/** A Claude Code wrapper argv whose command could not be located. */
+export const UNRECOGNIZED_WRAPPER = Symbol("unrecognized Claude Code wrapper");
+type WrapperCommand = string | typeof UNRECOGNIZED_WRAPPER;
 /** `reason` names the check that failed; it is printed after `shells: unknown`. */
 export type ShellScan =
   | { kind: "known"; rows: ShellRow[] }
@@ -99,18 +107,26 @@ function skippable(error: unknown, where: string): Verdict {
 /**
  * The command a Claude Code shell runs, from the argv of its wrapper process:
  * `/usr/bin/zsh -c source …/shell-snapshots/… && … && eval '<cmd>' < /dev/null && pwd -P >| …`.
- * Undefined for any other argv, or when the wrapper's tail is not in the bounded read.
+ * Undefined for an argv that is not a Claude Code wrapper (no shell snapshot). A wrapper whose
+ * command cannot be located (a new wrapper shape, or a tail past the bounded read) is
+ * UNRECOGNIZED_WRAPPER, so the row says so instead of silently losing its command.
  */
-export function commandFromWrapper(argv: string): string | undefined {
+export function commandFromWrapper(argv: string): WrapperCommand | undefined {
   if (!argv.includes("/shell-snapshots/")) return undefined;
   const start = argv.indexOf(EVAL_OPEN);
-  const end = argv.lastIndexOf(WRAPPER_TAIL);
-  if (start < 0 || end < start + EVAL_OPEN.length) return undefined;
-  return argv.slice(start + EVAL_OPEN.length, end).replaceAll("'\\''", "'");
+  const end = [...argv.matchAll(WRAPPER_TAIL)].at(-1)?.index ?? -1;
+  if (start < 0 || end < start + EVAL_OPEN.length) return UNRECOGNIZED_WRAPPER;
+  // A single quote inside the eval'd command: '\'' (older) or '"'"' (2026-12).
+  return argv
+    .slice(start + EVAL_OPEN.length, end)
+    .replaceAll("'\\''", "'")
+    .replaceAll(`'"'"'`, "'");
 }
 
 /** A holder's command line, bounded. Unreadable means no command, never an unknown scan. */
-async function wrapperCommand(base: string): Promise<string | undefined> {
+async function wrapperCommand(
+  base: string,
+): Promise<WrapperCommand | undefined> {
   const opened = await settle(open(join(base, "cmdline"), "r"));
   if (!opened.ok) return undefined;
   await using handle = opened.value;
@@ -132,7 +148,7 @@ async function inspectFd(
   base: string,
   fd: string,
   taskDir: string,
-  found: Map<string, string | undefined>,
+  found: Map<string, WrapperCommand | undefined>,
 ): Promise<Verdict> {
   const where = `pid ${pid} fd ${fd}`;
   const target = await settle(readlink(join(base, "fd", fd)));
@@ -165,7 +181,7 @@ async function scanProcess(
   proc: string,
   uid: number,
   taskDir: string,
-  found: Map<string, string | undefined>,
+  found: Map<string, WrapperCommand | undefined>,
 ): Promise<Verdict> {
   const base = join(proc, pid);
   const owner = await settle(stat(base));
@@ -188,7 +204,7 @@ async function scanProcess(
 async function rowOf(
   taskDir: string,
   name: string,
-  command: string | undefined,
+  command: WrapperCommand | undefined,
   now: number,
 ): Promise<{ ok: true; row?: ShellRow } | { ok: false; reason: string }> {
   const stated = await settle(stat(join(taskDir, name)));
@@ -203,7 +219,8 @@ async function rowOf(
     id: name.slice(0, -7),
     seconds: Math.floor((now - birth) / 1000),
   };
-  if (command !== undefined) row.command = command;
+  if (command === UNRECOGNIZED_WRAPPER) row.commandUnrecognized = true;
+  else if (command !== undefined) row.command = command;
   return { ok: true, row };
 }
 
@@ -340,7 +357,7 @@ export async function scanShells(
     if (listed.value === undefined)
       return unknown(`/proc has more than ${PID_LIMIT} entries`);
     const pids = listed.value.filter((name) => /^\d+$/u.test(name));
-    const found = new Map<string, string | undefined>();
+    const found = new Map<string, WrapperCommand | undefined>();
     for (let offset = 0; offset < pids.length; offset += 32) {
       const verdicts = await Promise.all(
         pids
@@ -467,6 +484,8 @@ export function shellLines(scan: ShellScan, columns?: number): string {
       const room = width - Bun.stringWidth(prefix);
       if (room < SHELL_STATE_CELLS) return prefix;
       const lead = `${prefix} ${DIM}│${RST} ${DIM}working${RST}`;
+      if (row.commandUnrecognized === true)
+        return `${prefix} ${DIM}│${RST} ${DIM}working ·${RST} $ ${roles.value("?", pctColor(70))} ${roles.secondary("(Claude Code wrapper not recognized)")}`;
       if (row.command === undefined) return lead;
       const command = compactCommand(row.command, room - SHELL_ACTIVITY_CELLS);
       return command === undefined

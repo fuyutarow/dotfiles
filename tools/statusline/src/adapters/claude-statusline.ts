@@ -159,6 +159,7 @@ export const ClaudeStatuslineInputSchema = z
         : undefined,
     sessionId: input.session_id,
     sessionName: input.session_name,
+    transcriptPath: input.transcript_path,
     model:
       input.model === undefined
         ? undefined

@@ -82,8 +82,16 @@ const TmpSchema = z.union([
       freeG: z.number(),
       totalG: z.number(),
       inodeUsedPct: z.number().optional(),
+      // The gate's [tmp] lines travel with the reading; dropping them here greyed every /tmp row.
+      policy: z
+        .object({ inode_warn_pct: z.number(), inode_deny_pct: z.number() })
+        .optional(),
     })
-    .transform((v) => ({ ...v, inodeUsedPct: v.inodeUsedPct })),
+    .transform(({ policy, ...v }) =>
+      policy === undefined
+        ? { ...v, inodeUsedPct: v.inodeUsedPct }
+        : { ...v, inodeUsedPct: v.inodeUsedPct, policy },
+    ),
 ]);
 const IdentitySchema = z.lazy(() =>
   z

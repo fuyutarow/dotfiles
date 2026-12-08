@@ -95,7 +95,8 @@ const defaults = (): Options => ({
 const read = (path: string) => readFile(path, "utf8");
 const optional = (path: string) => read(path).catch(() => "");
 export function vendorOf(args: string[]): Vendor | undefined {
-  const first = basename(args[0] ?? "");
+  // Claude Code's background sessions rewrite argv[0] to "claude bg-spare": judge its first word.
+  const first = basename((args[0] ?? "").split(" ")[0] ?? "");
   const executable = /^(node|bun)$/u.test(first)
     ? basename(args[1] ?? "")
     : first;

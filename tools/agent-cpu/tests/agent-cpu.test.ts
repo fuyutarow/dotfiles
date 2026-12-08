@@ -11,7 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { produce, run, type Options } from "#src/agent-cpu.ts";
+import { produce, run, vendorOf, type Options } from "#src/agent-cpu.ts";
 import { deployMacStatusline } from "@dotfiles/scripts/link-dots.ts";
 
 const id = "12345678-1234-4234-8234-123456789abc";
@@ -386,4 +386,12 @@ test("macOS deploy bootstraps the declared agent-cpu plist", async () => {
     "bootstrap",
   ]);
   expect(calls[2]?.[2]).toBe(plist);
+});
+
+test("a background Claude session whose argv[0] reads 'claude bg-spare' is a claude agent", () => {
+  expect(vendorOf(["claude bg-spare", "--bg-spare", "/tmp/x.sock"])).toBe(
+    "claude",
+  );
+  expect(vendorOf(["claude"])).toBe("claude");
+  expect(vendorOf(["clauder bg-spare"])).toBeUndefined();
 });

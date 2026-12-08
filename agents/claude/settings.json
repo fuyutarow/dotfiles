@@ -295,7 +295,7 @@
   "statusLine": {
     "type": "command",
     "command": "~/.bun/bin/statusline --session stdin",
-    "refreshInterval": 5
+    "refreshInterval": 30
   },
   "enabledPlugins": {
     "frontend-design@claude-plugins-official": false,

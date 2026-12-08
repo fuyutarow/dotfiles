@@ -101,6 +101,8 @@ export interface TmpReading {
   freeG: number;
   totalG: number;
   inodeUsedPct: number | undefined; // undefined: this filesystem reports no inode count
+  /** The gate's /tmp lines from [tmp]; undefined when the config is unreadable (shown uncoloured). */
+  policy?: { inode_warn_pct: number; inode_deny_pct: number };
 }
 // A statfs failure, or counts that cannot be a filesystem, is a miss that names itself, never a throw.
 export type TmpEntry = TmpReading | DiskMiss;
@@ -194,7 +196,13 @@ export async function tmpReadingsAsync(
         (counts.isErr() || counts.value.type !== 0x01021994)
       )
         return [];
-      return [tmpEntry(counts, path === TMP_PATH ? "tmp" : `tmp ${path}`)];
+      const entry = tmpEntry(counts, path === TMP_PATH ? "tmp" : `tmp ${path}`);
+      const policy = parsed.success ? parsed.data.tmp : undefined;
+      return [
+        entry.kind === "reading" && policy !== undefined
+          ? { ...entry, policy }
+          : entry,
+      ];
     }),
   );
   return entries.flat();
@@ -203,6 +211,9 @@ export async function tmpReadingsAsync(
 // err = the drive list itself could not be read, so WHICH disks to show is unknown.
 // Only the keys this file reads; the gate's own keys (label, stop_gib, ...) are not its business.
 export const StorageConfigSchema = z.object({
+  tmp: z
+    .object({ inode_warn_pct: z.number(), inode_deny_pct: z.number() })
+    .optional(),
   drive: z
     .record(
       z.string(),

@@ -3,20 +3,17 @@ import { statfs } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
-import {
-  ESC,
-  TMP_INODE_DENY_PCT,
-  TMP_INODE_WARN_PCT,
-  tmpInodeColor,
-} from "#src/ansi.ts";
+import { ESC, GREY39, tmpInodeColor } from "#src/ansi.ts";
 import { tmpEntry, tmpReadingsAsync, type StatFsCounts } from "#src/storage.ts";
 import { tmpSegment } from "#src/storage-display.ts";
 import { sysSegment } from "#src/host-display.ts";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
-import {
-  TMP_INODE_WARN_PCT as hookWarn,
-  TMP_INODE_DENY_PCT as hookDeny,
-} from "@dotfiles/storage-headroom/src/decision.ts";
+import { loadStorageHeadroom } from "@dotfiles/shared/src/storage-headroom.ts";
+
+const REAL_CONFIG = join(
+  import.meta.dir,
+  "../../../agents/hooks/storage-headroom.toml",
+);
 
 const GiB = 1024 ** 3;
 const BSIZE = 4096;
@@ -33,7 +30,13 @@ function fixture(freeGiB: number, ffree: number): StatFsCounts {
     ffree,
   };
 }
-const read = (counts: StatFsCounts) => tmpEntry(Result.ok(counts));
+// A reading as tmpReadingsAsync returns it: with the gate's [tmp] lines attached.
+const read = (counts: StatFsCounts) => {
+  const entry = tmpEntry(Result.ok(counts));
+  return entry.kind === "reading"
+    ? { ...entry, policy: { inode_warn_pct: 85, inode_deny_pct: 95 } }
+    : entry;
+};
 
 describe("tmp reading", () => {
   test("bytes and inodes render as free amounts", () => {
@@ -98,21 +101,36 @@ describe("tmp reading", () => {
 });
 
 describe("tmp inode colour", () => {
+  const policy = { inode_warn_pct: 85, inode_deny_pct: 95 };
   test.each([
     [0, "38;5;71"],
-    [TMP_INODE_WARN_PCT - 0.0001, "38;5;71"],
-    [TMP_INODE_WARN_PCT, "38;5;178"],
-    [TMP_INODE_DENY_PCT - 0.0001, "38;5;178"],
-    [TMP_INODE_DENY_PCT, "38;5;167"],
+    [84.9999, "38;5;71"],
+    [85, "38;5;178"],
+    [94.9999, "38;5;178"],
+    [95, "38;5;167"],
     [100, "38;5;167"],
   ])("inode use %d colours %s", (used, color) => {
-    expect(tmpInodeColor(used)).toBe(color);
+    expect(tmpInodeColor(used, policy)).toBe(color);
   });
-  test("the warn and deny lines are the hook's 85 and 95", () => {
-    expect([TMP_INODE_WARN_PCT, TMP_INODE_DENY_PCT]).toEqual([
-      hookWarn,
-      hookDeny,
-    ]);
+  test("without the gate's lines no warn or deny colour is claimed", () => {
+    expect(tmpInodeColor(99, undefined)).toBe(GREY39);
+  });
+  test("the lines come from [tmp] in the one storage-headroom.toml the gate also reads", async () => {
+    const declared = loadStorageHeadroom(REAL_CONFIG).tmp;
+    expect(declared).toBeDefined();
+    const [entry] = await tmpReadingsAsync(REAL_CONFIG, () =>
+      Promise.resolve({
+        bsize: 4096,
+        blocks: 1000,
+        bavail: 900,
+        files: 1000,
+        ffree: 900,
+        type: 0x01021994,
+      }),
+    );
+    expect(entry?.kind === "reading" ? entry.policy : undefined).toEqual(
+      declared,
+    );
   });
 });
 

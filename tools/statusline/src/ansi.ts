@@ -10,8 +10,6 @@ import {
 
 // Presentation thresholds mirror the storage gate; tmp-headroom.test.ts enforces parity.
 // Importing that executable gate here loads its shell parser on every statusline render.
-export const TMP_INODE_WARN_PCT = 85;
-export const TMP_INODE_DENY_PCT = 95;
 
 export const ESC = "\u001B";
 export const RST = `${ESC}[0m`;
@@ -109,10 +107,14 @@ export function diskFreeColor(freePercent: number | undefined): string {
   if (freePercent < 20) return "38;5;178";
   return "38;5;71";
 }
-// Use the hook's thresholds directly, independently of the recoverer's reclaim trigger.
-export function tmpInodeColor(usedPercent: number): string {
-  if (usedPercent >= TMP_INODE_DENY_PCT) return "38;5;167";
-  if (usedPercent >= TMP_INODE_WARN_PCT) return "38;5;178";
+// The gate's own lines, read from [tmp] in storage-headroom.toml; without them no colour is claimed.
+export function tmpInodeColor(
+  usedPercent: number,
+  policy: { inode_warn_pct: number; inode_deny_pct: number } | undefined,
+): string {
+  if (policy === undefined) return GREY39;
+  if (usedPercent >= policy.inode_deny_pct) return "38;5;167";
+  if (usedPercent >= policy.inode_warn_pct) return "38;5;178";
   return "38;5;71";
 }
 // Rate and Sys vocabulary: plain names/windows, threshold-colored values, dim supporting

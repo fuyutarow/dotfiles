@@ -11,11 +11,11 @@ import {
 export function tmpSegment(t: TmpEntry): string {
   if (t.kind === "miss") return naSegment(t.label, t.why);
   const freePercent = t.totalG > 0 ? (t.freeG / t.totalG) * 100 : undefined;
-  const bytes = `${roles.label(t.label)} ${roles.value(`${significant(t.freeG, 3)}GiB`, tmpInodeColor(100 - (freePercent ?? 100)))}${roles.secondary(" free")}`;
+  const bytes = `${roles.label(t.label)} ${roles.value(`${significant(t.freeG, 3)}GiB`, tmpInodeColor(100 - (freePercent ?? 100), t.policy))}${roles.secondary(" free")}`;
   const inodes =
     t.inodeUsedPct === undefined
       ? roles.unavailable("inodes", unavailable("inode count not reported"))
-      : `${roles.label("inodes")} ${roles.value(`${Math.round(100 - t.inodeUsedPct)}%`, tmpInodeColor(t.inodeUsedPct))}${roles.secondary(" free")}`;
+      : `${roles.label("inodes")} ${roles.value(`${Math.round(100 - t.inodeUsedPct)}%`, tmpInodeColor(t.inodeUsedPct, t.policy))}${roles.secondary(" free")}`;
   return `${bytes} ${roles.secondary(MID)} ${inodes}`;
 }
 export function diskSegment(d: DiskEntry): string {

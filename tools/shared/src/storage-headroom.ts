@@ -200,9 +200,43 @@ function parseDrive(name: string, value: unknown, errors: string[]): Drive {
   };
 }
 
-/** Read and validate only schema and [drive.*]; other TOML sections belong to other consumers. */
+/** /tmp inode lines from [tmp]: warn at or above `inode_warn_pct`, refuse at `inode_deny_pct`. */
+export type TmpPolicy = { inode_warn_pct: number; inode_deny_pct: number };
+
+/** [tmp], when present: both lines, known keys only, warn below deny. */
+function parseTmp(raw: unknown, errors: string[]): TmpPolicy | undefined {
+  if (raw === undefined) return undefined;
+  const table = ObjectSchema.safeParse(raw);
+  if (!table.success) {
+    errors.push("tmp: expected a table with inode_warn_pct and inode_deny_pct");
+    return undefined;
+  }
+  const before = errors.length;
+  for (const key of Object.keys(table.data))
+    if (key !== "inode_warn_pct" && key !== "inode_deny_pct")
+      errors.push(`tmp: unknown key '${key}'`);
+  const warn = percent(
+    table.data["inode_warn_pct"],
+    "tmp.inode_warn_pct",
+    errors,
+  );
+  const deny = percent(
+    table.data["inode_deny_pct"],
+    "tmp.inode_deny_pct",
+    errors,
+  );
+  if (errors.length > before) return undefined;
+  if (warn >= deny) {
+    errors.push("tmp.inode_warn_pct: must be below tmp.inode_deny_pct");
+    return undefined;
+  }
+  return { inode_warn_pct: warn, inode_deny_pct: deny };
+}
+
+/** Read and validate schema, [drive.*] and [tmp]; other TOML sections belong to other consumers. */
 export function loadStorageHeadroom(path: string): {
   drives: Drive[];
+  tmp?: TmpPolicy;
   errors: string[];
 } {
   const errors: string[] = [];
@@ -236,7 +270,9 @@ export function loadStorageHeadroom(path: string): {
   const drives = Object.entries(rawDrives).map(([name, drive]) =>
     parseDrive(name, drive, errors),
   );
-  return { drives: errors.length === 0 ? drives : [], errors };
+  const tmp = parseTmp(root["tmp"], errors);
+  if (errors.length > 0) return { drives: [], errors };
+  return tmp === undefined ? { drives, errors } : { drives, tmp, errors };
 }
 
 /** Match the gate's strict-below boundaries. stop_line is reported for recovery policy callers. */

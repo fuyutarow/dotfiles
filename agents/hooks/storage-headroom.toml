@@ -53,6 +53,12 @@ reclaim_cargo_targets = ["~/Workspace/polysearch-rs"]
 rate_red_minutes = 30
 rate_yellow_minutes = 120
 
+# /tmp inode use at which a launch is warned about and refused. The gate and the statusline both
+# read these two lines from here (until 2026-12-09 each hard-coded its own copy).
+[tmp]
+inode_warn_pct = 85
+inode_deny_pct = 95
+
 # Appended to every deny. The agent owns further safe diagnosis if the automatic recovery unit
 # cannot restore the floor; neither global trash purge nor stopping WSL is delegated here.
 # Measured 2026-09-26 on r99: deleting a 145 GB target/ then `fstrim -v /` returned 148 GB to C:

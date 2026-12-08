@@ -36,6 +36,7 @@ import {
   nonEmptyString,
   storageLine as effective,
   type Drive,
+  type TmpPolicy,
 } from "@dotfiles/shared/src/storage-headroom.ts";
 import { readReclaimPlanCache } from "@dotfiles/shared/src/reclaim-plan-cache.ts";
 import {
@@ -74,9 +75,6 @@ const exists = (path: string): Promise<boolean> =>
   );
 
 const GiB = 1024 ** 3;
-// Shared with statusline; configuration migration belongs to capacity-unify.
-export const TMP_INODE_WARN_PCT = 85;
-export const TMP_INODE_DENY_PCT = 95;
 const MAX_SCRATCHPAD_WRITE_BYTES = 64 * 1024;
 const CONFIG_PATH =
   process.env["STORAGE_HEADROOM_CONFIG"] ??
@@ -107,6 +105,7 @@ type Config = {
   launcher: Launcher[];
   budget: Budget[];
   measure: { du_timeout_seconds: number; cache_minutes: number };
+  tmp: TmpPolicy;
 };
 
 // Hand-rolled on purpose: hooks stay zero-dep (writing-bun-scripts BG3), so no schema library.
@@ -315,8 +314,14 @@ function validate(
   raw: unknown,
   loadedDrives: Drive[],
   driveErrors: string[],
+  loadedTmp: TmpPolicy | undefined,
 ): { config: Config | null; errors: string[] } {
   const errors: string[] = [...driveErrors];
+  // No default stands in for the /tmp inode lines: a config without them is refused, naming the fix.
+  if (loadedTmp === undefined && driveErrors.length === 0)
+    errors.push(
+      `tmp: required table missing; add to ${CONFIG_PATH}: [tmp] inode_warn_pct = 85, inode_deny_pct = 95`,
+    );
   const top = obj(raw);
   if (top === undefined)
     return { config: null, errors: ["top level: expected a table"] };
@@ -330,6 +335,7 @@ function validate(
       "launcher",
       "budget",
       "measure",
+      "tmp",
     ],
     "top level",
     errors,
@@ -369,6 +375,7 @@ function validate(
           launcher,
           budget,
           measure,
+          tmp: loadedTmp ?? { inode_warn_pct: 0, inode_deny_pct: 0 },
         },
         errors,
       };
@@ -401,7 +408,7 @@ async function loadConfig(): Promise<{
     };
   }
   const loaded = loadStorageHeadroom(CONFIG_PATH);
-  return validate(parsed.value, loaded.drives, loaded.errors);
+  return validate(parsed.value, loaded.drives, loaded.errors, loaded.tmp);
 }
 
 // --- Launch matching --------------------------------------------------------------------------
@@ -1068,13 +1075,15 @@ export async function decide(payload: unknown): Promise<Verdict> {
       });
   }
   const inodeWarnings = drives
-    .filter((d) => d.inodeUsed !== null && d.inodeUsed >= TMP_INODE_WARN_PCT)
+    .filter(
+      (d) => d.inodeUsed !== null && d.inodeUsed >= config.tmp.inode_warn_pct,
+    )
     .map(
       (d) =>
-        `${d.label}: ${d.inodeUsed?.toFixed(1)}% inodes used (warn ${TMP_INODE_WARN_PCT}%, deny ${TMP_INODE_DENY_PCT}%); run disk-reclaim plan.`,
+        `${d.label}: ${d.inodeUsed?.toFixed(1)}% inodes used (warn ${config.tmp.inode_warn_pct}%, deny ${config.tmp.inode_deny_pct}%); run disk-reclaim plan.`,
     );
   const inodeDeny = drives.some(
-    (d) => d.inodeUsed !== null && d.inodeUsed >= TMP_INODE_DENY_PCT,
+    (d) => d.inodeUsed !== null && d.inodeUsed >= config.tmp.inode_deny_pct,
   );
   const low = drives.filter((d) => d.free !== null && d.free < d.denyAt);
   const warningLine = drives.filter(

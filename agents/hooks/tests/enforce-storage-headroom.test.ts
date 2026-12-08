@@ -35,6 +35,9 @@ deny_gib = ${deny}
 deny_pct = 100
 warn_gib = ${warn}
 warn_pct = 100
+[tmp]
+inode_warn_pct = 85
+inode_deny_pct = 95
 [deny]
 advice = "reclaim"
 [[launcher]]

@@ -233,6 +233,7 @@ const Doc = z.object({
   launcher: z.array(Row),
   budget: z.array(Row),
   measure: Row,
+  tmp: Row,
 });
 type Doc = z.infer<typeof Doc>;
 
@@ -257,7 +258,7 @@ function toToml(doc: Doc): string {
   out.push("[deny]", ...body(doc.deny));
   for (const item of doc.launcher) out.push("[[launcher]]", ...body(item));
   for (const item of doc.budget) out.push("[[budget]]", ...body(item));
-  out.push("[measure]", ...body(doc.measure));
+  out.push("[measure]", ...body(doc.measure), "[tmp]", ...body(doc.tmp));
   return `${out.join("\n")}\n`;
 }
 

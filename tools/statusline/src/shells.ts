@@ -550,7 +550,7 @@ export function shellLines(scan: ShellScan, columns?: number): string {
       const prefix =
         labelWidth === 0
           ? base
-          : `${base} ${padDisplay(labels[index] ?? "", labelWidth)}`;
+          : `${base} ${roles.secondary(padDisplay(labels[index] ?? "", labelWidth))}`;
       // Same shape as a worker row ("│ working · <activity>"): a running shell's activity is its command.
       const room = width - Bun.stringWidth(prefix);
       if (room < SHELL_STATE_CELLS) return prefix;

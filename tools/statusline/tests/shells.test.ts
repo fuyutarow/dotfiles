@@ -462,7 +462,7 @@ test("a running shell's description comes from the Bash call that started it", a
     ],
   });
   expect(shellLines(scan, 200)).toBe(
-    `sh_described 1m30s Run the statusline tests ${WORKING}`,
+    `sh_described 1m30s \u001B[38;5;241mRun the statusline tests\u001B[0m ${WORKING}`,
   );
   // A missing or unreadable transcript drops the label, never the row.
   expect(

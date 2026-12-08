@@ -5,15 +5,16 @@
 // workers (agx runs) and background shells that have been running for LONG_RUNNING_MS or more.
 // With neither, both tokens are cleared and herdr drops the row.
 import { matchError, TaggedError } from "@dotfiles/shared/src/result.ts";
+import figures from "figures";
 
 /** A worker or shell running this long gets a warning. */
 export const LONG_RUNNING_MS = 12 * 60_000;
 /**
- * Marks the error row. A text glyph, one cell wide, that takes the row's own color: the heavy
- * `✖` (U+2716) is drawn from the emoji font, in that font's color and wider than its cell, so it
- * ignored the red and ran into the first word.
+ * Status marks come from `figures`, the one source shared with coralbase's CLIs: `✘` and `⚠`
+ * are text glyphs one cell wide that take the row's colour. The heavy `✖` (U+2716) and the
+ * VS16 `⚠️` are drawn from the emoji font, wider than their cell and in that font's colour.
  */
-const ERROR_MARK = "✗";
+const ERROR_MARK = figures.cross;
 /** Text cells on an agent row (see ROW3_FIT_WIDTH in herdr-projector.ts). */
 const ROW_CELLS = 44;
 
@@ -100,6 +101,6 @@ export function alertTokenArgs(
         ]),
     ...(long.length === 0
       ? ["--clear-token", "alert_warn"]
-      : ["--token", `alert_warn=${fit("⚠️", long)}`]),
+      : ["--token", `alert_warn=${fit(figures.warning, long)}`]),
   ];
 }

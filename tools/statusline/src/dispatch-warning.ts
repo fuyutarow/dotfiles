@@ -1,6 +1,7 @@
 // Consumer projection of C5 routing statistics; no owner state-file knowledge.
 import { hostname } from "node:os";
 import { z } from "#src/zod.ts";
+import figures from "figures";
 
 export const RoutingStatsSchema = z.object({
   schema: z.literal(1),
@@ -31,5 +32,5 @@ export function dispatchWarning(
     stats.jev.codex_share !== 0
   )
     return undefined;
-  return `codex ${stats.jev.codex_pick_count}/${stats.jev.denominator} picks ⚠`;
+  return `codex ${stats.jev.codex_pick_count}/${stats.jev.denominator} picks ${figures.warning}`;
 }

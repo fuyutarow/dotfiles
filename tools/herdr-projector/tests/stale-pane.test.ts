@@ -12,7 +12,7 @@ test("a pane that is no longer an agent has its projected tokens cleared; agents
       pane_id: "w1:p7",
       tokens: {
         fullname: "agy · n/a(no session id)",
-        alert_err: "✗ model and effort unobserved",
+        alert_err: "✘ model and effort unobserved",
       },
     },
     { pane_id: "w5:pC" },

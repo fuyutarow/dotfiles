@@ -36,7 +36,7 @@ test("a worker or shell at 12 minutes warns; at 11m59s it does not", () => {
     "--clear-token",
     "alert_err",
     "--token",
-    "alert_warn=⚠️ wkr 94d52b95 18m · sh_bpchbkzg0 12m",
+    "alert_warn=⚠ wkr 94d52b95 18m · sh_bpchbkzg0 12m",
   ]);
 });
 
@@ -59,9 +59,9 @@ test("errors are rendered from their tags, and warnings that do not fit fold int
   );
   const err = args[1] ?? "";
   const warn = args[3] ?? "";
-  expect(err).toStartWith("alert_err=✗ session no session file");
+  expect(err).toStartWith("alert_err=✘ session no session file");
   expect(err).toMatch(/ · \+\d+$/u);
-  expect(warn).toStartWith("alert_warn=⚠️ sh_shell5 17m");
+  expect(warn).toStartWith("alert_warn=⚠ sh_shell5 17m");
   expect(warn).toMatch(/ · \+\d+$/u);
   for (const text of [err, warn])
     expect(
@@ -75,5 +75,5 @@ test("a `?` model on row 2 is explained on the alert row", () => {
     [],
     now,
   );
-  expect(args[1]).toBe("alert_err=✗ effort unobserved");
+  expect(args[1]).toBe("alert_err=✘ effort unobserved");
 });

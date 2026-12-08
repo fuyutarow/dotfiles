@@ -7,7 +7,7 @@ const to = Bun.which("timeout") ?? Bun.which("gtimeout");
 
 if (to === null) {
   consola.warn(
-    "⚠️  no timeout(1) on PATH — running unbounded; a wedged login shell will block instead of failing",
+    "no timeout(1) on PATH — running unbounded; a wedged login shell will block instead of failing",
   );
   const res = await $`zsh config/zsh/tests/mise-scope.test.zsh`.nothrow();
   process.exit(res.exitCode ?? 1);

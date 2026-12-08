@@ -1,5 +1,6 @@
 import type { RunSnapshotSource } from "#src/agx-snapshot.ts";
 import type { RouteScan } from "#src/dispatch-runs.ts";
+import figures from "figures";
 
 // Only findings with a clearing command belong here. Historical counters stay in doctor.
 const ACTIONS: Record<string, string> = {
@@ -45,7 +46,8 @@ export function fleetLine(
     if (command !== undefined && count > 0)
       commands.set(command, (commands.get(command) ?? 0) + count);
   }
-  for (const [command, count] of commands) parts.push(`⚠ ${command} ${count}`);
+  for (const [command, count] of commands)
+    parts.push(`${figures.warning} ${command} ${count}`);
   if ((scan?.fleet?.other ?? 0) > 0) {
     const count = scan?.fleet?.other;
     if (scan?.inventorySessions !== undefined)

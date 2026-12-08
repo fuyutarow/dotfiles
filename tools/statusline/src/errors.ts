@@ -4,6 +4,7 @@
 // `message` is the `n/a (<why>)` text, so every surface keeps printing the same words.
 import { errorMessage, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { z } from "#src/zod.ts";
+import figures from "figures";
 
 /** The source does not exist here: no file, no state written yet, no command on PATH. */
 export class SourceMissing extends TaggedError("SourceMissing")<{
@@ -53,7 +54,7 @@ export const toolFailed = (tool: string, message: string) =>
 export const gpuStalled = (since: string) =>
   new GpuStalled({
     since,
-    message: `⚠ GPU stalled since ${since} JST · gpu-sampler --check`,
+    message: `${figures.warning} GPU stalled since ${since} JST · gpu-sampler --check`,
   });
 
 // Wire form between the sampler and the renderer: the tag and its fields as plain JSON. A plain

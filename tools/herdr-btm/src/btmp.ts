@@ -10,6 +10,7 @@ import {
 } from "@dotfiles/shared/src/gpu-samples.ts";
 import { ensureBtm } from "#src/ensure.ts";
 import { btmpArgs } from "#src/args.ts";
+import figures from "figures";
 
 const cliArgv = () => process.argv.slice(2);
 const cli = standardCli(cleyeCli, cliPackage, cliArgv);
@@ -91,7 +92,7 @@ async function metrics(): Promise<z.output<typeof MetricsSchema> | undefined> {
 async function gpuLabel(): Promise<string> {
   const state = await readGpuState();
   if (state?.unresponsiveSince !== undefined)
-    return `GPU ⚠ stalled since ${Temporal.Instant.fromEpochMilliseconds(
+    return `GPU ${figures.warning} stalled since ${Temporal.Instant.fromEpochMilliseconds(
       state.unresponsiveSince,
     )
       .toZonedDateTimeISO(Temporal.Now.timeZoneId())

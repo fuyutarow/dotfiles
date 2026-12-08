@@ -326,7 +326,7 @@ test("capacity expiry ignores process evidence and preserves restore metadata", 
   });
 });
 
-test("an oversized sparse subtree without a burial record is held", async () => {
+test("an oversized sparse subtree with a fresh estimated burial is held", async () => {
   const root = await mkdtemp(join(tmpdir(), "rip-cap-oversized-"));
   await using _cleanup = {
     [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
@@ -343,11 +343,35 @@ test("an oversized sparse subtree without a burial record is held", async () => 
     verdict: "KEEP",
   });
   expect(rows.find((row) => row.path === payload)?.reason).toContain(
-    "burial time unknown",
+    "estimated burial is too recent",
   );
   expect(
     rows.find((row) => row.id === "rip graveyard capacity shortfall")?.reason,
-  ).toContain("1 unknown-burial payloads held");
+  ).toContain("1 undo-window payloads held");
+});
+
+test("an oversized sparse subtree with an old estimated burial is eligible", async () => {
+  const root = await mkdtemp(join(tmpdir(), "rip-cap-oversized-old-"));
+  await using _cleanup = {
+    [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
+  };
+  const payload = join(root, "oversized");
+  await mkdir(payload);
+  const file = await open(join(payload, "sparse"), "w");
+  await file.truncate(RIP_GRAVEYARD_MAX_BYTES + 1);
+  await file.close();
+  // The estimate is the entry's ctime; judge it two days later, past the undo window.
+  const ctime = Math.floor((await lstat(payload)).ctimeMs);
+  const rows = await purgeCandidates({ RIP_GRAVEYARD: root }, root, {
+    ripOnly: true,
+    now: ctime + 2 * 86_400_000,
+  });
+  expect(rows.find((row) => row.path === payload)).toMatchObject({
+    verdict: "RECLAIM",
+  });
+  expect(rows.find((row) => row.path === payload)?.reason).toContain(
+    "burial time estimated from ctime",
+  );
 });
 
 test("timer work budgets retain progress and converge over two fresh runs", async () => {

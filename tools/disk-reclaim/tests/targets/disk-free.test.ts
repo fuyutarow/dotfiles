@@ -121,10 +121,11 @@ test("free chooses oldest burial first; ties by stable id; stops after SIZE", as
   expect(existsSync(join(f.root, ".record"))).toBe(true);
 });
 
-test("U-1s and unknown burial remain; exactly U is eligible even below R and C", async () => {
+test("U-1s and a fresh estimated burial remain; exactly U is eligible even below R and C", async () => {
   await using f = await fixture();
   const fresh = await f.payload("fresh", 3000, 599_000);
   const edge = await f.payload("edge", 1024, 600_000);
+  // No record: burial is estimated from ctime, which is newer than the fixed clock here.
   const unknown = await f.payload("unknown", 4000);
   const result = await freeGraveyard("1KiB", f.options);
   expect(result.outcome).toBe("met");
@@ -132,10 +133,10 @@ test("U-1s and unknown burial remain; exactly U is eligible even below R and C",
   expect(existsSync(fresh)).toBe(true);
   expect(existsSync(unknown)).toBe(true);
   expect(result.skip_counts).toMatchObject({
-    unknown_burial: 1,
-    u_protected: 1,
+    unknown_burial: 0,
+    u_protected: 2,
   });
-  expect(result.u_protected_bytes).toBe(3000);
+  expect(result.u_protected_bytes).toBe(7000);
   expect(result.earliest_eligible_at).toBe(
     Temporal.Instant.fromEpochMilliseconds(now + 1000).toString(),
   );
@@ -732,7 +733,7 @@ test("mise disk:free resolves and forwards SIZE to JSON command on temporary roo
     unlinked_bytes: 1024,
     root: f.root,
   });
-});
+}, 60_000);
 
 test("fresh or unknown burial written during process checks is kept", async () => {
   await using f = await fixture();

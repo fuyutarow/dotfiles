@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  lstat,
   mkdtemp,
   mkdir,
   open,
@@ -206,7 +207,7 @@ for (const record of [
   "broken",
   "not-a-time\t/original\tPAYLOAD\n",
 ]) {
-  test(`unknown burial is held for age and capacity expiry: ${record ?? "missing"}`, async () => {
+  test(`missing or invalid burial record estimates from ctime: held while fresh, eligible once old: ${record ?? "missing"}`, async () => {
     const root = await mkdtemp(join(tmpdir(), "rip-unknown-burial-"));
     await using _cleanup = {
       [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
@@ -221,19 +222,28 @@ for (const record of [
         join(root, ".record"),
         record.replace("PAYLOAD", payload),
       );
-    for (const ripOnly of [false, true]) {
+    // The estimate is the payload's ctime; judge it at ctime+1s (fresh) and ctime+2 days (old).
+    const ctime = Math.floor((await lstat(payload)).ctimeMs);
+    const cases = [
+      [ctime + 1000, "KEEP"],
+      [ctime + 2 * 86_400_000, "RECLAIM"],
+    ] as const;
+    for (const [at, verdict, ripOnly] of cases.flatMap(([time, want]) =>
+      [false, true].map((only) => [time, want, only] as const),
+    )) {
       const rows = await purgeCandidates({ RIP_GRAVEYARD: root }, root, {
         ripOnly,
-        now,
+        now: at,
         config: { ...config, graveyard_min_age_hours: 0 },
         underPressure: true,
       });
-      expect(rows.find((row) => row.path === payload)).toMatchObject({
-        verdict: "KEEP",
-      });
-      expect(rows.find((row) => row.path === payload)?.reason).toContain(
-        "burial time unknown",
-      );
+      const row = rows.find((candidate) => candidate.path === payload);
+      expect(row).toMatchObject({ verdict });
+      // The fresh estimate is held with an estimated message; the wording depends on the path.
+      if (verdict === "KEEP")
+        expect(row?.reason).toMatch(
+          /burial time estimated from ctime|estimated burial is too recent/u,
+        );
     }
   });
 }
@@ -372,7 +382,7 @@ test("rip expiry timer resolves its age from engine config and filesystem space"
   ).toBe("RECLAIM");
 });
 
-test("a changed burial record is checked again before expiry", async () => {
+test("a changed burial record is checked again before expiry; an estimated burial stays held", async () => {
   const root = await mkdtemp(join(tmpdir(), "rip-undo-recheck-"));
   await using _cleanup = {
     [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
@@ -393,9 +403,11 @@ test("a changed burial record is checked again before expiry", async () => {
     `${Temporal.Instant.fromEpochMilliseconds(now).toString()}\t/original\t${payload}\n`,
   );
   expect((await target.recheck(row, ctx))?.verdict).toBe("KEEP");
+  // A broken record falls back to the ctime estimate, which is newer than the fixed clock.
   await writeFile(record, "broken");
+  expect((await target.recheck(row, ctx))?.verdict).toBe("KEEP");
   expect((await target.recheck(row, ctx))?.reason).toContain(
-    "burial time unknown",
+    "estimated burial is too recent",
   );
 });
 

@@ -181,10 +181,22 @@ async function claudeRow(payload: unknown): Promise<string> {
 }
 const SEVEN_DAY = { used_percentage: 48, resets_at: 1793887200 };
 
+// The product renders reset clocks in the host's local zone, so the expected text is
+// built from the same epoch with the host zone rather than a hard-coded clock.
+const pad2 = (n: number): string => String(n).padStart(2, "0");
+function localClock(epoch: number, withDate: boolean): string {
+  const at = Temporal.Instant.fromEpochMilliseconds(
+    epoch * 1000,
+  ).toZonedDateTimeISO(Temporal.Now.timeZoneId());
+  const hm = `${pad2(at.hour)}:${pad2(at.minute)}`;
+  return withDate ? `${pad2(at.month)}-${pad2(at.day)} ${hm}` : hm;
+}
+const SEVEN_DAY_CLOCK = localClock(SEVEN_DAY.resets_at, true);
+
 describe("Claude rate windows from the stdin payload", () => {
   test("(a) only seven_day sent: the 5h cell is omitted, 7d is unchanged", async () => {
     const row = await claudeRow({ rate_limits: { seven_day: SEVEN_DAY } });
-    expect(row).toBe("Rate: claude 7d 48% ⟳11-05 14:00(2d02h 70%)");
+    expect(row).toBe(`Rate: claude 7d 48% ⟳${SEVEN_DAY_CLOCK}(2d02h 70%)`);
     expect(row).not.toContain("5h");
     expect(row).not.toContain("n/a");
     expect(row).not.toContain("none");
@@ -210,7 +222,7 @@ describe("Claude rate windows from the stdin payload", () => {
         },
       }),
     ).toBe(
-      "Rate: claude 5h 12% ⟳13:00(1h00m 80%) · 7d 48% ⟳11-05 14:00(2d02h 70%)",
+      `Rate: claude 5h 12% ⟳${localClock(NOW + 3600, false)}(1h00m 80%) · 7d 48% ⟳${SEVEN_DAY_CLOCK}(2d02h 70%)`,
     );
   });
   test("(d) a sent window that cannot be parsed is still a failure n/a", async () => {
@@ -222,7 +234,7 @@ describe("Claude rate windows from the stdin payload", () => {
         },
       }),
     ).toBe(
-      "Rate: claude 5h n/a (input has an unreadable Claude 5h rate limit) · 7d 48% ⟳11-05 14:00(2d02h 70%)",
+      `Rate: claude 5h n/a (input has an unreadable Claude 5h rate limit) · 7d 48% ⟳${SEVEN_DAY_CLOCK}(2d02h 70%)`,
     );
     expect(await claudeRow({ rate_limits: "garbage" })).toBe(
       "Rate: claude 5h n/a (input has an unreadable Claude 5h rate limit) · 7d n/a (input has an unreadable Claude 7d rate limit)",

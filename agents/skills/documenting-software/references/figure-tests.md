@@ -3,7 +3,7 @@
 Load this file only when the set has figures: a diagram, a state list drawn as a figure, a concept-relation
 map or an enforcement-boundary figure. A set without figures does not need it.
 
-Run the four tests on every figure in the final draft, before the density table is reported. Record each
+Run the four tests on every figure in the final draft, before the density table in `page-load.md` is reported. Record each
 figure in the table's figure column as its count and the failing test letters, for example `2 (c)`; `2 (ok)`
 means both pass.
 

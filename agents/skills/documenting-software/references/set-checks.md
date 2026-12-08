@@ -1,7 +1,7 @@
 # Set-level checks F, E and T
 
 Read when a multi-page set is about to be called complete. These checks test consistency, examples and terms;
-they are necessary and never show that the set is organized around the reader's jobs (see SKILL.md, principle 1).
+they are necessary and never show that the set is organized around the reader's jobs (see SKILL.md, "Design from the reader's jobs").
 
 Run all three before a multi-page set is called complete. Record each check's table in the output.
 A check passes only when its pass condition holds for every row.

@@ -1,7 +1,7 @@
 # Decision record layouts by lineage
 
 **Read when:** writing an ADR, RFC, PEP-style or design-proposal record in a named lineage. The body
-layout for a decision record in general is the "Understand a decision" row of SKILL.md; this file gives the
+layout for a decision record in general is the "Understand a decision" row of SKILL.md and the decision-record skeleton in `page-skeletons.md`; this file gives the
 lineage details. Do not treat any lineage's template as a standard.
 
 **Source labels:** each lineage is single-source unless marked. Nygard-style records combine an

@@ -26,7 +26,7 @@ and states the condition that satisfies it.
 4. An item with no mapped page and no recorded reason is an uncovered finding, as an unanswered reader
    question is.
 5. A satisfying condition is a minimum. A page that meets it is enough for coverage; depth is set by the
-   page-kind limits in SKILL.md.
+   page-kind limits in `page-load.md`.
 
 ## Platform / SDK
 
@@ -62,7 +62,7 @@ and states the condition that satisfies it.
 
 ## Reference pages
 
-A page of reference kind (see the page-kind limits in SKILL.md) meets all of the following. These are not reader topics,
+A page of reference kind (see the page-kind limits in `page-load.md`) meets all of the following. These are not reader topics,
 so they are not rows of the coverage table; each is checked on the page itself.
 
 | Id | Condition | Satisfied when |

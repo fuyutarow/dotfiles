@@ -1,7 +1,7 @@
 import { readFile, statfs } from "node:fs/promises";
 import { join } from "node:path";
+import { loadStorageHeadroom } from "@dotfiles/shared/src/storage-headroom.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
-import { z } from "#src/zod.ts";
 import {
   missing,
   toolFailed,
@@ -168,26 +168,8 @@ export async function tmpReadingsAsync(
   configPath = STORAGE_CONFIG,
   read: (path: string) => Promise<StatFsCounts> = statfs,
 ): Promise<TmpEntry[]> {
-  const config = await Bun.file(configPath)
-    .text()
-    .then(
-      (text) =>
-        Result.try({
-          try: (): unknown => Bun.TOML.parse(text),
-          catch: (e: unknown) => e,
-        }).unwrapOr(null),
-      () => null,
-    );
-  const parsed = StorageConfigSchema.safeParse(config);
-  const configured = parsed.success
-    ? Object.values(parsed.data.drive ?? {})
-    : [];
-  const paths = new Set([
-    TMP_PATH,
-    ...configured.flatMap((drive) =>
-      drive.path === undefined ? [] : [drive.path],
-    ),
-  ]);
+  const { drives, tmp: policy } = loadStorageHeadroom(configPath);
+  const paths = new Set([TMP_PATH, ...drives.map((drive) => drive.path)]);
   const entries = await Promise.all(
     [...paths].map(async (path) => {
       const counts = await boundedTmpStatfs(read, path);
@@ -197,7 +179,6 @@ export async function tmpReadingsAsync(
       )
         return [];
       const entry = tmpEntry(counts, path === TMP_PATH ? "tmp" : `tmp ${path}`);
-      const policy = parsed.success ? parsed.data.tmp : undefined;
       return [
         entry.kind === "reading" && policy !== undefined
           ? { ...entry, policy }
@@ -207,28 +188,6 @@ export async function tmpReadingsAsync(
   );
   return entries.flat();
 }
-// Bytes and inodes use the hook's use-percent thresholds. Unknown inode counts print n/a.
-// err = the drive list itself could not be read, so WHICH disks to show is unknown.
-// Only the keys this file reads; the gate's own keys (label, stop_gib, ...) are not its business.
-export const StorageConfigSchema = z.object({
-  tmp: z
-    .object({ inode_warn_pct: z.number(), inode_deny_pct: z.number() })
-    .optional(),
-  drive: z
-    .record(
-      z.string(),
-      z.object({
-        path: z.string().optional(),
-        deny_gib: z.number().optional(),
-        deny_pct: z.number().optional(),
-        warn_gib: z.number().optional(),
-        warn_pct: z.number().optional(),
-        rate_red_minutes: z.number().positive().optional(),
-        rate_yellow_minutes: z.number().positive().optional(),
-      }),
-    )
-    .optional(),
-});
 export interface DiskReadOptions {
   configPath?: string;
   statePath?: string;
@@ -262,28 +221,14 @@ export async function diskReadingsAsync(
 ): Promise<Result<DiskEntry[], ReadError>> {
   const isWsl = isWslOverride ?? (await isWslAsync());
   const config = "storage-headroom.toml";
-  const text = await Bun.file(options.configPath ?? STORAGE_CONFIG)
-    .text()
-    .catch(() => null);
-  if (text === null) return Result.err(missing(config, `${config} unreadable`));
-  const raw = Result.try({
-    try: (): unknown => Bun.TOML.parse(text),
-    catch: (e: unknown) => e,
-  });
-  if (raw.isErr())
-    return Result.err(unparsable(config, `${config} unreadable`));
-  const parsed = StorageConfigSchema.safeParse(raw.value);
-  if (!parsed.success)
-    return Result.err(unparsable(config, `${config} has an unexpected shape`));
-  const drives = Object.values(parsed.data.drive ?? {});
-  if (drives.length === 0)
-    return Result.err(missing(config, `no [drive.*] in ${config}`));
+  // The gate's own loader and schema: the statusline never judges the file by a looser copy.
+  const { drives, errors } = loadStorageHeadroom(
+    options.configPath ?? STORAGE_CONFIG,
+  );
+  if (errors.length > 0)
+    return Result.err(unparsable(config, `${config}: ${errors[0]}`));
   const out: DiskEntry[] = [];
   for (const d of drives) {
-    if (d.path === undefined) {
-      out.push({ kind: "miss", label: "Disk", why: "drive entry has no path" });
-      continue;
-    }
     const path = d.path;
     const result = await statfs(path).then(
       (value) => ({ ok: true as const, value }),

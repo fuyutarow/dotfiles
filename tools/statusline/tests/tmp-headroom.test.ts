@@ -182,7 +182,7 @@ describe("tmp entry", () => {
     const config = join(root, "storage.toml");
     await writeFile(
       config,
-      '[drive.tmp]\npath="/tmp"\n[drive.ram]\npath="/run/ram"\n[drive.disk]\npath="/"\n',
+      'schema=1\n[drive.tmp]\nlabel="tmp"\npath="/tmp"\ndeny_gib=0\ndeny_pct=0\n[drive.ram]\nlabel="ram"\npath="/run/ram"\ndeny_gib=0\ndeny_pct=0\n[drive.host]\nlabel="host"\npath="/"\ndeny_gib=0\ndeny_pct=0\n',
     );
     const entries = await tmpReadingsAsync(config, (path) =>
       Promise.resolve({

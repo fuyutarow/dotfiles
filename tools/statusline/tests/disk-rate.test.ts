@@ -178,7 +178,7 @@ describe("disk rate", () => {
     const statePath = join(dir, "disk-rate.json");
     writeFileSync(
       configPath,
-      `[drive.test]\npath = ${JSON.stringify(dir)}\nrate_red_minutes = 30\nrate_yellow_minutes = 120\n`,
+      `schema = 1\n[drive.host]\nlabel = "test"\npath = ${JSON.stringify(dir)}\ndeny_gib = 0\ndeny_pct = 0\nrate_red_minutes = 30\nrate_yellow_minutes = 120\n`,
     );
     for (const corrupt of [
       undefined,
@@ -209,7 +209,7 @@ describe("disk rate", () => {
     const statePath = join(dir, "disk-rate.json");
     writeFileSync(
       configPath,
-      `[drive.test]\npath = ${JSON.stringify(dir)}\nrate_red_minutes = 30\nrate_yellow_minutes = 120\n`,
+      `schema = 1\n[drive.host]\nlabel = "test"\npath = ${JSON.stringify(dir)}\ndeny_gib = 0\ndeny_pct = 0\nrate_red_minutes = 30\nrate_yellow_minutes = 120\n`,
     );
     const st = statfsSync(dir);
     const freeBytes = st.bavail * st.bsize;

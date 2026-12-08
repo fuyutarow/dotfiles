@@ -15,6 +15,11 @@ export const LONG_RUNNING_MS = 12 * 60_000;
  * VS16 `⚠️` are drawn from the emoji font, wider than their cell and in that font's colour.
  */
 const ERROR_MARK = figures.cross;
+/**
+ * `⚠` is one cell by Unicode width, but terminal fonts draw it about a cell and a half wide, so a
+ * single following space disappears under it ("⚠wkr"). The extra space keeps the gap visible.
+ */
+const WARNING_MARK = `${figures.warning} `;
 /** Text cells on an agent row (see ROW3_FIT_WIDTH in herdr-projector.ts). */
 const ROW_CELLS = 44;
 
@@ -101,6 +106,6 @@ export function alertTokenArgs(
         ]),
     ...(long.length === 0
       ? ["--clear-token", "alert_warn"]
-      : ["--token", `alert_warn=${fit(figures.warning, long)}`]),
+      : ["--token", `alert_warn=${fit(WARNING_MARK, long)}`]),
   ];
 }

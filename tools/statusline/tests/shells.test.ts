@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -11,6 +12,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { jsonText } from "#src/zod.ts";
 import {
   commandFromWrapper,
   UNRECOGNIZED_WRAPPER,
@@ -430,6 +432,7 @@ test("a running shell's description comes from the Bash call that started it", a
     temp: root,
     uid,
     now: statSync(described).birthtimeMs + 90_000,
+    descriptionCache: join(root, "desc-cache-a.json"),
   };
   const transcript = join(root, "transcript.jsonl");
   writeFileSync(
@@ -465,9 +468,37 @@ test("a running shell's description comes from the Bash call that started it", a
   expect(
     await scanShells(cwd, sid, {
       ...descOptions,
+      descriptionCache: join(root, "desc-cache-b.json"),
       transcriptPath: join(root, "absent.jsonl"),
     }),
   ).toEqual({ kind: "known", rows: [{ id: "described", seconds: 90 }] });
+  // A described shell is remembered: the next render labels it without the transcript, and the
+  // cache keeps only running ids (the finished "Earlier unrelated job" was never stored).
+  expect(
+    await scanShells(cwd, sid, {
+      ...descOptions,
+      transcriptPath: join(root, "absent.jsonl"),
+    }),
+  ).toEqual(scan);
+  expect(
+    jsonText.safeParse(readFileSync(join(root, "desc-cache-a.json"), "utf8"))
+      .data,
+  ).toEqual({ described: "Run the statusline tests" });
+  // The absent-transcript scan searched a 90 s old shell and found nothing: remembered as "",
+  // so it is not searched again; a shell younger than 30 s would have been left to search later.
+  expect(
+    jsonText.safeParse(readFileSync(join(root, "desc-cache-b.json"), "utf8"))
+      .data,
+  ).toEqual({ described: "" });
+  expect(
+    await scanShells(cwd, sid, {
+      ...descOptions,
+      descriptionCache: join(root, "desc-cache-c.json"),
+      now: statSync(described).birthtimeMs + 5_000,
+      transcriptPath: join(root, "absent.jsonl"),
+    }),
+  ).toEqual({ kind: "known", rows: [{ id: "described", seconds: 5 }] });
+  expect(existsSync(join(root, "desc-cache-c.json"))).toBe(false);
 });
 
 test("descriptions pad to one column, cut with an ellipsis, and count wide characters", () => {

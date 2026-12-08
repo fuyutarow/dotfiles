@@ -1,4 +1,13 @@
-import { opendir, open, readlink, stat } from "node:fs/promises";
+import {
+  mkdir,
+  opendir,
+  open,
+  readFile,
+  readlink,
+  rename,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { DIM, pctColor, roles, RST } from "#src/ansi.ts";
@@ -287,6 +296,65 @@ export async function shellDescriptions(
   return found;
 }
 
+/** This session's remembered shell descriptions, keyed by task id. */
+function descriptionCachePath(session: string): string {
+  return join(
+    process.env["HOME"] ?? "",
+    ".cache/claude/statusline/shell-descriptions",
+    `${session}.json`,
+  );
+}
+
+/** Age after which a shell with no description in the transcript is remembered as having none. */
+const NO_DESCRIPTION_AFTER_S = 30;
+
+const DescriptionCache = jsonOf(z.record(z.string(), z.string()));
+
+/**
+ * Descriptions for the running shells, reading the transcript only for ids not seen before.
+ * A shell's description never changes while it runs, and the transcript tail read cost about
+ * 50 ms of a 420 ms render (2026-12-08 profile), once per render per session. The cache keeps
+ * only the ids still running, so it stays as small as the shell list.
+ */
+async function rememberedDescriptions(
+  cachePath: string,
+  transcriptPath: string,
+  rows: readonly ShellRow[],
+): Promise<Map<string, string>> {
+  const ids = rows.map((row) => row.id);
+  const read = await settle(readFile(cachePath, "utf8"));
+  const parsed = read.ok ? DescriptionCache.safeParse(read.value) : undefined;
+  const known = new Map(Object.entries(parsed?.data ?? {}));
+  const missing = ids.filter((id) => !known.has(id));
+  const fresh =
+    missing.length === 0
+      ? new Map<string, string>()
+      : await shellDescriptions(transcriptPath, missing);
+  // "" remembers a searched id that has no description, so it is not searched again. A shell
+  // younger than NO_DESCRIPTION_AFTER_S is not: its tool_result may not be in the transcript yet.
+  const remembered = new Map<string, string>();
+  for (const row of rows) {
+    const label = known.get(row.id) ?? fresh.get(row.id);
+    if (label !== undefined) remembered.set(row.id, label);
+    else if (row.seconds >= NO_DESCRIPTION_AFTER_S) remembered.set(row.id, "");
+  }
+  const unchanged =
+    remembered.size === known.size &&
+    [...remembered.keys()].every((id) => known.has(id));
+  if (!unchanged) {
+    // Best effort: a cache that cannot be written only means the next render reads again.
+    const temp = `${cachePath}.${process.pid}.tmp`;
+    await settle(
+      mkdir(join(cachePath, ".."), { recursive: true })
+        .then(() =>
+          writeFile(temp, JSON.stringify(Object.fromEntries(remembered))),
+        )
+        .then(() => rename(temp, cachePath)),
+    );
+  }
+  return new Map([...remembered].filter(([, label]) => label !== ""));
+}
+
 /** Records the one-line description of every tool_use block that started a wanted task. */
 function collectDescriptions(
   blocks: z.output<typeof ToolUseLine>["message"]["content"],
@@ -321,6 +389,8 @@ export async function scanShells(
     now?: number;
     projectDir?: string | undefined;
     transcriptPath?: string | undefined;
+    /** Where this session's shell descriptions are remembered (tests pass a temp file). */
+    descriptionCache?: string;
   } = {},
 ): Promise<ShellScan> {
   const uid = options.uid ?? process.getuid?.();
@@ -377,9 +447,10 @@ export async function scanShells(
     // Descriptions are a label only: a missing one never turns the scan unknown.
     const descriptions =
       rows.length > 0 && options.transcriptPath !== undefined
-        ? await shellDescriptions(
+        ? await rememberedDescriptions(
+            options.descriptionCache ?? descriptionCachePath(session),
             options.transcriptPath,
-            rows.map((row) => row.id),
+            rows,
           )
         : new Map<string, string>();
     return {

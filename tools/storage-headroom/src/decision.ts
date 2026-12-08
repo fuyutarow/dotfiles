@@ -18,8 +18,10 @@
 // denied below the warn line. Between the deny and warn lines, calls are allowed with a warning.
 // An artifact over its budget → allow, with the warnings in
 // `additionalContext` (on PreToolUse, stderr with exit 0 reaches no one — measured 2026-09-22).
-// An invalid config → deny every non-allowlisted tool call with every config error: a silent
-// fallback to defaults would disarm the gate. Cleanup and read-only commands remain available.
+// An invalid config → judge with the last-known-good snapshot (the last config text that passed
+// validation, kept beside the statfs cache) and warn in `additionalContext` with the errors; with
+// no usable snapshot, deny every non-allowlisted tool call naming the file and every config error:
+// a silent fallback to defaults would disarm the gate. Cleanup and read-only commands remain available.
 //
 // FAIL CLOSED on hook errors (run.sh --fail-closed). VENDOR-NEUTRAL since 2026-09-27:
 // wired into Claude Code AND Codex from agents/hooks/hooks.toml (rendered by scripts/render-home.ts). Codex
@@ -31,13 +33,14 @@
 
 import { createHash } from "node:crypto";
 import {
-  loadStorageHeadroom,
+  validateStorageHeadroom,
   nonNegative,
   nonEmptyString,
   storageLine as effective,
   type Drive,
   type TmpPolicy,
 } from "@dotfiles/shared/src/storage-headroom.ts";
+import { readSnapshot, storeSnapshot } from "#src/last-known-good.ts";
 import { readReclaimPlanCache } from "@dotfiles/shared/src/reclaim-plan-cache.ts";
 import {
   access,
@@ -381,34 +384,77 @@ function validate(
       };
 }
 
-async function loadConfig(): Promise<{
-  config: Config | null;
-  errors: string[];
-}> {
-  const read = await Result.tryPromise({
-    try: () => readFile(CONFIG_PATH, "utf8"),
-    catch: (error: unknown) => error,
-  });
-  if (read.isErr()) {
-    return {
-      config: null,
-      errors: [`cannot read ${CONFIG_PATH}: ${errorMessage(read.error)}`],
-    };
-  }
+type Loaded = { config: Config | null; errors: string[] };
+
+// One rule set for the live file and for its stored copy: a snapshot is trusted only as far as
+// it still passes the validation that admitted it.
+function configFromText(text: string, label: string): Loaded {
   const parsed = Result.try({
-    try: () => Bun.TOML.parse(read.value),
+    try: () => Bun.TOML.parse(text),
     catch: (error: unknown) => error,
   });
   if (parsed.isErr()) {
     return {
       config: null,
-      errors: [
-        `${CONFIG_PATH} is not valid TOML: ${errorMessage(parsed.error)}`,
-      ],
+      errors: [`${label} is not valid TOML: ${errorMessage(parsed.error)}`],
     };
   }
-  const loaded = loadStorageHeadroom(CONFIG_PATH);
+  const loaded = validateStorageHeadroom(parsed.value);
   return validate(parsed.value, loaded.drives, loaded.errors, loaded.tmp);
+}
+
+// The policy the gate judges with is the last version that passed validation (2026-12-09: an
+// invalid edit refused every tool call in every session). A valid file becomes the snapshot; an
+// invalid one falls back to it with a warning; with no usable snapshot the gate still refuses.
+async function loadConfig(): Promise<Loaded & { warning?: string }> {
+  const read = await Result.tryPromise({
+    try: () => readFile(CONFIG_PATH, "utf8"),
+    catch: (error: unknown) => error,
+  });
+  if (read.isErr())
+    return {
+      config: null,
+      errors: [`cannot read ${CONFIG_PATH}: ${errorMessage(read.error)}`],
+    };
+  const live = configFromText(read.value, CONFIG_PATH);
+  if (live.config !== null) {
+    await storeSnapshot(CONFIG_PATH, read.value, nowMs());
+    return live;
+  }
+  const snapshot = await readSnapshot(CONFIG_PATH);
+  if (snapshot === undefined) return live;
+  const kept = configFromText(
+    snapshot.toml,
+    `last-known-good snapshot of ${CONFIG_PATH}`,
+  );
+  if (kept.config === null) return live;
+  return {
+    config: kept.config,
+    errors: live.errors,
+    warning:
+      `storage-headroom: WARNING config ${CONFIG_PATH} is invalid, so this call was judged with the last-known-good ` +
+      `config saved ${Temporal.Instant.fromEpochMilliseconds(snapshot.savedAtMs).toString()}. Fix ${CONFIG_PATH}: ${live.errors.join("; ")}.`,
+  };
+}
+
+/** Carry the stale-config warning on whatever the snapshot's policy decided. */
+function withConfigWarning(verdict: Verdict, warning: string): Verdict {
+  if (verdict.decision === "warn")
+    return {
+      decision: "warn",
+      additionalContext: `${warning}\n${verdict.additionalContext}`,
+    };
+  if (verdict.decision === "deny")
+    return {
+      ...verdict,
+      additionalContext: [warning, verdict.additionalContext]
+        .filter((part) => part !== undefined)
+        .join("\n"),
+    };
+  // An allow with a reason must stay an explicit allow (the scratchpad exception), so the warning rides in the reason.
+  return verdict.reason === undefined
+    ? { decision: "warn", additionalContext: warning }
+    : { decision: "allow", reason: `${verdict.reason}\n${warning}` };
 }
 
 // --- Launch matching --------------------------------------------------------------------------
@@ -1021,17 +1067,21 @@ export async function decide(payload: unknown): Promise<Verdict> {
   if (command !== undefined && (await isRecoveryOrRead(command, cwd)))
     return { decision: "allow" };
 
-  const { config, errors } = await loadConfig();
+  const { config, errors, warning } = await loadConfig();
   if (config === null) {
     // BATCHED(config fields): validate() collects every error before this point, so one denial
     // lists them all.
     return {
       decision: "deny",
       reason:
-        `storage-headroom: config ${CONFIG_PATH} is invalid, so the storage gate cannot judge any ` +
-        `tool call — refusing rather than guessing: ${errors.join("; ")}.`,
+        `storage-headroom: config ${CONFIG_PATH} is invalid and no last-known-good snapshot exists, so the storage gate ` +
+        `cannot judge any tool call — refusing rather than guessing: ${errors.join("; ")}. ` +
+        `Fix: edit ${CONFIG_PATH} to correct the errors above; the gate keeps a snapshot from the next call that validates. ` +
+        ALLOWLIST,
     };
   }
+  const finish = (verdict: Verdict): Verdict =>
+    warning === undefined ? verdict : withConfigWarning(verdict, warning);
 
   const hit =
     command === undefined ? null : matchLauncher(command, config.launcher);
@@ -1095,13 +1145,15 @@ export async function decide(payload: unknown): Promise<Verdict> {
     config.drive["host"] !== undefined &&
     (await freeBytes(config.drive["host"].path)) === null;
   if (low.length > 0 && smallScratchpadWrite && !inodeDeny) {
-    return {
+    return finish({
       decision: "allow",
       reason: `storage-headroom: allowing ${toolName} to write ${fileBytes} bytes under the session scratchpad (${scratchpadRoot}); limit ${MAX_SCRATCHPAD_WRITE_BYTES} bytes.`,
-    };
+    });
   }
   if ((low.length > 0 || hostUnreadable || inodeDeny) && hit === null) {
-    return denyLowSpace(drives, config.drive, inodeWarnings.join("\n"));
+    return finish(
+      await denyLowSpace(drives, config.drive, inodeWarnings.join("\n")),
+    );
   }
   const warnings: string[] = [...inodeWarnings];
   for (const d of drives) {
@@ -1128,10 +1180,10 @@ export async function decide(payload: unknown): Promise<Verdict> {
   warnings.push(...budgetStatusResults.warnings);
   if (budgetDenials.length > 0) {
     // BATCHED(drives, budgets): include byte and inode warnings with all artifact denials.
-    return {
+    return finish({
       decision: "deny",
       reason: [...budgetDenials, ...warnings].join("; "),
-    };
+    });
   }
   if (hit !== null && (warningLine.length > 0 || hostUnreadable || inodeDeny)) {
     const hostDrive = config.drive["host"];
@@ -1143,16 +1195,18 @@ export async function decide(payload: unknown): Promise<Verdict> {
       );
     const recovery = hostLow ? await requestRecovery() : "";
     // BATCHED(drives, budgets): both kinds of warning share the denial that stops the launcher.
-    return denyLowSpace(
-      drives,
-      config.drive,
-      `${hit.label} denied at its warn line.${hostUnreadable ? ` Host C could not be measured.${recovery}` : ""}`,
-      warnings.join("\n"),
+    return finish(
+      await denyLowSpace(
+        drives,
+        config.drive,
+        `${hit.label} denied at its warn line.${hostUnreadable ? ` Host C could not be measured.${recovery}` : ""}`,
+        warnings.join("\n"),
+      ),
     );
   }
   if (warnings.length > 0)
-    return { decision: "warn", additionalContext: warnings.join("\n") };
-  return { decision: "allow" };
+    return finish({ decision: "warn", additionalContext: warnings.join("\n") });
+  return finish({ decision: "allow" });
 }
 
 const ALLOWLIST =

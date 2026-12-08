@@ -233,13 +233,14 @@ function parseTmp(raw: unknown, errors: string[]): TmpPolicy | undefined {
   return { inode_warn_pct: warn, inode_deny_pct: deny };
 }
 
-/** Read and validate schema, [drive.*] and [tmp]; other TOML sections belong to other consumers. */
-export function loadStorageHeadroom(path: string): {
+export type LoadedStorageHeadroom = {
   drives: Drive[];
   tmp?: TmpPolicy;
   errors: string[];
-} {
-  const errors: string[] = [];
+};
+
+/** Read and validate schema, [drive.*] and [tmp]; other TOML sections belong to other consumers. */
+export function loadStorageHeadroom(path: string): LoadedStorageHeadroom {
   const parsedToml = Result.try({
     try: (): unknown => Bun.TOML.parse(readFileSync(path, "utf8")),
     catch: (error) => (error instanceof Error ? error.message : String(error)),
@@ -249,7 +250,12 @@ export function loadStorageHeadroom(path: string): {
       drives: [],
       errors: [`cannot read or parse ${path}: ${parsedToml.error}`],
     };
-  const raw = parsedToml.value;
+  return validateStorageHeadroom(parsedToml.value);
+}
+
+/** Validate an already-parsed document: the half of the load that needs no file, so a stored copy of the declaration is judged by the same rules. */
+export function validateStorageHeadroom(raw: unknown): LoadedStorageHeadroom {
+  const errors: string[] = [];
   const rootResult = ObjectSchema.safeParse(raw);
   if (!rootResult.success)
     return { drives: [], errors: ["top level: expected a table"] };

@@ -10,6 +10,7 @@ import {
   loadStorageHeadroom,
   measureStorage,
   storageLine,
+  validateStorageHeadroom,
 } from "#src/storage-headroom.ts";
 
 const GiB = 1024 ** 3;
@@ -257,5 +258,24 @@ describe("read-only Bash is decided by effect", () => {
     "mise run test",
   ])("denies below the deny line: %s", (command) => {
     expect(isReadOnlyBash(command, cwd)).toBe(false);
+  });
+});
+
+describe("validateStorageHeadroom", () => {
+  test("judges a parsed document with the rules loadStorageHeadroom applies to a file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "shared-storage-config-"));
+    const path = join(dir, "storage.toml");
+    const text = `schema = 1\n[drive.guest]\nlabel = "guest /"\npath = "/"\ndeny_gib = 40\ndeny_pct = 10\n`;
+    writeFileSync(path, text);
+    expect(validateStorageHeadroom(Bun.TOML.parse(text))).toEqual(
+      loadStorageHeadroom(path),
+    );
+    expect(validateStorageHeadroom(Bun.TOML.parse(text)).errors).toContain(
+      "drive.host: required Windows host drive table",
+    );
+    expect(validateStorageHeadroom("not a table").errors).toEqual([
+      "top level: expected a table",
+    ]);
+    rmSync(dir, { recursive: true, force: true });
   });
 });

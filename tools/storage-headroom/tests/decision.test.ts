@@ -4,11 +4,12 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import {
   assess,
@@ -275,7 +276,11 @@ function config(edit: (c: Doc) => void): Record<string, string> {
     "storage-headroom.toml",
   );
   writeFileSync(path, toToml(c));
-  return { STORAGE_HEADROOM_CONFIG: path };
+  // A private HOME: a valid fixture is stored as last-known-good under HOME, so a shared HOME would collect one snapshot per fixture.
+  return {
+    STORAGE_HEADROOM_CONFIG: path,
+    HOME: mkdtempSync(join(tmpdir(), "storage-cfg-home-")),
+  };
 }
 
 // A line is min(GiB, pct% of the drive): to force a line at a size, the share must not undercut it,
@@ -301,6 +306,30 @@ const SMALL_SHARE = config((c) => {
   driveRow(c, "guest")["deny_gib"] = 1_000_000;
   driveRow(c, "guest")["deny_pct"] = 0;
 });
+
+// A healthy machine (50 of 100 GiB free, lines at 10/20 GiB), so only the config decides.
+const healthy = () => cachedConfig(drives(10, 10, 20), 50 * GiB, 100 * GiB);
+const snapshotPath = (env: Record<string, string>) =>
+  join(
+    env["HOME"] ?? "",
+    ".cache",
+    "claude-hooks",
+    "storage-headroom",
+    `${createHash("sha1")
+      .update(env["STORAGE_HEADROOM_CONFIG"] ?? "")
+      .digest("hex")}.last-good.json`,
+  );
+// Edit the live file in place, as the 2026-12-09 incident did: same path, new content.
+const corrupt = (env: Record<string, string>) => {
+  const path = env["STORAGE_HEADROOM_CONFIG"] ?? "";
+  writeFileSync(
+    path,
+    readFileSync(path, "utf8").replace(
+      /deny_gib = \d+/u,
+      'deny_gib = "thirty"',
+    ),
+  );
+};
 
 describe("enforce-storage-headroom", () => {
   test.each([5, 15, 30])(
@@ -905,6 +934,103 @@ describe("enforce-storage-headroom", () => {
         "launcher[0]: unknown key 'comand'",
       );
       expect(d?.permissionDecisionReason).toContain("invalid");
+    });
+
+    describe("last-known-good", () => {
+      const typo = "deny_gib: expected a non-negative number";
+
+      test("a config that validates is stored as the last-known-good", () => {
+        const fixture = healthy();
+        expect(existsSync(snapshotPath(fixture.env))).toBe(false);
+        expect(runHook(HOOK, bash("cp x y"), fixture.env).stdout).toBe("");
+        const stored = readFileSync(snapshotPath(fixture.env), "utf8");
+        expect(stored).toContain(
+          JSON.stringify(
+            readFileSync(fixture.env["STORAGE_HEADROOM_CONFIG"] ?? "", "utf8"),
+          ),
+        );
+        // Atomic: the temp file was renamed away.
+        expect(
+          readdirSync(dirname(snapshotPath(fixture.env))).filter((n) =>
+            n.endsWith(".tmp"),
+          ),
+        ).toEqual([]);
+      });
+
+      test("an invalid config with a snapshot is allowed with a warning naming the errors", () => {
+        const fixture = healthy();
+        runHook(HOOK, bash("cp x y"), fixture.env);
+        corrupt(fixture.env);
+        const r = runHook(HOOK, bash("cp x y"), fixture.env);
+        const d = decisionOf(r.stdout);
+        expect(d?.permissionDecision).toBeUndefined();
+        expect(d?.additionalContext).toContain(
+          fixture.env["STORAGE_HEADROOM_CONFIG"] ?? "",
+        );
+        expect(d?.additionalContext).toContain(typo);
+        expect(d?.additionalContext).toContain("last-known-good");
+        expect(d?.additionalContext).toContain(
+          Temporal.Instant.fromEpochMilliseconds(
+            Number(fixture.env["STORAGE_HEADROOM_NOW_MS"]),
+          ).toString(),
+        );
+      });
+
+      test("the snapshot's policy decides, not the invalid file's", () => {
+        const fixture = cachedConfig(drives(10, 10, 20), 5 * GiB, 100 * GiB);
+        const low = runHook(HOOK, bash("cp x y"), fixture.env);
+        expect(decisionOf(low.stdout)?.permissionDecision).toBe("deny");
+        corrupt(fixture.env);
+        const d = decisionOf(runHook(HOOK, bash("cp x y"), fixture.env).stdout);
+        expect(d?.permissionDecision).toBe("deny");
+        expect(d?.permissionDecisionReason).toContain("deny line");
+        expect(d?.additionalContext).toContain(typo);
+      });
+
+      test("an invalid config with no snapshot is denied, naming the file and the fix", () => {
+        const fixture = healthy();
+        corrupt(fixture.env);
+        const d = decisionOf(runHook(HOOK, bash("cp x y"), fixture.env).stdout);
+        expect(d?.permissionDecision).toBe("deny");
+        const reason = d?.permissionDecisionReason ?? "";
+        expect(reason).toContain(fixture.env["STORAGE_HEADROOM_CONFIG"] ?? "");
+        expect(reason).toContain(typo);
+        expect(reason).toContain("no last-known-good snapshot");
+        expect(reason).toContain("Fix:");
+      });
+
+      test.each([
+        ["not JSON", () => "{not json"],
+        ["wrong shape", () => JSON.stringify({ schema: 1, toml: 7 })],
+        [
+          "another path",
+          (env: Record<string, string>) =>
+            JSON.stringify({
+              schema: 1,
+              path: "/elsewhere/storage-headroom.toml",
+              saved_at_ms: 1,
+              toml: readFileSync(env["STORAGE_HEADROOM_CONFIG"] ?? "", "utf8"),
+            }),
+        ],
+        [
+          "text that no longer validates",
+          (env: Record<string, string>) =>
+            JSON.stringify({
+              schema: 1,
+              path: env["STORAGE_HEADROOM_CONFIG"],
+              saved_at_ms: 1,
+              toml: 'schema = 1\n[drive.host]\ndeny_gib = "thirty"\n',
+            }),
+        ],
+      ])("a corrupt snapshot (%s) counts as none", (_name, snapshot) => {
+        const fixture = healthy();
+        corrupt(fixture.env);
+        mkdirSync(dirname(snapshotPath(fixture.env)), { recursive: true });
+        writeFileSync(snapshotPath(fixture.env), snapshot(fixture.env));
+        const d = decisionOf(runHook(HOOK, bash("cp x y"), fixture.env).stdout);
+        expect(d?.permissionDecision).toBe("deny");
+        expect(d?.permissionDecisionReason).toContain("no last-known-good");
+      });
     });
 
     test("omitting the Windows drive cannot silently disarm the gate", () => {

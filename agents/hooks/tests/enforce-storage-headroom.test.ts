@@ -328,3 +328,39 @@ test.each([
     expect(out.permissionDecision).toBe("deny");
   },
 );
+
+// 2026-12-09: an invalid edit to storage-headroom.toml refused every tool call in every session.
+// The gate now judges with the last config that validated, so a bad edit warns instead of blocking.
+test("an invalid config with a stored last-known-good allows with a warning; with none it denies", () => {
+  const env = fixture(0, 0);
+  expect(runHook(HOOK, payload("cp x y"), env)).toEqual({
+    code: 0,
+    stdout: "",
+    stderr: "",
+  });
+  const policy = readFileSync(env.STORAGE_HEADROOM_CONFIG, "utf8");
+  writeFileSync(
+    env.STORAGE_HEADROOM_CONFIG,
+    policy.replace("schema = 1", "schema = 2"),
+  );
+  const warned = runHook(HOOK, payload("cp x y"), env);
+  expect(warned.code).toBe(0);
+  expect(warned.stdout).not.toContain("permissionDecision");
+  expect(warned.stdout).toContain("additionalContext");
+  expect(warned.stdout).toContain(env.STORAGE_HEADROOM_CONFIG);
+  expect(warned.stdout).toContain("schema: expected 1, got 2");
+  expect(warned.stdout).toContain("last-known-good");
+
+  const fresh = fixture(0, 0);
+  writeFileSync(
+    fresh.STORAGE_HEADROOM_CONFIG,
+    readFileSync(fresh.STORAGE_HEADROOM_CONFIG, "utf8").replace(
+      "schema = 1",
+      "schema = 2",
+    ),
+  );
+  const denied = runHook(HOOK, payload("cp x y"), fresh);
+  expect(denied.stdout).toContain('"permissionDecision":"deny"');
+  expect(denied.stdout).toContain(fresh.STORAGE_HEADROOM_CONFIG);
+  expect(denied.stdout).toContain("Fix:");
+});

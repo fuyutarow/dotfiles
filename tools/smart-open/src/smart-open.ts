@@ -316,9 +316,11 @@ async function waitSaying<T>(
 
 // Where a target goes: the client took it, nowhere (said why already), or this machine — `why` is
 // the anomaly that sent it here, said once by landHere (undefined: no client at all, the quiet case).
+// `stale`: the only anomaly was a leftover socket from a dropped ssh session, now removed. Opening
+// here is then the right destination, so it is reported as information, not as an error.
 type Routed =
   | { to: "client" | "stop" }
-  | { to: "here"; why: string | undefined };
+  | { to: "here"; why: string | undefined; stale?: true };
 const HERE: Routed = { to: "here", why: undefined };
 
 async function routeUrl(url: string): Promise<Routed> {
@@ -346,7 +348,7 @@ async function routeUrl(url: string): Promise<Routed> {
     return { to: "stop" };
   }
   if (probe.outcome === "stale")
-    return { to: "here", why: await dropStale(probe) };
+    return { to: "here", why: await dropStale(probe), stale: true };
   if (probe.outcome === "no-receiver")
     return {
       to: "here",
@@ -404,7 +406,7 @@ async function routePath(path: string): Promise<Routed> {
   }
   if (probe.outcome === "no-socket") return HERE;
   if (probe.outcome === "stale")
-    return { to: "here", why: await dropStale(probe) };
+    return { to: "here", why: await dropStale(probe), stale: true };
   const why = probe.outcome === "no-receiver" ? probe.why : probe.reply;
   consola.error(
     `smart-open: attached from a client, but it did not open ${path} (${why})${refusalHint(probe.reply)}. Not opened on this machine's screen either, which nobody attached remotely can see — use --here for that.`,
@@ -417,6 +419,7 @@ async function routePath(path: string): Promise<Routed> {
 async function landHere(
   target: string,
   why: string | undefined,
+  stale = false,
 ): Promise<boolean> {
   if (argv.flags.app === "obsidian") {
     consola.error(
@@ -441,7 +444,9 @@ async function landHere(
     if (isUrl(target)) process.stdout.write(target + "\n");
     return false;
   }
-  if (why !== undefined) consola.error(`smart-open: ${why} — opening here`);
+  if (why !== undefined && stale)
+    progress.info(`smart-open: ${why} — opening here`);
+  else if (why !== undefined) consola.warn(`smart-open: ${why} — opening here`);
   return openHere(target);
 }
 
@@ -540,7 +545,7 @@ async function openOne(raw: string): Promise<boolean> {
   if (isUrl(raw)) {
     const routed = argv.flags.here ? HERE : await routeUrl(raw);
     if (routed.to !== "here") return routed.to === "client";
-    return landHere(raw, routed.why);
+    return landHere(raw, routed.why, routed.stale === true);
   }
   const path = resolve(raw);
   if (!(await pathExists(path))) {
@@ -549,7 +554,7 @@ async function openOne(raw: string): Promise<boolean> {
   }
   const routed = argv.flags.here ? HERE : await routePath(path);
   if (routed.to !== "here") return routed.to === "client";
-  return landHere(path, routed.why);
+  return landHere(path, routed.why, routed.stale === true);
 }
 
 const targets = argv._.targets.length > 0 ? argv._.targets : ["."];

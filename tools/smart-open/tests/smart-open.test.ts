@@ -440,6 +440,9 @@ describe("client routing", () => {
     // The anomaly is said out loud: this used to fall through with no trace at all.
     expect(r.err).toContain("had no listener");
     expect(r.err).toContain("removed it");
+    // Removing a leftover socket and opening here is the right outcome: information, not an error
+    // (2026-12-09: the owner read "ERROR smart-open: … had no listener" on a successful oo).
+    expect(r.err).not.toContain("ERROR");
   });
 
   test("with no socket at all a path opens here, resolved to absolute, quietly", async () => {

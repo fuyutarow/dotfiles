@@ -34,6 +34,17 @@
   Node, shell loops, or another search implementation. Empty ccc output is NO_MATCH, never PASS.
   The router deliberately uses rg for lexical routes; the ban is unclassified search.
 
+# Writing
+
+返答、報告、文書は、会話の経緯を知らない読み手が一通りの意味にしか読めない文章にする。
+
+1. 用語：分野の標準の用語を、通用している表記のまま使う。訳し替え、造語、比喩、俗語は使わない。標準の用語が無い概念だけ、初出で定義して名付ける。
+2. 一語一義：既存の用語を別の意味で使わない。既存の概念に別名を付けない。
+3. 省略しない：主語、対象、条件、比較の相手、単位を書く。
+4. 構成：結論を先に置き、一文に一つの主張を書く。
+
+出力の前に、会話、メモ、既存の文書から持ち込んだ語を洗い出し、この読み手が指す対象を特定できない語をすべて直す。発生元の文書は、担当の範囲なら直し、範囲の外なら指摘する。
+
 # Compact instructions
 
 - **In-house skill names:** invoke skills by their bare name. `dotfiles:` is reserved for hook

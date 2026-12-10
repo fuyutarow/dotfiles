@@ -42,7 +42,7 @@ Safety and efficiency are acceptance conditions, not a preference for newer synt
 Reject an apparent speedup that changes the required numerical result, exceeds admitted resources,
 or merely transfers cost from execution to compilation, loading, memory, or another process.
 Measure startup/TTFX and warmed execution separately on the same relevant inputs.
-Use `base-usecase-first` to decide where invariants and contracts belong.
+Use `base-usecase-grounding` to decide where invariants and contracts belong.
 
 ZERO-EXPORTS, the numerical-method defaults, and resource admission are house policies.
 They remain binding here; do not misattribute them to universal Julia language requirements.

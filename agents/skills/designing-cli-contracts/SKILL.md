@@ -12,7 +12,7 @@ Refuse or expose consequential defaults and fallbacks. Prompt only on TTY stdin;
 input or fail. Bound waits, say what is awaited, and time out or allow cancellation. Never claim an
 unobserved effect succeeded; report a handoff or unknown result. Errors state
 observations and uncertainty, not guessed causes. Select conventions for consumers and compatibility;
-apply `base-usecase-first` to payoff, costs, prohibitions and acceptance evidence.
+apply `base-usecase-grounding` to payoff, costs, prohibitions and acceptance evidence.
 
 > **Version**: v2610.2.0 (2026-10-30) — principle-first CLI ownership.
 
@@ -110,4 +110,4 @@ and [Windows known folders](https://learn.microsoft.com/en-us/windows/win32/shel
 
 This skill owns CLI interaction, diagnostics and protocol decisions together. For an existing
 interface, inspect its actual behavior and consumers; for implementation follow the repository and
-language owner. General design principles belong to `base-usecase-first`.
+language owner. General design principles belong to `base-usecase-grounding`.

@@ -58,7 +58,7 @@ test("retired skills are not routing destinations", async () => {
     expect(skill).not.toContain(name);
     expect(current).not.toContain(`Moved: ${name}`);
   }
-  expect(skill).toContain("base-usecase-first");
+  expect(skill).toContain("base-usecase-grounding");
 });
 
 test("conditional CLIG defaults retain attribution and source anchors", () => {

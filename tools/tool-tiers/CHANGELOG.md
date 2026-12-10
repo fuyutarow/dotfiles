@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.9 — 2026-12-11
+
+- df routes to duf
+
 ## 0.2.8 — 2026-11-25
 
 - The WSL tier condition uses isWslDistro, so a container on the WSL kernel gets no WSL-only entries

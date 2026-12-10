@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.25.6 — 2026-12-11
+
+- A shell row's description is dimmed, like the worker rows' secondary text
+- Disk and /tmp rows read storage-headroom.toml through the gate's loader, so a config the gate refuses is shown as unreadable
+- Shell descriptions are remembered per session, so a render reads the transcript only for a new shell
+- Shell rows show their description and command again: stdin carries transcript_path, the 2026-12 Claude Code wrapper is parsed, and an unrecognized wrapper is shown rather than dropped
+- Status marks come from figures (✘ error, ⚠ warning without VS16), the same source as coralbase's CLIs
+- The /tmp inode warn and deny lines are read from [tmp] in storage-headroom.toml instead of a hard-coded copy
+- The /tmp row is coloured by the gate's [tmp] lines again; the sampler snapshot no longer drops them
+
 ## 0.25.5 — 2026-12-02
 
 - statusline sampler: run agx with the ja_JP.UTF-8 locale so agx 11.6.0 lease liveness matches the lease start written by interactive shells

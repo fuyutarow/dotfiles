@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.15.9 — 2026-12-11
+
+- A denied stdin grep names the actual rule: one filter right after one producer, not inside a loop or subshell
+- The search hook allows grep over one named file and names the one-filter rule when it denies a second grep stage
+
 ## 1.15.8 — 2026-12-04
 
 - rr index certifies a scan when 'ccc index' exits 0 instead of waiting for the daemon to go idle, which never happened while commits kept queueing builds and left every finished build without a watermark.

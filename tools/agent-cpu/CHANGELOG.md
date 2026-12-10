@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 — 2026-12-11
+
+- Background Claude sessions (argv[0] 'claude bg-spare') are counted as agents, so their workers reach herdr's wkr
+
 ## 0.4.0 — 2026-11-25
 
 - agent-cpu answers -V/--version and --help and rejects unknown flags through the shared CLI surface; --out is unchanged

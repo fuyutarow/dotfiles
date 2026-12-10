@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.13 — 2026-12-11
+
+- duf is an allowed read-only command below the deny line, like df
+- The storage gate judges with the last config that passed validation: a valid storage-headroom.toml is stored atomically as a last-known-good snapshot beside the statfs cache, an invalid edit then allows calls with a warning naming the config path, the errors and the snapshot time, and with no usable snapshot (absent or corrupt) the gate still denies, naming the file and the fix.
+- The /tmp inode warn and deny lines are read from [tmp] in storage-headroom.toml instead of a hard-coded copy
+
 ## 0.2.12 — 2026-11-25
 
 - Error handling uses better-result instead of neverthrow

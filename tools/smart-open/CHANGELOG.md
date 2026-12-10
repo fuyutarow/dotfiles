@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.8 — 2026-12-11
+
+- A leftover socket from a dropped ssh session is reported as information, not an error; other fallbacks are warnings
+
 ## 1.2.7 — 2026-11-27
 
 - Paths follow the repository's move of topic directories under config/ (for example config/cocoindex, config/zsh).

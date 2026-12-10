@@ -38,7 +38,7 @@ then verify what the target actually consumes.
   the old and new readers' effective values and make migration and activation explicit; test the
   supported and rejected paths with the actual consumer.
 
-These are domain applications of `base-usecase-first`: use it for contract design, type and
+These are domain applications of `base-usecase-grounding`: use it for contract design, type and
 parser and state invariants, parser enforcement, and acceptance evidence.
 
 For CLI configuration sourcing, precedence and XDG, use `designing-cli-contracts`;

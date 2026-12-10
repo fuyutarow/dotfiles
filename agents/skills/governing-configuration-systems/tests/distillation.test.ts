@@ -20,5 +20,5 @@ test("routing cases cover CLI sourcing and configuration integrity", () => {
   );
   expect(cases).toContain("designing-cli-contracts");
   expect(cases).toContain("Choose a signature boundary for a policy bundle.");
-  expect(skill).toContain("base-usecase-first");
+  expect(skill).toContain("base-usecase-grounding");
 });

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.3 — 2026-12-11
+
+- loadStorageHeadroom reads an optional [tmp] table with inode_warn_pct and inode_deny_pct
+
 ## 0.22.2 — 2026-11-27
 
 - Paths follow the repository's move of topic directories under config/ (for example config/cocoindex, config/zsh).

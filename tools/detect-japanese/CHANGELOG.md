@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3 — 2026-12-11
+
+- A Japanese term list (nouns joined by 、・：, brackets or spaces) no longer reads as a Chinese sentence and blocks the reply
+- Fewer false rejections: long Han-only segments block a reply only when their Han is at least twice the reply's kana
+
 ## 0.2.2 — 2026-10-17
 
 - Standardize -V/--version, plain deterministic help, and typed unknown-flag diagnostics.

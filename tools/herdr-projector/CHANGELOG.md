@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.7 — 2026-12-11
+
+- A one-shot claude/codex CLI run (claude update, claude plugin ..., codex exec) in a shell pane no longer gets an agent row with a no-session-id alert
+- A shell pane herdr still calls an idle agent after the agent's process ended (m up running claude or agy) no longer gets an agent row
+- A working Claude session's background shell count reads again: its footer's empty pill or trailing separator no longer makes the row say ? sh
+- Status marks come from figures (✘ error, ⚠ warning without VS16), the same source as coralbase's CLIs
+- The warning mark on the alert row keeps a visible gap before its text
+
 ## 0.7.6 — 2026-12-04
 
 - A pane that stops being an agent has this projector's tokens cleared, so a shell no longer shows a phantom agent row.

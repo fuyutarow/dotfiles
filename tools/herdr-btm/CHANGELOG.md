@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.10 — 2026-12-11
+
+- Status marks come from figures (✘ error, ⚠ warning without VS16), the same source as coralbase's CLIs
+
 ## 0.2.9 — 2026-11-25
 
 - Error handling uses better-result instead of neverthrow

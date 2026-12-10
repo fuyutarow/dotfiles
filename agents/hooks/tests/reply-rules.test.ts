@@ -4,6 +4,7 @@ import {
   CIRCLED_NUMBER_BLOCK_REASON,
   JAPANESE_REPLY_BLOCK_REASON,
   MATH_DELIMITER_BLOCK_REASON,
+  UNREVIEWED_NUMBERS_BLOCK_REASON,
 } from "#root/reply-rules.ts";
 
 /** The rules a reply breaks when no reply language is required. */
@@ -59,6 +60,35 @@ describe("circled-numbers", () => {
   });
 });
 
+describe("unreviewed-numbers", () => {
+  test.each([
+    // The 2026-12-11 08:45 reply: the table was wrong two minutes later.
+    "r12 への当てはめは検算中です。\n\n| 火傷の回数 | 確率 |\n|---:|---:|\n| 1 回 | 1.2% |\n| 2 回 | 55% |\n| 3 回 | 99% |",
+    // The 2026-12-11 08:48 reply: 21 times became 2 times by one declared value.
+    "原因を絞る回数（検算中）\n\n| C の設定 | 回数 |\n|---|---:|\n| 今の値 | **約 21 回** |\n| 比較用の値 | **約 2 回** |",
+    // The 2026-12-11 08:01 reply: a decision asked on a premise withdrawn two minutes later.
+    "この節の数え上げは検算中です。大量の知識から多数の行を同時に引く形を、候補として認めてよいですか。",
+  ])(
+    "quantities or a decision request on unreviewed content are flagged: %#",
+    (text) => {
+      expect(broken(text)).toEqual(["unreviewed-numbers"]);
+    },
+  );
+
+  test.each([
+    "fable の稿を検算中です。進んだ所はまだありません。",
+    "「21 回が 2 回に減る」は誤りでした。取り下げます。\n\n| | 前 | 正しくは |\n|---|---|---|\n| 回数 | 2 回 | 12 回 |\n| 割合 | 5% | 74% |\n\n残りは検算中です。",
+    "| 日 | 費用 |\n|---|---|\n| 1 | 20 秒 |\n| 2 | 30 秒 |",
+    "試験は通りました。公開してよいか、ご判断ください。",
+    "| 規則 | 例 |\n|---|---|\n| `検算前` | 2 回 |\n| 取り下げ | 3 回 |",
+  ])(
+    "a status, a retraction, reviewed tables and other requests pass: %#",
+    (text) => {
+      expect(broken(text)).toEqual([]);
+    },
+  );
+});
+
 describe("checkReply", () => {
   test("a passing reply has no reason and carries the language audit", () => {
     const verdict = checkReply({
@@ -93,6 +123,7 @@ describe("checkReply", () => {
     JAPANESE_REPLY_BLOCK_REASON,
     MATH_DELIMITER_BLOCK_REASON,
     CIRCLED_NUMBER_BLOCK_REASON,
+    UNREVIEWED_NUMBERS_BLOCK_REASON,
   ])("a block reason quoted in a reply breaks no rule: %#", (reason) => {
     expect(checkReply({ text: reason, language: "japanese" }).broken).toEqual(
       [],

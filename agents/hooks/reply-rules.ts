@@ -107,10 +107,38 @@ const circledNumbers = proseRule(
   CIRCLED_NUMBER_BLOCK_REASON,
 );
 
+export const UNREVIEWED_NUMBERS_BLOCK_REASON =
+  "検算の済んでいない内容について、数の表か、決定の依頼を出しています。「検算前」と添えても出さず、何を検算中かと、進んだか進んでいないかだけを書いてください。済んだ数だけの表なら、検算中の話と別の返答に分けてください。";
+
+// A reply that calls part of its content unreviewed (検算前, 検算中) and still shows a table of
+// quantities, or asks the owner to decide. A retraction names the withdrawn numbers at the start
+// and passes. The rule reads the reply's own words: numbers presented with no such words are not
+// caught.
+const UNREVIEWED = /検算(?:前|中)|検算の(?:前|済む前)|未検算/u;
+const QUANTITY_ROW =
+  /^\s*\|.*[0-9][0-9.,]*\s*(?:[〜~–-]\s*[0-9.,]+\s*)?(?:%|％|倍|分の\s*[0-9]|[万億兆]|回|晩|秒|時間|GB|MB|KB|byte|bit|nat|token|個|行).*\|\s*$/gmu;
+const DECISION_REQUEST =
+  /決めていただ|お決めください|ご判断(?:ください|をお願い|いただ)|(?:認めて|使って|許して|進めて|採って)よいですか/u;
+const RETRACTION = /取り下げ|誤りでした|否定され/u;
+const RETRACTION_HEAD_CHARS = 200;
+
+const unreviewedNumbers: ReplyRule = {
+  id: "unreviewed-numbers",
+  check: ({ prose }) => {
+    if (!UNREVIEWED.test(prose)) return {};
+    if (RETRACTION.test(prose.slice(0, RETRACTION_HEAD_CHARS))) return {};
+    const rows = prose.match(QUANTITY_ROW)?.length ?? 0;
+    return rows >= 2 || DECISION_REQUEST.test(prose)
+      ? { block: UNREVIEWED_NUMBERS_BLOCK_REASON }
+      : {};
+  },
+};
+
 const REPLY_RULES: readonly ReplyRule[] = [
   language,
   mathDelimiters,
   circledNumbers,
+  unreviewedNumbers,
 ];
 
 type ReplyVerdict = {

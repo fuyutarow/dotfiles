@@ -1,7 +1,8 @@
 # Agent resource runner
 
-A thin Linux composition of flock and user systemd. The manifest schema lives in
-[orchestrating-agents P7](../../agents/skills/orchestrating-agents/references/measurement-and-resources.md).
+A thin Linux composition of flock and user systemd. This README owns the manifest schema
+([Manifest](#manifest)), what to settle before a launch ([Before launching](#before-launching)) and
+the reuse of expensive outputs ([Reusing intermediate artifacts](#reusing-intermediate-artifacts)).
 
 The required manifest is `schema`, `job_id`, `cpu_threads`, `processes`,
 `host_ram_peak_bytes`, `device`, `walltime_seconds` and `cleanup`. Narrative or
@@ -85,6 +86,112 @@ not exclusive affinity. Thread-count environment variables remain bounded.
 The runner does not retry a health denial, silently retry a launched command, or enter
 an unbounded admission loop. It performs admission confirmation only; caller retry and
 recovery remain caller responsibilities.
+
+## Manifest
+
+A complete schema 1 manifest:
+
+```json
+{
+  "schema": 1,
+  "job_id": "stable-unique-id",
+  "output_lock": "shared-output-name",
+  "run_class": "pilot",
+  "cpu_threads": 2,
+  "processes": 4,
+  "host_ram_peak_bytes": 2147483648,
+  "memory_bound": "2 retained bases × k × R × sizeof(T) + sparse matrix + 20% margin; k <= 120",
+  "device": { "kind": "gpu", "gpu_id": 0, "vram_peak_bytes": 4294967296 },
+  "scratch_bytes": 1073741824,
+  "child_fanout": 0,
+  "walltime_seconds": 120,
+  "cleanup": { "mode": "term-then-kill", "grace_seconds": 10 }
+}
+```
+
+`run_class` is `pilot`, `full`, `test` or `service` (default `test`). `child_fanout` accepts only
+`0`: a nested agent or job reserves its own manifest, and a launch that inherits an admission receipt
+is refused with 69.
+
+For a CPU job, `device` records why the GPU was not used. The runner does not act on these fields:
+
+```json
+{
+  "kind": "cpu",
+  "gpu_status": "compatible",
+  "gpu_vram_peak_bytes": 4294967296,
+  "rationale": "fall back to the CPU only when the GPU lacks the required free VRAM"
+}
+```
+
+`gpu_status` is `compatible`, `incompatible` or `not-beneficial` (the default).
+
+The scope properties come from the manifest:
+
+| Property | Value |
+|---|---|
+| MemoryMax | `host_ram_peak_bytes` |
+| MemoryHigh | floor(`host_ram_peak_bytes` × `memory_high_fraction`) |
+| MemorySwapMax | 0 |
+| CPUQuota | `cpu_threads` × 100% |
+| TasksMax | min(65535, max(32, `processes` × (`cpu_threads` + 16))); counts threads too |
+| RuntimeMaxSec | `walltime_seconds` |
+| OOMPolicy | kill |
+| TimeoutStopSec | `cleanup.grace_seconds` |
+
+```sh
+agent-resource-run --manifest /absolute/path/job.resource.json --check-only
+agent-resource-run --manifest /absolute/path/job.resource.json --job-id unique-run -- command args
+```
+
+## Before launching
+
+These rules apply to every numerical job, parallel test, long run and resident service, including a
+pilot, smoke test or benchmark. Being small is not an exemption.
+
+- **Derive `memory_bound` from the input sizes.** Count the retained vectors or bases, the dtype,
+  copies, sparse and dense matrices, workspace, process replication and at least 20% margin. Put a
+  hard cap on every quantity the job may grow (degree, rank, batch, workers). "Grow until the target
+  is reached" has no bound and is not launched.
+- **Run the pilot inside that bound, then the full run.** The pilot measures cost, failure modes and
+  output format. The full run states an ETA and a stop threshold extrapolated from the pilot's wall
+  time, RSS, VRAM and process peaks.
+- **Keep `walltime_seconds` within the limit the task or user set.** The runner checks only the
+  declared walltime, so compare the two before launching. A retry or resume of the same experiment
+  spends the remaining budget; a new run id does not renew it.
+- **Do not raise a limit while the job runs.** A value cut off at its limit is a result; an OOM kill
+  or a swap storm is not.
+- **Free capacity does not authorize work.** It neither creates a job nor upgrades a pilot to a sweep.
+- **Share one Julia depot.** Julia workers on one host use the same project path and
+  `JULIA_DEPOT_PATH` when their test targets are identical, including from separate workspaces, so
+  that they share precompile caches.
+
+## Reusing intermediate artifacts
+
+Save an intermediate artifact that takes minutes or more to build when it is first built, with this
+record beside it:
+
+```yaml
+artifact:
+  locus: path-or-id
+  digest: content-digest
+  created_at: date-time
+  input_fingerprint: input-version-and-digest
+  code_revision: revision
+  command_or_call: exact-invocation
+  environment: relevant-versions
+  specification: spec-id-or-digest
+  self_tests: [test-and-result]
+  consumers: [job-or-deliverable]
+```
+
+Reuse it only when the record matches the current input, specification and code and its self-tests
+pass; the consumer names the locus and digest it used. An input update, a specification change, a
+change in what the code computes or a digest mismatch invalidates it. State which of these caused a
+rebuild. A long run records a digest and fingerprint for each saved chunk.
+
+The runner neither writes nor checks this record. Reusing an artifact says nothing about whether the
+result it holds is scientifically valid.
 
 ## Caller launch boundary
 

@@ -5,6 +5,7 @@ import { basename, resolve } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
   inHouseLayoutRefusals,
+  isInstallResidue,
   skillLayoutRefusal,
   readDeclaration,
   skillFiles,
@@ -22,9 +23,15 @@ async function repoFindings(
 ): Promise<{ count: number; findings: string[] }> {
   const skillRoot = resolve(dotfiles, "agents/skills");
   const findings = await inHouseLayoutRefusals(skillRoot);
-  const entries = (await readdir(skillRoot, { withFileTypes: true })).filter(
-    (entry) => entry.isDirectory() && !entry.name.startsWith("."),
+  const directories = (
+    await readdir(skillRoot, { withFileTypes: true })
+  ).filter((entry) => entry.isDirectory() && !entry.name.startsWith("."));
+  const residue = await Promise.all(
+    directories.map((entry) =>
+      isInstallResidue(resolve(skillRoot, entry.name)),
+    ),
   );
+  const entries = directories.filter((_, index) => residue[index] !== true);
   for (const entry of entries) {
     const skillPath = resolve(skillRoot, entry.name, "SKILL.md");
     if (!SkillName.test(entry.name))

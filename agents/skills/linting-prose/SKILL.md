@@ -46,7 +46,7 @@ description: >-
 >
 > **Enforcement corollary.** What cannot be grounded is mapped to the reader's standard term, stated
 > as the literal relation, or deleted; a document that NEEDS new terms carries a terminology table
-> WITHIN the budget. Implicit coinage is the violation. What a preset already greps, the preset greps.
+> WITHIN the budget. Which terms may be coined: `documenting-software`, Rule 1. What a preset already greps, the preset greps.
 
 ## Tiers — who decides
 

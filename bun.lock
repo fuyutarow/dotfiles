@@ -386,7 +386,7 @@
     },
     "tools/skill-check": {
       "name": "@dotfiles/skill-check",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "bin": {
         "skill-check": "src/skill-check.ts",
       },

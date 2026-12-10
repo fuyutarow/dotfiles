@@ -11,6 +11,7 @@ import { Result } from "@dotfiles/shared/src/result.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  isInstallResidue,
   readDeclaration,
   skillFiles,
   thirdPartySkillFiles,
@@ -50,6 +51,7 @@ async function copyWorktreeInputs(
     cwd: sourceSkills,
     onlyFiles: false,
   })) {
+    if (await isInstallResidue(join(sourceSkills, directory))) continue;
     await cp(join(sourceSkills, directory), join(candidateSkills, directory), {
       recursive: true,
       dereference: true,

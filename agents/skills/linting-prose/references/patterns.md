@@ -78,9 +78,8 @@ delete it. (Gopen & Swan principle 5: articulate the action of every clause in i
 
 ### C7 undefined coinage (word half) and C8 AI hype vocabulary
 
-C7: do not invent a native-language translation for an established term; keep the standard term or
-give an operational description. Full C7 argument (with the terminology table) is under F-register —
-coinage is a register decision. C8 hype vocab (革命的 / ゲームチェンジャー / 究極の / パラダイムシフト)
+C7: the rule is `documenting-software`, Rule 1 (a standard term or a defined project name, nothing
+else). Here it is only detected and fixed in place; the terminology table is under F-register. C8 hype vocab (革命的 / ゲームチェンジャー / 究極の / パラダイムシフト)
 is HARD — `preset-ai-writing` `no-ai-hype-expressions`. Do not re-list it here.
 
 ## F-L2 — sentence
@@ -218,7 +217,7 @@ Layer: the document over time (declared novel — no canon, no tool). Tier: VIBE
 
 ## The terminology table
 
-C7's arguing home. Coinage itself is never the violation; *implicit* coinage is. When a document
+The form that discloses the project names `documenting-software`, Rule 1 admits. When a document
 earns three or more necessary-but-not-standard terms it MUST carry an explicit table:
 
 | column | content |

@@ -72,6 +72,21 @@ describe("skills-wiring repo lint", () => {
     cleanup(dotfiles, home);
   });
 
+  test("ignores a retired skill's leftover node_modules, not a skill without SKILL.md", () => {
+    const dotfiles = makeDotfiles(["alpha-skill"]);
+    const home = mkdtempSync(join(tmpdir(), "skills-doctor-residue-home-"));
+    const retired = join(dotfiles, "agents/skills/retired-skill");
+    mkdirSync(join(retired, "node_modules/cleye"), { recursive: true });
+    const residue = run(dotfiles, home);
+    expect(residue.code).toBe(0);
+    expect(residue.out).toContain("1 in-house skill directories are valid");
+    writeFileSync(join(retired, "package.json"), "{}\n");
+    const broken = run(dotfiles, home);
+    expect(broken.code).toBe(1);
+    expect(broken.out).toContain("retired-skill: SKILL.md is missing");
+    cleanup(dotfiles, home);
+  });
+
   test("fails when a directory name and frontmatter name differ", () => {
     const dotfiles = makeDotfiles(["alpha-skill"]);
     writeFileSync(

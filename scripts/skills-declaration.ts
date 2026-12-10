@@ -101,6 +101,13 @@ export async function skillFiles(skillsDir: string): Promise<SkillFile[]> {
   return files.flatMap((file) => (file === null ? [] : [file]));
 }
 
+/** True for a directory that holds only node_modules. Retiring a skill that had a package removes its
+ * tracked files, but the untracked install stays in every checkout, the lander's included. */
+export async function isInstallResidue(directory: string): Promise<boolean> {
+  const entries = await readdir(directory);
+  return entries.length === 1 && entries[0] === "node_modules";
+}
+
 /** In-house skills have no vendor-specific agents/ scaffold, including links or empty entries. */
 export async function skillLayoutRefusal(
   skill: string,

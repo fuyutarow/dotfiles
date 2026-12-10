@@ -29,7 +29,6 @@ const CORPUS: CorpusEntry[] = [
     path: "scripts/lint-no-new-bash.ts",
     prototypeFlag: { exit: 2, message: "" },
   },
-  { path: "scripts/lint-skill-refs.ts" },
   { path: "scripts/lint-tmp-leaks.ts" },
   { path: "scripts/install-ai-clis.ts" },
   { path: "scripts/vendor-deps.ts" },

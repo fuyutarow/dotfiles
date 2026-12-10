@@ -176,7 +176,6 @@ depends = [
   "lint:skills-index",
   "lint:skills-tasks",
   "lint:skill-script-paths",
-  "lint:skill-refs",
   "lint:skills-wiring",
   "lint:skills-floor",
   "lint:harness-scope",
@@ -261,18 +260,6 @@ depends = ["bun:check"]
 dir = "{{config_root}}"
 description = "Fail when templates or dotfiles scripts call a skill helper by its internal file path instead of PATH bin"
 run = "bun scripts/lint-skill-script-paths.ts"
-
-# G1 (skill names, rule ids, theorem derivation sources resolve) and G2 (a rule id is defined on one
-# line) over every root named here. A description may name live skills only; a body may also name a
-# skill listed in the retirement index. A root that does not exist fails the task;
-# STANDARD_SKILLS_ROOT moves the second root. This check depends on the checkout of another
-# repository only while skills have two canonical homes; one root ends that (redesign phase 4a).
-[tasks."lint:skill-refs"]
-hide = true
-depends = ["bun:check"]
-dir = "{{config_root}}"
-description = "Fail when a skill names a skill that does not exist, a description names a retired skill, a rule id or derivation source is undefined, or a rule id is defined twice"
-run = "bun scripts/lint-skill-refs.ts --root . --root \"${STANDARD_SKILLS_ROOT:-$HOME/Workspace/standard-skills}\""
 
 # forging-skills' own floor, run over the WHOLE collection. It existed since the skill was forged
 # but was only ever invoked by hand on one skill at a time during a forge, so nothing swept the

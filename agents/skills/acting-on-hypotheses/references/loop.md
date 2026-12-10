@@ -238,7 +238,7 @@ Fable 5, 2026-07: if a constraint here feels unnecessary, that feeling is the fa
 | LEAP | **never delegable** | staking a kept output is the orchestrator's commitment (`leap.md`) |
 | STEP 4 output | **SOLO** | one voice, the user's language |
 
-**Probe-contract deltas.** First load `orchestrating-agents` and use its complete delegation
+**Probe-contract deltas.** First load `base-coord` and use its brief
 contract. Then add these five probe-specific fields:
 
 1. **Exact probe spec** — the artifact to build + the command to run, verbatim. "Test whether X works"

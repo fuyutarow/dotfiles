@@ -41,7 +41,7 @@ Do not invent one. In particular, do not equate `-O3` with guaranteed SIMD.
    `-C` affects JIT code in the active session.
    `JULIA_CPU_TARGET` instead controls system/package-image generation.
 
-For a recordable benchmark, pilot, or parallel run, P7 in `orchestrating-agents` admits resources.
+For a recordable benchmark, pilot, or parallel run, `agent-resource-run` admits resources (`tools/agent-resource-run/README.md`).
 A one-off flag probe is not evidence for a broader workload.
 
 ## Guardrails that prevent false explanations

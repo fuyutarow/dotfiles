@@ -143,7 +143,7 @@ Cost-model facts, roster snapshot, exact paths, and provenance grades → `refer
 
 ## Parallel agy calls
 
-Fan-out mechanics (who launches, how results return) → `orchestrating-agents`, 並列化の運び方. agy-specific rules: each call reads its untrusted prompt from a
+Fan-out mechanics (who launches, how results return) → `base-coord` and `agx --help`. agy-specific rules: each call reads its untrusted prompt from a
 file (`-p "$(cat "$PROMPT_FILE")"`), never interpolated task text; only trusted model strings from
 the live `agy models` output are interpolated; each call's record is
 `model, exit_code, stdout_file, usage=UNAVAILABLE`.

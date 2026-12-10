@@ -33,7 +33,7 @@ Re-run this table after ANY description edit.
 | N6 | Our engineering handbook repeats itself and references forward. Reorganize it. | NO-FIRE | Rules settled, information needs moving → `structuring-documents`. |
 | N7 | Review this Rust PR for a concurrency risk before we ship it. | NO-FIRE | Applying a risk discipline → `practicing-tiger-style` / `writing-rust`. |
 | N8 | Our values page needs better wording for the careers site. | NO-FIRE | Audience-facing prose → `linting-prose`. Fires here ONLY if the user wants it to bind. |
-| N9 | Spawn 5 agents to review these files and collect the results. | NO-FIRE | Dispatch → `orchestrating-agents`. |
+| N9 | Spawn 5 agents to review these files and collect the results. | NO-FIRE | Dispatch → `base-coord`. |
 | N10 | What does the Powell Doctrine actually say? | NO-FIRE | Factual question — answer it, applying `canon.md` §4's name-without-a-document check silently. |
 | N11 | 「うちのチームの価値観を3つ、標語っぽく考えて」 | NO-FIRE | Slogans with no binding intent. Offer STEP 0 once; if the user wants slogans, give slogans. |
 

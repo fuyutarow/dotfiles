@@ -43,7 +43,7 @@ Do not use body knowledge to rescue an ambiguous description.
 
 | # | Ask | Order |
 |---|---|---|
-| C1 | “Use several agents to synthesize 300 papers into an SoK.” | `systematizing-knowledge` selects review mode, schemas, and SOLO judgments → `orchestrating-agents` runs generic briefing/dispatch/acceptance → this skill adjudicates and signs the position |
+| C1 | “Use several agents to synthesize 300 papers into an SoK.” | `systematizing-knowledge` selects review mode, schemas, and SOLO judgments → `base-coord` runs generic briefing/dispatch/acceptance → this skill adjudicates and signs the position |
 | C2 | “Synthesize the field, then turn the result into our paper’s governing claim.” | `systematizing-knowledge` establishes the bounded evidence state → `arguing-research-papers` chooses and defends the manuscript claim |
 | C3 | “Map the evidence gaps, then decide which research direction deserves funding.” | `systematizing-knowledge` identifies evidence-specific gaps without ranking them → `supervising-research-programmes` makes the forward-looking bet |
 | C4 | “Reforge systematizing-knowledge because its rules are crude.” | `base-skill` owns the reforge → `systematizing-knowledge` is the domain artifact under audit; use `operating-the-harness` when executable checks are added |

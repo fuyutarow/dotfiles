@@ -16,7 +16,7 @@
 | `systematizing-knowledge` | **OBJECT/PURPOSE** — synthesize many sources into a field position → there. Expose premises in one already-written review protocol or evidence map without synthesizing the corpus → here. | Send affected ledger/protocol rows; do not adjudicate studies here. |
 | `arguing-research-papers` | **PURPOSE** — appraise, calibrate, position, review, or rebut a written paper claim → there. Emit only a premise packet for one manuscript artifact, with no claim verdict → here. | Send premise rows and provenance; the paper owner decides claim damage. |
 | `base-skill` | **PURPOSE** — create, audit, or reforge an Agent Skill → there. A skill-craft task may ask this skill for a premise-only sub-pass only after `base-skill` fixes the artifact and decision. | Return the packet to the craft owner; do not change SKILL.md or decide its boundary here. |
-| `orchestrating-agents` | **PURPOSE** — agent roles, visibility, topology, barriers, and acceptance authority → there. Domain premise excavation and human questions → here. | Send the artifact, independent evidence surfaces, and required return locators. No agent may stand in for the human owner. |
+| `base-coord` | **PURPOSE** — agent roles, visibility, topology, barriers, and acceptance authority → there. Domain premise excavation and human questions → here. | Send the artifact, independent evidence surfaces, and required return locators. No agent may stand in for the human owner. |
 
 These seams agree in substance with sibling descriptions; do not require byte-identical wording.
 Recheck this file when any sibling's runtime question changes.
@@ -71,7 +71,7 @@ claim that the four slots are exhaustive or empirically sufficient.
 | “Review whether this paper's governing claim is overclaimed.” | `arguing-research-papers` | the output is a paper-claim verdict, not premise-only exposure |
 | “Turn these 40 papers into an evidence map.” | `systematizing-knowledge` | the object is a corpus |
 | “Audit and reforge this SKILL.md.” | `base-skill` | skill craft owns the decision and edits |
-| “Have five agents independently brainstorm omissions.” | `orchestrating-agents` after this skill fixes the domain packet | topology and independence are the requested decision |
+| “Have five agents independently brainstorm omissions.” | `base-coord` after this skill fixes the domain packet | topology and independence are the requested decision |
 
 ## Boundary failure predicates
 

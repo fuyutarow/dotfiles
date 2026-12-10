@@ -68,7 +68,8 @@ This is the collection's responsibility map. Individual skills own the detailed 
 | Decision | Owned result | Sole owner |
 |---|---|---|
 | Does evidence justify one costly/hard-to-reverse bet? | Precommitted test table and Commit/Pivot/Kill | `acting-on-hypotheses` |
-| Who executes, sees, verifies or stops a ticket, under which resources? | Dispatch/visibility/lifetime/resource contract | `orchestrating-agents` |
+| Who executes, sees, verifies or stops a ticket? | Dispatch/visibility/lifetime contract | `base-coord` |
+| Under which resources does a compute job run? | Resource manifest and admission | [`agent-resource-run`](../../tools/agent-resource-run/README.md) |
 
 Domain executors implement, measure or check proofs. Scheduling their work does not manufacture a validity
 judgment, a proof certificate or adoption authority.
@@ -96,7 +97,6 @@ qualify the result, and revise the affected theory. These are feedback loops, no
 - [`driving-antigravity`](driving-antigravity/) — Drive the Antigravity CLI (`agy`) as a headless worker: multi-vendor roster on one subscription, no per-call meter, unconfined by default.
 - [`driving-grok`](driving-grok/) — Drive xAI's Grok Build CLI (`grok`) as a headless worker: metered + real sandbox, but an EXFIL-RISK data-minimize law, catalog by probe.
 - [`driving-cocoindex`](driving-cocoindex/) — Route declared query shapes through `repo-retrieve`: ccc for concepts/structure, rg for lexical enumeration.
-- [`orchestrating-agents`](orchestrating-agents/) — 委任体制を運転する監督の規律: 宣言制・委任契約・検収の試験・pacing の12門(旧 acting-as-director)。
 
 ### Coding & proofs
 

@@ -72,7 +72,7 @@ The following belonged to other owners and was removed:
 - kill experiments, thresholds, withdrawal, and commitment for an expensive/irreversible selected tree
   -> `acting-on-hypotheses`; cheap deterministic reversible probes -> domain/plain executor;
 - capital fit and runway -> no universal research-generation owner;
-- multi-agent role/veto/acceptance mechanics -> `orchestrating-agents`;
+- multi-agent role/veto/acceptance mechanics -> `base-coord`;
 - book-chapter-to-gate mappings and famous-success case proof -> historical lineage, not operational
   evidence.
 

@@ -3,7 +3,7 @@
 Use the existing GKB work budget and GKR stage map; this is not another ticket or ledger.
 First bind inference, non-gradient state update or AD training. Name exactly what the claimed path executes.
 For an existing path, target one measured dominant stage. For a new path, build a bounded first witness before profiling it.
-Use BIBIFI/P7 bounds; independent design work may proceed in parallel.
+Use the bounds of the task and its resource manifest; independent design work may proceed in parallel.
 
 ## Per-stage execution map
 

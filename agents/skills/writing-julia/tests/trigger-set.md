@@ -133,7 +133,7 @@ FIRES (expected decision from `references/architecture.md` §10.10):
 | 「この run が GPU で走ったか receipt から分からない」 | The receipt and registered rows write `device = string(nameof(typeof(state.device)))` | A 30-minute profile as the only residency proof |
 | "This part calls `Array(x)` to silence a scalar-indexing error" | Repair per GKR §0b; the source check fails a transfer outside a boundary | Host evacuation outside a boundary |
 | 「ラウンドのループ内で D2H が何回あるか test で固定したい」 | Declare each boundary's max per warmed step; `DEVICE_BOUNDARY_CALLS` gates it (0 inside the loop) |
-| 「Julia の run がなぜか CPU で走っていた / GPU のはずなのに」 | Device came from a budget or a default → caller passes `device` from P7's `device.kind`; the receipt records it. Desk-check: matches only through Julia context or `デバイスの型`; no description token for silent CPU runs (listing budget, 60 chars left) | Count by reading a profile once |
+| 「Julia の run がなぜか CPU で走っていた / GPU のはずなのに」 | Device came from a budget or a default → caller passes `device` from the manifest's `device.kind`; the receipt records it. Desk-check: matches only through Julia context or `デバイスの型`; no description token for silent CPU runs (listing budget, 60 chars left) | Count by reading a profile once |
 | "A helper allocates scratch with `CuArray(zeros(...))`" | `similar(x)` or `KA.allocate(state.device, T, dims)` | A part choosing its own device |
 
 MUST NOT FIRE as JG8 (near-miss):
@@ -143,7 +143,7 @@ MUST NOT FIRE as JG8 (near-miss):
 | 「この kernel を `get_backend(x)` で launch したい」 | kernel launch → `writing-julia-gpu-kernels` |
 | "Profile the step for HtoD/DtoH copies (GKR)" | step residency evidence → `writing-julia-gpu-kernels` GKR |
 | 「Lux モデルの ps/st を GPU に載せる書き方」 | Lux device object → `references/nn-stack.md`, not §10.10 |
-| "How much VRAM may this job reserve?" | resource admission → `orchestrating-agents` P7 |
+| "How much VRAM may this job reserve?" | resource admission → `tools/agent-resource-run/README.md` |
 | 「Int32 の atomic をこの kernel で使ってよいか」 | kernel atomics → `writing-julia-gpu-kernels` (`memory-and-warps.md` §7 owns atomics; it has no Int32-value rule yet — open there) |
 | "A function already receives a CuArray; may a CUDA method be selected by its type?" | yes, dispatch on the array type is allowed; JG8 governs the policy choice only |
 
@@ -182,7 +182,7 @@ MUST NOT FIRE as JG8 (near-miss):
 | 「Julia のこのモジュールに機能を足して」 | repository instructions and this skill for Julia-specific guidance |
 | 「この Julia パッケージ、リファクタして」 | `refactoring-code` (two hats / oracle / deny-gate) governs → this skill supplies JET/Aqua bracket + JG3 transforms |
 | 「Julia で数値計算を GPU 化したい」(型設計から) | this skill (JG2 type discipline) co-fires BEFORE `writing-julia-gpu-kernels` — instability that is slow on CPU is a compile error in a kernel |
-| 「サブエージェントに Julia の rank 探索を並列実行させたい。RAM と GPU 上限も決めて」 | this skill owns Julia method/run discipline; `orchestrating-agents` P7 co-fires before the pilot and owns the envelope/admission |
+| 「サブエージェントに Julia の rank 探索を並列実行させたい。RAM と GPU 上限も決めて」 | this skill owns Julia method/run discipline; `tools/agent-resource-run/README.md` owns the envelope/admission and is read before the pilot |
 | 「動かない Julia コードをデバッグして」 | repository instructions and this skill for Julia-specific diagnosis (`@code_warntype`, JET) |
 | 「Julia package を含む新しい repo を一式 scaffold して」 | `wiring-repositories` chooses layers/order → this skill owns JG6 package contents |
 | 「既存 Julia package の export を全廃して breaking release にして」 | follow repository instructions for migration → JG7 + PK7 enforce zero exports |

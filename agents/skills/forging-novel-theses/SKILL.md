@@ -338,14 +338,14 @@ These are **generation-completeness** failures, not comparative selection.
 | “Design a precommitted falsifying experiment for this expensive/irreversible chosen thesis.” | `acting-on-hypotheses` |
 | “Run this deterministic, bounded, reversible check.” | domain/plain executor, coordinated by `driving-bibifi-cycles` when part of a discovery loop; return to the task owner, or `directing-research-sections` under its mandate |
 | “Should we commit, pivot, or withdraw?” | `acting-on-hypotheses` for one gated expensive/irreversible tree; `supervising-research-programmes` for a portfolio |
-| “Who should generate, critique, and accept, and when?” | `orchestrating-agents` |
+| “Who should generate, critique, and accept, and when?” | `base-coord` |
 | “Write the paper claim from completed evidence.” | `arguing-research-papers` |
 
 ## Execution model — genesis stays signed in one context
 
 Coordinate allocation, tacit-seed admission, collapse adjudication, and final packet signing stay SOLO.
 The domain packet and coordinate cells are fixed here. If multiple generators are useful,
-`orchestrating-agents` owns:
+`base-coord` owns:
 
 - blind initial generation versus visible collaboration;
 

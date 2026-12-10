@@ -30,8 +30,8 @@ description edit. Forged v2607.1.0 (2026-07-22). The decisive sibling boundary i
 | "the GPU test fails with scalar indexing — can I just wrap it in Array()?" | GKR if/then — rejected; fix on the device |
 | 「top-K に絞ったのに、全候補の出力を計算して最後に mask している。GPU step が遅い」 | GKB selection cardinality + GKR gather-before-materialization check |
 | "Lux uses stock layers, but my Julia GPU-first training step still runs CPU decode and host loops" | GKR fires on the whole step even without a custom kernel |
-| "P7 admitted a GPU, and now this Julia learner must meet a GPU throughput target though its step is written as host code" | GKR fires on the performance objective, not the existing device syntax |
-| 「CPU RAM が払底してGPUが空いている。CuArrayのKrylov基底へ移すべきか、VRAM上限込みで測って」 | GPU placement/performance fires here; `orchestrating-agents` P7 must admit RAM/VRAM before warmup, then GK0/GK2 decide the implementation |
+| "The resource runner admitted a GPU, and now this Julia learner must meet a GPU throughput target though its step is written as host code" | GKR fires on the performance objective, not the existing device syntax |
+| 「CPU RAM が払底してGPUが空いている。CuArrayのKrylov基底へ移すべきか、VRAM上限込みで測って」 | GPU placement/performance fires here; `agent-resource-run` must admit RAM/VRAM before warmup, then GK0/GK2 decide the implementation |
 | "The whole step is device-resident but one thread performs all credit updates." | GKD work/span and update ownership; zero copies do not establish parallel execution |
 | "Integer local learning uses no AD. Must this state-update kernel have an rrule?" | GK3 state/update oracle applies; GK3-AD does not fire without a derivative requirement |
 | "Inference improved8x but training missed its target; two update kernels were omitted from the estimate." | Complete path accounting and matched train timing before another forecast |
@@ -72,7 +72,7 @@ description edit. Forged v2607.1.0 (2026-07-22). The decisive sibling boundary i
 | "PyTorch の学習が GPU で遅い" | not Julia — plain answer |
 | 「Julia の型安定を直したい」(CPU のみ、GPU 不在) | `writing-julia` alone — device cut answers NO |
 | "Flux でモデルに層を足したい"(stock layers のみ、GPU step の性能相談なし) | `writing-julia` packages.md; a GPU-first step question changes the route |
-| "P7 says this GPU is available; reserve it for a run" (GPU step performance not requested) | `orchestrating-agents` P7 only; admission alone does not fire GKR |
+| "This GPU is available; reserve it for a run" (GPU step performance not requested) | `tools/agent-resource-run/README.md` only; admission alone does not fire GKR |
 | 「RTX 5090 と 4090 どっち買うべき?」 | hardware shopping — plain answer |
 | "AMDGPU.jl の `@roc` カーネルを書きたい"(KA 不在) | out of scope (NVIDIA-first; SKILL.md scope line says so) — clean no-fire; the KA route (portable-kernels.md) fires only if KernelAbstractions enters the ask |
 | "Reactant / XLA で Lux モデルをコンパイルしたい"(手書きカーネル不在) | `writing-julia` toolchain.md §2.9.5 — Reactant-vs-CUDA.jl framing is ITS home; this skill enters only when a hand kernel or CuArray perf appears |
@@ -100,7 +100,7 @@ description edit. Forged v2607.1.0 (2026-07-22). The decisive sibling boundary i
   edit needed; description-token consistency re-checked against the new row per the
   precedent in finding #16.
 - 2026-08-03 v2608.1.0: added the CPU-RAM/GPU-idle placement row. Existing description tokens
-  (`CuArray`, GPU profiling/optimization) still fire; P7 is a co-fire owner, not a competing
+  (`CuArray`, GPU profiling/optimization) still fire; resource admission is a co-fire owner, not a competing
   kernel-craft skill. No description edit was needed.
 - 2026-09-12 v2609.1.0: added five reduced-precision fire rows and five true near misses.
   Device tokens distinguish this skill from terminology, surveys, PyTorch, hardware shopping,

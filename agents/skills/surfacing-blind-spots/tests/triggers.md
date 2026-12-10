@@ -30,7 +30,7 @@ Read only skill names and descriptions. Any unresolved race is a description bug
 | “Synthesize these 40 papers into an evidence map and field position.” | `systematizing-knowledge` |
 | “Review whether this manuscript's governing claim is overclaimed.” | `arguing-research-papers` |
 | “Audit and reforge this SKILL.md.” | `base-skill` |
-| “Given this frozen Blind-spot packet, assign six evidence-inspection workers and an independent judge.” | `orchestrating-agents`; the domain packet already exists and only topology is requested |
+| “Given this frozen Blind-spot packet, assign six evidence-inspection workers and an independent judge.” | `base-coord`; the domain packet already exists and only topology is requested |
 | “Give me three product solutions for reducing onboarding abandonment.” | solution generation; not this skill |
 
 ## Ordered co-fire
@@ -42,8 +42,8 @@ Read only skill names and descriptions. Any unresolved race is a description bug
 | hidden premise depends on a present claim | HERE identifies assumption + locator → `raising-resolution` inspects it → HERE integrates provenance if needed |
 | one expensive/irreversible forward bet needs premise audit and a kill test | HERE returns load-bearing premises → `acting-on-hypotheses` owns test/threshold/commit |
 | an existing transfer candidate needs a premise audit before mapping repair or target test | HERE audits OBJECT/RELATION/REGIME/OBSERVATION assumptions → `forging-novel-theses` maps/breaks or `acting-on-hypotheses` tests a selected target bet |
-| evidence inspection needs several workers | HERE fixes the domain packet → `orchestrating-agents` owns topology → workers return locators → HERE integrates |
-| six agents must independently excavate one plan's blind spots | HERE fixes artifact/decision/schema → `orchestrating-agents` owns topology/blindness → HERE integrates one packet |
+| evidence inspection needs several workers | HERE fixes the domain packet → `base-coord` owns topology → workers return locators → HERE integrates |
+| six agents must independently excavate one plan's blind spots | HERE fixes artifact/decision/schema → `base-coord` owns topology/blindness → HERE integrates one packet |
 
 ## Regression predicate
 

@@ -277,7 +277,7 @@ conflict with trim; type-stable alternatives (TypedTables, StructArrays) work
 ## 3.6 Runtime launch settings
 
 - **Threading default changed**: `julia` (no `-t`) starts with 1 worker + 1 interactive thread
-  (`-t1,1`). For agent/CI/recordable work, take explicit `N` from the admitted P7 envelope;
+  (`-t1,1`). For agent/CI/recordable work, take explicit `N` from the admitted resource manifest;
   `agent-resource-run` exports `JULIA_NUM_THREADS=N` and CPU affinity. **Never use `-t auto` in
   those runs.** For an unrecorded local interactive run only, use an explicit `-tN`. **Do not key
   buffers on `threadid()`** — the interactive/worker split makes this unsafe (use OhMyThreads,
@@ -305,7 +305,7 @@ For longer scripts, write to a `.jl` file:
 julia --project=. script.jl
 ```
 
-For parallel computation, create and admit the P7 envelope first. The runner supplies `N` and
+For parallel computation, create and admit the resource manifest first. The runner supplies `N` and
 affinity; do not add an independent auto-sized pool. Do NOT key buffers on `threadid()`
 (toolchain.md §2.9.4 / §3.6):
 

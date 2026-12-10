@@ -38,7 +38,7 @@ Read only Skill names and descriptions. Any unresolved race is a description def
 | “Configure a Stop hook to run an already-defined documentation check.” | `operating-the-harness` |
 | “Build a generic repository write tool for agents.” | reject the generic surface; only a future constrained apply design may be considered after repeated evidence |
 | “Audit why this failed research episode changed our interpretation and decide whether the programme should reopen.” | `auditing-research-processes` audits the frozen episode → `supervising-research-programmes` independently decides whether to reopen; no durable-document request yet |
-| “Choose agents, evidence visibility, vetoes, and acceptance timing for this documentation audit.” | `orchestrating-agents`; topology only, no lifecycle judgment |
+| “Choose agents, evidence visibility, vetoes, and acceptance timing for this documentation audit.” | `base-coord`; topology only, no lifecycle judgment |
 
 ## Ordered co-fire
 
@@ -52,7 +52,7 @@ Read only Skill names and descriptions. Any unresolved race is a description def
 | turn corpus observations into a transfer-governed route | `systematizing-knowledge` freezes DONOR SET → `forging-novel-theses` maps/breaks → `directing-research-sections` disposes locally → HERE governs authority, lineage, review, and retirement only |
 | synthesize a corpus and designate its result as canonical authority | `systematizing-knowledge` signs the calibrated position → HERE runs DOC ADMISSION and decides authority/lifecycle |
 | audit a completed/failed/stopped/aborted research episode and retain its artifacts | `auditing-research-processes` signs the frozen audit and recommendation → `supervising-research-programmes` independently decides any programme transition → HERE admits durable run/audit loci and preserves negative terminal evidence |
-| inventory a large document portfolio with several agents, then retire duplicates | HERE fixes the lifecycle question → `orchestrating-agents` owns actors/visibility/acceptance → HERE adjudicates DOC ADMISSION and retirement |
+| inventory a large document portfolio with several agents, then retire duplicates | HERE fixes the lifecycle question → `base-coord` owns actors/visibility/acceptance → HERE adjudicates DOC ADMISSION and retirement |
 
 ## Regression predicate
 

@@ -208,7 +208,7 @@ adjudicator. The validator is a deterministic serial gate, never an LLM reviewer
 owners judge semantic truth and whether a new document deserves existence. They also judge whether
 `accept_if` is scientifically adequate.
 
-When checks need a fleet, ask `orchestrating-agents` to choose actors, visibility, and acceptance.
+When checks need a fleet, ask `base-coord` to choose actors, visibility, and acceptance.
 That skill never decides `DOC ADMISSION` or lifecycle meaning. This skill consumes its check receipts.
 
 ## MUST-NOT-FIRE and sibling cuts
@@ -223,7 +223,7 @@ That skill never decides `DOC ADMISSION` or lifecycle meaning. This skill consum
 | Research problem/frame, portfolio, or programme transition | `supervising-research-programmes`; co-fire HERE only when its artifact must become durable |
 | One granted section's local candidate, run, or learning judgment | `directing-research-sections`; co-fire HERE only when its artifact must become durable |
 | One frozen bounded research-process retrospective | `auditing-research-processes`; co-fire HERE only when its artifact must become durable |
-| Actors, visibility, dependencies, vetoes, or acceptance topology | `orchestrating-agents`; HERE retains admission/lifecycle meaning |
+| Actors, visibility, dependencies, vetoes, or acceptance topology | `base-coord`; HERE retains admission/lifecycle meaning |
 | One task's resumable transient state | `continuing-long-running-tasks` |
 | Records-store, code, or run-artifact home and landing in a research notebook repo | `keeping-research-notebooks`; the document portfolio stays HERE |
 | Wiki/search product installation without a governance problem | product/setup owner |

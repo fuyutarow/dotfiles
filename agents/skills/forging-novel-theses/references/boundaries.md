@@ -37,7 +37,7 @@ Generation never grants experiment, adoption or resource authority beyond the cu
 | `raising-resolution` | one present artifact, anomaly, constraint, or source fact | receives cited observation; returns dependencies needing inspection |
 | `acting-on-hypotheses` | one expensive/irreversible selected tree: Map, test threshold, outcome table, commit/pivot/kill | receives nothing until a candidate is selected and its hard gate fires; returns no test mechanics |
 | `arguing-research-papers` | one finished evidence-backed manuscript claim | if paper diagnosis reopens ideation, receives a new selected frame; otherwise no fire |
-| `orchestrating-agents` | agent roles, blindness, evidence visibility, critique release, veto, acceptance | domain packet and batch-freeze criterion first; orchestration wraps generation without owning them |
+| `base-coord` | agent roles, blindness, evidence visibility, critique release, veto, acceptance | domain packet and batch-freeze criterion first; orchestration wraps generation without owning them |
 
 ## Common braided asks
 
@@ -50,7 +50,7 @@ Generation never grants experiment, adoption or resource authority beyond the cu
 | “Elicit what the operator knows but never documented, then generate theses.” | `surfacing-blind-spots` elicits and hands off sourced rows -> HERE uses only those rows as TACIT seeds |
 | “The five generated candidates deduplicated to one.” | `directing-research-sections` returns one coverage-gap packet -> HERE regenerates once in the named cell or emits `COVERAGE GAP` |
 | “Find analogs in adjacent fields, map them to this selected target, and preserve failed mappings.” | `systematizing-knowledge` compiles `DONOR SET` -> HERE runs `--donor-set`, maps roles, and returns `CANDIDATE` or `MAPPING-BREAK` -> `directing-research-sections` preserves the attempt denominator |
-| “Use five agents to ideate independently.” | HERE fixes packet/routes -> `orchestrating-agents` fixes blindness/topology -> HERE receives packets |
+| “Use five agents to ideate independently.” | HERE fixes packet/routes -> `base-coord` fixes blindness/topology -> HERE receives packets |
 | “Reviewers say the completed paper is not novel.” | `arguing-research-papers` diagnoses claim/position; only a deliberate programme reopen by `supervising-research-programmes` and a new granted section reach HERE |
 
 ## MUST-NOT-OWN list
@@ -88,5 +88,5 @@ Examples:
   sequence; deleting the break to improve the candidate list is a denominator violation;
 - `TACIT` seed synthesized here without an answered
   `HUMAN:<owner>@<attestation-locus>` probe row = fabricated evidence;
-- domain packet here + blind-role contract in `orchestrating-agents` = orthogonal co-fire;
+- domain packet here + blind-role contract in `base-coord` = orthogonal co-fire;
 - novelty claim here without corpus evidence = laundering; use `UNVERIFIED`.

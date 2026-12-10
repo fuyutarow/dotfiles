@@ -3,7 +3,7 @@ import { hookJson, hookStderr } from "#hooks/lib.ts";
 // Codex PreToolUse gate for spawn_agent (hook tool name "Agent"): every subagent names its model
 // AND reasoning_effort explicitly, as one of the owner's allowed pairs (ALLOWED below). Nothing is
 // injected. Fail closed: malformed input exits 2.
-// The allowlist is mechanical only; role rationale belongs in orchestrating-agents. The generation
+// The allowlist is mechanical only; role rationale belongs in base-coord. The generation
 // floor is shared with enforce-model-floor.ts (agents/hooks/model-floor.toml).
 
 import { readFile } from "node:fs/promises";

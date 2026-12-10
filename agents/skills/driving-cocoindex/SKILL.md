@@ -218,7 +218,7 @@ ruled out.
 
 ## Parallel searches
 
-Fan-out mechanics (who launches, how results return) → `orchestrating-agents`, 並列化の運び方. ccc-specific rules: QUERY-SHAPE routing, the CC1 registration probe
+Fan-out mechanics (who launches, how results return) → `base-coord` and `agx --help`. ccc-specific rules: QUERY-SHAPE routing, the CC1 registration probe
 and the CC2 freshness decision stay in the main loop and finish before any search starts. Each
 parallel search is one same-route `ccc search`; every hit keeps its file:line and snippet (a hit
 without its locus is zero). Quote paths and queries.
@@ -238,7 +238,7 @@ relevant region by concept → `driving-serena` NAVIGATES/EDITS the exact symbol
 
 Evidence type: **CITATION-RELAY** — a hit is an observable (file:line, Read-verifiable); a
 relayed conclusion without its locus is zero. Generic agent contract by pointer:
-`orchestrating-agents`. No harness → same map, serial Bash calls.
+`base-coord`. No harness → same map, serial Bash calls.
 
 ## MUST-NOT-FIRE — and the fire/no-fire set (F3)
 
@@ -285,7 +285,7 @@ CO-FIRE, ORDERED SECOND (fires, but not first):
 | local MCP declaration and executable checks | MCP-LIFECYCLE-FIRST — is the `cocoindex-code` MCP server even starting (`.mcp.json`, trust prompt, `claude mcp list`, restart)? Inspect those declared sources first; what `ccc` itself does (search/daemon/project semantics), reached via MCP or direct Bash → here. |
 | `driving-serena`                                    | SYMBOL-vs-CONCEPT, decisive — exact identifier plus semantic definition/callers/rename/outline → there; exhaustive lexical occurrences → `rr regex`; concept without an identifier → here. Pipeline: ccc LOCATES by concept → Serena NAVIGATES/EDITS.                                                                                                                         |
 | `repo-retrieve` / `Explore` (non-skill)             | QUERY-SHAPE ladder — literal string/regex/every-call-site → its literal/exhaustive rg routes; structural pattern → its ccc-grep route; open-ended "tour this repo" with no search term → Explore; a CONCEPT query against an INDEXED project → its concept/battery ccc route (CC1 first). Raw Grep is not a sibling: the user-global hook denies the unclassified surface.    |
-| `orchestrating-agents` (P7 resource envelopes)      | RESIDENT-vs-DISPATCH — per-run agent admission, declared per call and dying with its caller (`agent-resource-run --manifest`) → there; the ccc daemon, whose ceiling is declared ONCE in a supervisor unit and must survive every caller → here. The statusline `Job:` segment tracks only the dispatch path, so its silence about ccc is not evidence of an uncapped daemon. |
+| `agent-resource-run` (resource manifests)      | RESIDENT-vs-DISPATCH — per-run agent admission, declared per call and dying with its caller (`agent-resource-run --manifest`) → there; the ccc daemon, whose ceiling is declared ONCE in a supervisor unit and must survive every caller → here. The statusline `Job:` segment tracks only the dispatch path, so its silence about ccc is not evidence of an uncapped daemon. |
 | local durability policy | The user-global rule that bans orphaning work to init, and sanctions `systemd-run --user --unit=<name>` as the manager-owned alternative, remains in declared local configuration. THIS skill owns only why ccc in particular needs an owner and which verbs change under supervision. |
 | `raising-resolution`                                | Silent sub-step, LOWEST precedence: inspect the actual ccc state (`ccc status`, `ccc daemon status`, `cat ~/.cocoindex_code/global_settings.yml`, `claude mcp list`) before asserting a version/uptime/registration/MCP-liveness fact — never recall one from training; cocoindex-code is plausibly absent from training data entirely.                                       |
 | `writing-python`                                    | Contributing to `cocoindex-code`'s OWN Python source (upstream) → there; operating the already-built binary → here. No collision in normal driving usage.                                                                                                                                                                                                                     |

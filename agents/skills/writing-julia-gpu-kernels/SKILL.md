@@ -118,8 +118,8 @@ for f in writing-kernels cutile-practice memory-and-warps host-performance reduc
 Out of scope: driver installation, `nvidia-smi` plumbing, multi-GPU/distributed work, and CUDA C++.
 AMDGPU implementation is deferred; the reduced-precision reference records only sourced target facts.
 
-Before allocation, warmup, profiling, or a pilot, obtain P7 resource admission through
-`agent-resource-run`. P7 owns capacity; this skill owns the admitted GPU work.
+Before allocation, warmup, profiling, or a pilot, obtain resource admission through
+`agent-resource-run`. The runner owns capacity; this skill owns the admitted GPU work.
 Inside a BIBIFI loop, use its short experiment cap for GPU tests and profiling as well as benchmarks.
 A microticket may use a targeted oracle under its cap; it does not waive required GK3 acceptance tests.
 Schedule any broader release tests with explicit coverage and a separate finite budget, not an unbounded suite.
@@ -149,7 +149,7 @@ An unknown stage blocks unsupported whole-path forecasts, not a separately justi
 | **GKR DEVICE RESIDENCY** (§0b) | A model step with a GPU performance objective gets a STAGE MAP before code, even if written as host Julia. Profile its steady-state hot path for device execution and zero host↔device transfers. | `STAGE MAP`, device-output checks, and a trace showing zero HtoD/DtoH copies inside the boundary. |
 | **GK0 SHOULD-THIS-KERNEL-EXIST** (§1) | Prefer a primitive preserving semantics and whole-path cost; justify custom mapping/fusion against that alternative. | Checked alternative and the measured or derived reason for departing from it |
 | **GK1 DEVICE LEGALITY** (`writing-kernels.md`; cuTile.jl model above) | Use isbits arguments, no GC allocation, `return nothing`, specialized helpers, and no boxed captures; for cuTile.jl, element functions and values that lower to Tile IR. | Kernel compiles; `@device_code_warntype` is clean on hot paths; a cuTile.jl kernel compiles without a Tile IR rejection. |
-| **GK2 MEASUREMENT** (`measuring.md`) | After P7, separate warmup/profile/timing; synchronize inside the timer and bind workload, state reset and statistics. | Measurement receipt, complete stage accounting and actual profile; normalized metrics retain their scope |
+| **GK2 MEASUREMENT** (`measuring.md`) | After resource admission, separate warmup/profile/timing; synchronize inside the timer and bind workload, state reset and statistics. | Measurement receipt, complete stage accounting and actual profile; normalized metrics retain their scope |
 | **GK3 CORRECTNESS ORACLE** (`debugging.md`) | Compare required outputs and mutable state across the claimed update sequence; check actual device dispatch and races. | Real GPU oracle/negative cases; SKIP is unverified, not pass; cached paths pass §11 |
 | **GK3-AD DIFFERENTIABILITY** (`differentiating-kernels.md`) | Only when derivatives through this op are required: provide the AD route and gradient oracle. | `rrule`/Enzyme or supported composable AD path; non-AD state update uses GK3 instead |
 | **GK4 PRECISION CONTRACT** (`reduced-precision-formats.md`) | Separate payload, scale/block, storage, policy, decode, target compute, accumulator, and outcomes. | Completed `PRECISION CONTRACT`; every claimed rung has its own oracle. |
@@ -163,7 +163,7 @@ An unknown stage blocks unsupported whole-path forecasts, not a separately justi
 | `refactoring-code` | Co-fire for behavior-preserving restructuring. It owns the oracle bracket; GK2/GK3 supply GPU checks. |
 | `raising-resolution` | Inspect `CUDA.functional()`, `CUDA.versioninfo()`, `Pkg.status`, and a profile before a present-state claim. |
 | `acting-on-hypotheses` | Cheap reversible benchmarks stay in GK2. Use AOH only when costly downstream exposure depends on one untested result. |
-| `orchestrating-agents` | P7 selects and admits device resources. P7 placement alone does not trigger GKR; a model-step GPU performance objective does, even without an explicit residency declaration. |
+| `agent-resource-run` (`tools/agent-resource-run/README.md`) | The manifest reserves device resources. Placement alone does not trigger GKR; a model-step GPU performance objective does, even without an explicit residency declaration. |
 | `validating-experimental-evidence` | EV2 owns update-order equivalence; EV3 owns throughput units and comparison footing. Consume those contracts before interpreting a faster kernel or batch. |
 | `driving-bibifi-cycles` | Chooses the next bounded experiment and allocates useful work; HERE specifies GPU design, timing and oracle obligations for that slice. |
 
@@ -214,7 +214,7 @@ A correct device-resident implementation can still leave most parallelism unused
 ## §0b GKR — device residency for a whole step
 
 This gate fires when a model step is expected to perform on GPU. The stage map creates the
-residency contract; its absence cannot excuse the work. P7 admission alone does not fire GKR.
+residency contract; its absence cannot excuse the work. Resource admission alone does not fire GKR.
 A step can be written entirely in host-looking Julia
 with no `@cuda` in sight and still be required to run on the GPU. Start the timed inner-step
 boundary after staging the batch. End it before logging, checkpointing, or output export.

@@ -25,8 +25,8 @@ for f in performance compilation autodiff nn-stack numeric-syntax runtime-upgrad
 Fast-moving facts carry `[dated:YYYY-MM]` at their decision locus. Re-check stale tags against the
 primary source before spending them. The ledger records prior versions and retired claims.
 
-Before a recordable or parallel Julia run, read P7 in `orchestrating-agents`.
-Run through `agent-resource-run`. P7 alone owns resource limits.
+Before a recordable or parallel Julia run, read "Before launching" in `tools/agent-resource-run/README.md`.
+Run through `agent-resource-run`. That README alone owns resource limits.
 
 ## THE LAW
 
@@ -377,7 +377,7 @@ Performance & verification — `references/performance.md`:
 - [ ] Allocation-free kernels pass `@check_allocs`; otherwise omit AllocCheck.
 - [ ] Authored packages pass scoped Aqua and ExplicitImports checks (§10.6.1).
 - [ ] Parallel reductions use OhMyThreads, never `threadid()` buffers (§2.9.4).
-- [ ] Recordable or parallel runs have a P7 envelope and `agent-resource-run` verdict.
+- [ ] Recordable or parallel runs have a resource manifest and `agent-resource-run` verdict.
 
 Compiler modes — `references/compilation.md` (only when a launch/compiler choice is in play):
 - [ ] The receipt names the goal and Julia version. It records flags, cache state, input, and result.
@@ -388,7 +388,7 @@ Environment — `references/setup.md`:
 - [ ] A `.so`/AOT build follows setup.md §3.5.1; never trim by default.
 - [ ] `--project=` on every `julia` invocation: `.` in a plain repo, `packages[/<Name>.jl]` in a notebook (PK0 notebook row) (§5)
 - [ ] Exact environments use the manifest policy selected by JG6 (§3.3).
-- [ ] Recordable runs satisfy JG5 and the P7 resource gate.
+- [ ] Recordable runs satisfy JG5 and were admitted by `agent-resource-run`.
 
 Package contract — `references/packaging.md`:
 - [ ] PK0 names consumer, topology, and distribution target.
@@ -417,6 +417,6 @@ Package architecture — `references/architecture.md`:
 
 Device ownership — `references/architecture.md` §10.10 (JG8):
 - [ ] Device-array states carry `device::B` with `B` a type parameter; one checked builder.
-- [ ] Entry points take `device` explicitly (runner: from P7's `device.kind`); never from a VRAM or memory budget.
+- [ ] Entry points take `device` explicitly (runner: from the manifest's `device.kind`); never from a VRAM or memory budget.
 - [ ] Transfers occur only in named boundary functions with a declared max per warmed step; the gate checks the counters.
 - [ ] The run receipt and registered rows record `device`; `device_ownership.jl` passes.

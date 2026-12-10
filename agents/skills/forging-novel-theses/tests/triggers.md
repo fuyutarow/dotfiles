@@ -35,7 +35,7 @@ Read only sibling `name` + `description` fields. Any race is a description bug.
 | “Run this deterministic 30-second reversible check.” | domain/plain executor; return `EXECUTOR RESULT` to `directing-research-sections` |
 | “Should we fund/commit/withdraw?” | `acting-on-hypotheses` for one gated expensive/irreversible tree; `supervising-research-programmes` for a portfolio |
 | “Store this frozen transfer bundle as the durable reviewed authority and define retirement.” | `governing-research-documentation` governs locus/lineage/lifecycle; it never revises the mapping or break semantics |
-| “Who should ideate blindly and who may veto?” | `orchestrating-agents` |
+| “Who should ideate blindly and who may veto?” | `base-coord` |
 | “Reframe this finished paper's contribution.” | `arguing-research-papers` |
 
 ## Ordered co-fire
@@ -53,7 +53,7 @@ For ordinary authorized R&D, the task owner consumes returned candidates through
 | expensive selected tree | `acting-on-hypotheses` directly; HERE does not design the test or commitment rule |
 | freeze a transfer result into repository history | HERE signs mapping/break semantics -> `governing-research-documentation` governs durable locus, review, supersession, and retirement without changing those semantics |
 | blind spots to candidates | `surfacing-blind-spots` -> HERE only when its handoff names this skill and contains sourced facts |
-| multi-agent candidate batch | HERE defines packets/coordinate cells -> `orchestrating-agents` defines topology -> HERE returns packets -> `directing-research-sections` selects locally |
+| multi-agent candidate batch | HERE defines packets/coordinate cells -> `base-coord` defines topology -> HERE returns packets -> `directing-research-sections` selects locally |
 | frozen/deduplicated batch collapsed | `directing-research-sections` sends one coverage-gap packet -> HERE regenerates exactly once -> HERE emits packets or explicit `COVERAGE GAP` -> section stops or requests programme reopen |
 | finished claim must reopen | `arguing-research-papers` -> `supervising-research-programmes` reopen decision -> a new granted section -> HERE only if thesis becomes missing |
 

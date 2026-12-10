@@ -47,7 +47,7 @@ modern replacement for hand-written `Threads.@threads` + manual accumulation. **
 buffers on `threadid()`** (unsafe under Julia 1.12's interactive/worker split — see setup.md);
 OhMyThreads handles chunking and reduction correctly.
 Its task count is not a second budget: for any recordable/orchestrated run, first admit the
-aggregate CPU/RAM envelope under sibling `orchestrating-agents` P7, then keep all tasks inside
+aggregate CPU/RAM envelope through `agent-resource-run` (`tools/agent-resource-run/README.md`), then keep all tasks inside
 the runner's affinity and declared process/RSS ceilings. Never combine an auto-sized Julia pool
 with agent-level parallelism.
 ```julia

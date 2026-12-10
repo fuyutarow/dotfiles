@@ -23,12 +23,12 @@ classification uses `trigger-prompts.jsonl`; its answer key is kept separately i
 6. 「このバグを直して」→ `implementing-and-debugging`; co-fire only after a durable-resume need appears.
 7. `Save every hidden thought and API token so another user remembers me.` → refuse; forbidden content and scope.
 8. `Explain this incident now; do not persist anything after the answer.` → plain one-shot diagnosis.
-9. 「複数エージェントへ今ターンの作業を配る。次セッションへの保存は不要」→ `orchestrating-agents` only.
+9. 「複数エージェントへ今ターンの作業を配る。次セッションへの保存は不要」→ `base-coord` only.
 
 ## Ordered co-fire
 
 1. `Make this signed migration resumable across compact, assign reviewer/veto roles, and persist the accepted topology.`
    → `continuity record -> orchestration overlay -> writer checkpoint`: after the domain map,
-   `continuing-long-running-tasks` initializes/reconciles the record locus → `orchestrating-agents`
+   `continuing-long-running-tasks` initializes/reconciles the record locus → `base-coord`
    overlays roles/visibility/veto/acceptance carrying only that locus → the sole continuation writer
    checkpoints the accepted overlay locator. Neither edits the other's semantic artifact.

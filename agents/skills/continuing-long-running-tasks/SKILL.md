@@ -5,7 +5,7 @@ description: >-
   through one evidence-linked TASK-CONTINUATION.md. Use for 長期タスクの継続/再開/引継ぎ,
   multi-session migration, or investigation needing durable continuation. Owns portable task-state
   semantics only. After a domain map, durable co-fire order is: continuity record → orchestration
-  overlay → writer checkpoint. HERE initializes/reconciles the record locus; orchestrating-agents adds
+  overlay → writer checkpoint. HERE initializes/reconciles the record locus; base-coord adds
   roles/visibility/veto/acceptance carrying only that locus; the sole HERE writer checkpoints the
   accepted overlay locator. Neither edits the other's semantic artifact. MUST NOT use for one-shot
   diagnosis, hook/compact config alone→declared local configuration and executable checks, dispatch without durability, programme
@@ -36,12 +36,12 @@ TASK-CONTINUATION.md
 ```
 
 This skill owns only that transition and artifact. Domain skills still own the code, research,
-document, or operational result. `orchestrating-agents` owns dispatch and acceptance. It may carry
+document, or operational result. `base-coord` owns dispatch and acceptance. It may carry
 the record locus but never its semantics. Declared local configuration owns compact hooks and product
 configuration. It may transport the locus but never replace the record.
 
 Stable order: `continuity record -> orchestration overlay -> writer checkpoint`. After the domain
-map, this skill initializes or reconciles the record locus. `orchestrating-agents` then overlays
+map, this skill initializes or reconciles the record locus. `base-coord` then overlays
 roles, visibility, veto, and acceptance while carrying only that locus. The sole writer named by this
 skill checkpoints the accepted overlay locator. Neither skill edits the other's semantic artifact.
 
@@ -168,7 +168,7 @@ re-inject a trusted locator, never transcript text or the record body.
 - Research stage/portfolio judgment → `supervising-research-programmes`; point to its artifacts.
 - Research-document admission, authority, evidence lineage, review, retirement, or deletion across
   artifacts → `governing-research-documentation`; persist its cited state only when C1 fires.
-- Agent roles, dependencies, vetoes, and acceptance → `orchestrating-agents`. Pass only the record
+- Agent roles, dependencies, vetoes, and acceptance → `base-coord`. Pass only the record
   locus into its dispatch overlay. Multiple agents alone do not trigger this Skill.
 - Compact hook, memory, or settings work → declared local configuration and executable checks; this skill owns record semantics.
 - Leaked/malformed tool calls or retry loops → `recovering-poisoned-context` first. Never summarize a

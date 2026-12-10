@@ -128,7 +128,7 @@ Concept operations that only move prose belong to `structuring-documents`.
 ## Execution model
 
 The modal update is SOLO: one theory owner interprets the finding and accepts the changeset.
-Read-only inventory and independent counterexamples may fan out under `orchestrating-agents`.
+Read-only inventory and independent counterexamples may fan out under `base-coord`.
 Workers return statement IDs, exact loci and challenges; they do not certify truth by agreement.
 No harness → same map, serial. Certification comes from the appropriate proof/evidence owner.
 

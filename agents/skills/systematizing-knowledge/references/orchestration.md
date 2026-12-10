@@ -2,7 +2,7 @@
 
 > **SOLE owner** of this skill’s stage map, worker schemas, and citation-relay trust boundary.
 > Generic scope, briefing, dispatch, capacity, and acceptance mechanics belong to
-> `orchestrating-agents`. Use that skill's complete delegation contract; do not mirror it here.
+> `base-coord`. Use that skill's brief contract; do not mirror it here.
 
 ## 1. Evidence type
 
@@ -37,7 +37,7 @@ grep, copy one table cell, or simulate independent evidence.
 
 ## 3. Synthesis-specific additions to the canonical brief
 
-First load `orchestrating-agents`, then use its `references/delegation-contracts.md` brief. Add only
+First load `base-coord`, then use its brief contract. Add only
 these domain fields:
 
 - the `coverage contract`;
@@ -161,7 +161,7 @@ independent validation.
 | Publication-grade systematic review | specialist search review, duplicate critical stages, structured adjudication |
 | Large living review | cached record/report/study graph; process only deltas; re-adjudicate affected synthesis claims |
 
-These are workload heuristics, not quality thresholds. Use `orchestrating-agents` for capacity and
+These are workload heuristics, not quality thresholds. Use `base-coord` for capacity and
 portfolio decisions.
 
 No harness means the same stage map runs serially as focused passes.

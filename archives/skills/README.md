@@ -34,6 +34,7 @@ the standard-skills repository at `.agents/redesign/phase4/4b/consolidation.md`.
 | Skill | Archived | Why | Successor |
 |---|---|---|---|
 | [`forging-skills`](forging-skills/SKILL.md) | 2026-12-11 | 規則が `base-skill` と重なる（owner の決定 2026-12-09）。60 日間の呼出し 3。checker の `skill-check` は [`tools/skill-check`](../../tools/skill-check/) に残る | `base-skill` |
+| [`orchestrating-agents`](orchestrating-agents/SKILL.md) | 2026-12-11 | 規則が `base-coord` と重なる。60 日間の呼出し 1。計算資源の申告（P7）と中間生成物の再利用（P10）は [`tools/agent-resource-run/README.md`](../../tools/agent-resource-run/README.md) へ移した | `base-coord` |
 | [`writing-technical-japanese`](writing-technical-japanese/SKILL.md) | 2026-12-11 | 規則を持たない振り分けで、3 本の振り分け先のうち 2 本が退役済み。60 日間の呼出し 1。別名の command `/koreo`（呼出し 0）も消した | `linting-prose` |
 | [`directing-research`](directing-research/SKILL.md) | 2026-12-11 | 旧い呼出しの振り分けで、60 日間の呼出し 0。v1 の記録の checker は `scripts/` に残る。v1 の記録が残っているかと、agx の repository からの参照は確かめていない | none |
 

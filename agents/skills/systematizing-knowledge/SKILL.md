@@ -113,7 +113,7 @@ The evidence type is **CITATION-RELAY**. An agent may return a source observatio
 identifier and exact locator. Search, screening after frozen criteria, extraction, and independent
 verification may fan out. The editor keeps review-mode selection and protocol amendments SOLO.
 Synthesis-operator choice, discrepancy adjudication, and the final position also stay SOLO.
-Generic briefing, dispatch, and acceptance belong to `orchestrating-agents`. This skill owns only
+Generic briefing, dispatch, and acceptance belong to `base-coord`. This skill owns only
 the evidence-synthesis stage map and schemas. No harness means the same stages run serially.
 If the position must become durable or canonical, finish and sign it here first.
 Then `governing-research-documentation` decides `DOC ADMISSION`, authority, and lifecycle.
@@ -138,7 +138,7 @@ Then `governing-research-documentation` decides `DOC ADMISSION`, authority, and 
 | Govern admission, authority, evidence lineage, review, retirement, or deletion across research documents | `governing-research-documentation` — corpus position is signed HERE first; portfolio authority/lifecycle follows there |
 | Find passages in an indexed local corpus without synthesizing them | `driving-cocoindex` — locate there; synthesize here |
 | Turn a raw paper corpus into a skill | Run this skill first, then `base-skill`; never distill unreconciled papers |
-| Decide how to brief, dispatch, and accept work across agents | `orchestrating-agents`; co-fire only when a synthesis also needs a fleet |
+| Decide how to brief, dispatch, and accept work across agents | `base-coord`; co-fire only when a synthesis also needs a fleet |
 | Reforge this `SKILL.md` | `base-skill`; the domain skill is the audit subject, not the craft owner |
 
 The complete fire/no-fire regression set is `tests/triggers.md`.

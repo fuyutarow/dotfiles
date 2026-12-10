@@ -39,7 +39,7 @@
     "eslint/max-classes-per-file": "off",
     // 224 hits. The house style puts the reason for a constant or a branch on its own line.
     "eslint/no-inline-comments": "off",
-    // 141 hits. The mechanical fix (Promise.all) runs deliberately serial work concurrently, which breaks resource admission (orchestrating-agents P7) and rate limits.
+    // 141 hits. The mechanical fix (Promise.all) runs deliberately serial work concurrently, which breaks resource admission (tools/agent-resource-run/README.md) and rate limits.
     "eslint/no-await-in-loop": "off",
     // 54 hits. Style: `_` marks intentionally unused bindings and foreign API names (`__proto__` guards).
     "eslint/no-underscore-dangle": "off",

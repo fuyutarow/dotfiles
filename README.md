@@ -423,8 +423,6 @@ curl -fsSL https://raw.githubusercontent.com/fuyutarow/dotfiles/alpha/scripts/bo
 herdr --remote <alias>
 ```
 
-Renting, choosing and destroying a GPU box (Vast.ai) is the `renting-cloud-gpus` skill.
-
 `rip` keeps recoverable removals under `$XDG_DATA_HOME/graveyard` (or `~/.local/share/graveyard` when XDG data home is unset), exported by both `config/zsh/zshenv` and `config/zsh/bashrc`. `mise run doctor` evaluates the zshenv declaration, fails if the configured graveyard is RAM-backed or exceeds 10 GiB, and warns separately when a legacy `/tmp/graveyard-<user>` remains. The blind `mise run reclaim` tier purges eligible rip entries after 24 hours.
 
 ## Tasks

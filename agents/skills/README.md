@@ -26,12 +26,9 @@ Formal Methods. `forging-skills` owns the admission test; activity counts alone 
 ### Writing & communication
 
 - [`linting-prose`](linting-prose/) — Catch word/sentence tics, jargon, and buried conclusions in reader-facing prose before shipping.
-- [`structuring-documents`](structuring-documents/) — Reorganize a document so every fact has one home and references point backward.
 - [`documenting-software`](documenting-software/) — Write and review software docs for specialist and non-specialist readers alike: standard or defined terms only, a plain opening the precise body implies, evidence status on each claim, one home per fact.
-- [`designing-presentations`](designing-presentations/) — Plan or critique talks and decks to change what the audience decides, not just inform.
 - [`issuing-technical-memoranda`](issuing-technical-memoranda/) — Issue a technical memo by fixing its wrapper — cover, authority line, addressee, release marking — while the body stays deliberately unregulated.
 - [`compiling-latex`](compiling-latex/) — Modern repo-native LaTeX/Beamer: mise, latexmk, tex-fmt, chktex for building and linting papers.
-- [`writing-technical-japanese`](writing-technical-japanese/) — Entrypoint for 木下『理科系の作文技術』: dispatches to structuring-documents → linting-prose (→ designing-presentations). `/koreo` is its alias.
 
 ### Design & interfaces
 
@@ -40,23 +37,15 @@ Formal Methods. `forging-skills` owns the admission test; activity counts alone 
 
 ### Research & thinking
 
-- [`raising-resolution`](raising-resolution/) — Inspect the actual code/data/source before asserting a fact — reach for it when tempted to guess.
 - [`surfacing-blind-spots`](surfacing-blind-spots/) — Expose hidden premises and human tacit constraints in an existing plan/frame; emit a bounded blind-spot packet, not solutions.
 - [`forming-hypotheses-from-anomalies`](forming-hypotheses-from-anomalies/) — Explain an observed contrast and record the vocabulary grounds; preserve distinct rival explanations.
 - [`acting-on-hypotheses`](acting-on-hypotheses/) — Test and commit an expensive/irreversible forward bet under uncertainty via Map-Loop-Leap; cheap deterministic reversible probes use the domain/plain executor.
-- [`driving-bibifi-cycles`](driving-bibifi-cycles/) — Maximize valid experimental and formal discovery through short BIBIFI loops, broad useful agent parallelism, critical-path priority and bounded compute.
-- [`validating-experimental-evidence`](validating-experimental-evidence/) — Qualify numerical claims through registered contract, leakage, footing, and lineage checks; records store owns the executable schema and finding.
 - [`codifying-doctrine`](codifying-doctrine/) — Codify and audit the ordered trade-off rules that let distributed actors decide alike when nobody can confer; every rule names what it sacrifices, and agreement is measured, not asserted.
 - [`forging-novel-theses`](forging-novel-theses/) — Generate traceable, testable thesis candidates for a selected problem; every output remains a candidate.
 - [`systematizing-knowledge`](systematizing-knowledge/) — Turn a source corpus into a traceable, method-fit position without forcing taxonomies, grades, or explanations.
 - [`systematizing-theories`](systematizing-theories/) — Build one theory's axioms, definitions and results; update exact statements and dependent predictions as findings arrive.
 - [`governing-research-documentation`](governing-research-documentation/) — Govern a research-document portfolio: admission, authority, evidence lineage, review, retirement, and deletion.
-- [`keeping-research-notebooks`](keeping-research-notebooks/) — Route every artifact of a research notebook repo to its one home and one entry point, land through a single committer, and gate when a model revision may be measured.
-- [`growing-oss-adoption`](growing-oss-adoption/) — Make a developer OSS tool actually spread — for naming, launching, or diagnosing adoption.
-- [`directing-research`](directing-research/) — Explicit legacy invocation and v1-record compatibility only; generic discovery execution belongs to BIBIFI.
-- [`supervising-research-programmes`](supervising-research-programmes/) — Construct and steer programme problems, issues, mandates, allocation, and global transitions.
 - [`commanding-research-fleets`](commanding-research-fleets/) — Define explicit Director/PI/Researcher fleet roles and legacy certification; local execution follows BIBIFI, while formal sections retain their own admission and verification rules.
-- [`auditing-research-processes`](auditing-research-processes/) — Audit one frozen bounded research episode and return a non-enacting recommendation.
 
 #### Research responsibility map
 
@@ -68,49 +57,36 @@ This is the collection's responsibility map. Individual skills own the detailed 
 
 | Input → operation | Result | Sole owner |
 |---|---|---|
-| Existing artifact → inspect a factual row | Located observation | `raising-resolution` |
 | Source corpus → synthesize its evidence | Known/uncertain/disputed/missing position, or source-side DONOR SET | `systematizing-knowledge` |
-| Signed corpus gaps → specify observations that would resolve them | Non-authoritative OPENINGS SHEET | [`operationalizing-research-gaps`](../../archives/skills/operationalizing-research-gaps/SKILL.md) (retired) |
 | Existing plan/frame → expose assumptions | Blind-spot packet; no proposed solution | `surfacing-blind-spots` |
 | Observed P versus expected Q → construct an explanation | HYPOTHESIS and vocabulary grounds | `forming-hypotheses-from-anomalies` |
 | Bounded local frame supplied/agreed in the task and sourced seed → transform | Unranked CANDIDATE or MAPPING-BREAK | `forging-novel-theses` |
 | Bounded statements/findings → construct or revise theoretical relations | THEORY MAP / THEORY CHANGESET | `systematizing-theories` |
-| Exact statement → prove or formalize | Statement/version and proof/faithfulness status | `proving-theorems` |
-| Measurement and contract → qualify validity/comparability | EVIDENCE DISPOSITION | `validating-experimental-evidence` |
-| Finished claim and evidence → argue or appraise | CLAIM SPEC or paper appraisal | [`arguing-research-papers`](../../archives/skills/arguing-research-papers/SKILL.md) (retired) |
-| Frozen research episode → audit evidence/process | Non-enacting process audit and recommendation | `auditing-research-processes` |
 
 **Execution and commitment** determine what to do with current knowledge:
 
 | Decision | Owned result | Sole owner |
 |---|---|---|
-| What useful bounded work runs next, and what changes after its return? | Rolling ITERATION_PLAN/LOG | `driving-bibifi-cycles` |
 | Does evidence justify one costly/hard-to-reverse bet? | Precommitted test table and Commit/Pivot/Kill | `acting-on-hypotheses` |
 | Who executes, sees, verifies or stops a ticket, under which resources? | Dispatch/visibility/lifetime/resource contract | `orchestrating-agents` |
 
-Domain executors implement, measure or check proofs. BIBIFI selects and consumes their bounded work;
-it cannot manufacture a validity judgment, a proof certificate or adoption authority by scheduling it.
+Domain executors implement, measure or check proofs. Scheduling their work does not manufacture a validity
+judgment, a proof certificate or adoption authority.
 Question clarification within an authorized local task stays with its content owner.
 
 **Governance** applies only to the state or profile being governed:
 
 | Decision | Owned result | Sole owner |
 |---|---|---|
-| Which programme problems receive allocation or mandates? | Programme state, OPEN_ISSUE and SECTION_MANDATE | `supervising-research-programmes` |
-| Which work/learning is admitted within an existing mandate? | Section charter, intent and learning state | [`directing-research-sections`](../../archives/skills/directing-research-sections/SKILL.md) (retired) |
 | What do explicitly used Director/PI/Researcher roles mean? | Fleet role charters and order forms | `commanding-research-fleets` |
 | Which documents are authoritative, retained or retired? | Document admission/lifecycle | `governing-research-documentation` |
 | What task state survives handoff or compaction? | TASK-CONTINUATION | `continuing-long-running-tasks` |
 | Which trade-off wins when actors cannot confer? | Ordered doctrine | `codifying-doctrine` |
 
 Ordinary theoretical or experimental work does not require creating a programme, section or fleet.
-When that profile already applies, its authority and admission gates remain binding.
-`directing-research` is retained only for explicit legacy invocation and immutable v1 compatibility;
-its former generic entry role is consolidated into BIBIFI and the direct content owners above.
 
-For theory work, construct one bounded chain in `systematizing-theories`, send an exact proof
-obligation to `proving-theorems` or a discriminating check to BIBIFI, then incorporate the qualified
-return into the theory. Existing obligations go directly to work; no corpus survey or openings sheet
+For theory work, construct one bounded chain in `systematizing-theories`, discharge one exact proof
+obligation or run one discriminating check, then incorporate the qualified return into the theory. Existing obligations go directly to work; no corpus survey or openings sheet
 is required. For an empirical anomaly, form/transform candidates only as needed, discriminate,
 qualify the result, and revise the affected theory. These are feedback loops, not a mandatory staircase.
 
@@ -125,27 +101,19 @@ qualify the result, and revise the affected theory. These are feedback loops, no
 
 ### Coding & proofs
 
-- [`practicing-tiger-style`](practicing-tiger-style/) — Apply the complete pinned TigerStyle guide: Safety, Performance, and Developer Experience, including naming and formatting.
 - [`refactoring-code`](refactoring-code/) — Behavior-preserving structural change toward 責務分界/局所化; harshly refuses 場当たり churn; enforces the two hats and name-your-oracle.
 - [`writing-julia`](writing-julia/) — Write correct, fast Julia for research — reach for it before any Julia coding or numerics.
 - [`writing-julia-gpu-kernels`](writing-julia-gpu-kernels/) — Write and optimize CUDA.jl GPU kernels — or prove you shouldn't (vendor libs and fusion beat hand kernels).
-- [`verifying-symbolic-identities`](verifying-symbolic-identities/) — Decide whether an identity holds with exact computer algebra, and label the rung it reached (never call random points symbolic).
-- [`writing-rust`](writing-rust/) — Write modern (2025/2026) Rust with crate selection as the spine: right crate for the job, sync-before-async, ownership-before-clone, verify-before-recommend; performance is measured, not automatic.
-- [`writing-python`](writing-python/) — Modern (2026) Python with library SELECTION as the spine: uv owns env/deps, ruff owns lint+format, typed surfaces, pydantic v2 at boundaries.
 - [`writing-typescript`](writing-typescript/) — House TypeScript idioms (`satisfies` over `as`, `??` over `||`, ts-pattern, zod) when writing or reviewing `.ts`.
 - [`writing-bun-scripts`](writing-bun-scripts/) — Local automation in Bun TypeScript: zero-config single-file scripts, Bun.$/spawn+timeout, pinned bunx, and the bash→TS refactor map.
-- [`proving-theorems`](proving-theorems/) — Formalize and machine-check math proofs, with AI drafting and human-owned statement faithfulness.
 - [`running-python-tools`](running-python-tools/) — Run every Python tool via uv/uvx instead of pip, keeping environments isolated and reproducible.
 - [`wiring-mise-tasks`](wiring-mise-tasks/) — One mise verb contract for every repo (fmt/f, lint, test, up, check…): naming grammar, per-language templates, and a resolution gate that catches drift.
 - [`wiring-repositories`](wiring-repositories/) — Which wiring layers a repo admits, the order whose violations are silent, the git-hook shape, and a floor that audits the joint for life.
 - [`driving-git`](driving-git/) — Operate git by job: unambiguous verbs (switch/restore), enumerated commits, ceremony sized by blast radius, a receipt closing every operation, and a shared-checkout protocol.
-- [`driving-jujutsu`](driving-jujutsu/) — Operate jj changes, bookmarks, Git colocation, remote publishing, and operation-log recovery with checkable receipts.
 
 ### Systems & security
 
-- [`governing-configuration-systems`](governing-configuration-systems/) — Design or audit executable configuration: consumer/trust regime, canonical bytes, authority, exceptions, and target validation.
 - [`operating-wsl2-on-windows`](operating-wsl2-on-windows/) — Operate a WSL2 compute host on Windows: why C: fills while the guest looks healthy, the disk-reclaim levers, the host-number measurement traps, and recovery when the box wedges.
-- [`renting-cloud-gpus`](renting-cloud-gpus/) — Rent a cloud GPU (Vast.ai first) for an experiment and leave nothing behind: destroy, never stop; ship only what runs; secrecy tiers; budget in the query.
 
 ### People & media
 

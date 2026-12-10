@@ -67,8 +67,8 @@ everyday sense), ASD-STE100 (one word, one meaning) and Google's style guide (no
 term not broadly understood at first use) agree on items 1 and 2; soks ledger DPP holds the sources. The
 gate in item 4 is from reader tests (`tests/20261209-vocabulary-layers-revision.md`).
 
-One sense and one name per term across the set. Sentence wording belongs to `linting-prose`, Japanese
-technical prose to `writing-technical-japanese`; notation decisions live in the repository's prh dictionary.
+One sense and one name per term across the set. Sentence wording, Japanese technical prose included, belongs to
+`linting-prose`; notation decisions live in the repository's prh dictionary.
 
 ## Rule 2. Layers for readers of different expertise (R, T)
 

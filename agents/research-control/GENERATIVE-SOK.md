@@ -259,7 +259,7 @@ capped in its atypical tail, and measured only by retirement.**
 
 | Claim | Class | Locus |
 |---|---|---|
-| The house position was that no documentation form is known to cause discovery: "The route is an editorial contract, not an external finding that a particular donor distance, broker, or documentation form causes discovery" | SUPPORTED | `agents/skills/directing-research/references/creative-research-loop.md:119–121`, read in place |
+| The house position was that no documentation form is known to cause discovery: "The route is an editorial contract, not an external finding that a particular donor distance, broker, or documentation form causes discovery" | SUPPORTED | `archives/skills/directing-research/references/creative-research-loop.md:119–121`, read in place |
 | This corpus overturns that position | UNSUPPORTED | It does not. G2 shows a documentation form has measured *structural consequences* for attention; no source here shows any form *causes discovery*. The prior stands, and is now sharper: form demonstrably redistributes attention, and demonstrably has no established discovery effect |
 
 > **GL18.** Carry the prior forward verbatim. The generative layer is justified as a *redistribution of

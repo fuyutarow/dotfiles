@@ -25,6 +25,17 @@ A = 60 日間の呼出し 0 で、入口から届かない skill。B1 = 入口�
 | [`writing-rust`](writing-rust/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
 | [`renting-cloud-gpus`](renting-cloud-gpus/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 A | none |
 
+## 2026-12-11 consolidation (redesign phase 4b)
+
+Salvage: the same three steps as the section above; a skill with a `package.json` also needs its path entry in
+`tsconfig.json` and a `bun install`. The overlap with each successor is quoted, with line numbers, in
+the standard-skills repository at `.agents/redesign/phase4/4b/consolidation.md`.
+
+| Skill | Archived | Why | Successor |
+|---|---|---|---|
+| [`writing-technical-japanese`](writing-technical-japanese/SKILL.md) | 2026-12-11 | 規則を持たない振り分けで、3 本の振り分け先のうち 2 本が退役済み。60 日間の呼出し 1。別名の command `/koreo`（呼出し 0）も消した | `linting-prose` |
+| [`directing-research`](directing-research/SKILL.md) | 2026-12-11 | 旧い呼出しの振り分けで、60 日間の呼出し 0。v1 の記録の checker は `scripts/` に残る。v1 の記録が残っているかと、agx の repository からの参照は確かめていない | none |
+
 ## 2026-10-30 owner-requested consolidation
 
 | Skill | Archived | Why | Successor |

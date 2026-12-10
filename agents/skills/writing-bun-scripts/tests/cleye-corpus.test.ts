@@ -78,8 +78,6 @@ const CORPUS: CorpusEntry[] = [
   {
     path: "agents/skills/designing-version-schemes/scripts/versioning-contract-check.ts",
   },
-  { path: "agents/skills/directing-research/scripts/research-check.ts" },
-  { path: "agents/skills/directing-research/scripts/research-run-check.ts" },
   { path: "agents/skills/driving-antigravity/scripts/probe-models.ts" },
   { path: "agents/skills/driving-git/scripts/git-check.ts" },
   { path: "agents/skills/driving-grok/scripts/probe-models.ts" },

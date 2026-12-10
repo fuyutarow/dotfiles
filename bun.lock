@@ -91,13 +91,6 @@
         "cleye": "2.6.0",
       },
     },
-    "agents/skills/directing-research": {
-      "name": "@dotfiles/skill-directing-research",
-      "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.6.0",
-      },
-    },
     "agents/skills/driving-antigravity": {
       "name": "@dotfiles/skill-driving-antigravity",
       "version": "0.0.0",
@@ -242,7 +235,7 @@
     },
     "tools/agent-cpu": {
       "name": "@dotfiles/agent-cpu",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "bin": {
         "agent-cpu": "src/agent-cpu.ts",
       },
@@ -294,7 +287,7 @@
     },
     "tools/detect-japanese": {
       "name": "@dotfiles/detect-japanese",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "bin": {
         "detect-japanese": "src/cli.ts",
       },
@@ -316,7 +309,7 @@
     },
     "tools/herdr-btm": {
       "name": "@dotfiles/herdr-btm",
-      "version": "0.2.9",
+      "version": "0.2.10",
       "bin": {
         "btmp": "src/btmp.ts",
       },
@@ -328,7 +321,7 @@
     },
     "tools/herdr-projector": {
       "name": "@dotfiles/herdr-projector",
-      "version": "0.7.6",
+      "version": "0.7.7",
       "bin": {
         "herdr-projector": "src/herdr-projector.ts",
       },
@@ -359,7 +352,7 @@
     },
     "tools/repo-retrieve": {
       "name": "@dotfiles/repo-retrieve",
-      "version": "1.15.8",
+      "version": "1.15.9",
       "bin": {
         "rr": "src/repo-retrieve.ts",
         "repo-retrieve": "src/repo-retrieve.ts",
@@ -388,7 +381,7 @@
     },
     "tools/shared": {
       "name": "@dotfiles/shared",
-      "version": "0.22.2",
+      "version": "0.22.3",
       "bin": {
         "gpu-sampler": "src/gpu-sampler.ts",
       },
@@ -410,7 +403,7 @@
     },
     "tools/smart-open": {
       "name": "@dotfiles/smart-open",
-      "version": "1.2.7",
+      "version": "1.2.8",
       "bin": {
         "smart-open": "src/smart-open.ts",
       },
@@ -421,7 +414,7 @@
     },
     "tools/statusline": {
       "name": "@dotfiles/statusline",
-      "version": "0.25.5",
+      "version": "0.25.6",
       "bin": {
         "statusline": "src/statusline.ts",
       },
@@ -435,7 +428,7 @@
     },
     "tools/storage-headroom": {
       "name": "@dotfiles/storage-headroom",
-      "version": "0.2.12",
+      "version": "0.2.13",
       "bin": {
         "storage-headroom": "src/storage-headroom.ts",
       },
@@ -455,7 +448,7 @@
     },
     "tools/tool-tiers": {
       "name": "@dotfiles/tool-tiers",
-      "version": "0.2.8",
+      "version": "0.2.9",
       "bin": {
         "tool": "src/tool.ts",
       },
@@ -540,8 +533,6 @@
     "@dotfiles/skill-designing-cli-contracts": ["@dotfiles/skill-designing-cli-contracts@workspace:agents/skills/designing-cli-contracts"],
 
     "@dotfiles/skill-designing-version-schemes": ["@dotfiles/skill-designing-version-schemes@workspace:agents/skills/designing-version-schemes"],
-
-    "@dotfiles/skill-directing-research": ["@dotfiles/skill-directing-research@workspace:agents/skills/directing-research"],
 
     "@dotfiles/skill-driving-antigravity": ["@dotfiles/skill-driving-antigravity@workspace:agents/skills/driving-antigravity"],
 

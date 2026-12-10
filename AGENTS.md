@@ -138,7 +138,7 @@ their executable details.
 
 ## Publication, safety and verification
 
-- Agents do not run Git in this colocated jj repo. Use jj with `driving-jujutsu`; record
+- Agents do not run Git in this colocated jj repo. Record
   through `mise run commit -- -m "<msg>" [--push] -- <path>...` and sync through
   `mise run pull`. These tasks supply checks/hooks jj itself does not run. The default
   bookmark is `alpha`; mise tasks may call Git internally. Human lazygit remains supported.

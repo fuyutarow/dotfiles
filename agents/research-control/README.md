@@ -22,7 +22,7 @@ scientific judgments, or supply a durable runtime.
 ## Verification
 
 ```sh
-bun test agents/research-control agents/skills/directing-research/tests agents/skills/forging-skills/tests
+bun test agents/research-control agents/skills/forging-skills/tests
 ```
 
 The 2026-08-04 acceptance run passed 180 tests and 460 expectations. This is a local deterministic

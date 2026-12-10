@@ -7,7 +7,7 @@ description: >-
   conclusion/BLUF), REGISTER export (ledger IDs, verdict tokens, 造語/ジャーゴン reader lacks), and
   LIFECYCLE integrity (retracted claims in tables/headers). Use BEFORE writing/reviewing
   slides/abstracts/reports/proposals/rebuttals/READMEs, or agent review prose — 外賓向け / 顧客向け
-  資料, 文章校正 / 推敲, "LLMっぽい表現" / "AI臭い文体", ジャーゴン / jargon, 用語表 / terminology
+  資料, 文章校正 / 推敲, 理科系の作文技術 / 木下是雄 / koreo, "LLMっぽい表現" / "AI臭い文体", ジャーゴン / jargon, 用語表 / terminology
   table, 事実と意見, トピックセンテンス, 結論ファースト, 撤回済み / 言い切り. Triggers: grounding,
   prose lint, wording audit, sentence-level claim calibration, textlint, Vale, prh, tooling-first
   titles, "核" / "本体" / "PASS" / "receipt:", metaphor jargon 床/鎖/土台. Machine floor is

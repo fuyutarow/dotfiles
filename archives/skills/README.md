@@ -1,5 +1,30 @@
 # Archived skills
 
+## 2026-12-11 owner-approved retirement
+
+Salvage: move `archives/skills/<name>/` back to `agents/skills/<name>/`, delete its row here, and run `mise run skills:sync`.
+A = 60 日間の呼出し 0 で、入口から届かない skill。B1 = 入口から届くが、呼出し 0 で、機械が読まない（文として名を挙げるだけ）。
+
+| Skill | Archived | Why | Successor |
+|---|---|---|---|
+| [`auditing-research-processes`](auditing-research-processes/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`designing-presentations`](designing-presentations/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`driving-bibifi-cycles`](driving-bibifi-cycles/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`driving-jujutsu`](driving-jujutsu/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`governing-configuration-systems`](governing-configuration-systems/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`growing-oss-adoption`](growing-oss-adoption/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`keeping-research-notebooks`](keeping-research-notebooks/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`practicing-tiger-style`](practicing-tiger-style/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`proving-theorems`](proving-theorems/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`raising-resolution`](raising-resolution/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`structuring-documents`](structuring-documents/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`supervising-research-programmes`](supervising-research-programmes/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`validating-experimental-evidence`](validating-experimental-evidence/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`verifying-symbolic-identities`](verifying-symbolic-identities/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`writing-python`](writing-python/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`writing-rust`](writing-rust/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
+| [`renting-cloud-gpus`](renting-cloud-gpus/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 A | none |
+
 ## 2026-10-30 owner-requested consolidation
 
 | Skill | Archived | Why | Successor |

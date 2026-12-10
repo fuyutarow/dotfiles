@@ -5,11 +5,10 @@ description: >-
   perturbations, bounded tacit-knowledge elicitation, and an OPEN residual. Use for hidden assumptions,
   premise excavation, 思考盲点, 盲点を洗い出す, 暗黙の前提, unknown unknowns, `/dig`-style deep
   questioning, 水平思考で前提を揺さぶる, or premise-only audit before a selected-tree test. Emits
-  one Blind-spot packet; never solutions or thesis candidates. Cuts: frame/program judgment →
-  supervising-research-programmes; thesis genesis → forging-novel-theses; present fact inspection →
-  raising-resolution; expensive/irreversible bet → acting-on-hypotheses; cheap reversible probe →
-  domain/plain executor; corpus synthesis → systematizing-knowledge; paper appraisal →
-  arguing-research-papers; skill craft → forging-skills; agent topology → orchestrating-agents.
+  one Blind-spot packet; never solutions or thesis candidates. Cuts:
+  thesis genesis → forging-novel-theses; expensive/irreversible bet → acting-on-hypotheses; cheap reversible probe →
+  domain/plain executor; corpus synthesis → systematizing-knowledge;
+  skill craft → forging-skills; agent topology → orchestrating-agents.
   Human tacit answers remain HUMAN and are never simulated. English skill; respond in the user's
   language.
 ---

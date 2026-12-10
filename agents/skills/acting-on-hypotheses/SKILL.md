@@ -4,13 +4,11 @@ description: >-
   Acts on ONE SELECTED hypothesis tree for costly/hard-to-reverse work; maps; runs cheapest
   discriminating test against prewritten threshold/outcome table; then Commit/Pivot/Kill. Use: 仮説検証,
   仮説行動, Map-Loop-Leap, de-risk, should-we-commit. Owns tree, table, Commit/Pivot/Kill. Target evidence
-  only; never emits/reclassifies MAPPING-BREAK. Raw executor result/provenance, TARGET RESULT,
-  FRAME-BREAK, triggered OPEN→directing-research-sections under current
-  SECTION_MANDATE/SECTION_CHARTER. Programme landscape/formulation, OPEN_ISSUE portfolio, multiple bets,
-  global ADOPT/RETIRE/REOPEN→supervising-research-programmes. Candidate genesis/mapping→forging-novel-theses;
-  tacit premises→surfacing-blind-spots; present fact→raising-resolution; corpus→systematizing-knowledge;
-  finished claim→arguing-research-papers. Cheap deterministic reversible no-exposure probe→domain/plain
-  executor. Measurement validity→validating-experimental-evidence; risk bounds→practicing-tiger-style. English; respond in user
+  only; never emits/reclassifies MAPPING-BREAK.
+  Candidate genesis/mapping→forging-novel-theses;
+  tacit premises→surfacing-blind-spots; corpus→systematizing-knowledge.
+  Cheap deterministic reversible no-exposure probe→domain/plain
+  executor. English; respond in user
   language.
 ---
 

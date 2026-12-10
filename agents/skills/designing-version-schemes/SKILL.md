@@ -8,8 +8,7 @@ description: >-
   カレンダーバージョニング / 互換性 / 版番号規約. Produces a VERSIONING CONTRACT that names
   consumers, comparator, grammar, segment ownership, transitions, and acceptance receipts.
   DECISIVE: version meaning and comparison/range contract → HERE; package manifest syntax or
-  registry command → writing-*; release distribution, naming, and adoption → growing-oss-adoption;
-  executable configuration representation/integrity → governing-configuration-systems. This is
+  registry command → writing-*. This is
   not SemVer merely because it parses as X.Y.Z. Modal work stays SOLO; facts and target-parser
   receipts may be gathered separately. English skill; respond in the user's language (default Japanese).
 ---

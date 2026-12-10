@@ -9,7 +9,7 @@ description: >-
   roles/visibility/veto/acceptance carrying only that locus; the sole HERE writer checkpoints the
   accepted overlay locator. Neither edits the other's semantic artifact. MUST NOT use for one-shot
   diagnosis, hook/compact config alone→declared local configuration and executable checks, dispatch without durability, programme
-  judgment alone→supervising-research-programmes, debug alone, trivial edits, private reasoning, secrets, poisoned
+  judgment alone, debug alone, trivial edits, private reasoning, secrets, poisoned
   context, or unauthorized paths. English skill; respond in the user's language (default Japanese).
 ---
 

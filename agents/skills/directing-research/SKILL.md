@@ -3,9 +3,7 @@ name: directing-research
 description: >-
   Routes explicitly requested legacy directing-research invocations and v1 records; emits a routing decision only.
   Use only for /directing-research, old directing-research workflow, or legacy v1 compatibility.
-  Programme/frame/portfolio→supervising-research-programmes; one granted
-  section/candidate-test/run/learning→directing-research-sections; frozen episode/process
-  postmortem→auditing-research-processes. Specific asks invoke those skills directly. It owns no
+  It owns no
   programme, section, candidate, admission, run, audit, retrospective, or transition semantics.
   Documentation→governing-research-documentation; continuity→continuing-long-running-tasks;
   dispatch/visibility→orchestrating-agents. English skill; respond in the user's language (default Japanese).

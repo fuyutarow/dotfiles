@@ -5,8 +5,7 @@ description: >-
   launch checklist, order form, thin-Director replies, stuck prompts, Retrieve/Search vocabulary.
   Use for Director/PI/Researcher体制での艦隊運転, PI憲章, thin director,
   発注書の型, 行き詰まりの問い, or a stalled PI session. DECISIVE:
-  programme/section artifacts→supervising-research-programmes/directing-research-sections;
-  role content here; generic R&D execution→driving-bibifi-cycles. PURPOSE: dispatch→orchestrating-agents, CO-FIRE on PI/Researcher
+  role content here. PURPOSE: dispatch→orchestrating-agents, CO-FIRE on PI/Researcher
   dispatch; cross-actor tie-breaks→codifying-doctrine. English skill;
   respond in the user's language (default Japanese).
 ---

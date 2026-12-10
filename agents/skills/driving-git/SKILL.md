@@ -9,8 +9,8 @@ description: >-
   LFS cache, and leaked secrets. Measure storage before deleting; verify the selected outcome.
   Cuts by PURPOSE: .gitignore / hooksPath / git-hook wiring → wiring-repositories;
   harness permissions/isolation → declared local configuration and executable checks; code changes → repository instructions and relevant language/domain owners
-  or refactoring-code, Git co-fires at commit; SSH keys → securing-remote-access, gh auth/signing here;
-  version meaning → designing-version-schemes; jj commands → driving-jujutsu.
+  or refactoring-code, Git co-fires at commit; gh auth/signing here;
+  version meaning → designing-version-schemes.
   English skill; respond in the user's language.
 ---
 

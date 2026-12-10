@@ -5,11 +5,10 @@ description: >-
   keep one authority per question; preserve raw/negative evidence; expire generated views; require
   evidence-bound review and acceptance criteria. Use for R&D doc norms, R&D文書ID/命名規則,
   stale/duplicate authorities, retention, OKF profiles, or LLM-wiki governance. Owns DOC ADMISSION,
-  authority, lineage, lifecycle, and review. Durable RUN INTENT/RECEIPT meaning →
-  directing-research-sections; frozen bounded process audit → auditing-research-processes; programme
-  move → supervising-research-programmes; HERE admits loci and retains negative terminals. Corpus synthesis →
+  authority, lineage, lifecycle, and review.
+  HERE admits loci and retains negative terminals. Corpus synthesis →
   systematizing-knowledge first. Orchestrating-agents owns actors/visibility/acceptance; HERE lifecycle.
-  Cuts: one-doc IA→structuring-documents; prose→linting-prose; paper claim→arguing-research-papers;
+  Cuts: prose→linting-prose;
   transient task→continuing-long-running-tasks; install-only→setup owner. English skill; respond in the
   user's language (default Japanese).
 ---

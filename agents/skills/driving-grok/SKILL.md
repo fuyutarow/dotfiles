@@ -13,8 +13,8 @@ description: >-
   PLAN-IS-NOT-READONLY — --permission-mode plan doesn't block headless writes (use --sandbox
   read-only); METERED — --output-format json carries full token usage; CATALOG-BY-PROBE —
   models_cache is a snapshot. Cuts: codex (OpenAI GPT) → agx; agy (Antigravity/Google,
-  multi-vendor) → driving-antigravity; Claude harness → its local declaration and executable checks; prompt wording →
-  prompting-llms; NOT the log-parsing grok / Groq (hardware) / xai-org/grok-1 / superagent-ai/grok-cli.
+  multi-vendor) → driving-antigravity; Claude harness → its local declaration and executable checks;
+  NOT the log-parsing grok / Groq (hardware) / xai-org/grok-1 / superagent-ai/grok-cli.
   English skill; respond in the user's language (default Japanese).
 ---
 

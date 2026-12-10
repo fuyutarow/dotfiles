@@ -12,9 +12,8 @@ description: >-
   MUST-NOT-FIRE on a one-off decision, a settled procedure (SOP/runbook), or a universally-bad act
   — doctrine is steering, not a guardrail. Cuts: WHERE a rule installs and how the harness
   enforces it → declared local configuration and executable checks (CO-FIRES); a task manual for one executor →
-  forging-skills, which owns this file's own craft; applying a risk-calibrated code discipline →
-  practicing-tiger-style; agent dispatch → orchestrating-agents; reordering a doc whose rules are
-  settled → structuring-documents; a paper corpus first → systematizing-knowledge.
+  forging-skills, which owns this file's own craft;
+  agent dispatch → orchestrating-agents; a paper corpus first → systematizing-knowledge.
   English skill; respond in the user's language (default Japanese).
 ---
 

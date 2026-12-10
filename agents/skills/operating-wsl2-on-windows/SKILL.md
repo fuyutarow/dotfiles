@@ -10,8 +10,8 @@ description: >-
   measurement traps that make host numbers lie. Also WSL2 lifecycle recovery —
   distro Stopped / idle-terminated / WSL won't start / ssh into WSL times out
   after a reboot / stuck at the logon screen. NOT for setting up or securing the
-  ssh/Tailscale access itself (→ securing-remote-access, which owns the chain and
-  the .wslconfig reachability keys): this skill operates a box already reachable,
+  ssh/Tailscale access itself:
+  this skill operates a box already reachable,
   or one wedged on its own disk or lifecycle. Trigger even on a bare "my C: is
   full and I run WSL", "WSL disk won't shrink", or "WSL box unreachable after
   reboot".

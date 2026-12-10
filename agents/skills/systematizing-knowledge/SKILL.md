@@ -5,7 +5,6 @@ description: >-
   Use for SoK, survey, systematic review/meta-analysis, 文献レビュー, evidence maps and conflicting studies.
   Also owns target-agnostic DONOR SET; target mapping→forging-novel-theses.
   PURPOSE: one theory's definitions/axioms/theorems and finding updates→systematizing-theories.
-  One-paper appraisal→arguing-research-papers. Actionable corpus gaps→operationalizing-research-gaps.
   document admission→governing-research-documentation after corpus judgment.
   English skill; answer in the user's language.
 ---

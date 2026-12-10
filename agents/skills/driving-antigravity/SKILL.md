@@ -10,7 +10,7 @@ description: >-
   auto-approves writes; cwd≠boundary. CATALOG-BY-PROBE—--model needs exact agy models string.
   VERSION-DRIFTS—self-updates outside brew. Cuts: BINARY codex/grok→agx/driving-grok;
   PURPOSE Claude harness (hooks/subagents)→declared local configuration and executable checks; Anthropic API/Claude
-  pricing→claude-api (may co-fire; driving agy to Claude stays here); prompt wording→prompting-llms.
+  pricing→claude-api (may co-fire; driving agy to Claude stays here).
   gemini-cli deprecated; agy only. English skill; respond in the user's language (default Japanese).
 ---
 

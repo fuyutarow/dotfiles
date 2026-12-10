@@ -7,11 +7,9 @@ description: >-
   AUTHORITY (organization needs named signer); pre-body ADDRESSEE; RELEASE. Use for 「メモを書いて」
   「TM を起こして」「社内向けに文書化して」「design doc を書いて」「これ誰に配るべき?」,
   unfinished-finding circulation, or draft-memo audit. LAW: body unregulated—never call a body
-  template standard (no primary source; references/genre-record.md). WRAPPER-vs-BODY: wrapper→HERE;
-  body graph/MECE/前方参照/章立て→structuring-documents (HERE first, then it). PURPOSE:
-  words/register/冗長→linting-prose; external submission/reviewer response→arguing-research-papers.
+  template standard (no primary source; references/genre-record.md). WRAPPER-vs-BODY: wrapper→HERE. PURPOSE:
+  words/register/冗長→linting-prose.
   CARDINALITY: portfolio lifecycle/admission/authority-key/retirement→governing-research-documentation.
-  DECISIVE: slides/decks→designing-presentations; its STEP-0 prose-memo branch→HERE.
   Cover/authority/addressee/release SOLO; body drafting/reviewers may fan out. English skill; respond
   in the user's language (default Japanese).
 ---

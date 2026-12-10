@@ -9,8 +9,7 @@ description: >-
   mapping: a transfer returns Status: CANDIDATE with target evidence UNTESTED, or MAPPING-BREAK.
   Recovery regenerates once in the supplied missing cell; if diversity cannot be restored, it returns
   explicit COVERAGE GAP. Never ranks, tests, admits, adopts, or discovers donors. Donor discovery →
-  systematizing-knowledge; programme framing → supervising-research-programmes; local freeze/dedup
-  and admission in a granted section → directing-research-sections; other bounded discovery → driving-bibifi-cycles.
+  systematizing-knowledge.
   Explaining an observed contrast → forming-hypotheses-from-anomalies; an expensive selected tree → acting-on-hypotheses.
   Allocation and final packets stay SOLO. English skill;
   answer in the user's language (default Japanese).

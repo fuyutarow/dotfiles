@@ -8,11 +8,10 @@ description: >-
   `python3 -m pip`, `pipx`, `conda`, a bare `python3 script.py` that imports third-party packages,
   or invoke a Python tool by name. Replaces system/global pip installs with isolated, cached,
   reproducible uv runs — no environment pollution. Cut: this skill = invoking a tool/one-off
-  snippet NOW; writing/reviewing Python that will LIVE in a repo (project, module, kept script —
-  pyproject.toml, dependency selection, typing/lint discipline) → writing-python. A tool with a
+  snippet NOW, not writing/reviewing Python that will LIVE in a repo (project, module, kept script —
+  pyproject.toml, dependency selection, typing/lint discipline). A tool with a
   driving-* skill is DRIVEN there (ccc/codex/serena); uv isolation, install, pin, upgrade, and
-  trivial version/help stay here. maturin/PyO3 as a Rust
-  binding-architecture decision → writing-rust; running the maturin command itself stays here.
+  trivial version/help stay here. Running the maturin command itself stays here.
 ---
 
 # Python tooling via uv (uvx)

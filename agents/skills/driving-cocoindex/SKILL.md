@@ -10,7 +10,7 @@ description: >-
   absence/novelty and pre-implementation duplicate checks require a ≥3-query JA/EN battery.
   LAW: PROJECT-BY-CWD, PULL-BASED, ROUTE-BY-QUERY-SHAPE, LANGUAGE-WALL, DAEMON-OWNED. House route:
   concept/battery→ccc search; literal/exhaustive/files→rg; structural→ccc grep;
-  symbol→driving-serena. Raw Grep is hook-denied only in operational ccc repos. Cuts:
+  symbol→Serena. Raw Grep is hook-denied only in operational ccc repos. Cuts:
   open-ended tour→Explore; install/upgrade→running-python-tools; dead MCP server
   diagnostics→inspect the local MCP declaration and its executable check first. Missing router→STOP/repair, never emulate search with Python/Node;
   empty ccc output→NO_MATCH, not PASS. English skill; respond in the user's language

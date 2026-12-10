@@ -3,14 +3,12 @@ name: orchestrating-agents
 description: >-
   署名済みtask/function mapへ委任・並列化・独立検収を載せるcontrol plane。明示的dispatch、配役、
   visibility、dependency、veto、verification、acceptance、GPU/CPU/RAM/VRAM resource admissionで使う。
-  比較土俵/基準線/漏れ/退行の証拠判断→validating-experimental-evidence。裸の「研究を進めて」では発火せず、
-  programme設計→supervising-research-programmes、grant済みsection→directing-research-sections、
-  凍結terminal audit→auditing-research-processesへrouteする。
+  裸の「研究を進めて」では発火しない。
   Control-plane postmortem→here; software incident→follow repository instructions and the relevant domain owner。
   Durable co-fire: continuity record → orchestration overlay → writer
   checkpoint; continuing-long-running-tasksがrecord/writer semanticsを持ち、ここはlocusだけを運ぶ。
   Cuts: research meaning→上記domain owner; document lifecycle→governing-research-documentation;
-  present fact→raising-resolution; thesis→forging-novel-theses; premise→surfacing-blind-spots; costly
+  thesis→forging-novel-theses; premise→surfacing-blind-spots; costly
   one-bet→acting-on-hypotheses; cheap probe→plain executor。
   Scope/brief/synthesis/acceptanceはsolo、独立生成/盲検検証はfan-out。Japanese skill; responds in
   the user's language.

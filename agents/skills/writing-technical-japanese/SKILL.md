@@ -3,9 +3,9 @@ name: writing-technical-japanese
 description: >-
   ENTRYPOINT / dispatcher for 木下是雄『理科系の作文技術』-style Japanese technical writing — it holds
   NO craft, it ROUTES to the house skills that do. Fire it when a request names the book or wants the
-  WHOLE treatment (設計から監査まで一通り), then dispatch: structuring-documents (書く前の設計 / 第2〜3章
-  目標規定文・内容の精選・重点先行・章立て) → linting-prose (書いた文の監査 / 第4〜8章 一文一義・言い切り・
-  事実と意見・簡潔) → designing-presentations (口頭発表 / 第11章). For a NARROW structure-only or
+  WHOLE treatment (設計から監査まで一通り), then dispatch:
+  linting-prose (書いた文の監査 / 第4〜8章 一文一義・言い切り・
+  事実と意見・簡潔). For a NARROW
   prose-only ask, its target skill fires directly — don't route through here. Residue owned by no
   skill: 記号・数式・単位 (SI) の厳密性・図表キャプションの独立性. `/koreo` is this skill's deliberate
   alias. Trigger on: 理科系の作文技術, 木下是雄, koreo, テクニカルライティング, 実用文を一通り,

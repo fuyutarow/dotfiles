@@ -12,12 +12,11 @@ description: >-
   prose lint, wording audit, sentence-level claim calibration, textlint, Vale, prh, tooling-first
   titles, "核" / "本体" / "PASS" / "receipt:", metaphor jargon 床/鎖/土台. Machine floor is
   DELEGATED to textlint/Vale.
-  Not for deck/section/slide ownership (→ designing-presentations); hooks/CI (→
+  Not for deck/section/slide ownership; hooks/CI (→
   repository-local enforcement); literature synthesis (→ systematizing-knowledge); SKILL.md prose (→
-  forging-skills); argument/contribution-level claim=evidence & 新規性 positioning (→
-  arguing-research-papers); or info-MOVING fixes — MECE / 目標規定文 / 内容の精選 / 重点先行 at
-  document scale (→ structuring-documents; cut FIX-LOCALITY: rewrite-words-in-place here,
-  move-information there). English skill; respond in the user's language (default Japanese).
+  forging-skills); argument/contribution-level claim=evidence & 新規性 positioning;
+  or info-MOVING fixes — MECE / 目標規定文 / 内容の精選 / 重点先行 at
+  document scale (cut FIX-LOCALITY: rewrite-words-in-place here). English skill; respond in the user's language (default Japanese).
 ---
 
 # Linting prose

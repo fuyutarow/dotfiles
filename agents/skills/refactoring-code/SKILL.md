@@ -10,7 +10,7 @@ description: >-
   smell, extract/inline/move, structural rename, duplication, wrong abstraction,
   coupling/cohesion, legacy seams, Strangler Fig, Branch by Abstraction, Parallel Change, Mikado,
   rewrite-vs-refactor, 振る舞い保存, or two hats. Expensive/irreversible rebuild bets → AOH; cheap
-  probes → domain/plain executor. Document IA → structuring-documents; hooks/CI →
+  probes → domain/plain executor. Hooks/CI →
   local configuration source and executable checks. English skill; answer in the user's language.
 ---
 

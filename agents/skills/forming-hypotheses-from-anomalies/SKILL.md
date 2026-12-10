@@ -11,7 +11,7 @@ description: >-
   detector, not a quality detector. PURPOSE cut vs forging-novel-theses: explain an observed contrast
   and account for its vocabulary → HERE; transform sourced seeds in a selected frame → there.
   Candidate count and possession of a donor set do not decide the route. Cuts: premise audit →
-  surfacing-blind-spots; is the anomaly real → raising-resolution FIRST; one selected costly bet →
+  surfacing-blind-spots; one selected costly bet →
   acting-on-hypotheses; literature corpus → systematizing-knowledge; obvious cause in code → follow
   repository instructions and the relevant domain owner.
   English skill; respond in the user's language (default Japanese).

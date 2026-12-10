@@ -1,0 +1,12 @@
+{
+  "name": "@dotfiles/skill-check",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "skill-check": "src/skill-check.ts"
+  },
+  "dependencies": {
+    "cleye": "2.6.0"
+  }
+}

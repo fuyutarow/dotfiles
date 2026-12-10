@@ -12,7 +12,7 @@ description: >-
   MUST-NOT-FIRE on a one-off decision, a settled procedure (SOP/runbook), or a universally-bad act
   — doctrine is steering, not a guardrail. Cuts: WHERE a rule installs and how the harness
   enforces it → declared local configuration and executable checks (CO-FIRES); a task manual for one executor →
-  forging-skills, which owns this file's own craft;
+  base-skill, which owns this file's own craft;
   agent dispatch → orchestrating-agents; a paper corpus first → systematizing-knowledge.
   English skill; respond in the user's language (default Japanese).
 ---
@@ -82,7 +82,7 @@ A doctrine is **steering**, not a guardrail. Answer in writing:
 | It is one decision, not a class | decide it; record the decision, not a rule |
 | Everyone already agrees on the ordering | write it as one line and stop; no machinery |
 | The losing option is universally bad | that is a guardrail / anti-pattern, not a doctrine |
-| A settled sequence of steps exists | SOP, checklist, runbook — `forging-skills` if it is an agent manual |
+| A settled sequence of steps exists | SOP, checklist, runbook — `base-skill` if it is an agent manual |
 | The conflict is resolvable by asking | fix the channel; doctrine is for when you cannot ask |
 | It is about where a rule installs in the harness | declared local configuration and executable checks |
 
@@ -170,7 +170,7 @@ unnecessary, that feeling is the failure mode — follow the map.*
 | Ask | Route |
 |---|---|
 | "Should we use Postgres or SQLite here?" | one decision — just decide it |
-| 「デプロイ手順をまとめて」 / a runbook, checklist, SOP | a procedure, not a tie-break; `forging-skills` if it is an agent manual |
+| 「デプロイ手順をまとめて」 / a runbook, checklist, SOP | a procedure, not a tie-break; `base-skill` if it is an agent manual |
 | "add a rule: never force-push to main" | universally-bad act = guardrail; use the local hook declaration and executable check |
 | "why isn't my CLAUDE.md rule being followed?" | inspect declared local enforcement mechanics |
 | "write our company values page for the careers site" | marketing copy; `linting-prose` — unless the user wants it to BIND, then STEP 0 |
@@ -185,7 +185,7 @@ unnecessary, that feeling is the failure mode — follow the map.*
 | Sibling | Cut (runtime-answerable) |
 |---|---|
 | local configuration source and executable checks | **PURPOSE** — "Is the question WHERE this rule installs and how the harness enforces it, or WHETHER it is a binding trade-off at all?" Hooks, settings, scope, and listing follow declared local sources and checks. Whether the rule sacrifices anything, what retires it, whether it converges → here. **CO-FIRES**: authored here, installed through the local declaration. The config-as-prose anti-pattern is this skill's D5. |
-| `forging-skills` | **CARDINALITY/PURPOSE** — "Is the artifact a task manual loaded by ONE executor for ONE class of task, or the tie-break that governs actors ACROSS tasks when no procedure covers the case?" Manual → there. Tie-break → here. That skill is also the craft owner of THIS file: reforging `codifying-doctrine/SKILL.md` fires `forging-skills`, not this. |
+| `base-skill` | **CARDINALITY/PURPOSE** — "Is the artifact a task manual loaded by ONE executor for ONE class of task, or the tie-break that governs actors ACROSS tasks when no procedure covers the case?" Manual → there. Tie-break → here. That skill is also the craft owner of THIS file: reforging `codifying-doctrine/SKILL.md` fires `base-skill`, not this. |
 | `practicing-tiger-style` | **PURPOSE** — "Is the request to APPLY a risk-calibrated code discipline, or to AUTHOR/AUDIT the trade-off set itself?" That skill is a worked doctrine INSTANCE; this skill is the craft. Apply → there. Author or audit → here. |
 | `orchestrating-agents` | **PURPOSE** — dispatch, briefing, visibility, acceptance, resource admission → there. The priority ordering the dispatched actors carry when the brief runs out → here. Co-fire when a doctrine's probe needs a fleet. |
 | `structuring-documents` | **FIX-LOCALITY** — the rules and their ordering are still in dispute → here; the rules are settled and the document needs partition, dedupe, or reordering → there. |

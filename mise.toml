@@ -261,7 +261,8 @@ dir = "{{config_root}}"
 description = "Fail when templates or dotfiles scripts call a skill helper by its internal file path instead of PATH bin"
 run = "bun scripts/lint-skill-script-paths.ts"
 
-# forging-skills' own floor, run over the WHOLE collection. It existed since the skill was forged
+# skill-check's floor (tools/skill-check; it began as forging-skills' floor), run over the WHOLE
+# collection. It existed since that skill was forged
 # but was only ever invoked by hand on one skill at a time during a forge, so nothing swept the
 # rest: six orphan-reference FAILs sat in turnstile-spin from 2026-06-19 until 2026-08-15, and
 # fifteen plain-scalar descriptions waited for the one ': ' that would break a strict parser

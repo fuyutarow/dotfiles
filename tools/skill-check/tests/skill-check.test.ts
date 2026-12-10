@@ -7,9 +7,9 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const CHECK = new URL("../scripts/skill-check.ts", import.meta.url).pathname;
-// tests/ -> forging-skills/ -> skills/ -> agents/ -> repo root
-const REPO_ROOT = new URL("../../../../", import.meta.url).pathname;
+const CHECK = new URL("../src/skill-check.ts", import.meta.url).pathname;
+// tests/ -> skill-check/ -> tools/ -> repo root
+const REPO_ROOT = new URL("../../../", import.meta.url).pathname;
 
 async function runCheck(...dirs: string[]): Promise<{
   out: string;
@@ -165,7 +165,7 @@ describe("skill-check floor", () => {
     const { out, code } = await runCheck(dir);
     expect(out).toBe(
       `WARN ${dir}: description 1600 chars > 1500 ` +
-        "(local review threshold; target-host limits owned by operating-the-harness)\n",
+        "(local review threshold; target-host limits may differ)\n",
     );
     expect(code).toBe(0);
   });

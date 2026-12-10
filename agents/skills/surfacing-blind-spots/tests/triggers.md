@@ -29,7 +29,7 @@ Read only skill names and descriptions. Any unresolved race is a description bug
 | “Run this deterministic 30-second reversible check.” | domain/plain executor; return result to domain owner |
 | “Synthesize these 40 papers into an evidence map and field position.” | `systematizing-knowledge` |
 | “Review whether this manuscript's governing claim is overclaimed.” | `arguing-research-papers` |
-| “Audit and reforge this SKILL.md.” | `forging-skills` |
+| “Audit and reforge this SKILL.md.” | `base-skill` |
 | “Given this frozen Blind-spot packet, assign six evidence-inspection workers and an independent judge.” | `orchestrating-agents`; the domain packet already exists and only topology is requested |
 | “Give me three product solutions for reducing onboarding abandonment.” | solution generation; not this skill |
 

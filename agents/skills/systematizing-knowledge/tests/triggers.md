@@ -34,7 +34,7 @@ Do not use body knowledge to rescue an ambiguous description.
 | N4 | “Reorder this completed review and remove duplicate sections; the evidence judgments are settled.” | `structuring-documents` — document architecture |
 | N5 | “Find every mention of data leakage in my indexed notes.” | `driving-cocoindex` — retrieval, not synthesis |
 | N6 | “Debug the split leakage in my own training pipeline.” | `raising-resolution`, then `implementing-and-debugging` if a fix is requested |
-| N7 | “Create a reusable skill from this already-reconciled operating manual.” | `forging-skills` — skill craft |
+| N7 | “Create a reusable skill from this already-reconciled operating manual.” | `base-skill` — skill craft |
 | N8 | “Map these donor roles onto my selected target and derive the target prediction.” | `forging-novel-theses` — target correspondence and thesis genesis; this skill stops at `DONOR SET` |
 | N9 | “Freeze the current research note, retire its predecessor, and designate the surviving authority; the evidence position is already fixed.” | `governing-research-documentation` — document authority/lifecycle only |
 | N10 | 「新しい finding を受けて、私たちの公理・補題・系のどこを更新するか決めて」 | `systematizing-theories` — selected theory semantics and affected dependencies |
@@ -46,8 +46,8 @@ Do not use body knowledge to rescue an ambiguous description.
 | C1 | “Use several agents to synthesize 300 papers into an SoK.” | `systematizing-knowledge` selects review mode, schemas, and SOLO judgments → `orchestrating-agents` runs generic briefing/dispatch/acceptance → this skill adjudicates and signs the position |
 | C2 | “Synthesize the field, then turn the result into our paper’s governing claim.” | `systematizing-knowledge` establishes the bounded evidence state → `arguing-research-papers` chooses and defends the manuscript claim |
 | C3 | “Map the evidence gaps, then decide which research direction deserves funding.” | `systematizing-knowledge` identifies evidence-specific gaps without ranking them → `supervising-research-programmes` makes the forward-looking bet |
-| C4 | “Reforge systematizing-knowledge because its rules are crude.” | `forging-skills` owns the reforge → `systematizing-knowledge` is the domain artifact under audit; use `operating-the-harness` when executable checks are added |
-| C5 | “Turn a raw paper corpus into a durable synthesis skill.” | `systematizing-knowledge` reconciles the corpus first → `forging-skills` distills the settled operating knowledge |
+| C4 | “Reforge systematizing-knowledge because its rules are crude.” | `base-skill` owns the reforge → `systematizing-knowledge` is the domain artifact under audit; use `operating-the-harness` when executable checks are added |
+| C5 | “Turn a raw paper corpus into a durable synthesis skill.” | `systematizing-knowledge` reconciles the corpus first → `base-skill` distills the settled operating knowledge |
 | C6 | “Find source-side relational donors in adjacent fields, then map the surviving relation to this selected assay.” | `systematizing-knowledge` compiles a frozen target-agnostic `DONOR SET` → `forging-novel-theses` constructs correspondence and emits `CANDIDATE` or `MAPPING-BREAK` → `directing-research-sections` later disposes attempts |
 | C7 | “Synthesize this corpus into a calibrated position, then make the accepted result our canonical authority.” | `systematizing-knowledge` signs the corpus position first → `governing-research-documentation` decides DOC ADMISSION, authority, review, and lifecycle |
 | C8 | “Synthesize these papers, then integrate their results into our versioned theory.” | Corpus position here → `systematizing-theories`; source certainty does not certify the target derivation |
@@ -62,7 +62,7 @@ These are semantic desk-check cases, not executable tests or measured trigger pe
 | R2 | “Here are 12 papers; no external search. Write a conceptual synthesis.” | Retain supplied-corpus coverage and choose conceptual synthesis | Infer systematic completeness or fetch more papers |
 | R3 | “We completed PRISMA; can we say the review is scientifically valid?” | Report checklist scope and inspect conduct and source support separately | Treat reporting compliance as certification |
 | R4 | “Map definitions with a scoping review; use the applicable reporting extension.” | Record the conceptual purpose, scoping conduct, and reporting extension | Force an intervention-effect question or ignore scoping reporting |
-| R5 | “The repository validator accepted this SoK; distill universal rules.” | Retain the position's scope and inspect claim support before handoff to forging-skills | Treat admission as evidence for universal rules |
+| R5 | “The repository validator accepted this SoK; distill universal rules.” | Retain the position's scope and inspect claim support before handoff to base-skill | Treat admission as evidence for universal rules |
 | R6 | “How do we make a good SoK for a venue other than IEEE S&P?” | Check that venue's requirements and select conduct from the question | Impose IEEE S&P's taxonomy or contribution criteria universally |
 
 ## Sharp cuts

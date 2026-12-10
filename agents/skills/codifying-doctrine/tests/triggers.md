@@ -26,7 +26,7 @@ Re-run this table after ANY description edit.
 | ID | Query | Expected | Route that remains |
 |---|---|---|---|
 | N1 | Should we use Postgres or SQLite for this service? | NO-FIRE | One decision, not a class. Decide it. |
-| N2 | 「デプロイ手順を SKILL.md にまとめておいて」 | NO-FIRE | A procedure for one executor → `forging-skills`. |
+| N2 | 「デプロイ手順を SKILL.md にまとめておいて」 | NO-FIRE | A procedure for one executor → `base-skill`. |
 | N3 | Add a rule: never force-push to main. | NO-FIRE | Universally-bad act = guardrail → `operating-the-harness` for the hook. |
 | N4 | 「CLAUDE.md に書いたルールが守られない。なぜ？」 | NO-FIRE | Enforcement mechanics → `operating-the-harness` alone. |
 | N5 | Explain what military doctrine is. | NO-FIRE | Explainer — answer directly. Ceremony here is this skill failing its own STEP 0. |
@@ -43,7 +43,7 @@ Re-run this table after ANY description edit.
 |---|---|---|---|
 | C1 | 「判断基準を決めて、CLAUDE.md と hook に落としてほしい」 | `codifying-doctrine` → `operating-the-harness` | Doctrine authored here; the enforcement surface is installed there. The PURPOSE cut resolves it. |
 | C2 | Build our autonomy doctrine from these 40 papers on self-managing teams. | `systematizing-knowledge` → `codifying-doctrine` | Never rule-ify an unreconciled corpus; the signed position distills into rules here. |
-| C3 | Reforge `codifying-doctrine/SKILL.md` — the description is racing with operating-the-harness. | `forging-skills` ALONE | The craft owner of this file is `forging-skills`; the domain skill is the audit subject, not the craft owner. |
+| C3 | Reforge `codifying-doctrine/SKILL.md` — the description is racing with operating-the-harness. | `base-skill` ALONE | The craft owner of this file is `base-skill`; the domain skill is the audit subject, not the craft owner. |
 | C4 | 「このドクトリン、暗黙に前提しているものを洗い出して」 | `codifying-doctrine` → `surfacing-blind-spots` | Stated REGIME is D2 here; UNSTATED premises are theirs. |
 | C5 | Adopting mission command across the whole org is a big, hard-to-reverse bet. Should we? | `acting-on-hypotheses` → `codifying-doctrine` | The adoption bet is theirs; authoring and auditing the artifact is here. |
 | C6 | Our doctrine draft reads like corporate mush — fix the writing AND the trade-offs. | `codifying-doctrine` → `linting-prose` | Trade-offs first: polishing a rule that names no sacrifice polishes decoration. |
@@ -53,8 +53,8 @@ Re-run this table after ANY description edit.
 - **`operating-the-harness` race.** Both descriptions carry "rule". The PURPOSE cut sits in both
   routing tables; if a `CLAUDE.md`-shaped ask starts firing here, tighten this description's
   install-vs-bind clause rather than adding keywords.
-- **`forging-skills` race.** Both carry "LAW", "gate", "artifact". The description leads with
-  DOCTRINE and names `forging-skills` as this file's own craft owner, which is what resolves C3.
+- **`base-skill` race.** Both carry "LAW", "gate", "artifact". The description leads with
+  DOCTRINE and names `base-skill` as this file's own craft owner, which is what resolves C3.
 - **Over-firing on explainers.** N5 and N10 are the rows most likely to regress, because the
   description is keyword-dense on "doctrine". If either flips, the fix is a sharper MUST-NOT-FIRE
   clause in the description, not a shorter body.

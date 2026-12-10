@@ -19,7 +19,7 @@ The SKILL.md body carries none of this. A version number or a path detail there 
 | commit enforcement | `.githooks/pre-commit` + `core.hooksPath` | `wiring-repositories` (Git-hook shape) + `wiring-mise-tasks` (task) |
 | semantic index | `.cocoindex_code/` | `driving-cocoindex` |
 | research governance | the governance config + declared document scopes | `governing-research-documentation` |
-| repo-local skills | `.claude/skills/` | `forging-skills` |
+| repo-local skills | `.claude/skills/` | `base-skill` |
 
 ## 2. Global inheritance — what a new repo must NOT re-declare
 

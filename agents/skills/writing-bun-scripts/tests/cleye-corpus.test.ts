@@ -82,7 +82,7 @@ const CORPUS: CorpusEntry[] = [
   { path: "agents/skills/driving-git/scripts/git-check.ts" },
   { path: "agents/skills/driving-grok/scripts/probe-models.ts" },
   { path: "agents/skills/forging-novel-theses/scripts/gate-check.ts" },
-  { path: "agents/skills/forging-skills/scripts/skill-check.ts" },
+  { path: "tools/skill-check/src/skill-check.ts" },
   {
     path: "agents/skills/forming-hypotheses-from-anomalies/scripts/hypothesis-check.ts",
   },

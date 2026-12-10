@@ -1,4 +1,4 @@
-// `mise run lint:skills-floor` — forging-skills' structural floor (F1/F4) over the current skills.
+// `mise run lint:skills-floor` — skill-check's structural floor (F1/F4) over the current skills.
 //
 // It used to scan `agents/skills/*/` in the working tree. In this shared checkout another session's
 // half-written skill counted toward the listing budget and refused every other session's commit
@@ -166,10 +166,7 @@ const dirs = [
 const child = Bun.spawn(
   [
     "bun",
-    join(
-      import.meta.dir,
-      "../agents/skills/forging-skills/scripts/skill-check.ts",
-    ),
+    join(import.meta.dir, "../tools/skill-check/src/skill-check.ts"),
     "--quiet",
     "--budget",
     join(tmp, BUDGET),

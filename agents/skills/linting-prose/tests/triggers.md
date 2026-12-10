@@ -22,7 +22,7 @@ description defect — fix the description, not the row.
 |---|---|
 | 「スライドの章立て/デッキの流れを設計して」 | designing-presentations |
 | 「この設計書、情報が散在してる。MECE に再構成して」 | structuring-documents |
-| 「この SKILL.md の文面を改善して」 | forging-skills (model-facing prose) |
+| 「この SKILL.md の文面を改善して」 | base-skill (model-facing prose) |
 | 「textlint を pre-commit hook / CI に組み込んで」 | operating-the-harness |
 | 「この20本の論文をまとめてサーベイに」 | systematizing-knowledge |
 | README の一語 typo を直すだけ | just fix it — no skill ceremony |

@@ -6,7 +6,7 @@
 
 ## 1. Source class and engine
 
-SURVEY / corpus. Per `forging-skills` `references/distilling.md` §1, a corpus is NOT distilled raw.
+SURVEY / corpus. Per `archives/skills/forging-skills/references/distilling.md` §1, a corpus is NOT distilled raw.
 The method-fit synthesis runs first, and the RESULT is distilled. That synthesis is the signed position in the SoK corpus. It has eight units and 103 captures, and
 is floor-green. Its claim ledger carries a judgement and a reversal condition per row. This skill distils the ledger rows, not the papers.
 
@@ -66,7 +66,7 @@ to a source):
 
 ## 4. Provenance grade table — SOLE home for this skill
 
-Grades follow `forging-skills` `references/distilling.md` §3. Corpus claim ids are ledger rows in the signed
+Grades follow `archives/skills/forging-skills/references/distilling.md` §3. Corpus claim ids are ledger rows in the signed
 position. Each carries its own judgement, reversal condition, and limitations there.
 
 | Rule in SKILL.md | Backing | Grade | Handling |

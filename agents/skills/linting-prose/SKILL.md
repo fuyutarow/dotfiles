@@ -14,7 +14,7 @@ description: >-
   DELEGATED to textlint/Vale.
   Not for deck/section/slide ownership; hooks/CI (→
   repository-local enforcement); literature synthesis (→ systematizing-knowledge); SKILL.md prose (→
-  forging-skills); argument/contribution-level claim=evidence & 新規性 positioning;
+  base-skill); argument/contribution-level claim=evidence & 新規性 positioning;
   or info-MOVING fixes — MECE / 目標規定文 / 内容の精選 / 重点先行 at
   document scale (cut FIX-LOCALITY: rewrite-words-in-place here). English skill; respond in the user's language (default Japanese).
 ---
@@ -130,7 +130,7 @@ map + flagger contract: `references/patterns.md`.
 FIRES: 文章校正・推敲 of a report/abstract/README/proposal · "LLMっぽい/AI臭い" · ルー語/ジャーゴン
 complaints · reviewing an agent's own review prose · BEFORE drafting external-facing prose · choosing
 the textlint profile for a document. MUST NOT fire: deck/section order (→ designing-presentations) ·
-MECE/scatter/restructuring (→ structuring-documents) · SKILL.md prose (→ forging-skills — dual-reader, its skill-check owns the floor) · hook/CI
+MECE/scatter/restructuring (→ structuring-documents) · SKILL.md prose (→ base-skill — dual-reader; `skill-check` owns the floor) · hook/CI
 wiring (→ local configuration source and executable checks) · paper-corpus synthesis (→ systematizing-knowledge) · a one-line
 typo fix. Full desk-check set: `tests/triggers.md` — re-run it after ANY description edit.
 

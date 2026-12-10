@@ -137,9 +137,9 @@ Then `governing-research-documentation` decides `DOC ADMISSION`, authority, and 
 | Reorder or deduplicate a review whose evidence judgments are settled | `structuring-documents` — FIX-LOCALITY: document architecture there; evidence derivation here |
 | Govern admission, authority, evidence lineage, review, retirement, or deletion across research documents | `governing-research-documentation` — corpus position is signed HERE first; portfolio authority/lifecycle follows there |
 | Find passages in an indexed local corpus without synthesizing them | `driving-cocoindex` — locate there; synthesize here |
-| Turn a raw paper corpus into a skill | Run this skill first, then `forging-skills`; never distill unreconciled papers |
+| Turn a raw paper corpus into a skill | Run this skill first, then `base-skill`; never distill unreconciled papers |
 | Decide how to brief, dispatch, and accept work across agents | `orchestrating-agents`; co-fire only when a synthesis also needs a fleet |
-| Reforge this `SKILL.md` | `forging-skills`; the domain skill is the audit subject, not the craft owner |
+| Reforge this `SKILL.md` | `base-skill`; the domain skill is the audit subject, not the craft owner |
 
 The complete fire/no-fire regression set is `tests/triggers.md`.
 

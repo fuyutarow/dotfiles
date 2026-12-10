@@ -707,6 +707,7 @@ const OTHER: readonly Surface[] = [
       "tools/sui-keystore-merge/package.json",
       "tools/baseline/package.json",
       "tools/codex-thread-copy/package.json",
+      "tools/skill-check/package.json",
       "agents/claude/package.json",
       "agents/codex/package.json",
       "agents/goal-kernel/package.json",
@@ -728,7 +729,7 @@ const OTHER: readonly Surface[] = [
   {
     kind: "in-place",
     when: "all",
-    sources: ["tools/smart-copy/tool.toml"],
+    sources: ["tools/smart-copy/tool.toml", "tools/skill-check/tool.toml"],
     deployed: "the checkout",
     consumer:
       "scripts/lint-tool-declarations.ts (bins, README row, registry, zsh fragment list, probe task, consumers), scripts/lint-zsh.ts, scripts/tool-probe.ts and the doctor smart-copy check; contract in tools/README.md",

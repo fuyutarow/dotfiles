@@ -1,0 +1,13 @@
+# The declaration of tools/skill-check. Contract (fields, who reads each): tools/README.md.
+name = "skill-check"
+kind = "B"
+purpose = "A consumer repository validates its own skills."
+# Moved from the retired forging-skills (2026-12-09); the authoring principles live in standard-skills base:skill.
+# Files that call the tool (repo-relative); each must exist and still mention a bin or a shell function.
+consumers = [
+  "scripts/lint-skills-floor.ts",
+]
+
+# PATH command → entry file (relative to this directory); root and tool package.json must agree.
+[bins]
+skill-check = "src/skill-check.ts"

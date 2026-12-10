@@ -119,13 +119,6 @@
         "cleye": "2.6.0",
       },
     },
-    "agents/skills/forging-skills": {
-      "name": "@dotfiles/skill-forging-skills",
-      "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.6.0",
-      },
-    },
     "agents/skills/forming-hypotheses-from-anomalies": {
       "name": "@dotfiles/skill-forming-hypotheses-from-anomalies",
       "version": "0.0.0",
@@ -391,6 +384,16 @@
         "type-flag": "4.5.0",
       },
     },
+    "tools/skill-check": {
+      "name": "@dotfiles/skill-check",
+      "version": "0.0.0",
+      "bin": {
+        "skill-check": "src/skill-check.ts",
+      },
+      "dependencies": {
+        "cleye": "2.6.0",
+      },
+    },
     "tools/smart-copy": {
       "name": "@dotfiles/smart-copy",
       "version": "0.1.4",
@@ -522,6 +525,8 @@
 
     "@dotfiles/shared": ["@dotfiles/shared@workspace:tools/shared"],
 
+    "@dotfiles/skill-check": ["@dotfiles/skill-check@workspace:tools/skill-check"],
+
     "@dotfiles/skill-codifying-doctrine": ["@dotfiles/skill-codifying-doctrine@workspace:agents/skills/codifying-doctrine"],
 
     "@dotfiles/skill-commanding-research-fleets": ["@dotfiles/skill-commanding-research-fleets@workspace:agents/skills/commanding-research-fleets"],
@@ -541,8 +546,6 @@
     "@dotfiles/skill-driving-grok": ["@dotfiles/skill-driving-grok@workspace:agents/skills/driving-grok"],
 
     "@dotfiles/skill-forging-novel-theses": ["@dotfiles/skill-forging-novel-theses@workspace:agents/skills/forging-novel-theses"],
-
-    "@dotfiles/skill-forging-skills": ["@dotfiles/skill-forging-skills@workspace:agents/skills/forging-skills"],
 
     "@dotfiles/skill-forming-hypotheses-from-anomalies": ["@dotfiles/skill-forming-hypotheses-from-anomalies@workspace:agents/skills/forming-hypotheses-from-anomalies"],
 

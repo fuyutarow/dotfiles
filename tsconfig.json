@@ -87,6 +87,9 @@
       "@dotfiles/shared/*": [
         "./tools/shared/*"
       ],
+      "@dotfiles/skill-check/*": [
+        "./tools/skill-check/*"
+      ],
       "@dotfiles/skill-codifying-doctrine/*": [
         "./agents/skills/codifying-doctrine/*"
       ],
@@ -116,9 +119,6 @@
       ],
       "@dotfiles/skill-forging-novel-theses/*": [
         "./agents/skills/forging-novel-theses/*"
-      ],
-      "@dotfiles/skill-forging-skills/*": [
-        "./agents/skills/forging-skills/*"
       ],
       "@dotfiles/skill-forming-hypotheses-from-anomalies/*": [
         "./agents/skills/forming-hypotheses-from-anomalies/*"

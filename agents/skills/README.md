@@ -19,7 +19,7 @@ to declared responsibilities and artifacts; open-world content keeps an explicit
 than pretending unknown unknowns are exhaustively enumerable.
 
 Collection mission: maximize valid knowledge discovery per unit time through Experimental and
-Formal Methods. `forging-skills` owns the admission test; activity counts alone do not meet it.
+Formal Methods. `base-skill` owns the admission test; activity counts alone do not meet it.
 
 ## Authored
 
@@ -92,7 +92,6 @@ qualify the result, and revise the affected theory. These are feedback loops, no
 
 ### Agent harness
 
-- [`forging-skills`](forging-skills/) — Create and reforge Agent Skills to the house bar: triggers, gates, sibling cuts, verification.
 - [`continuing-long-running-tasks`](continuing-long-running-tasks/) — Keep one evidence-linked task record trustworthy across compact, resume, and Codex/Claude handoff.
 - [`driving-antigravity`](driving-antigravity/) — Drive the Antigravity CLI (`agy`) as a headless worker: multi-vendor roster on one subscription, no per-call meter, unconfined by default.
 - [`driving-grok`](driving-grok/) — Drive xAI's Grok Build CLI (`grok`) as a headless worker: metered + real sandbox, but an EXFIL-RISK data-minimize law, catalog by probe.

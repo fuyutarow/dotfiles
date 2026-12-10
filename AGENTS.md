@@ -115,7 +115,7 @@ their executable details.
   directory and frontmatter `name` must match; use gerund activity names, lowercase letters,
   numbers and hyphens, at most 64 characters. Shared skill names must not contain reserved
   `claude`/`anthropic` words. Keep tool/trigger keywords in third-person what-and-when
-  descriptions. Read `forging-skills` before skill work. Retired skills are historical
+  descriptions. Read `base-skill` before skill work. Retired skills are historical
   references indexed by `archives/skills/README.md`, not callable registrations to restore.
 - In-house skill packages must not contain a nested `agents/` entry. Do not generate
   `agents/openai.yaml` or another vendor UI scaffold inside them. `lint:skills-wiring`

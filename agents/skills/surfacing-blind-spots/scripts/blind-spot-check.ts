@@ -732,7 +732,7 @@ function checkBoundary(text: string): Verdict {
     );
   const handoff = sectionBody(text, "Handoff") ?? "";
   const handoffOwner =
-    /\b(?:supervising-research-programmes|forging-novel-theses|raising-resolution|acting-on-hypotheses|systematizing-knowledge|arguing-research-papers|forging-skills|orchestrating-agents|NONE)\b/iu.test(
+    /\b(?:supervising-research-programmes|forging-novel-theses|raising-resolution|acting-on-hypotheses|systematizing-knowledge|arguing-research-papers|forging-skills|base-skill|orchestrating-agents|NONE)\b/iu.test(
       handoff,
     );
   const handoffDecisionLeak =

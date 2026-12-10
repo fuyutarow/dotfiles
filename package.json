@@ -38,7 +38,7 @@
     "gate-diagnostics-check": "scripts/harness/gate-diagnostics-check.ts",
     "diagnostic-card-check": "agents/skills/designing-cli-contracts/scripts/diagnostic-card-check.ts",
     "script-check": "agents/skills/writing-bun-scripts/scripts/script-check.ts",
-    "skill-check": "agents/skills/forging-skills/scripts/skill-check.ts",
+    "skill-check": "tools/skill-check/src/skill-check.ts",
     "lint-ts-candidate": "agents/skills/wiring-mise-tasks/scripts/lint-ts-candidate.ts",
     "preset": "tools/preset/src/preset.ts",
     "codex-thread-copy": "tools/codex-thread-copy/src/codex-thread-copy.ts",

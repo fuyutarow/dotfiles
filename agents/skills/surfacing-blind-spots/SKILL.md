@@ -8,7 +8,7 @@ description: >-
   one Blind-spot packet; never solutions or thesis candidates. Cuts:
   thesis genesis → forging-novel-theses; expensive/irreversible bet → acting-on-hypotheses; cheap reversible probe →
   domain/plain executor; corpus synthesis → systematizing-knowledge;
-  skill craft → forging-skills; agent topology → orchestrating-agents.
+  skill craft → base-skill; agent topology → orchestrating-agents.
   Human tacit answers remain HUMAN and are never simulated. English skill; respond in the user's
   language.
 ---
@@ -194,7 +194,7 @@ Reject the packet before return if it:
 | Is the decisive probe deterministic, cheap, bounded, and reversible? | domain/plain executor; return its result to the domain owner |
 | Are we synthesizing a corpus into a field position? | `systematizing-knowledge` |
 | Are we appraising or arguing a written paper's claim? | `arguing-research-papers` |
-| Are we creating, auditing, or reforging a skill? | `forging-skills` |
+| Are we creating, auditing, or reforging a skill? | `base-skill` |
 | Are we assigning agent roles, visibility, topology, or acceptance authority? | `orchestrating-agents` |
 | Are we excavating premises in one existing artifact without generating answers? | **HERE** |
 

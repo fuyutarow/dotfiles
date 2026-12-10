@@ -161,7 +161,7 @@ answer.
 | `.githooks/` + hooksPath | a check must run at commit time, not only on demand | **this skill** owns the hook's SHAPE (below); `wiring-mise-tasks` owns the task it calls |
 | `.cocoindex_code/` | unknown-name search will happen, and the corpus is too big to read | `driving-cocoindex` |
 | research-governance config | **multiple uncoordinated writers** produce documents here | `governing-research-documentation` |
-| repo-local `.claude/skills/` | a procedure repeats across sessions **in this repo only** | `forging-skills` |
+| repo-local `.claude/skills/` | a procedure repeats across sessions **in this repo only** | `base-skill` |
 
 **The global-inheritance rule.** Global settings already wire four PreToolUse hooks for every
 repo, plus the session-lifecycle set. INV-6 permits no global tool rows. agx and dx are
@@ -234,7 +234,7 @@ MUST NOT fire (with route):
 | "Choose Rust crate/module boundaries inside an existing repository" | `writing-rust` RG5; co-fire `refactoring-code` for structural implementation |
 | "write a CLAUDE.md for this codebase" | the built-in `init` — one file, not a wiring set |
 | a scratch dir for one throwaway script | no skill — `git init` if even that, and stop |
-| 「この SKILL.md を直して」 | `forging-skills` — skill craft, not repo wiring |
+| 「この SKILL.md を直して」 | `base-skill` — skill craft, not repo wiring |
 
 ## Routing — sibling cuts (typed, runtime-answerable)
 
@@ -247,7 +247,7 @@ MUST NOT fire (with route):
 | `driving-cocoindex` | **PURPOSE** — "Is there already a `cd`-able directory?" Registration, indexing, freshness, query shapes, and every daemon resource rule → theirs, **never restated**. Whether this repo admits an index, and the two orderings around it, → here |
 | `writing-julia` / `writing-python` / `writing-rust` / `writing-bun-scripts` / `running-python-tools` | **DECISIVE by artifact:** manifest semantics and language idiom → their owner. Layer admission and cross-language manifest placement in a plain repo → here; in a notebook repo, placement is `keeping-research-notebooks` homes §0. Cargo package/workspace/target boundaries belong to `writing-rust` RG5. Root manifests may coexist in a plain repo. Agree in substance; do not diff for byte identity. |
 | `governing-research-documentation` | **CARDINALITY** — the governance config is ONE admissible layer here. Its schema, document lifecycle, authority and retirement → theirs |
-| `forging-skills` | **PURPOSE** — a repo-local `.claude/skills/` is a layer this skill may admit; the craft of any SKILL.md → theirs |
+| `base-skill` | **PURPOSE** — a repo-local `.claude/skills/` is a layer this skill may admit; the craft of any SKILL.md → theirs |
 | the built-in `init` | **DECISIVE by cardinality** — it produces exactly one file. One file → it; a wiring set → here. This skill may invoke it for that layer |
 | `compiling-latex` / `wrangler` | **DECISIVE** — a per-technology setup is theirs. This skill names the layer and calls them |
 | `driving-jujutsu` | **PURPOSE** — the jj layer's WIRING (colocated init, JJ-1..3) → here; operating it afterwards (changes, bookmarks, push, recovery) → theirs |

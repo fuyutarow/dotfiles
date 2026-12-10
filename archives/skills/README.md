@@ -37,6 +37,7 @@ the standard-skills repository at `.agents/redesign/phase4/4b/consolidation.md`.
 | [`orchestrating-agents`](orchestrating-agents/SKILL.md) | 2026-12-11 | 規則が `base-coord` と重なる。60 日間の呼出し 1。計算資源の申告（P7）と中間生成物の再利用（P10）は [`tools/agent-resource-run/README.md`](../../tools/agent-resource-run/README.md) へ移した | `base-coord` |
 | [`writing-technical-japanese`](writing-technical-japanese/SKILL.md) | 2026-12-11 | 規則を持たない振り分けで、3 本の振り分け先のうち 2 本が退役済み。60 日間の呼出し 1。別名の command `/koreo`（呼出し 0）も消した | `linting-prose` |
 | [`directing-research`](directing-research/SKILL.md) | 2026-12-11 | 旧い呼出しの振り分けで、60 日間の呼出し 0。v1 の記録の checker は `scripts/` に残る。v1 の記録が残っているかと、agx の repository からの参照は確かめていない | none |
+| [`commanding-research-fleets`](commanding-research-fleets/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。`base-coord` とは中心の規則が逆なので統合しない。`fleet_policy.toml` を既定の憲章として読む `/assign`（呼出し 0）の command と hook も消した。戻すには、この commit の前の版から両方を取り出す | none |
 
 ## 2026-10-30 owner-requested consolidation
 

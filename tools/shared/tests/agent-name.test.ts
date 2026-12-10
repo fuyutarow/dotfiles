@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { agentNameFor, isValidRole, projectSlug } from "#src/agent-name.ts";
+import { agentNameFor, projectSlug } from "#src/agent-name.ts";
 
 const rows = readFileSync(
   join(import.meta.dir, "fixtures", "agent-name-vectors.tsv"),
@@ -37,15 +37,5 @@ describe("round trip", () => {
   test("a project segment never contains an underscore", () => {
     for (const dir of ["a_b", "A__B", "a b", "a.b_c-d", "_x_"])
       expect(projectSlug(dir)).not.toContain("_");
-  });
-});
-
-describe("isValidRole", () => {
-  test("accepts a lowercase word, rejects `-`, `_`, uppercase and over-long", () => {
-    expect(isValidRole("obs")).toBe(true);
-    expect(isValidRole("a-b")).toBe(false);
-    expect(isValidRole("a_b")).toBe(false);
-    expect(isValidRole("OBS")).toBe(false);
-    expect(isValidRole("a".repeat(13))).toBe(false);
   });
 });

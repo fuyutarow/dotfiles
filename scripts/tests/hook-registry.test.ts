@@ -95,7 +95,7 @@ const vendorOnly: HooksConfig = {
       hooks: [
         {
           type: "command",
-          command: "sh ~/.claude/hooks/run.sh assign-command.ts",
+          command: "sh ~/.claude/hooks/run.sh quote-command.ts",
         },
         {
           type: "command",
@@ -152,7 +152,7 @@ describe("wire", () => {
         hooks: [
           {
             type: "command",
-            command: "sh ~/.claude/hooks/run.sh assign-command.ts",
+            command: "sh ~/.claude/hooks/run.sh quote-command.ts",
           },
         ],
       },

@@ -132,7 +132,7 @@ export function headLabel(head: string | null): string {
 // carries, not either half alone.
 //
 // Shape is deliberately aligned with the sibling fleet's existing `--hit NO_INDEX:<timestamp+
-// watermark>` string (agents/skills/commanding-research-fleets/SKILL.md row 7 and
+// watermark>` string (archives/skills/commanding-research-fleets/SKILL.md row 7 and
 // references/launch-and-order.md #7): that row already ships a bare, non-validated string after
 // `NO_INDEX:` (per its own stated gap: "the validator accepts any non-empty string ... it does
 // not itself confirm the string is actually a timestamp and a watermark"), so whatever shape this

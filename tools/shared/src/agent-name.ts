@@ -9,28 +9,20 @@
 // The project slug is the directory basename lowercased, every run of characters outside
 // [a-z0-9] (including `_`) turned into one `-`. A slug therefore never contains `_`, so a name has
 // exactly one underscore, between role and id. The project/role boundary is the LAST `-<role>_`:
-// a role is a lowercase word with no `-` or `_` (ROLE_RE) and an id has no `-` or `_`, so that
+// a role is a lowercase word with no `-` or `_` and an id has no `-` or `_`, so that
 // pattern is unambiguous even though the slug itself contains hyphens.
 //
-// Producers: agents/claude/hooks/assign-lib.ts (the assign hook) imports this module; the zsh
+// Producers: agents/codex/hooks/herdr-identity.ts imports this module; the zsh
 // claude() wrapper (config/zsh/aliases.zsh, `_agent_name`) re-implements `format` in pure zsh and is
 // held to this module by the shared vector table tools/shared/tests/fixtures/agent-name-vectors.tsv.
 // Consumers that only display or parse names (the released agx command and tools/statusline) migrate separately.
 
 import { basename } from "node:path";
 
-// Lowercase letters/digits, starting with a letter, capped at 12: generous enough for every
-// role token seen live so far (obs, dtr, pi, gpu, agt, ...) without an ugly session name.
-const ROLE_RE = /^[a-z][a-z0-9]{0,11}$/u;
-
 export interface AgentName {
   project: string;
   role: string;
   id: string;
-}
-
-export function isValidRole(role: string): boolean {
-  return ROLE_RE.test(role);
 }
 
 // Directory basename -> project slug. Edge hyphens are trimmed; a basename with no [a-z0-9] at

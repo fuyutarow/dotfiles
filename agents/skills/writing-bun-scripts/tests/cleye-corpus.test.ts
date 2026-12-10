@@ -61,7 +61,6 @@ const CORPUS: CorpusEntry[] = [
   },
   { path: "tools/serena-foreground/src/serena-foreground.ts" },
   { path: "agents/skills/codifying-doctrine/scripts/doctrine-check.ts" },
-  { path: "agents/skills/commanding-research-fleets/scripts/check.ts" },
   {
     path: "agents/skills/compiling-latex/scripts/tex-oracle.ts",
     unknownFlag: { exit: 2, message: "unknown option" },

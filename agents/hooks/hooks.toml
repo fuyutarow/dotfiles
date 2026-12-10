@@ -110,11 +110,6 @@ script = "claude/hooks/enforce-no-new-bash.ts"
 commands = ["sh ~/.claude/hooks/run.sh --fail-closed enforce-no-new-bash.ts"]
 
 [[vendor_hook]]
-slug = "assign-command"
-script = "claude/hooks/assign-command.ts"
-commands = ["sh ~/.claude/hooks/run.sh assign-command.ts"]
-
-[[vendor_hook]]
 slug = "quote-command"
 script = "claude/hooks/quote-command.ts"
 commands = ["sh ~/.claude/hooks/run.sh quote-command.ts"]

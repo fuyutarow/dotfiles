@@ -45,7 +45,6 @@ Formal Methods. `base-skill` owns the admission test; activity counts alone do n
 - [`systematizing-knowledge`](systematizing-knowledge/) — Turn a source corpus into a traceable, method-fit position without forcing taxonomies, grades, or explanations.
 - [`systematizing-theories`](systematizing-theories/) — Build one theory's axioms, definitions and results; update exact statements and dependent predictions as findings arrive.
 - [`governing-research-documentation`](governing-research-documentation/) — Govern a research-document portfolio: admission, authority, evidence lineage, review, retirement, and deletion.
-- [`commanding-research-fleets`](commanding-research-fleets/) — Define explicit Director/PI/Researcher fleet roles and legacy certification; local execution follows BIBIFI, while formal sections retain their own admission and verification rules.
 
 #### Research responsibility map
 
@@ -79,7 +78,6 @@ Question clarification within an authorized local task stays with its content ow
 
 | Decision | Owned result | Sole owner |
 |---|---|---|
-| What do explicitly used Director/PI/Researcher roles mean? | Fleet role charters and order forms | `commanding-research-fleets` |
 | Which documents are authoritative, retained or retired? | Document admission/lifecycle | `governing-research-documentation` |
 | What task state survives handoff or compaction? | TASK-CONTINUATION | `continuing-long-running-tasks` |
 | Which trade-off wins when actors cannot confer? | Ordered doctrine | `codifying-doctrine` |

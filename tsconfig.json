@@ -93,9 +93,6 @@
       "@dotfiles/skill-codifying-doctrine/*": [
         "./agents/skills/codifying-doctrine/*"
       ],
-      "@dotfiles/skill-commanding-research-fleets/*": [
-        "./agents/skills/commanding-research-fleets/*"
-      ],
       "@dotfiles/skill-compiling-latex/*": [
         "./agents/skills/compiling-latex/*"
       ],

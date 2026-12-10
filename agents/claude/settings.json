@@ -118,15 +118,6 @@
             "timeout": 5
           }
         ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:assign-command sh ~/.claude/hooks/run.sh assign-command.ts",
-            "timeout": 5
-          }
-        ]
       }
     ],
     "UserPromptExpansion": [

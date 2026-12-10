@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.4 — 2026-12-11
+
+- Remove isValidRole from agent-name; its only caller was the removed /assign hook.
+
 ## 0.22.3 — 2026-12-11
 
 - loadStorageHeadroom reads an optional [tmp] table with inode_warn_pct and inode_deny_pct

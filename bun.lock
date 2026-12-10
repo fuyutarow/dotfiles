@@ -55,13 +55,6 @@
         "cleye": "2.6.0",
       },
     },
-    "agents/skills/commanding-research-fleets": {
-      "name": "@dotfiles/skill-commanding-research-fleets",
-      "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.6.0",
-      },
-    },
     "agents/skills/compiling-latex": {
       "name": "@dotfiles/skill-compiling-latex",
       "version": "0.0.0",
@@ -528,8 +521,6 @@
     "@dotfiles/skill-check": ["@dotfiles/skill-check@workspace:tools/skill-check"],
 
     "@dotfiles/skill-codifying-doctrine": ["@dotfiles/skill-codifying-doctrine@workspace:agents/skills/codifying-doctrine"],
-
-    "@dotfiles/skill-commanding-research-fleets": ["@dotfiles/skill-commanding-research-fleets@workspace:agents/skills/commanding-research-fleets"],
 
     "@dotfiles/skill-compiling-latex": ["@dotfiles/skill-compiling-latex@workspace:agents/skills/compiling-latex"],
 

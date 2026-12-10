@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.10 — 2026-12-11
+
+- The ccc-index comment points at the archived location of commanding-research-fleets.
+
 ## 1.15.9 — 2026-12-11
 
 - A denied stdin grep names the actual rule: one filter right after one producer, not inside a loop or subshell

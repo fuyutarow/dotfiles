@@ -4,8 +4,9 @@
 import { basename } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
-// Leave room for CLI startup, but cap a hung status command's impact on the session.
-const STATUS_TIMEOUT_MS = 500;
+// Cap a hung status command's impact on the session. A cold `agx status` took 0.57-0.77 s at load 40
+// (2026-12-11), so the earlier 500 ms turned a working agx into "n/a (timed out)" on a busy machine.
+const STATUS_TIMEOUT_MS = 2000;
 const nonEmpty = (v: string | undefined): string | undefined =>
   v !== undefined && v !== "" ? v : undefined;
 const oneLine = (text: string): string =>

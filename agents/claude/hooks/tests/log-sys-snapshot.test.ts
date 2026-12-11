@@ -226,7 +226,7 @@ describe("log-sys-snapshot", () => {
   test("hooks fired together by parallel tool calls print one line", async () => {
     const home = homeWithCache(1_000);
     // A slow agx widens the window between reading and writing the last time, as the real
-    // `agx status` (up to 500 ms) does; with no agx the window is too short to show the race.
+    // `agx status` (up to 2 s) does; with no agx the window is too short to show the race.
     const bin = join(home, "bin");
     mkdirSync(bin, { recursive: true });
     writeFileSync(join(bin, "agx"), "#!/bin/sh\nsleep 0.3\nexit 1\n", {

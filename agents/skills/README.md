@@ -33,6 +33,7 @@ Formal Methods. `base-skill` owns the admission test; activity counts alone do n
 ### Design & interfaces
 
 - [`designing-cli-contracts`](designing-cli-contracts/) — Design or audit a reusable CLI's contract: consumers, grammar, effects, stdout/stderr and machine route, outcomes, compatibility.
+- [`designing-user-interfaces`](designing-user-interfaces/) — Design and review screens from actors, jobs and objects before URLs; make each act's effect, wait and failure legible; walk finish, error, quit and resume on the running app.
 - [`designing-version-schemes`](designing-version-schemes/) — Design versioning as a compatibility, chronology, and release-order contract; verify the target comparator and ranges.
 
 ### Research & thinking

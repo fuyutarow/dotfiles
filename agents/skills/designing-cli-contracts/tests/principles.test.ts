@@ -9,11 +9,9 @@ const triggers = await readFile(
 
 test("the description and opening convey the current CLI decisions", () => {
   const [frontmatter, body] = skill.split("\n---\n").slice(0, 2);
-  expect(frontmatter).toContain("Use XDG config, cache and state");
-  expect(frontmatter).toContain(
-    "flags > environment > project > user > system",
-  );
-  expect(frontmatter).toContain("Never claim unobserved effects succeeded");
+  expect(frontmatter).toContain("Config: XDG");
+  expect(frontmatter).toContain("flags > env > project > user > system");
+  expect(frontmatter).toContain("A partial success is no ERROR");
   const opening = body?.split("## Contract")[0] ?? "";
   expect(opening).toContain("A CLI is a protocol");
   expect(opening).toContain(

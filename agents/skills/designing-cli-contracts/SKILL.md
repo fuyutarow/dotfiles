@@ -1,20 +1,51 @@
 ---
 name: designing-cli-contracts
 description: >-
-  Design and audit CLIs. Use XDG config, cache and state for config, cache and history; flags > environment > project > user > system. Refuse or expose consequential defaults and fallbacks. Prompt only on TTY stdin; otherwise accept input or fail. Bound waits; say what is awaited, time out or cancel. Never claim unobserved effects succeeded; report handoff or unknown. Errors state observations and uncertainty, not guessed causes. Implementation: repository and language rules.
+  Use to design, review or fix a CLI: commands, help, output, errors, prompts, flags, or output that misled
+  a caller. Design for one who knows nothing of the tool and cannot make up for it. (1) Off a terminal: no
+  prompt, stdout only the JSON result; prose behind a flag. Help starts with how to find a command; offer task
+  search, input schemas, close matches; list nothing that fails. (2) Each result says what was done, not done
+  and unknown; exit agrees. Several items: a line each with its id or error, nonzero if any failed. A partial
+  success is no ERROR: name what remains, whether retry is safe, the exact command. (3) Errors give the
+  observation, mark causes as inferred, and a command that runs as written. (4) Let callers try first: dry run
+  for every effect, local run, app calls without a server, before/after diff; say what is not covered.
+  (5) Never guess: refuse or state a fallback, ambiguous target or a move to a revision not ahead; name the
+  override. Config: XDG; flags > env > project > user > system. No GUI.
 ---
 
 # Designing command-line interfaces
 
-A CLI is a protocol for its human and machine consumers. When suitable, use XDG config, cache
-and state for configuration, cache and history; prefer flags > environment > project > user > system.
-Refuse or expose consequential defaults and fallbacks. Prompt only on TTY stdin; otherwise accept
-input or fail. Bound waits, say what is awaited, and time out or allow cancellation. Never claim an
-unobserved effect succeeded; report a handoff or unknown result. Errors state
-observations and uncertainty, not guessed causes. Select conventions for consumers and compatibility;
-apply `base-usecase-grounding` to payoff, costs, prohibitions and acceptance evidence.
+A CLI is a protocol for its human and machine consumers. Its developer experience is this: a caller who knows
+nothing about the tool finds how to ask, asks once, sees what happened and knows the next act, from the
+tool's own output and widely shared conventions alone. Agents are the strictest such caller. A person can make
+up for a gap with memory, a web search, a glance at the screen or a colleague; an agent cannot, and guesses
+with confidence instead. So design for the caller who cannot make up for it; the others lose nothing.
 
-> **Version**: v2610.2.0 (2026-10-30) — principle-first CLI ownership.
+1. **Defaults serve that caller.** Without a TTY, never prompt; accept the input or fail. Off a terminal, stdout
+   carries only the result, in a shape a program reads; progress, notices and errors go to stderr. Prose for a
+   person is a flag away. The opposite default makes every agent parse tables.
+2. **The tool teaches itself.** Help starts with how to find a command and gives examples. With many commands,
+   offer a search by task and a schema of each command's input. An unknown command lists the closest ones.
+   Help never lists what does not work; an unready command fails plainly.
+3. **One result shape.** Say what was done, what was not and what is unknown, and make the exit status agree.
+   A failure carries a stable code, the observation, a next act that can work and where to read more. A partial
+   success is not an error: name the part that remains and whether retrying is safe. For several items print one line per
+   item with its id or error, and exit nonzero if any failed. A cause you infer is marked as inferred; the next
+   act is a command that runs as written, not a template. Never claim an unobserved effect succeeded; report a handoff or unknown.
+4. **Close the try-and-check loop inside the tool.** Let the caller see an effect before causing it (a dry
+   run), run it against local state, call the program without starting a server, and compare behaviour before
+   and after a change. Each says what it did not cover. A loop the caller has to assemble from servers, ports
+   and curl is where agents fail.
+5. **Never guess.** Refuse or state a consequential fallback, an ambiguous target, a move to a revision
+   that is not ahead of the current one, and an overwrite; stop without change and give the override. Bound waits, say what is
+   awaited, time out or allow cancelling.
+
+When suitable, use XDG config, cache and state for configuration, cache and history; prefer flags >
+environment > project > user > system. Select conventions for consumers and compatibility; apply
+`base-usecase-grounding` to payoff, costs, prohibitions and acceptance evidence.
+
+> **Version**: v2612.1.0 (2026-12-12) — design for the caller who cannot make up for a gap. Grounds: Hono CLI 1.0
+> and cf 1.0 documentation (soks), scenarios in `tests/scenarios.md`.
 
 ## Contract
 

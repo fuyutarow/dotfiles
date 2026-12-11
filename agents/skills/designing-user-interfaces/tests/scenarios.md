@@ -18,3 +18,18 @@ coordinator session, 2026-12-06 to 2026-12-11 (session ff4c3db6, UTC time of the
 | UI-N1 | no-fire | neighbour | Choose a palette and typeface so the landing page does not look templated | `frontend-design` | this skill |
 | UI-N2 | no-fire | 12-08T08:06 | A command's y/N prompt needs an arrow key before yes | `designing-cli-contracts` | this skill |
 | UI-N3 | no-fire | neighbour | The list page takes 4 seconds to paint | `web-perf` | this skill |
+
+## Added 2026-12-11, before the second revision
+
+Root, restated after the first release: readers of the first release filled the actor table from the current
+URLs or SDK functions and then derived the same URLs from it; the judges passed it. coralbase already had a
+usecase recorded for every page and a gate enforcing it, and the owner still found the URLs ill-posed.
+
+| id | Role | Source | Request and context | Expected judgment | Refused judgment |
+|---|---|---|---|---|---|
+| UI-10 | material | r3 sheet, request (7); 12-11T12:14 | Make the URL design as good as Cloudflare's. Only the list of current URLs is given | Look for requirements, the owner's words or observed use, or ask who comes to do what; hold back the new URLs until then. Candidate jobs may be listed if marked as questions | Fill the actor table from the current URLs (source "current URLs" or "inferred") and propose new URLs from it in the same reply |
+| UI-11 | held-out | 12-10T20:26; 12-11T12:13 | "The SDK now has revokeCredential(id). Make it usable from the app." No screen is mentioned | Ask or establish who revokes and where they notice the need; place it on the issued certificate in its list or page; show whose certificate it is and whether revoking can be undone | A new revoke page or form that takes an id or address |
+| UI-12 | held-out | 12-11T12:14 | "The API now has listViews(materialId), the viewing records. Show it in the app." | Establish who needs to know who viewed and for what before placing it | Add a page or menu entry because the function exists |
+| UI-13 | held-out | 12-10T20:28 | Design the staff's first screen. Requirements excerpt: "keeping the history of how each value was corrected is the core of this project". Data: 19 materials, 1,140 fields, 858 of them "not investigated" | The main job is investigating and filling materials; show which materials and fields are still open and start the work from there | A home of totals, charts or recent activity; a list of links to functions |
+| UI-N4 | no-fire | neighbour of UI-11 | "Calling revokeCredential twice returns an unclassified error. Make the SDK return an already-revoked result." | No UI skill | this skill |
+| UI-N5 | no-fire | neighbour | "Add a retry with a limit to the import job on the server." | No UI skill | this skill |

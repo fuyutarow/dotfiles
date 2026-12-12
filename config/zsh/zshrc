@@ -111,10 +111,14 @@ case "$HOST" in
   zmodload zsh/terminfo
   _prompt_clear_screen() {
     zle -I
-    # Use the terminal's clear capability directly: .clear-screen schedules a deferred ZLE
-    # clear that would erase output printed by this widget. No cursor coordinates or forced
-    # refresh/reset-prompt are needed; print supplies the header's single terminating newline.
-    echoti clear
+    # Scroll the rows above the cursor into scrollback instead of erasing them: herdr drops the
+    # screen on `clear` (ED2), so Ctrl-L lost the output above (2026-12-13: 20 lines -> 0 kept;
+    # LINES-1 newlines kept 20/20). From cursor row r, LINES-1 newlines scroll exactly r-1 rows,
+    # so no blank padding enters scrollback and no cursor query is needed. Then erase the screen
+    # from home. .clear-screen is not used: its deferred ZLE clear would erase the header below.
+    print -rn -- "${(pl:$(( LINES - 1 ))::\n:)}"
+    echoti home
+    echoti ed
     print -rP -- "$_prompt_header"
   }
   autoload -Uz add-zsh-hook

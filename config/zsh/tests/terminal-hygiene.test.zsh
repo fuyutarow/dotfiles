@@ -442,7 +442,8 @@ else
   bad "prompt redraw duplicated or lost the header (prompts=$local_prompt_count headers=$header_count; bytes=${(qqq)out})"
 fi
 want "partial-line output is followed by zsh's marker" $'PARTIAL\e[1m\e[7m%\e[27m\e[1m' "$out"
-clear_sequence=$'\e[H\e[2J'
+# Ctrl-L scrolls the screen into scrollback, then erases from home (herdr drops ED2 screens).
+clear_sequence=$'\e[H\e[J'
 after_clear=${out##*"$clear_sequence"}
 # Stop at the next precmd's terminal repair. A later prompt's header cannot prove that
 # Ctrl-L restored it: on R99 the widget printed the header BEFORE ZLE's deferred clear.
@@ -556,6 +557,9 @@ else
     screen_expect "Ctrl-L preserves abc and its interior cursor" 1 '$ abc' '3,1'
     tmux -L "$socket" send-keys -t prompt:0.0 -l X
     screen_expect "typing after Ctrl-L inserts at the preserved cursor" 1 '$ aXbc' '4,1'
+    # Ctrl-L keeps the previous screens in scrollback, and growing a pane pulls scrollback back
+    # into view. Empty it so the resize cases count only headers the redraw itself printed.
+    tmux -L "$socket" clear-history -t prompt:0.0
     tmux -L "$socket" resize-window -t prompt:0 -x 80 -y 16
     screen_expect "narrower resize leaves exactly one header" 0 '$ aXbc' '4,1'
     tmux -L "$socket" resize-window -t prompt:0 -x 120 -y 24

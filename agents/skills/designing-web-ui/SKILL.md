@@ -1,5 +1,5 @@
 ---
-name: designing-user-interfaces
+name: designing-web-ui
 description: >-
   Use before adding or changing anything a person sees or presses, even when a feature request only implies it; and to review UI/UX, usability, URLs, navigation, 画面設計, 導線. (1) Derive
   screens from jobs, never jobs from screens. First show a table: actor, job, object, source. Sources are

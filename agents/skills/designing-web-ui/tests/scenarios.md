@@ -1,4 +1,4 @@
-# Scenarios — designing-user-interfaces
+# Scenarios — designing-web-ui
 
 Frozen 2026-12-11, before SKILL.md was written. Rows are appended, never deleted. Source: the coralbase
 coordinator session, 2026-12-06 to 2026-12-11 (session ff4c3db6, UTC time of the owner's message).

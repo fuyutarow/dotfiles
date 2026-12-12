@@ -14,6 +14,8 @@ description: >-
 
 # Documenting software
 
+Instructions written for agents (AGENTS.md, skills, runbooks an agent follows) name the operations the agent must never run without a person, and show what success and failure look like in the tool's output.
+
 Own what each addressed reader can do, and can trust, after reading.
 
 ## What makes a document good

@@ -15,6 +15,8 @@ description: >-
 
 # Designing command-line interfaces
 
+When the caller acts for an owner (an agent that dispatches, deploys or pays on someone's behalf), the owner also gets the per-item result from the tool's own receipts and a command to stop or redo each item. The agent's summary is not the record.
+
 A CLI is a protocol for its human and machine consumers. Its developer experience is this: a caller who knows
 nothing about the tool finds how to ask, asks once, sees what happened and knows the next act, from the
 tool's own output and widely shared conventions alone. Agents are the strictest such caller. A person can make

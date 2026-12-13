@@ -94,6 +94,9 @@ export type IncrementalBasis =
       since: string;
       recordedCcc: string;
       changed: readonly string[];
+      // Set when a walk rule changed: the paths ccc's chunk table holds. An included file outside
+      // this list is newly visible and is billed; the others stay memo hits.
+      stored?: readonly string[];
     };
 export type Charge = {
   mode: "incremental" | "full";
@@ -423,6 +426,9 @@ export async function computeIndexPlan(
         file_byte_allowances: budget.file_byte_allowances ?? {},
         ...(basis.mode === "incremental"
           ? { changed: basis.changed, recorded_ccc: basis.recordedCcc }
+          : {}),
+        ...(basis.mode === "incremental" && basis.stored !== undefined
+          ? { stored: basis.stored }
           : {}),
       });
       const child = Bun.spawn({

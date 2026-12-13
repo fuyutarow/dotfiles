@@ -5,12 +5,14 @@
 //   logic      = AST of process_file and the coco.fn it calls       (a ccc upgrade can miss all)
 //   context    = EMBEDDER (detect_change=True): pickled model name, device, trust_remote_code
 // The walk (include/exclude/max_file_size/.gitignore) decides which files exist at all, so a
-// change there adds files that git cannot show as changed. Everything below therefore reads
-// "full rebuild" unless each of those is ruled out from a recorded fact.
+// change there adds files that git cannot show as changed. A walk-rule change therefore charges
+// the included files that the chunk table does not hold yet: every other file is a memo hit.
+// An embedder change misses every memo entry, so it is a full rebuild.
 import { createHash } from "node:crypto";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { Database } from "bun:sqlite";
 import { z } from "@dotfiles/shared/src/zod.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { resolveDbDir } from "#src/ccc-db-dir.ts";
@@ -20,10 +22,18 @@ import type { IncrementalBasis } from "#src/index-plan.ts";
 const asError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
-// Recorded in the watermark by the index run that certified it.
+const sha256Hex = (bytes: string): string =>
+  createHash("sha256").update(bytes).digest("hex");
+
+// Recorded in the watermark by the index run that certified it. `embedder` is absent in
+// watermarks certified before it was recorded; those are decided from git HEAD instead.
 export const BasisRecordSchema = z.object({
   ccc: z.string().min(1),
   settings: z.string().regex(/^[0-9a-f]{64}$/u),
+  embedder: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/u)
+    .optional(),
   // Paths that differed from HEAD while that index ran: the index holds their dirty content.
   dirty: z.array(z.string()),
 });
@@ -39,28 +49,91 @@ export type WatermarkState =
       basis: BasisRecord | undefined;
     };
 
+const settingsPaths = (project: string, userDir: string): [string, string] => [
+  join(project, ".cocoindex_code", "settings.yml"),
+  join(userDir, "global_settings.yml"),
+];
+const defaultUserDir = () =>
+  process.env["COCOINDEX_CODE_DIR"] ?? join(homedir(), ".cocoindex_code");
+
+// One settings file's contribution to the digest: its SHA-256, or the word "absent".
+type DigestPart = Buffer | "absent";
+async function digestPart(path: string): Promise<DigestPart> {
+  const file = Bun.file(path);
+  return (await file.exists())
+    ? createHash("sha256")
+        .update(new Uint8Array(await file.arrayBuffer()))
+        .digest()
+    : "absent";
+}
+function combineParts(parts: readonly DigestPart[]): string {
+  const hash = createHash("sha256");
+  for (const part of parts) hash.update(part);
+  return hash.digest("hex");
+}
+
 // The two files ccc reads settings from: the project's and the user's global one. The walk
 // rules and the embedder both come from them.
 export async function settingsDigest(
   project: string,
-  userDir = process.env["COCOINDEX_CODE_DIR"] ??
-    join(homedir(), ".cocoindex_code"),
+  userDir = defaultUserDir(),
 ): Promise<string> {
-  const hash = createHash("sha256");
-  for (const path of [
-    join(project, ".cocoindex_code", "settings.yml"),
-    join(userDir, "global_settings.yml"),
-  ]) {
-    const file = Bun.file(path);
-    hash.update(
-      (await file.exists())
-        ? createHash("sha256")
-            .update(new Uint8Array(await file.arrayBuffer()))
-            .digest()
-        : "absent",
-    );
+  return combineParts(
+    await Promise.all(
+      settingsPaths(project, userDir).map((path) => digestPart(path)),
+    ),
+  );
+}
+
+// The `embedding` section of each settings file, as canonical JSON. "absent" stands for a missing
+// file, null for a file without the section. An error when a file does not parse as YAML.
+type SettingsText = { kind: "absent" } | { kind: "text"; text: string };
+const WithEmbedding = z.looseObject({ embedding: z.unknown() });
+function embedderJson(texts: readonly SettingsText[]): Result<string, Error> {
+  const sections: unknown[] = [];
+  for (const entry of texts) {
+    if (entry.kind === "absent") {
+      sections.push("absent");
+      continue;
+    }
+    const parsed = Result.try({
+      try: (): unknown => Bun.YAML.parse(entry.text),
+      catch: asError,
+    });
+    if (parsed.isErr()) return Result.err(parsed.error);
+    const section = WithEmbedding.safeParse(parsed.value);
+    sections.push(section.success ? section.data.embedding : null);
   }
-  return hash.digest("hex");
+  return Result.ok(JSON.stringify(sections));
+}
+
+async function settingsTexts(
+  project: string,
+  userDir: string,
+): Promise<SettingsText[]> {
+  return Promise.all(
+    settingsPaths(project, userDir).map(async (path): Promise<SettingsText> => {
+      const file = Bun.file(path);
+      return (await file.exists())
+        ? { kind: "text", text: await file.text() }
+        : { kind: "absent" };
+    }),
+  );
+}
+
+async function embedderNow(
+  project: string,
+  userDir: string,
+): Promise<Result<string, Error>> {
+  return embedderJson(await settingsTexts(project, userDir));
+}
+
+export async function embedderDigest(
+  project: string,
+  userDir = defaultUserDir(),
+): Promise<Result<string, Error>> {
+  const json = await embedderNow(project, userDir);
+  return json.isErr() ? json : Result.ok(sha256Hex(json.value));
 }
 
 async function gitZ(
@@ -77,6 +150,22 @@ async function gitZ(
   return child.exitCode === 0
     ? Result.ok(child.stdout.split("\0").filter(Boolean))
     : Result.err(new Error(`git ${args[0]} failed: ${child.stderr.trim()}`));
+}
+
+// The text of a file as committed at `rev`; null when git cannot show it.
+async function committedText(
+  project: string,
+  rev: string,
+  path: string,
+): Promise<string | null> {
+  const git = requireExecutable("git");
+  if (git.isErr()) return null;
+  const child = await runChildCaptured(
+    [git.value, "--no-optional-locks", "-C", project, "show", `${rev}:${path}`],
+    30_000,
+    false,
+  );
+  return child.exitCode === 0 ? child.stdout : null;
 }
 
 // Tracked paths whose worktree content differs from `from`, plus untracked unignored paths.
@@ -111,9 +200,12 @@ export async function captureBasisRecord(
     return Result.err(new Error("ccc version unknown"));
   const dirty = await changesSince(project, "HEAD");
   if (dirty.isErr()) return Result.err(dirty.error);
+  const embedder = await embedderDigest(project);
   return Result.ok({
     ccc: cccVersion,
     settings: await settingsDigest(project),
+    // Absent when the settings do not parse: the next index then decides from git HEAD.
+    ...(embedder.isOk() ? { embedder: embedder.value } : {}),
     dirty: dirty.value,
   });
 }
@@ -126,7 +218,8 @@ export function mergeBasisRecords(
   if (before.isErr() || after.isErr()) return undefined;
   if (
     before.value.ccc !== after.value.ccc ||
-    before.value.settings !== after.value.settings
+    before.value.settings !== after.value.settings ||
+    before.value.embedder !== after.value.embedder
   )
     return undefined;
   return {
@@ -153,9 +246,128 @@ async function memoStorePresent(project: string): Promise<boolean> {
   return memo.isOk() && memo.value.length > 0 && chunks.isOk();
 }
 
+// Paths that ccc's chunk table holds, i.e. the files whose memo entry ccc has already filled.
+// ccc stores each chunk with its file_path (ccc indexer.py, table code_chunks_vec).
+const FILE_PATH_FIRST = /USING\s+vec0\s*\((?:[^+]*?,)?\s*\+file_path\b/iu;
+async function chunkTablePaths(
+  project: string,
+): Promise<Result<string[], Error>> {
+  const dir = await resolveDbDir(project);
+  if (dir.isErr()) return Result.err(dir.error);
+  const db = Result.try({
+    try: () =>
+      new Database(join(dir.value, "target_sqlite.db"), { readonly: true }),
+    catch: asError,
+  });
+  if (db.isErr()) return Result.err(db.error);
+  // code_chunks_vec is a sqlite-vec vec0 virtual table, which bun:sqlite cannot open without the
+  // extension ("no such module: vec0", measured on research-record-v3 2026-12-18). vec0 keeps its
+  // `+` columns in the plain shadow table code_chunks_vec_auxiliary as value00, value01, … in
+  // declaration order, so value00 is file_path only if file_path is the first `+` column.
+  const rows = Result.try({
+    try: () => {
+      const declared = z
+        .object({ sql: z.string() })
+        .safeParse(
+          db.value
+            .query(
+              "SELECT sql FROM sqlite_master WHERE name = 'code_chunks_vec'",
+            )
+            .get(),
+        );
+      if (!declared.success || !FILE_PATH_FIRST.test(declared.data.sql))
+        return Result.err(
+          new Error(
+            "code_chunks_vec does not declare +file_path as its first auxiliary column",
+          ),
+        );
+      return Result.ok(
+        db.value
+          .query(
+            "SELECT DISTINCT value00 AS file_path FROM code_chunks_vec_auxiliary",
+          )
+          .all(),
+      );
+    },
+    catch: asError,
+  }).andThen((inner) => inner);
+  db.value.close();
+  if (rows.isErr()) return Result.err(rows.error);
+  const parsed = z
+    .array(z.object({ file_path: z.string() }))
+    .safeParse(rows.value);
+  return parsed.success
+    ? Result.ok(parsed.data.map((row) => row.file_path))
+    : Result.err(new Error(`chunk table rows: ${parsed.error.message}`));
+}
+
 const full = (reason: string): IncrementalBasis => ({ mode: "full", reason });
 const isGitignore = (path: string) =>
   path === ".gitignore" || path.endsWith("/.gitignore");
+
+type SettingsVerdict =
+  | { kind: "unchanged" }
+  | { kind: "walk" }
+  | { kind: "full"; reason: string };
+
+const EMBEDDER_CHANGED =
+  "ccc embedder settings changed (the embedding section of settings.yml or global_settings.yml): every memo entry misses";
+const LEGACY_UNDECIDED =
+  "ccc settings changed and the watermark predates the recorded embedder: walk rules and embedder cannot be told apart";
+
+// The watermark's settings digest covers the walk rules and the embedder. A digest mismatch is
+// split into: embedder changed (full rebuild), or only walk rules changed (charge what they reveal).
+async function settingsVerdict(
+  project: string,
+  head: string,
+  recorded: BasisRecord,
+): Promise<SettingsVerdict> {
+  const userDir = defaultUserDir();
+  if (recorded.settings === (await settingsDigest(project, userDir)))
+    return { kind: "unchanged" };
+  if (recorded.embedder !== undefined) {
+    const now = await embedderDigest(project, userDir);
+    if (now.isErr())
+      return {
+        kind: "full",
+        reason: `ccc settings changed and cannot be parsed to tell the embedder apart: ${now.error.message}`,
+      };
+    return now.value === recorded.embedder
+      ? { kind: "walk" }
+      : { kind: "full", reason: EMBEDDER_CHANGED };
+  }
+  // Legacy watermark: rebuild the digest the watermark recorded from git HEAD's project file
+  // and the global file as it is now. Only if that matches is the watermark's settings known,
+  // and then the embedder can be compared between HEAD and now.
+  const headProject = await committedText(
+    project,
+    head,
+    ".cocoindex_code/settings.yml",
+  );
+  const [, globalPath] = settingsPaths(project, userDir);
+  if (headProject === null) return { kind: "full", reason: LEGACY_UNDECIDED };
+  const globalPart = await digestPart(globalPath);
+  const headDigest = combineParts([
+    createHash("sha256").update(headProject).digest(),
+    globalPart,
+  ]);
+  if (headDigest !== recorded.settings)
+    return { kind: "full", reason: LEGACY_UNDECIDED };
+  const globalText: SettingsText =
+    globalPart === "absent"
+      ? { kind: "absent" }
+      : { kind: "text", text: await Bun.file(globalPath).text() };
+  const atHead = embedderJson([
+    { kind: "text", text: headProject },
+    globalText,
+  ]);
+  const now = await embedderNow(project, userDir);
+  if (atHead.isErr() || now.isErr())
+    return { kind: "full", reason: LEGACY_UNDECIDED };
+  return atHead.value === now.value
+    ? { kind: "walk" }
+    : { kind: "full", reason: EMBEDDER_CHANGED };
+}
 
 export async function incrementalBasis(
   project: string,
@@ -176,24 +388,35 @@ export async function incrementalBasis(
     );
   if (!(await memoStorePresent(project)))
     return full("ccc memo store or chunk table is missing under the DB dir");
-  if (recorded.settings !== (await settingsDigest(project)))
-    return full(
-      "ccc settings changed (project settings.yml or global_settings.yml): walk rules or embedder differ",
-    );
+  const settings = await settingsVerdict(project, head, recorded);
+  if (settings.kind === "full") return full(settings.reason);
   const changes = await changesSince(project, head);
   if (changes.isErr())
     return full(
       `cannot diff the worktree against the watermark HEAD: ${changes.error.message}`,
     );
   const changed = [...new Set([...changes.value, ...recorded.dirty])];
-  if (changed.some((path) => isGitignore(path)))
+  const walkChanged =
+    settings.kind === "walk" || changed.some((path) => isGitignore(path));
+  if (!walkChanged)
+    return {
+      mode: "incremental",
+      since: head.slice(0, 12),
+      recordedCcc: recorded.ccc,
+      changed,
+    };
+  // A walk-rule change makes files visible that git cannot show as changed. The planner charges
+  // each included file that the chunk table does not hold; the rest are memo hits.
+  const stored = await chunkTablePaths(project);
+  if (stored.isErr())
     return full(
-      ".gitignore changed or was dirty at index time: newly visible files are not in any git diff",
+      `cannot read the ccc chunk table to find the files a walk-rule change made visible: ${stored.error.message}`,
     );
   return {
     mode: "incremental",
     since: head.slice(0, 12),
     recordedCcc: recorded.ccc,
     changed,
+    stored: stored.value,
   };
 }

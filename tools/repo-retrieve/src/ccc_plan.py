@@ -124,9 +124,15 @@ def main() -> None:
     incremental = changed is not None and limits.get("recorded_ccc") == installed
     changed_exact = set(changed or [])
     changed_dirs = {c.rstrip("/") for c in changed_exact}
+    # Set after a walk-rule change: a file the chunk table does not hold became visible, and
+    # git cannot show it as changed, so it is billed like a changed file.
+    stored = limits.get("stored")
+    stored_exact = None if stored is None else set(stored)
 
     def billed(relative: PurePath) -> bool:
         if not incremental:
+            return True
+        if stored_exact is not None and relative.as_posix() not in stored_exact:
             return True
         return relative.as_posix() in changed_exact or any(
             parent.as_posix() in changed_dirs for parent in relative.parents

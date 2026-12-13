@@ -1,3 +1,4 @@
+import { cccPython } from "#src/ccc-scope.ts";
 // P1: with a valid watermark a small change in a root larger than the budget is admitted with the
 // estimate of the changed files; a first index, a missing or unreadable watermark and a changed
 // settings file are charged as a full rebuild; the plan output says which of the two it used.
@@ -14,7 +15,7 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
-import { settingsDigest } from "#src/index-basis.ts";
+import { embedderDigest, settingsDigest } from "#src/index-basis.ts";
 
 const ccc = Bun.which("ccc");
 const router = join(import.meta.dir, "../src/repo-retrieve.ts");
@@ -86,13 +87,20 @@ async function certify(
   const db = join(f.root, ".cocoindex_code");
   mkdirSync(join(db, "cocoindex.db"), { recursive: true });
   writeFileSync(join(db, "cocoindex.db", "data.mdb"), "memo");
-  writeFileSync(join(db, "target_sqlite.db"), "chunks");
+  // The chunk table holds the docs files that were indexed, one row per file. It is built with
+  // ccc's own sqlite-vec, in ccc's vec0 shape: a plain-table fixture let the reader pass here
+  // while the real store refused it ("no such module: vec0").
+  await writeChunkTable(
+    join(db, "target_sqlite.db"),
+    Array.from({ length: FILES }, (_, i) => `docs/f${i}.txt`),
+  );
   const installed = await installedCcc();
   const basis =
     overrides.basis === undefined
       ? {
           ccc: overrides.ccc ?? installed,
           settings: await settingsDigestWith(f),
+          embedder: await embedderWith(f),
           dirty: [],
         }
       : overrides.basis;
@@ -108,6 +116,31 @@ async function certify(
 }
 const settingsDigestWith = (f: Fixture) =>
   settingsDigest(f.root, f.env.COCOINDEX_CODE_DIR);
+async function embedderWith(f: Fixture): Promise<string> {
+  const digest = await embedderDigest(f.root, f.env.COCOINDEX_CODE_DIR);
+  expect(digest.isOk()).toBe(true);
+  return digest.isOk() ? digest.value : "";
+}
+async function writeChunkTable(path: string, files: string[]) {
+  const interpreter = await cccPython(ccc ?? "ccc");
+  expect(interpreter).not.toBeNull();
+  const script = [
+    "import json, sqlite3, sys, sqlite_vec",
+    "db = sqlite3.connect(sys.argv[1]); db.enable_load_extension(True); sqlite_vec.load(db)",
+    'db.execute("CREATE VIRTUAL TABLE code_chunks_vec USING vec0(id INTEGER primary key, +file_path TEXT, language TEXT partition key, +content TEXT, embedding float[2])")',
+    "for i, f in enumerate(json.loads(sys.argv[2])):",
+    '    db.execute("INSERT INTO code_chunks_vec (id, file_path, language, content, embedding) VALUES (?, ?, ?, ?, ?)", (i + 1, f, "text", "x", "[0,0]"))',
+    "db.commit()",
+  ].join("\n");
+  const child = Bun.spawnSync(
+    [interpreter ?? "python3", "-c", script, path, JSON.stringify(files)],
+    {
+      stderr: "pipe",
+    },
+  );
+  expect(child.stderr.toString()).toBe("");
+  expect(child.exitCode).toBe(0);
+}
 const installedCcc = async () =>
   (
     await new Response(Bun.spawn([ccc ?? "ccc", "version"]).stdout).text()
@@ -252,14 +285,67 @@ describe.skipIf(ccc === null)(
       expectFullRebuild(await plan(f), "unreadable");
     });
 
-    test("a changed settings file is a full rebuild", async () => {
+    test("an exclude-only settings change is incremental: the excluded file is removed and nothing is charged", async () => {
       const f = fixture();
       await certify(f);
+      appendFileSync(
+        join(f.root, ".cocoindex_code", "settings.yml"),
+        "- 'docs/f1.txt'\n",
+      );
+      const result = await plan(f);
+      expect(result.code).toBe(0);
+      expect(result.summary.charge.mode).toBe("incremental");
+      expect(result.summary.total.files).toBe(0);
+      expect(result.summary.total.est_chunks).toBe(0);
+    });
+
+    test("an exclude-only settings change at a legacy watermark is decided from git HEAD: incremental", async () => {
+      const f = fixture();
+      // The fixture's .gitignore hides .cocoindex_code/: track the settings file so HEAD holds it.
+      git(f.root, "add", "-f", ".cocoindex_code/settings.yml");
+      git(f.root, "commit", "-q", "-m", "track settings");
+      // A watermark certified before the embedder was recorded: no embedder field.
+      await certify(f, {
+        basis: {
+          ccc: await installedCcc(),
+          settings: await settingsDigestWith(f),
+          dirty: [],
+        },
+      });
+      appendFileSync(
+        join(f.root, ".cocoindex_code", "settings.yml"),
+        "- 'docs/f1.txt'\n",
+      );
+      const result = await plan(f);
+      expect(result.code).toBe(0);
+      expect(result.summary.charge.mode).toBe("incremental");
+      expect(result.summary.total.files).toBe(0);
+    });
+
+    test("a legacy watermark whose settings file git does not track is a full rebuild", async () => {
+      const f = fixture();
+      await certify(f, {
+        basis: {
+          ccc: await installedCcc(),
+          settings: await settingsDigestWith(f),
+          dirty: [],
+        },
+      });
       appendFileSync(
         join(f.root, ".cocoindex_code", "settings.yml"),
         "- '**/*.nothing'\n",
       );
       expectFullRebuild(await plan(f), "settings changed");
+    });
+
+    test("a changed embedder section in the project settings is a full rebuild", async () => {
+      const f = fixture();
+      await certify(f);
+      appendFileSync(
+        join(f.root, ".cocoindex_code", "settings.yml"),
+        "embedding:\n  model: another\n",
+      );
+      expectFullRebuild(await plan(f), "embedder settings changed");
     });
 
     test("a changed global settings file is a full rebuild", async () => {
@@ -286,12 +372,27 @@ describe.skipIf(ccc === null)(
       expectFullRebuild(result, "process_file's logic fingerprint may differ");
     });
 
-    test("a changed .gitignore is a full rebuild", async () => {
+    test("a .gitignore change that reveals a file charges that file and no other", async () => {
       const f = fixture();
+      // docs/late.txt is committed but ignored when the index runs: ccc never indexed it.
+      writeFileSync(join(f.root, "docs", "late.txt"), chunkOfProse);
+      appendFileSync(join(f.root, ".gitignore"), "docs/late.txt\n");
+      commitAll(f.root);
+      // Tracked despite the rule, so that un-ignoring it leaves git's diff unchanged.
+      git(f.root, "add", "-f", "docs/late.txt");
+      git(f.root, "commit", "-q", "-m", "track late");
       await certify(f);
-      // matches no file, so the corpus is unchanged: only the rule file itself changed
-      appendFileSync(join(f.root, ".gitignore"), "no-such-file.txt\n");
-      expectFullRebuild(await plan(f), ".gitignore");
+      // Un-ignoring it changes only .gitignore in git; late.txt is newly visible.
+      writeFileSync(join(f.root, ".gitignore"), ".home/\n.cocoindex_code/\n");
+      const result = await plan(f);
+      expect(result.code).toBe(0);
+      expect(result.summary.violations).toEqual([]);
+      expect(result.summary.charge.mode).toBe("incremental");
+      expect(result.summary.total.files).toBe(1);
+      expect(result.summary.total.est_chunks).toBe(1);
+      expect(result.charge).toStartWith(
+        "CHARGE: incremental (1 of 41 included files",
+      );
     });
 
     test("a missing memo store is a full rebuild", async () => {

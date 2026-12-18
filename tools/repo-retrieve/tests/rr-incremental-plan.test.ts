@@ -322,7 +322,7 @@ describe.skipIf(ccc === null)(
       expect(result.summary.total.files).toBe(0);
     });
 
-    test("a legacy watermark whose settings file git does not track is a full rebuild", async () => {
+    test("a legacy watermark whose untracked settings file gained an exclude recovers the old file: incremental", async () => {
       const f = fixture();
       await certify(f, {
         basis: {
@@ -334,6 +334,26 @@ describe.skipIf(ccc === null)(
       appendFileSync(
         join(f.root, ".cocoindex_code", "settings.yml"),
         "- '**/*.nothing'\n",
+      );
+      const result = await plan(f);
+      expect(result.code).toBe(0);
+      expect(result.summary.charge.mode).toBe("incremental");
+    });
+
+    test("a legacy watermark whose untracked settings file changed beyond appended excludes is a full rebuild", async () => {
+      const f = fixture();
+      await certify(f, {
+        basis: {
+          ccc: await installedCcc(),
+          settings: await settingsDigestWith(f),
+          dirty: [],
+        },
+      });
+      // An added include line (inside the include list, not an appended exclude): no removal of
+      // exclude lines reproduces the recorded digest.
+      writeFileSync(
+        join(f.root, ".cocoindex_code", "settings.yml"),
+        "include_patterns:\n- '**/*.txt'\n- '**/*.md'\nexclude_patterns:\n- '**/.*'\n",
       );
       expectFullRebuild(await plan(f), "settings changed");
     });

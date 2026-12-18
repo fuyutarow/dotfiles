@@ -490,6 +490,16 @@ async function indexProgressSample(project: string): Promise<{
 // bound.test.ts proves both on a disposable daemon). So when a stall is detected rr can stop only its
 // own client; the text below states what the daemon was OBSERVED doing afterwards and never
 // claims a stop that did not occur.
+export function settledState(
+  exitCode: number,
+  workerState: IndexRequest["state"],
+): IndexRequest["state"] {
+  if (exitCode !== 0) return "failed";
+  return workerState === "complete" || workerState === "stale"
+    ? workerState
+    : "failed";
+}
+
 export function buildAfterClientStop(daemon: "idle" | "indexing" | "unknown"): {
   token: "still-indexing" | "idle" | "unobservable";
   text: string;
@@ -682,8 +692,11 @@ export async function superviseIndexWorker(
   });
   const request = await readIndexRequest(project);
   if (request?.id !== requestId) return exitCode;
-  const state =
-    exitCode === 0 && request.state === "complete" ? "complete" : "failed";
+  // A run that exits 0 after HEAD moved is marked "stale" by the worker (indexed, but behind):
+  // keep it, so the next freshness check requests a catch-up. Writing "failed" here hid a
+  // successful run and stopped the catch-up (research-record-v3, 2026-12-18: worker_exit=0,
+  // state=failed, gap 1-2 forever).
+  const state = settledState(exitCode, request.state);
   const saved = await writeIndexRequest(
     project,
     { ...request, state, exitCode, stderrTail },

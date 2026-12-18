@@ -305,6 +305,36 @@ const full = (reason: string): IncrementalBasis => ({ mode: "full", reason });
 const isGitignore = (path: string) =>
   path === ".gitignore" || path.endsWith("/.gitignore");
 
+// settings.yml is often untracked, so git cannot show what a legacy watermark hashed. The usual
+// change is appending exclude entries (2026-12-18: two over-limit files in research-record-v3).
+// Candidates are the current file with up to MAX_ADDED_EXCLUDES exclude-list lines removed; a
+// candidate whose hash equals the recorded digest IS the old file, so nothing is assumed.
+const MAX_ADDED_EXCLUDES = 3;
+export function withoutAddedExcludes(text: string): string[] {
+  const lines = text.split("\n");
+  const header = lines.findIndex(
+    (line) => line.trimEnd() === "exclude_patterns:",
+  );
+  if (header === -1) return [];
+  const items: number[] = [];
+  for (
+    let i = header + 1;
+    i < lines.length && /^\s*- /u.test(lines[i] ?? "");
+    i++
+  )
+    items.push(i);
+  const out: string[] = [];
+  const pick = (from: number, dropped: number[]) => {
+    if (dropped.length > 0)
+      out.push(lines.filter((_, i) => !dropped.includes(i)).join("\n"));
+    if (dropped.length === MAX_ADDED_EXCLUDES) return;
+    for (let k = from; k < items.length; k++)
+      pick(k + 1, [...dropped, items[k] ?? -1]);
+  };
+  pick(0, []);
+  return out;
+}
+
 type SettingsVerdict =
   | { kind: "unchanged" }
   | { kind: "walk" }
@@ -336,23 +366,28 @@ async function settingsVerdict(
       ? { kind: "walk" }
       : { kind: "full", reason: EMBEDDER_CHANGED };
   }
-  // Legacy watermark: rebuild the digest the watermark recorded from git HEAD's project file
-  // and the global file as it is now. Only if that matches is the watermark's settings known,
-  // and then the embedder can be compared between HEAD and now.
-  const headProject = await committedText(
+  // Legacy watermark: recover the project file the watermark hashed, then compare its embedder
+  // with now. A candidate counts only if it reproduces the recorded digest exactly.
+  const [projectPath, globalPath] = settingsPaths(project, userDir);
+  const globalPart = await digestPart(globalPath);
+  const matches = (text: string) =>
+    combineParts([createHash("sha256").update(text).digest(), globalPart]) ===
+    recorded.settings;
+  const committed = await committedText(
     project,
     head,
     ".cocoindex_code/settings.yml",
   );
-  const [, globalPath] = settingsPaths(project, userDir);
+  const projectFile = Bun.file(projectPath);
+  const current = (await projectFile.exists())
+    ? await projectFile.text()
+    : null;
+  const recovered = [
+    ...(committed === null ? [] : [committed]),
+    ...(current === null ? [] : withoutAddedExcludes(current)),
+  ];
+  const headProject = recovered.find((text) => matches(text)) ?? null;
   if (headProject === null) return { kind: "full", reason: LEGACY_UNDECIDED };
-  const globalPart = await digestPart(globalPath);
-  const headDigest = combineParts([
-    createHash("sha256").update(headProject).digest(),
-    globalPart,
-  ]);
-  if (headDigest !== recorded.settings)
-    return { kind: "full", reason: LEGACY_UNDECIDED };
   const globalText: SettingsText =
     globalPart === "absent"
       ? { kind: "absent" }

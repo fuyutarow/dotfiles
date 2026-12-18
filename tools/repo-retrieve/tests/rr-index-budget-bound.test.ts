@@ -18,7 +18,7 @@ import { declaredDbEnv, MAPPING_ENV } from "#src/ccc-db-dir.ts";
 const router = join(import.meta.dir, "../src/repo-retrieve.ts");
 const fixture = join(import.meta.dir, "ccc-slow-daemon-fixture.py");
 
-// P1: after max_seconds expires, what happens to the build is proved on a disposable daemon
+// P1: after rr stops its own client, what happens to the build is proved on a disposable daemon
 // (its own socket, DB dir and process; the shared daemon is never contacted), and the text rr
 // prints states exactly that outcome. The slow fixture embedder appends one line per call to a
 // log, so "the build is still running" is a measured fact (the log keeps growing), not an
@@ -38,7 +38,7 @@ async function waitForSocket(runtime: string): Promise<boolean> {
   return false;
 }
 
-test("max_seconds stops only the client; rr says the daemon build continues, and only a daemon restart ends it", async () => {
+test("stopping the rr client does not stop the daemon build; only a daemon restart ends it", async () => {
   const installed = Bun.which("ccc");
   expect(installed).not.toBeNull();
   if (installed === null) return;
@@ -61,12 +61,7 @@ test("max_seconds stops only the client; rr says the daemon build continues, and
     join(project, ".cocoindex_code/settings.yml"),
     "include_patterns: ['**/*.ts']\n",
   );
-  // 100 chunks at the 50 chunks/s ceiling estimate 2 s, so the plan is admitted under a 3 s
-  // budget; the serialised 0.25 s embedder makes the real build take about 25 s.
-  await writeFile(
-    join(project, ".cocoindex_code/rr.toml"),
-    "[index]\nmax_seconds = 3\nest_chunks_per_second = 50\n",
-  );
+  // The serialised 0.25 s embedder makes the build of these 100 chunks take about 25 s.
   for (let index = 0; index < 100; index++)
     await writeFile(
       join(project, `f${index}.ts`),
@@ -141,33 +136,26 @@ test("max_seconds stops only the client; rr says the daemon build continues, and
 
   expect(await waitForSocket(runtime)).toBe(true);
 
-  // 1. The budget expires mid-build: rr exits 125 and writes no watermark.
-  const indexed = await run([process.execPath, router, "index"]);
-  expect(indexed.code, indexed.stderr).toBe(125);
-  expect(indexed.stderr).toContain("exceeds max_seconds=3");
+  // 1. rr's client is stopped mid-build (what a stall does): no watermark is written.
+  const indexing = Bun.spawn([process.execPath, router, "index"], {
+    cwd: project,
+    env,
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  while ((await embeds()) === 0) await Bun.sleep(100);
+  indexing.kill("SIGTERM");
+  await indexing.exited;
   expect(
     await Bun.file(join(project, ".cocoindex_code", "INDEXED_AT")).exists(),
   ).toBe(false);
 
-  // 2. The build did NOT stop: the daemon keeps embedding after rr has exited.
+  // 2. The build did NOT stop: the daemon keeps embedding after the client has exited.
   const afterExit = await embedsDuring(2_000);
   expect(afterExit).toBeGreaterThan(0);
   expect(await daemonState()).toContain("[indexing]");
 
-  // 3. rr's own words state that outcome, and only that outcome.
-  expect(indexed.stderr).toContain("BUILD_AFTER_BUDGET=still-indexing");
-  expect(indexed.stderr).toContain("STILL INDEXING");
-  expect(indexed.stderr).toContain("NOT bounded by max_seconds");
-  expect(indexed.stderr).toContain("ccc has no cancel request");
-  expect(indexed.stderr).toContain(
-    "stopped the client and left the daemon running",
-  );
-  expect(indexed.stderr).toContain("watermark left unchanged");
-  expect(indexed.stderr).not.toMatch(
-    /build (was )?(stopped|cancel+ed)|cancel+ed the build/iu,
-  );
-
-  // 4. Why rr cannot do better: the daemon protocol has no cancel request ...
+  // 3. Why rr cannot do better: the daemon protocol has no cancel request ...
   const protocol = await run([
     python,
     "-c",
@@ -176,7 +164,7 @@ test("max_seconds stops only the client; rr says the daemon build continues, and
   expect(protocol.code).toBe(0);
   expect(protocol.stdout.trim()).toBe("");
 
-  // 5. ... and the one request that touches a running project, remove_project, hides the build
+  // 4. ... and the one request that touches a running project, remove_project, hides the build
   // from `daemon status` without stopping it (the worst case: still consuming, now invisible).
   const removed = await run([
     python,
@@ -187,7 +175,7 @@ test("max_seconds stops only the client; rr says the daemon build continues, and
   expect(await daemonState()).toContain("No projects loaded");
   expect(await embedsDuring(2_000)).toBeGreaterThan(0);
 
-  // 6. Only ending the daemon process ends the build.
+  // 5. Only ending the daemon process ends the build.
   daemon.kill();
   await daemon.exited;
   const settled = await embedsDuring(500);

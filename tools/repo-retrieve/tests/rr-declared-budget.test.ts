@@ -65,9 +65,7 @@ async function plan(root: string, timeout = 60_000) {
 const raised = [
   ["max_est_chunks", "63000"],
   ["max_data_share", "0.3"],
-  ["max_seconds", "1500"],
   ["max_total_bytes", "56000000"],
-  ["est_chunks_per_second", "60"],
 ] as const;
 
 test("a raised ceiling with a stated reason is admitted; without one it is refused", async () => {

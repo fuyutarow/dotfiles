@@ -141,8 +141,6 @@ Declare the repo's budget in `.cocoindex_code/rr.toml`:
 [index]
 max_est_chunks = 50000
 max_data_share = 0.20
-max_seconds = 600
-est_chunks_per_second = 50
 
 # Fictional canonical files; exact paths, never patterns or directories.
 [index.file_byte_allowances]
@@ -159,7 +157,7 @@ ceilings. This permission never includes a file excluded by ccc's matcher, `.git
 exclude patterns or `max_file_size`; configure ccc separately if its size exclusion is too
 small for the intended candidate. The planner and backend retain the same candidate set.
 Allowed files retain all file, byte, directory and chunk accounting, data share, content/blob
-checks, measured-time gates and existing resource-control integration. Aggregate byte
+checks and existing resource-control integration. Aggregate byte
 backstops follow the effective `[index]` budget: total candidate bytes are limited to
 `max_est_chunks × 800`, and data bytes to that total multiplied by `max_data_share`. The
 defaults therefore remain 40,000,000 total bytes and 8,000,000 data bytes
@@ -188,21 +186,18 @@ summary and the largest directory, extension, and kind contributors printed on s
 suggested exclude lines identify exact data files; inspect them and apply only exclusions that
 fit the intended corpus. Use `.cocoindex_code/settings.yml` for ccc's corpus matching and size
 selection (`include_patterns`, `exclude_patterns`, and `max_file_size`). Use
-`.cocoindex_code/rr.toml` for the retrieval admission budget (`max_est_chunks`,
-`max_data_share`, `max_seconds`, and the fallback `est_chunks_per_second`) and narrowly scoped
+`.cocoindex_code/rr.toml` for the retrieval admission budget (`max_est_chunks` and
+`max_data_share`) and narrowly scoped
 `file_byte_allowances` for exact files that should exceed the ordinary byte ceiling. Do not use
 `--accept-plan`: revise the configuration so the selected corpus itself satisfies the gate.
 
-The shared ceilings are 50,000 estimated chunks, 0.20 data share and 600 seconds. They are
+The shared ceilings are 50,000 estimated chunks and 0.20 data share. They are
 defaults: a root raises `max_est_chunks` (and with it the aggregate byte ceilings, which derive
-from it as `max_est_chunks × 800`), `max_data_share` or `max_seconds` only by writing why in
+from it as `max_est_chunks × 800`), or `max_data_share` only by writing why in
 `[index] over_ceiling_reason` in its `.cocoindex_code/rr.toml`. A raised value with no reason, or
 with an empty or blank reason, is refused. Lowering needs no reason. The reason is printed with
-the budget in every plan, so a reader of the plan sees the claim. Set `max_seconds` from the
-measured chunks-per-second of `rr index --plan` rather than from hope: the plan prints the
-estimate. The fallback rate is capped at 50 chunks per second unless the same reason is stated,
-so a root cannot silently understate the estimate; it may select a lower rate. Both measured and
-fallback estimates above the effective time budget refuse admission. Add exclusions to the root's
+the budget in every plan, so a reader of the plan sees the claim. An `rr.toml` that still carries the retired `max_seconds` or `est_chunks_per_second` keys is accepted and the keys are ignored.
+Build time is not a limit: ccc builds cannot be cancelled, so a seconds estimate would be a prediction, never a bound. Only `est_chunks` is bounded, and every plan says so on its `BOUND:` line. Add exclusions to the root's
 `settings.yml` and re-plan until the corpus fits. Re-run
 `rr index --plan > /tmp/<repo>-rr-plan.jsonl` after each configuration change and review both
 the saved plan and the contributor report. Repeat until it exits 0. Then run plain `rr index`
@@ -246,49 +241,23 @@ for NUL and high control-byte density to protect against binary content. The
 case) while requiring at least 1,000 bytes per tolerated control byte. UTF-8
 decoding failures remain blobs; file and aggregate ceilings are unchanged.
 
-The configured chunks/s is a fallback estimate for a full rebuild, including files an incremental
-index might reuse. A completed substantial run appends its processed chunk count, elapsed time,
-start 1-minute load, available CPU count (`nproc`) and ccc version in the
-per-host `$XDG_STATE_HOME/repo-retrieve/<host>/index-rates.jsonl` file (default
-`~/.local/state/repo-retrieve/<host>/index-rates.jsonl`). The status interface exposes persisted
-counts rather than added/reprocessed work, so recordings use the nonnegative persisted-count
-delta (`workSource=persisted-count-delta`). A run starting with zero stored chunks (or no index
-artifacts) is a full rebuild; an unreadable baseline is unknown, never assumed zero. Incremental
-deltas are lower bounds and are excluded from full-index estimates even if large.
-
-`MIN_PROCESSED_CHUNKS=5000` and `MIN_ELAPSED_SECONDS=10` exclude small/no-op work and
-startup-dominated timings; only runs meeting both thresholds are appended. For estimation,
-require full rebuild provenance and both thresholds. Old records remain readable and untouched,
-but lack the provenance to qualify. Prefer records whose start load per CPU differs from current
-load per CPU by at most `LOAD_PER_CPU_BAND=0.5` (six load units on 12 CPUs). If none match,
-use qualifying full runs at other loads, explicitly reporting the mismatch. Take the median of
-the latest nine records in the selected pool, using processed chunks / elapsed seconds.
-Every plan prints one RATE HISTORY line identifying used records by JSONL line number and
-the named reason each other record was excluded. No qualifying record means the configured
-fallback; legacy rates alone cannot establish a trustworthy full-index rate. These thresholds
-favor bulk measurements without claiming that a rate alone proves work size. Both fallback and
-measured estimates enforce the time budget.
-
 Exceeding any bound exits 4 before ccc starts, including with `--plan`. Invalid configuration or
 an unavailable matcher exits 2. `--accept-plan` records an already passing plan in
 `.cocoindex_code/RR_ACCEPTED_PLAN.json`; it does not bypass violations and cannot be
-combined with `--plan`. While indexing, elapsed time over `max_seconds` exits 125 and repeats
-the contributor report. The stored chunk count measures corpus size; its net increase cannot
+combined with `--plan`. The stored chunk count measures corpus size; its net increase cannot
 measure incremental work remaining, so it never triggers a projected ETA cancellation.
-`max_seconds` bounds rr's wait and the pre-index admission estimate; it does **not** stop the
-build. ccc's daemon protocol has no cancel request (a build is a daemon-owned task that survives
+rr bounds the build only by admission (`est_chunks`); once a build has started nothing stops it. ccc's daemon protocol has no cancel request (a build is a daemon-owned task that survives
 client disconnect), and its only request that touches a running project, `remove_project`, hides
 the build from `ccc daemon status` while it keeps running. Only restarting the daemon ends a
 build, which also interrupts every other project it is indexing, so rr never does it. After
-stopping its client rr samples the daemon and says what it saw: `BUILD_AFTER_BUDGET=still-indexing`
-(the build continues and its CPU/GPU use is unbounded by `max_seconds`), `idle` (it ended on its
+stopping its client rr samples the daemon and says what it saw: `BUILD_AFTER_STALL=still-indexing`
+(the build continues and its CPU/GPU use is unbounded), `idle` (it ended on its
 own; the run is still uncertified and the watermark unwritten), or `unobservable` (assume it
 continues). `tests/rr-index-budget-bound.test.ts` proves all of this on a disposable daemon with a
-slow embedder: embeds keep arriving after exit 125 and after `remove_project`, and stop only when
-the daemon process dies. The upstream change that would let rr honor the budget is one cancel
+slow embedder: embeds keep arriving after the rr client is stopped and after `remove_project`, and stop only when
+the daemon process dies. The upstream change that would let rr stop a build is one cancel
 request that cancels the project's index task and releases its lock; until then, bound a build
-by what you admit (`max_est_chunks`, excludes), not by `max_seconds`. The final FATAL names the
-wrapper limit and its bound. The existing no-progress guard exits 124 and reports the same
+by what you admit (`max_est_chunks`, excludes). The no-progress guard exits 124 and reports the same
 daemon observation as `BUILD_AFTER_STALL`. A nonzero ccc child exit is identified as
 a child exit status, with the last 16,384 characters of its stderr included in the final FATAL
 (escaped onto one line). A native ccc exit 124 or 125 is never labeled as a wrapper limit.
@@ -403,11 +372,11 @@ Use a fresh dedicated output when changing kinds or shard count; nothing is dele
 Repeated exports reuse byte-identical files. Optional `--shards N` (1–16) partitions
 all selected objects by `floor(first_hash_hex_digit * N / 16)` into `shard-01`, etc.
 Each shard is a separate ccc project: run `rr index --init`, configure its own settings.yml
-and rr.toml with `max_seconds = 600`, then save `rr index --plan` before indexing.
+and rr.toml, then save `rr index --plan` before indexing.
 Include all statement files in each shard; no hash sampling or size exclusions are
 needed. For a canonical statement over the planner's per-file byte ceiling, declare
 its exact filename and byte size in `[index.file_byte_allowances]`; all chunk,
-aggregate-byte and time gates still apply. Choose the smallest shard count whose
+and aggregate-byte gates still apply. Choose the smallest shard count whose
 every plan fits. This preserves 100% coverage across the shard union.
 
 Stdout reports physical object occurrences by top-level kind (raw payloads separately),
@@ -415,8 +384,8 @@ source bytes, selected occurrences, and output files/bytes. Nested run input kin
 are not separate objects. Duplicate hashes share a file; sorted traversal chooses the
 last source path deterministically. Memory holds one fragment inventory and one record,
 while payload bytes stream. The view is derived data, not a v1 authority. Re-plan after
-regeneration. The measured 105.67 chunks/s rate came from a contended host; rate history
-must remain untouched. On 2026-10-25, the slim full view contained 54,078 statements
+regeneration. The measured 105.67 chunks/s rate came from a contended host (rr no longer
+keeps a rate history; plans bound est_chunks only). On 2026-10-25, the slim full view contained 54,078 statements
 (95,312,479 bytes). Two shards are the minimum at that measured rate: the exact
 126,296-chunk union exceeds one 600-second job. Groups `0–7` and `8–f` contain
 63,053 and 63,243 chunks. These historical two-shard plans exceed today's shared ceiling;

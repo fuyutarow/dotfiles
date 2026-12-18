@@ -48,14 +48,12 @@ import {
   mergeBasisRecords,
   type BasisRecord,
 } from "#src/index-basis.ts";
-import { hostLoad, processedWork, recordIndexRate } from "#src/index-rate.ts";
 import { inScopeChanges, type ScopeDrift } from "#src/ccc-scope.ts";
 import { requireExecutable, runChildCaptured } from "#src/child.ts";
 import {
   computeIndexPlan,
   planReport,
   writePlanJsonl,
-  type IndexPlan,
 } from "#src/index-plan.ts";
 
 const asError = (error: unknown): Error =>
@@ -407,12 +405,11 @@ export type IndexProgressSource = {
   now: () => number;
   sleep: (milliseconds: number) => Promise<void>;
   sample: () => Promise<string>;
-  overBudget?: () => boolean;
 };
 
 type IndexWaitResult = {
   exitCode: number;
-  origin: "ccc" | "budget" | "stall";
+  origin: "ccc" | "stall";
 };
 
 export async function waitForIndexChild(
@@ -428,16 +425,12 @@ export async function waitForIndexChild(
     exitCode = code;
   });
   let lastSample = await source.sample();
-  if (!settled && source.overBudget?.() === true)
-    return { exitCode: 125, origin: "budget" };
   for (;;) {
     if (settled) break;
     await source.sleep(INDEX_POLL_MS);
     if (settled) break;
     const sample = await source.sample();
     if (settled) break;
-    if (source.overBudget?.() === true)
-      return { exitCode: 125, origin: "budget" };
     if (sample !== lastSample) {
       lastSample = sample;
       lastProgress = source.now();
@@ -494,7 +487,7 @@ async function indexProgressSample(project: string): Promise<{
 
 // ccc's protocol has no cancel request: a build runs in a daemon-owned task that survives client
 // disconnect, and `remove_project` merely hides it from `daemon status` (tests/rr-index-budget-
-// bound.test.ts proves both on a disposable daemon). So when a budget expires rr can stop only its
+// bound.test.ts proves both on a disposable daemon). So when a stall is detected rr can stop only its
 // own client; the text below states what the daemon was OBSERVED doing afterwards and never
 // claims a stop that did not occur.
 export function buildAfterClientStop(daemon: "idle" | "indexing" | "unknown"): {
@@ -505,7 +498,7 @@ export function buildAfterClientStop(daemon: "idle" | "indexing" | "unknown"): {
     return {
       token: "still-indexing",
       text:
-        "the daemon is STILL INDEXING this project: the build continues and its CPU/GPU use is NOT bounded by max_seconds. " +
+        "the daemon is STILL INDEXING this project: the build continues and its CPU/GPU use is NOT bounded. " +
         "ccc has no cancel request; only restarting the daemon stops the build (and also interrupts every other project it is indexing), which rr does not do",
     };
   if (daemon === "idle")
@@ -1098,13 +1091,7 @@ async function reindexCertified(
   ccc: string,
   timeoutMs: number,
   expectedHead?: string | null,
-  plan?: IndexPlan,
 ): Promise<Result<{ code: number; head: string | null }, Error>> {
-  const initial = await indexProgressSample(project);
-  const initialArtifacts = await hasIndexArtifacts(project);
-  const initialChunks =
-    initial.chunks ??
-    (initialArtifacts.isOk() && !initialArtifacts.value ? 0 : undefined);
   const version = await runChildCaptured(
     [ccc, "version"],
     10_000,
@@ -1113,8 +1100,6 @@ async function reindexCertified(
   );
   const cccVersion = version.exitCode === 0 ? version.stdout.trim() : "unknown";
   const basisBefore = await captureBasisRecord(project, cccVersion);
-  const startLoad = hostLoad();
-  const startedAt = Temporal.Now.instant().epochMilliseconds;
   let head: string | null = null;
   let certified = false;
   for (
@@ -1134,7 +1119,7 @@ async function reindexCertified(
 
     process.stderr.write(`ROUTE: index -> ccc index project=${project}\n`);
     const child = await Result.tryPromise({
-      try: () => runChildToStderr([ccc, "index"], timeoutMs, project, plan),
+      try: () => runChildToStderr([ccc, "index"], timeoutMs, project),
       catch: asError,
     });
     if (child.isErr()) return Result.err(child.error);
@@ -1197,30 +1182,6 @@ async function reindexCertified(
   );
   const watermarkWrite = await writeWatermark(project, head, "index", basis);
   if (watermarkWrite.isErr()) return Result.err(watermarkWrite.error);
-  const completed = await indexProgressSample(project);
-  const completedChunks = completed.chunks;
-  const elapsedSeconds =
-    (Temporal.Now.instant().epochMilliseconds - startedAt) / 1000;
-  if (
-    completedChunks !== undefined &&
-    completedChunks > 0 &&
-    elapsedSeconds > 0
-  ) {
-    const recorded = await Result.tryPromise({
-      try: () =>
-        recordIndexRate({
-          ...processedWork(initialChunks, completedChunks),
-          elapsedSeconds,
-          ...startLoad,
-          cccVersion,
-        }),
-      catch: asError,
-    });
-    if (recorded.isErr())
-      process.stderr.write(
-        `NOTE: completed index rate was not recorded: ${recorded.error.message}\n`,
-      );
-  }
   return Result.ok({ code: 0, head });
 }
 
@@ -1228,11 +1189,8 @@ async function runChildToStderr(
   command: string[],
   timeoutMs: number,
   cwd: string,
-  plan?: IndexPlan,
 ): Promise<{ exitCode: number; cause: string }> {
-  const startedAt = Temporal.Now.instant().epochMilliseconds;
-  let overBudget = false;
-  // bounded: waitForIndexChild enforces progress and elapsed limits before terminating this client.
+  // bounded: waitForIndexChild enforces the stall limit before terminating this client.
   const child = Bun.spawn({
     cmd: command,
     cwd,
@@ -1265,12 +1223,6 @@ async function runChildToStderr(
     if (state.daemon === "unknown" && lastDaemonState !== "unknown")
       process.stderr.write(`NOTE: ccc daemon status is unknown for ${cwd}\n`);
     lastDaemonState = state.daemon;
-    if (
-      plan !== undefined &&
-      (Temporal.Now.instant().epochMilliseconds - startedAt) / 1000 >
-        plan.budget.max_seconds
-    )
-      overBudget = true;
     // Chunks is the stored corpus size, not completed work: incremental indexing
     // reuses old chunks and replacements/deletions may not increase it at all.
     // With no pending-work count, extrapolating a full-corpus ETA falsely aborts.
@@ -1283,19 +1235,7 @@ async function runChildToStderr(
     now: () => Temporal.Now.instant().epochMilliseconds,
     sleep: (milliseconds) => Bun.sleep(milliseconds),
     sample,
-    overBudget: () => overBudget,
   });
-  if (result.origin === "budget") {
-    child.kill("SIGTERM");
-    const elapsed =
-      (Temporal.Now.instant().epochMilliseconds - startedAt) / 1000;
-    if (plan !== undefined) process.stderr.write(planReport(plan));
-    const after = buildAfterClientStop((await indexProgressSample(cwd)).daemon);
-    return {
-      exitCode: 125,
-      cause: `repo-retrieve elapsed ${elapsed.toFixed(1)}s exceeds max_seconds=${plan?.budget.max_seconds}; stopped the client and left the daemon running; BUILD_AFTER_BUDGET=${after.token}: ${after.text}`,
-    };
-  }
   if (result.origin === "stall") {
     child.kill("SIGTERM");
     const after = buildAfterClientStop((await indexProgressSample(cwd)).daemon);
@@ -1415,7 +1355,7 @@ export async function runIndexWrapper(
     });
     if (accepted.isErr()) return Result.err(accepted.error);
     process.stderr.write(
-      "PLAN: --accept-plan recorded in .cocoindex_code/RR_ACCEPTED_PLAN.json; no violations permitted; measured time budget still applies\n",
+      "PLAN: --accept-plan recorded in .cocoindex_code/RR_ACCEPTED_PLAN.json; no violations permitted\n",
     );
   }
 
@@ -1524,7 +1464,6 @@ export async function runIndexWrapper(
     backend,
     timeoutMs,
     expectedHead,
-    plan,
   );
   if (certifiedResult.isErr()) {
     if (worker) await markWorkerRequest(project, capturedRequest, "failed");

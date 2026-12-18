@@ -47,12 +47,11 @@ const WrittenWatermarkSchema = z.object({
 });
 
 describe("index progress waiting", () => {
-  test("a child settled during sampling keeps its own exit status even when the budget expires", async () => {
+  test("a child that has already exited keeps its own exit status", async () => {
     const result = await waitForIndexChild(Promise.resolve(125), 600_000, {
       now: () => 0,
       sleep: () => Promise.resolve(),
       sample: () => Promise.resolve("idle"),
-      overBudget: () => true,
     });
     expect(result).toEqual({ exitCode: 125, origin: "ccc" });
   });

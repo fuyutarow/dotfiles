@@ -14,13 +14,6 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { cccPython } from "#src/ccc-scope.ts";
 import { computeIndexPlan, planReport, summarize } from "#src/index-plan.ts";
-import { waitForIndexChild } from "#src/ccc-index.ts";
-import {
-  indexRateFile,
-  median,
-  readIndexRate,
-  recordIndexRate,
-} from "#src/index-rate.ts";
 
 const ccc = Bun.which("ccc");
 const roots: string[] = [];
@@ -557,8 +550,6 @@ describe.skipIf(ccc === null)(
         ["max_est_chunks", 50001, 50000],
         ["max_data_share", 0.3, 0.2],
         ["max_data_share", 2, 0.2],
-        ["max_seconds", 601, 600],
-        ["est_chunks_per_second", 51, 50],
       ] as const) {
         writeFileSync(config, `[index]\n${key} = ${value}\n`);
         const result = await cli(root, ["--plan"]);
@@ -571,11 +562,21 @@ describe.skipIf(ccc === null)(
       }
       writeFileSync(config, "[index]\nmax_est_chunks = 1\n");
       expect((await cli(root, ["--plan"])).code).toBe(4);
-      writeFileSync(
-        config,
-        "[index]\nmax_est_chunks = 100\nmax_seconds = 600\n",
-      );
+      writeFileSync(config, "[index]\nmax_est_chunks = 100\n");
       expect((await cli(root, ["--plan"])).code).toBe(0);
+    }, 30_000);
+
+    test("an rr.toml that still declares the retired time keys parses and ignores them", async () => {
+      const root = fixture();
+      writeFileSync(
+        join(root, ".cocoindex_code", "rr.toml"),
+        "[index]\nmax_est_chunks = 100\nmax_seconds = 1\nest_chunks_per_second = 999\n",
+      );
+      const result = await cli(root, ["--plan"]);
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.stderr).toContain("BOUND: est_chunks only");
+      expect(result.stderr).not.toContain("max_seconds");
+      expect(result.stderr).not.toContain("chunks/s");
     }, 30_000);
 
     test("a directory ending in .json is never pruned by an exclude suggestion", async () => {
@@ -620,56 +621,6 @@ describe.skipIf(ccc === null)(
         result.value.contributors.find((item) => item.kind === "data")?.exclude,
       ).toBe("- '\\!saved.json'");
     });
-
-    test("elapsed time budget stops only the fixture client and repeats the contributor report", async () => {
-      if (ccc === null) return;
-      const root = fixture(true);
-      // Reach the runtime limit only after satisfying mandatory content admission.
-      settings(root, "- 'bulk/payload.json'\n");
-      writeFileSync(
-        join(root, ".cocoindex_code", "rr.toml"),
-        "[index]\nmax_seconds = 1\nest_chunks_per_second = 50\n",
-      );
-      const bin = join(root, "bin");
-      mkdirSync(bin);
-      const interpreter = await cccPython(ccc);
-      expect(interpreter).not.toBeNull();
-      if (interpreter === null) return;
-      const fake = join(bin, "ccc");
-      writeFileSync(
-        fake,
-        `#!${interpreter}
-import sys, time
-from pathlib import Path
-if sys.argv[1] == 'index':
-    Path('started').write_text('yes')
-    time.sleep(20)
-elif sys.argv[1] == 'status':
-    print('Indexing in progress: 1 files listed')
-    print('  Chunks: ' + ('1' if Path('started').exists() else '0'))
-else:
-    print(str(Path.cwd()) + ' [indexing]')
-`,
-      );
-      chmodSync(fake, 0o755);
-      const result = await cli(root, ["--accept-plan"], {
-        PATH: `${bin}:${process.env["PATH"] ?? ""}`,
-      });
-      expect(result.code, result.stderr).toBe(125);
-      expect(result.stderr).toContain("repo-retrieve elapsed");
-      expect(result.stderr).toContain("exceeds max_seconds=1");
-      expect(result.stderr.trim().split("\n").at(-1)).toContain(
-        "watermark left unchanged",
-      );
-      expect(result.stderr).toContain("left the daemon running");
-      expect(result.stderr.match(/Top contributors/gu)?.length).toBe(2);
-      expect(result.stderr).toContain("bulk (.txt, text)");
-      expect(result.stderr).not.toContain("bulk/payload.json");
-      expect(await Bun.file(join(root, "started")).exists()).toBe(true);
-      expect(
-        await Bun.file(join(root, ".cocoindex_code", "INDEXED_AT")).exists(),
-      ).toBe(false);
-    }, 30_000);
 
     test("nested gitignore, size limit, Unicode characters, and content classification", async () => {
       if (ccc === null) return;
@@ -758,8 +709,6 @@ test("incremental share uses the corpus while cost and byte limits use the delta
   const budget = {
     max_est_chunks: 50_000,
     max_data_share: 0.2,
-    max_seconds: 600,
-    est_chunks_per_second: 50,
   };
   const basis = {
     mode: "incremental" as const,
@@ -805,7 +754,7 @@ test("incremental share uses the corpus while cost and byte limits use the delta
       billed: false,
     })),
   ];
-  const plan = summarize([...changed, ...unchanged], budget, null, basis, "1");
+  const plan = summarize([...changed, ...unchanged], budget, basis, "1");
   expect(plan.total.files).toBe(25);
   expect(plan.total.est_chunks).toBe(357);
   expect(plan.charge.corpus.files).toBe(3798);
@@ -817,14 +766,13 @@ test("incremental share uses the corpus while cost and byte limits use the delta
     ...changed,
     ...unchanged.map((file) => ({ ...file, kind: "data" as const })),
   ];
-  expect(
-    summarize(over, budget, null, basis, "1").violations.join("\n"),
-  ).toContain("data share");
+  expect(summarize(over, budget, basis, "1").violations.join("\n")).toContain(
+    "data share",
+  );
   expect(summarize(over, budget).violations.join("\n")).toContain("data share");
   const oneLargeData = summarize(
     [{ ...changedData, bytes: 65_537 }, ...unchanged],
     budget,
-    null,
     basis,
     "1",
   );
@@ -835,7 +783,6 @@ test("incremental share uses the corpus while cost and byte limits use the delta
     summarize(
       [{ ...changedData, bytes: 201 }, ...unchanged],
       smallByteBudget,
-      null,
       basis,
       "1",
     ).violations.join("\n"),
@@ -846,8 +793,6 @@ test("content byte boundaries include equality and enforce aggregate bytes indep
   const budget = {
     max_est_chunks: 50_000,
     max_data_share: 1,
-    max_seconds: 600,
-    est_chunks_per_second: 50,
   };
   const source = {
     path: "src/main.ts",
@@ -918,8 +863,6 @@ test("aggregate byte limits follow the effective project budget", () => {
   const budget = {
     max_est_chunks: 200_000,
     max_data_share: 0.3,
-    max_seconds: 600,
-    est_chunks_per_second: 50,
   };
   const sources = Array.from({ length: 161 }, (_, i) => ({
     path: `src/${i}.ts`,
@@ -942,34 +885,10 @@ test("aggregate byte limits follow the effective project budget", () => {
   );
 });
 
-test("index wait stops the client wait", async () => {
-  let now = 0;
-  let over = false;
-  const result = await waitForIndexChild(
-    new Promise<number>(() => {}),
-    600000,
-    {
-      now: () => now,
-      sleep: (ms) => {
-        now += ms;
-        return Promise.resolve();
-      },
-      sample: () => {
-        over = now > 0;
-        return Promise.resolve(String(now));
-      },
-      overBudget: () => over,
-    },
-  );
-  expect(result).toEqual({ exitCode: 125, origin: "budget" });
-});
-
 test("code-only plans pass and never suggest excluding code or prose", () => {
   const budget = {
     max_est_chunks: 50_000,
     max_data_share: 0.2,
-    max_seconds: 600,
-    est_chunks_per_second: 50,
   };
   const codePlan = summarize(
     [
@@ -1004,8 +923,6 @@ test("only exact data-kind paths receive exclude suggestions", () => {
     {
       max_est_chunks: 50_000,
       max_data_share: 0.2,
-      max_seconds: 600,
-      est_chunks_per_second: 50,
     },
   );
   expect(plan.contributors.find((item) => item.kind === "data")?.exclude).toBe(
@@ -1021,68 +938,18 @@ test("only exact data-kind paths receive exclude suggestions", () => {
   expect(planReport(plan)).not.toContain("- 'docs/notes.md'");
 });
 
-test("fallback and measured time estimates enforce the time budget", () => {
-  const files = [
-    {
-      path: "src/main.ts",
-      bytes: 100,
-      est_chunks: 1_000,
-      kind: "text" as const,
-    },
-  ];
-  const budget = {
-    max_est_chunks: 50_000,
-    max_data_share: 0.2,
-    max_seconds: 10,
-    est_chunks_per_second: 50,
-  };
-  const fallback = summarize(files, budget);
-  expect(fallback.violations).toEqual([
-    "estimated GPU seconds 20.0 > 10 (1000 est_chunks / 50 chunks/s, fallback)",
-  ]);
-  expect(fallback.rate_source).toBe("fallback");
-  expect(planReport(fallback)).toContain("PLAN REFUSED");
-  const measured = summarize(files, budget, 10);
-  expect(measured.violations).toEqual([
-    "estimated GPU seconds 100.0 > 10 (1000 est_chunks / 10 chunks/s, measured)",
-  ]);
-  expect(measured.rate_source).toBe("measured");
-  expect(planReport(measured)).toContain("(measured)");
-});
-
-test("rate medians ignore invalid samples and handle odd and even histories", () => {
-  expect(median([])).toBeNull();
-  expect(median([0, -1, NaN, Infinity])).toBeNull();
-  expect(median([3])).toBe(3);
-  expect(median([9, 1, 5])).toBe(5);
-  expect(median([8, 2])).toBe(5);
-  expect(median([8, 2, 6, 4, 0, -1, NaN, Infinity])).toBe(5);
-});
-
-test("rate history is per host and plans use the median of the latest nine qualifying runs", async () => {
-  const stateHome = mkdtempSync(join(tmpdir(), "rr-index-rate-"));
-  roots.push(stateHome);
-  const path = indexRateFile({ XDG_STATE_HOME: stateHome }, "fixture-host");
-  expect(path).toContain("repo-retrieve/fixture-host/index-rates.jsonl");
-  expect(indexRateFile({ XDG_STATE_HOME: stateHome }, "other-host")).not.toBe(
-    path,
+test("a plan states that chunks are bounded and time is not", () => {
+  const plan = summarize(
+    [{ path: "src/main.ts", bytes: 100, est_chunks: 1_000, kind: "text" }],
+    { max_est_chunks: 50_000, max_data_share: 0.2 },
   );
-  for (const rate of [100, 1, 2, 3, 4, 5, 6, 7, 8, 9])
-    await recordIndexRate(
-      {
-        processedChunks: rate * 5_000,
-        elapsedSeconds: 5_000,
-        fullRebuild: true,
-        workSource: "persisted-count-delta",
-        startLoad1: 0,
-        nproc: 12,
-        cccVersion: "fixture",
-      },
-      path,
-    );
-  expect((await readIndexRate(path, { startLoad1: 0, nproc: 12 })).rate).toBe(
-    5,
+  const report = planReport(plan);
+  expect(plan.violations).toEqual([]);
+  expect(report).toContain(
+    "BOUND: est_chunks only; build time is not bounded (ccc builds cannot be cancelled)",
   );
+  expect(report).not.toMatch(/estimated GPU|chunks\/s|RATE HISTORY/u);
+  expect(Object.keys(plan.budget)).not.toContain("max_seconds");
 });
 
 // The production entry imports only the fake walk/settings modules below, never an indexer.

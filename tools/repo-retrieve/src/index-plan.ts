@@ -3,7 +3,6 @@ import { join, posix } from "node:path";
 import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
 import { z, jsonOf } from "@dotfiles/shared/src/zod.ts";
 import { cccPython } from "#src/ccc-scope.ts";
-import { readIndexRate } from "#src/index-rate.ts";
 
 // Per-file backstops complement ceil(chars / 800): binary files have zero chunks,
 // and a large dump must not disappear into a source-heavy data-share denominator.
@@ -17,8 +16,6 @@ const CONTENT_LIMITS = {
 const SHARED_CEILING = {
   max_est_chunks: 50_000,
   max_data_share: 0.2,
-  max_seconds: 600,
-  est_chunks_per_second: 50,
   max_total_bytes: 50_000 * 800,
 };
 const BudgetSchema = z
@@ -29,11 +26,6 @@ const BudgetSchema = z
       .positive()
       .default(SHARED_CEILING.max_est_chunks),
     max_data_share: z.number().min(0).default(SHARED_CEILING.max_data_share),
-    max_seconds: z.number().positive().default(SHARED_CEILING.max_seconds),
-    est_chunks_per_second: z
-      .number()
-      .positive()
-      .default(SHARED_CEILING.est_chunks_per_second),
     // Aggregate candidate bytes. Absent: max_est_chunks × 800 (the chunk estimate's own bound).
     max_total_bytes: z
       .number()
@@ -123,10 +115,6 @@ export type IndexPlan = {
   budget: Budget;
   total: Totals;
   data_share: number;
-  est_seconds: number;
-  rate_source: "measured" | "fallback";
-  rate_history?: string;
-  chunks_per_second: number;
   violations: string[];
   /** Admitted with a note: they do not refuse the plan. */
   warnings: string[];
@@ -165,7 +153,6 @@ function chargeReason(
 export function summarize(
   allFiles: PlanFile[],
   budget: Budget,
-  measuredRate: number | null = null,
   requested?: IncrementalBasis,
   installedCcc: string | null = null,
 ): IndexPlan {
@@ -274,9 +261,6 @@ export function summarize(
           .filter((file) => file.kind === "data")
           .reduce((sum, file) => sum + file.est_chunks, 0) /
         charge.corpus.est_chunks;
-  const rate_source = measuredRate === null ? "fallback" : "measured";
-  const chunks_per_second = measuredRate ?? budget.est_chunks_per_second;
-  const est_seconds = chunks / chunks_per_second;
   const violations = [];
   const warnings: string[] = [];
   const bytes = files.reduce((sum, file) => sum + file.bytes, 0);
@@ -336,10 +320,6 @@ export function summarize(
     violations.push(
       `data share ${(data_share * 100).toFixed(1)}% > ${budget.max_data_share * 100}%`,
     );
-  if (est_seconds > budget.max_seconds)
-    violations.push(
-      `estimated GPU seconds ${est_seconds.toFixed(1)} > ${budget.max_seconds} (${chunks} est_chunks / ${chunks_per_second} chunks/s, ${rate_source})`,
-    );
   return {
     files,
     charge,
@@ -351,14 +331,29 @@ export function summarize(
       share: chunks === 0 ? 0 : 1,
     },
     data_share,
-    est_seconds,
-    rate_source,
-    chunks_per_second,
     violations,
     warnings,
     directories,
     extensions,
     contributors,
+  };
+}
+
+// Keys an older rr.toml may still carry: build time is not a bound, so they are ignored, not refused.
+const RETIRED_INDEX_KEYS = new Set(["max_seconds", "est_chunks_per_second"]);
+function withoutRetiredIndexKeys(raw: object) {
+  const parsed = z
+    .object({ index: z.record(z.string(), z.unknown()) })
+    .loose()
+    .safeParse(raw);
+  if (!parsed.success) return raw;
+  return {
+    ...parsed.data,
+    index: Object.fromEntries(
+      Object.entries(parsed.data.index).filter(
+        ([key]) => !RETIRED_INDEX_KEYS.has(key),
+      ),
+    ),
   };
 }
 
@@ -376,7 +371,7 @@ export async function computeIndexPlan(
       const configSchema = z
         .object({ index: BudgetSchema.optional() })
         .strict();
-      const config = configSchema.safeParse(raw);
+      const config = configSchema.safeParse(withoutRetiredIndexKeys(raw));
       if (!config.success)
         return Result.err(
           new Error(`invalid rr.toml: ${config.error.message}`),
@@ -388,16 +383,12 @@ export async function computeIndexPlan(
       const effective = {
         max_est_chunks: budget.max_est_chunks,
         max_data_share: budget.max_data_share,
-        max_seconds: budget.max_seconds,
-        est_chunks_per_second: budget.est_chunks_per_second,
         max_total_bytes: aggregateByteLimits(budget).max_total_bytes,
       };
       const hasReason = budget.over_ceiling_reason !== undefined;
       for (const key of [
         "max_est_chunks",
         "max_data_share",
-        "max_seconds",
-        "est_chunks_per_second",
         "max_total_bytes",
       ] as const) {
         if (effective[key] > SHARED_CEILING[key] && !hasReason)
@@ -475,16 +466,8 @@ export async function computeIndexPlan(
           );
         enumerated.push(file.data);
       }
-      const measuredRate = await readIndexRate();
-      const plan = summarize(
-        enumerated,
-        budget,
-        measuredRate.rate,
-        basis,
-        installedCcc,
-      );
+      const plan = summarize(enumerated, budget, basis, installedCcc);
       const files = plan.files;
-      plan.rate_history = measuredRate.report;
       // A directory can itself end in '.json'. Ask ccc whether a proposed glob would
       // prune any ancestor of an included file; extension-scoping alone is insufficient.
       const dataItems = plan.contributors.filter(
@@ -594,9 +577,9 @@ export function planReport(plan: IndexPlan): string {
           .join("\n") +
         "\n";
   return (
-    `PLAN: ${plan.total.files} files, ${plan.total.bytes} bytes, ${plan.total.est_chunks} est_chunks (ceil(chars / 800)); corpus data ${(plan.data_share * 100).toFixed(1)}%; estimated GPU ${plan.est_seconds.toFixed(1)}s at ${plan.chunks_per_second.toFixed(2)} chunks/s (${plan.rate_source})\n` +
+    `PLAN: ${plan.total.files} files, ${plan.total.bytes} bytes, ${plan.total.est_chunks} est_chunks (ceil(chars / 800)); corpus data ${(plan.data_share * 100).toFixed(1)}%\n` +
     `CHARGE: ${plan.charge.mode === "incremental" ? "incremental" : "full rebuild"} (${plan.charge.reason}); charged ${plan.total.est_chunks} of ${plan.charge.corpus.est_chunks} est_chunks in ${plan.charge.corpus.files} included files\n` +
-    `${plan.rate_history ?? "RATE HISTORY: no history supplied"}\n` +
+    "BOUND: est_chunks only; build time is not bounded (ccc builds cannot be cancelled)\n" +
     `BUDGET: ${JSON.stringify(plan.budget)}\n` +
     `CONTENT LIMITS (bytes): ${JSON.stringify({ ...CONTENT_LIMITS, ...aggregateByteLimits(plan.budget) })}; blob content is refused at any size\n` +
     (plan.violations.length === 0

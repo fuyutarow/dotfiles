@@ -586,6 +586,13 @@ async function writeIndexRequest(
   const path = await indexRequestPath(project);
   if (path.isErr()) return Result.err(path.error);
   const lockPath = path.value + ".lock";
+  // A root that was never indexed has no DB directory yet; its first request creates it
+  // (research-record-vm1, 2026-12-19: ENOENT on INDEX_REQUEST.json.lock blocked the first index).
+  const made = await Result.tryPromise({
+    try: () => mkdir(dirname(lockPath), { recursive: true }),
+    catch: asError,
+  });
+  if (made.isErr()) return Result.err(made.error);
   const acquired = await acquireRequestLock(lockPath);
   if (acquired.isErr()) return Result.err(acquired.error);
   const updated = await Result.tryPromise({

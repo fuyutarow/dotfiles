@@ -30,6 +30,18 @@ const rowSchema = z.object({
 });
 export type Row = z.infer<typeof rowSchema>;
 
+/** Each running run with its dispatcher session, for readers that count workers by session id. */
+export function runsWithDispatcher(rows: readonly Row[]) {
+  const dispatcher = new Map(
+    rows.map((row) => [row.id, row.dispatcher_session]),
+  );
+  return runStarts(rows).map((started) => ({
+    id: started.id,
+    started_at: started.started_at,
+    dispatcher_session: dispatcher.get(started.id) ?? null,
+  }));
+}
+
 /** Each run's id and start, so a reader can tell how long it has been running. */
 export function runStarts(
   rows: readonly Row[],
@@ -101,6 +113,10 @@ export function vendorOf(args: string[]): Vendor | undefined {
     ? basename(args[1] ?? "")
     : first;
   if (/^(claude|claude-code)(\.js)?$/u.test(executable)) return "claude";
+  // Sessions the Claude Code daemon starts run the versioned binary itself
+  // (~/.local/share/claude/versions/2.1.353 --session-id <id> …); its basename is the version.
+  if (/\/claude\/versions\/[^/]+$/u.test((args[0] ?? "").split(" ")[0] ?? ""))
+    return "claude";
   if (/^(codex|codex-cli)(\.js)?$/u.test(executable)) return "codex";
   return undefined;
 }
@@ -332,6 +348,11 @@ async function sessionId(
   options: Options,
 ): Promise<string | undefined> {
   if (proc.vendor === "claude") {
+    // A daemon-started session names its own id on the command line. It wins over open .jsonl
+    // descriptors, which include the transcript it resumed from (a different session's id).
+    const flag = proc.args.indexOf("--session-id");
+    const named = uuid.safeParse(flag === -1 ? undefined : proc.args[flag + 1]);
+    if (named.success) return named.data;
     const raw = await optional(
       join(options.home, ".claude", "sessions", `${proc.pid}.json`),
     );
@@ -568,6 +589,9 @@ export async function produce(options: Options) {
       vram_total_bytes: gpuAvailable ? hostGpu.total : null,
     },
     agx: rows === null ? "unavailable" : "ok",
+    // Every running run with its dispatcher, straight from agx: a reader counts a session's workers
+    // by session id, without depending on which process this sampler attributed to that session.
+    running_runs: rows === null ? null : runsWithDispatcher(rows),
     sessions,
     unresolved_agents,
     unowned: [...unowned]

@@ -191,6 +191,16 @@ const AgentCpuSchemaV1 = z.object({
 const bytes = z.number().int().nonnegative();
 const AgentCpuSchemaV2 = AgentCpuSchemaV1.extend({
   schema: z.literal(2),
+  running_runs: z
+    .array(
+      z.object({
+        id: z.string(),
+        started_at: z.iso.datetime(),
+        dispatcher_session: z.string().nullable(),
+      }),
+    )
+    .nullable()
+    .optional(),
   host: AgentCpuSchemaV1.shape.host.extend({
     ram_bytes: bytes,
     ram_total_bytes: bytes,
@@ -1558,8 +1568,17 @@ export async function projectAgents(
           : memorySession.vram_bytes;
       // Background shells are the session's own (Claude footer), keyed by pane; no entry reads `? sh`.
       const shells = shellCounts?.get(agent.pane_id);
+      // Workers are counted from agx's own record of who dispatched each run, keyed by the pane's
+      // session id. The process-attributed count failed whenever a session's process was not
+      // recognised (2026-12-20: a daemon-started session showed 0 wkr with 3 runs).
+      const snapshotRuns = AgentCpuSchemaV2.pick({
+        running_runs: true,
+      }).safeParse(cpuSnapshot).data?.running_runs;
+      const ownRuns = snapshotRuns?.filter(
+        (owned) => owned.dispatcher_session === matchedSessionId,
+      );
       const tokens = resourceTokens(
-        cpuSession?.workers?.count,
+        ownRuns?.length ?? cpuSession?.workers?.count,
         resource?.cpu_pct,
         ram,
         vram,
@@ -1570,7 +1589,7 @@ export async function projectAgents(
         ...alertTokenArgs(
           paneErrors(session, identity, cpuSnapshot, model, effort),
           [
-            ...(memoryWorkers?.runs ?? []).map((job) => ({
+            ...(ownRuns ?? memoryWorkers?.runs ?? []).map((job) => ({
               kind: "wkr" as const,
               id: job.id,
               startedAt: job.started_at,

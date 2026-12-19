@@ -9,3 +9,6 @@ pdfimages	pdf-oxide images <file>
 pdftoppm	pdf-oxide render <file> -o page.png
 # Disk free (owner choice 2026-12-08): duf, not df. Same statfs data, grouped and sortable.
 df	duf   (one mount: duf /; machine-readable: duf --json; sort: duf --sort usage)
+# Disk usage (README "Modern replacements": du -> dust): dust, not du. It was declared there but not here, so
+# agents ran du unchecked (2026-12-19).
+du	dust   (one level: dust -d 1 <dir>; machine-readable: dust -j <dir>; only directories: dust -D <dir>)

@@ -61,3 +61,9 @@ test("the installed hook denies df with the duf route and passes duf and dust", 
   for (const command of ["duf /", "dust -d 1 /tmp"])
     expect(run(command)).toMatchObject({ code: 0, stdout: "" });
 });
+
+test("the installed hook denies du with the dust route", () => {
+  const denied = run("du -sh ~/Workspace/*.ws");
+  expect(denied.stdout).toContain('"permissionDecision":"deny"');
+  expect(denied.stdout).toContain("dust -d 1");
+});

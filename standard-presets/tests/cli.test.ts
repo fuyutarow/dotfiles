@@ -91,30 +91,30 @@ async function target() {
   return mkdtemp(join(scratch, "target-"));
 }
 
-describe("manifest preset CLI", () => {
-  async function legacyTarget() {
-    const repo = await target();
-    expect((await run("apply", "typescript", "--to", repo)).exit).toBe(0);
-    for (const [directory, names] of [
-      [".oxlint", ["house-plugin.js", "house.oxlintrc.json"]],
-      ["tools", ["require-bun.ts", "lint-oxlint.ts", "lint-knip.ts"]],
-      ["src", ["zod.ts"]],
-    ] as const) {
-      for (const name of names) {
-        await rename(join(repo, directory, name), join(repo, name));
-        await cp(
-          join(ROOT, "standard-presets/typescript", name),
-          join(repo, name),
-        );
-      }
+async function legacyTarget() {
+  const repo = await target();
+  expect((await run("apply", "typescript", "--to", repo)).exit).toBe(0);
+  for (const [directory, names] of [
+    [".oxlint", ["house-plugin.js", "house.oxlintrc.json"]],
+    ["tools", ["require-bun.ts", "lint-oxlint.ts", "lint-knip.ts"]],
+    ["src", ["zod.ts"]],
+  ] as const) {
+    for (const name of names) {
+      await rename(join(repo, directory, name), join(repo, name));
+      await cp(
+        join(ROOT, "standard-presets/typescript", name),
+        join(repo, name),
+      );
     }
-    await cp(
-      join(ROOT, "standard-presets/typescript/.oxlintrc.json"),
-      join(repo, ".oxlintrc.json"),
-    );
-    return repo;
   }
+  await cp(
+    join(ROOT, "standard-presets/typescript/.oxlintrc.json"),
+    join(repo, ".oxlintrc.json"),
+  );
+  return repo;
+}
 
+describe("manifest preset CLI", () => {
   test("sync migrates the root layout and preserves wrapper customization", async () => {
     const repo = await legacyTarget();
     const wrapper = join(repo, ".oxlintrc.json");

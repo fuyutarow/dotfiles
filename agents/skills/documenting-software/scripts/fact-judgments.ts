@@ -314,9 +314,9 @@ export function validate(
 
   const unjudged = scan.flatMap((row) => {
     const covered = new Set(
-      complete
-        .filter((j) => key(j.term) === key(row.term))
-        .flatMap((j) => [j.location, j.owner]),
+      complete.flatMap((j) =>
+        key(j.term) === key(row.term) ? [j.location, j.owner] : [],
+      ),
     );
     const missing = row.locations
       .map((l) => l.ref)

@@ -2388,7 +2388,7 @@ export async function checkCoreTools(ctx: Ctx): Promise<Finding> {
 
 /** Flag earlier PATH copies and duplicates in user bin directories. */
 export async function checkBrewShadows(ctx: Ctx): Promise<Finding> {
-  // mise prepends this checkout's pinned toolchain (bun 1.4.3, an owner decision in mise.toml)
+  // mise prepends this checkout's pinned toolchain (bun 1.5.0, an owner decision in mise.toml)
   // to a doctor it launches. That is a declaration, not a shadow, and "rip" would delete the pin.
   const miseInstalls = join(ctx.home, ".local/share/mise/installs") + "/";
   const path = (process.env["PATH"] ?? "")

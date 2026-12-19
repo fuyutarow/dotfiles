@@ -1114,23 +1114,25 @@ test("unavailable native title keeps the fleet name in projection", async () => 
   expect(afterUnavailable.flat()).not.toContain("previous title");
 });
 
+const title = (
+  overrides: Partial<KnownNativeTitle> = {},
+): KnownNativeTitle => ({
+  kind: "known",
+  sessionId: footerThread,
+  displayTitle: "thread one",
+  sourceUpdatedAt: "2026-10-21T00:00:00.000Z",
+  observedAt: "2026-10-21T00:00:01.000Z",
+  ...overrides,
+});
+
+const inputs = (result: KnownNativeTitle) => {
+  const titles: NativeTitleBindings = new Map([
+    ["pane", { sessionId: footerThread, title: result }],
+  ]);
+  return JSON.stringify(nativeTitleCacheInputs(titles));
+};
+
 test("native title cache inputs react to source changes but ignore observation time", () => {
-  const title = (
-    overrides: Partial<KnownNativeTitle> = {},
-  ): KnownNativeTitle => ({
-    kind: "known",
-    sessionId: footerThread,
-    displayTitle: "thread one",
-    sourceUpdatedAt: "2026-10-21T00:00:00.000Z",
-    observedAt: "2026-10-21T00:00:01.000Z",
-    ...overrides,
-  });
-  const inputs = (result: KnownNativeTitle) => {
-    const titles: NativeTitleBindings = new Map([
-      ["pane", { sessionId: footerThread, title: result }],
-    ]);
-    return JSON.stringify(nativeTitleCacheInputs(titles));
-  };
   const baseline = inputs(title());
   expect(
     inputs(

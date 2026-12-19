@@ -561,22 +561,22 @@ describe("link", () => {
   });
 });
 
-describe("loadSmartOpenReceiver", () => {
-  function receiverFixture(): Ctx {
-    const ctx = fixture("safe");
-    ctx.os = "mac";
-    mkdirSync(join(ctx.home, "Library/LaunchAgents"), { recursive: true });
-    writeFileSync(
-      join(ctx.dotfiles, "receiver.plist"),
-      `<?xml version="1.0"?><plist><dict><key>ProgramArguments</key><array><string>/bin/zsh</string><string>-lc</string><string>exec bun "$HOME/dotfiles/tools/smart-open/src/receive.ts"</string></array></dict></plist>`,
-    );
-    symlinkSync(
-      join(ctx.dotfiles, "receiver.plist"),
-      join(ctx.home, "Library/LaunchAgents/dotfiles.smart-open-receiver.plist"),
-    );
-    return ctx;
-  }
+function receiverFixture(): Ctx {
+  const ctx = fixture("safe");
+  ctx.os = "mac";
+  mkdirSync(join(ctx.home, "Library/LaunchAgents"), { recursive: true });
+  writeFileSync(
+    join(ctx.dotfiles, "receiver.plist"),
+    `<?xml version="1.0"?><plist><dict><key>ProgramArguments</key><array><string>/bin/zsh</string><string>-lc</string><string>exec bun "$HOME/dotfiles/tools/smart-open/src/receive.ts"</string></array></dict></plist>`,
+  );
+  symlinkSync(
+    join(ctx.dotfiles, "receiver.plist"),
+    join(ctx.home, "Library/LaunchAgents/dotfiles.smart-open-receiver.plist"),
+  );
+  return ctx;
+}
 
+describe("loadSmartOpenReceiver", () => {
   test("reboots a loaded agent when its arguments differ from the plist", async () => {
     const ctx = receiverFixture();
     const calls: string[][] = [];
@@ -775,6 +775,16 @@ test("assertRoots: relative or foreign roots are refused before any mutation", a
   expect(await assertRoots("/h", REPO)).toBeUndefined();
 });
 
+function cli(args: string[], home: string): { code: number; out: string } {
+  const r = Bun.spawnSync([process.execPath, SCRIPT, ...args], {
+    env: { ...process.env, HOME: home, DOTFILES: REPO },
+  });
+  return {
+    code: r.exitCode,
+    out: r.stdout.toString() + r.stderr.toString(),
+  };
+}
+
 describe("CLI", () => {
   test.each(["ENODEV", "ENOTCONN", "EIO", "ESTALE", "EACCES"])(
     "registry destination %s reports its outcome after other links",
@@ -842,16 +852,6 @@ describe("CLI", () => {
     },
     65_000,
   );
-
-  function cli(args: string[], home: string): { code: number; out: string } {
-    const r = Bun.spawnSync([process.execPath, SCRIPT, ...args], {
-      env: { ...process.env, HOME: home, DOTFILES: REPO },
-    });
-    return {
-      code: r.exitCode,
-      out: r.stdout.toString() + r.stderr.toString(),
-    };
-  }
 
   test("--check on an empty home: drift lines, exit 1, nothing written", () => {
     const home = tmp("link-dots-cli-");

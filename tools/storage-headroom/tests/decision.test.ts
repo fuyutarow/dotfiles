@@ -331,6 +331,13 @@ const corrupt = (env: Record<string, string>) => {
   );
 };
 
+const budget = (warn: number, hostWarn = 0) =>
+  config((c) => {
+    drives(0, 0, hostWarn)(c);
+    firstBudget(c)["warn_gib"] = warn;
+    firstBudget(c)["deny_gib"] = Math.max(warn + 1, 80);
+  });
+
 describe("enforce-storage-headroom", () => {
   test.each([5, 15, 30])(
     "positive rate durations preserve decisions with %s GiB free",
@@ -776,12 +783,6 @@ describe("enforce-storage-headroom", () => {
   );
 
   describe("cargo target budget", () => {
-    const budget = (warn: number, hostWarn = 0) =>
-      config((c) => {
-        drives(0, 0, hostWarn)(c);
-        firstBudget(c)["warn_gib"] = warn;
-        firstBudget(c)["deny_gib"] = Math.max(warn + 1, 80);
-      });
     const TINY = budget(0.001);
     const HUGE = budget(1000);
 

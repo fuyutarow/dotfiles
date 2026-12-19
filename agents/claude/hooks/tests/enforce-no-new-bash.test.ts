@@ -220,16 +220,17 @@ describe("enforce-no-new-bash", () => {
   });
 });
 
-describe("Bash shell write routes", () => {
-  const bash = (command: string, cwd = tempDir("bash-write-")) =>
-    runHook(HOOK, {
-      tool_name: "Bash",
-      cwd,
-      tool_input: { command },
-    });
-  const heredoc = (n: number, target = "x.sh", producer = "cat") =>
-    `${producer} > '${target}' <<'EOF'\n${lines(n)}EOF\n`;
+const bash = (command: string, cwd = tempDir("bash-write-")) =>
+  runHook(HOOK, {
+    tool_name: "Bash",
+    cwd,
+    tool_input: { command },
+  });
 
+const heredoc = (n: number, target = "x.sh", producer = "cat") =>
+  `${producer} > '${target}' <<'EOF'\n${lines(n)}EOF\n`;
+
+describe("Bash shell write routes", () => {
   test("denies printf brace expansion, 13-line heredoc and tee writes", async () => {
     for (const command of [
       "printf '%s\\n' {1..13} > x.sh",

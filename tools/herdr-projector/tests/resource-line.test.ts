@@ -287,20 +287,22 @@ test("unknown workers and shells (Codex) read '? wkr' and '? sh'; vram optional"
   );
 });
 
+const countsAt = (width: number, vram = 12 * GiB) =>
+  ramAndCounts(resourceTokens(1, 1, 20 * GiB, vram, 4, width));
+
 test("vram sits with the memory part and drops first; a zero vram reading is not reported", () => {
-  const text = (width: number, vram = 12 * GiB) =>
-    ramAndCounts(resourceTokens(1, 1, 20 * GiB, vram, 4, width));
   const full = "cpu 1% · ram 20G vram 12G · 1 wkr · 4 sh";
   expect(full.length).toBe(40);
-  expect(text(full.length)).toBe("ram 20G vram 12G · 1 wkr · 4 sh");
-  expect(text(full.length - 1)).toBe("ram 20G · 1 wkr · 4 sh");
-  expect(text(24)).toBe("ram 20G · 1 wkr");
-  expect(text(80, 0)).toBe("ram 20G · 1 wkr · 4 sh");
+  expect(countsAt(full.length)).toBe("ram 20G vram 12G · 1 wkr · 4 sh");
+  expect(countsAt(full.length - 1)).toBe("ram 20G · 1 wkr · 4 sh");
+  expect(countsAt(24)).toBe("ram 20G · 1 wkr");
+  expect(countsAt(80, 0)).toBe("ram 20G · 1 wkr · 4 sh");
 });
 
+const row3 = (width: number) =>
+  row3VisibleText(resourceTokens(3, 41, 8.5 * GiB, 12 * GiB, 2, width));
+
 test("fit rule: whole parts only, never a cut mid-token, cpu and ram kept", () => {
-  const row3 = (width: number) =>
-    row3VisibleText(resourceTokens(3, 41, 8.5 * GiB, 12 * GiB, 2, width));
   expect(row3(60)).toBe("cpu 41% · ram 8.5G vram 12G · 3 wkr · 2 sh");
   expect(row3(33)).toBe("cpu 41% · ram 8.5G · 3 wkr · 2 sh");
   expect(row3(26)).toBe("cpu 41% · ram 8.5G · 3 wkr");

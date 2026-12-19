@@ -105,13 +105,14 @@ test("absent or empty project_dir falls back to cwd; cwd equal to project_dir is
     expected,
   );
 });
+const parse = (workspace: unknown) =>
+  ClaudeStatuslineInputSchema.safeParseAsync({
+    cwd: "/p/root/sub/dir",
+    session_id: sid,
+    workspace,
+  });
+
 test("the Claude status JSON's workspace.project_dir reaches the session as projectDir", async () => {
-  const parse = (workspace: unknown) =>
-    ClaudeStatuslineInputSchema.safeParseAsync({
-      cwd: "/p/root/sub/dir",
-      session_id: sid,
-      workspace,
-    });
   const set = await parse({
     current_dir: "/p/root/sub/dir",
     project_dir: "/p/root",

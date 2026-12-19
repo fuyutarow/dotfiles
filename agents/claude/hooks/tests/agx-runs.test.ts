@@ -212,7 +212,8 @@ describe("log-sys-snapshot Agx segment", () => {
     expect(msg).toContain("n/a (");
     expect(msg.toLowerCase()).toContain("timed out");
     expect(elapsed).toBeGreaterThanOrEqual(450);
-    expect(elapsed).toBeLessThan(2000);
+    // STATUS_TIMEOUT_MS (2 s) plus startup, inside the hook's own 5 s limit in settings.json.
+    expect(elapsed).toBeLessThan(4500);
     process.stdout.write(
       `fake agx timeout hook latency: ${elapsed.toFixed(1)} ms\n`,
     );

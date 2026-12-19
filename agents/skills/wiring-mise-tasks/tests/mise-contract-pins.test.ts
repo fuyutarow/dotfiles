@@ -40,36 +40,41 @@ describe("mise-contract pins", () => {
       const result = await run(await repo(`bun = ${pin}`));
       expect(result.exit).toBe(1);
       expect(result.output).toContain(
-        `FAIL  pin: bun = ${pin} — the house pin is bun = "1.4.3"`,
+        `FAIL  pin: bun = ${pin} — the house pin is bun = "1.5.0"`,
       );
       expect(result.output).toContain(
-        'edit mise.toml [tools] to bun = "1.4.3"',
+        'edit mise.toml [tools] to bun = "1.5.0"',
       );
     },
   );
 
-  test('previous house bun = "1.4" warns with the new pin and edit path during migration', async () => {
-    const result = await run(await repo('bun = "1.4"'));
-    expect(result.exit).toBe(0);
-    expect(result.output).toContain(
-      'WARN  pin: bun = "1.4" — the house pin is bun = "1.4.3"',
-    );
-    expect(result.output).toContain('edit mise.toml [tools] to bun = "1.4.3"');
-    expect(result.output).toContain(
-      "previous house pin temporarily accepted during migration",
-    );
-    expect(result.output).not.toContain("FAIL");
-  });
+  test.each([["1.4"], ["1.4.3"]])(
+    'previous house bun = "%s" warns with the new pin and edit path during migration',
+    async (pin) => {
+      const result = await run(await repo(`bun = "${pin}"`));
+      expect(result.exit).toBe(0);
+      expect(result.output).toContain(
+        `WARN  pin: bun = "${pin}" — the house pin is bun = "1.5.0"`,
+      );
+      expect(result.output).toContain(
+        'edit mise.toml [tools] to bun = "1.5.0"',
+      );
+      expect(result.output).toContain(
+        "previous house pin temporarily accepted during migration",
+      );
+      expect(result.output).not.toContain("FAIL");
+    },
+  );
 
-  test('bun = "1.4.3" passes without a patch-pin warning', async () => {
-    const result = await run(await repo('bun = "1.4.3"'));
+  test('bun = "1.5.0" passes without a patch-pin warning', async () => {
+    const result = await run(await repo('bun = "1.5.0"'));
     expect(result.exit).toBe(0);
     expect(result.output).not.toContain("pin:");
   });
 
   test("another tool pinned to a patch warns with the minor to write; a minor pin is silent", async () => {
     const result = await run(
-      await repo('bun = "1.4.3"\njulia = "1.12.6"\nrust = "1.98"'),
+      await repo('bun = "1.5.0"\njulia = "1.12.6"\nrust = "1.98"'),
     );
     expect(result.exit).toBe(0);
     expect(result.output).toContain(

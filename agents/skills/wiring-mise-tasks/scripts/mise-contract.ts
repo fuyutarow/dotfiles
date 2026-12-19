@@ -296,7 +296,7 @@ async function checkPins(source: string): Promise<[number, number]> {
   }
   for (const [tool, pin] of toolPins(source)) {
     if (tool === "bun" && house !== undefined && pin !== house) {
-      const migrating = house === "1.4.3" && pin === "1.4";
+      const migrating = house === "1.5.0" && (pin === "1.4" || pin === "1.4.3");
       process.stdout.write(
         `${migrating ? "WARN" : "FAIL"}  pin: bun = "${pin}" — the house pin is bun = "${house}"; edit mise.toml [tools] to bun = "${house}"${migrating ? " (previous house pin temporarily accepted during migration)" : " (raise the house pin deliberately)"}\n`,
       );

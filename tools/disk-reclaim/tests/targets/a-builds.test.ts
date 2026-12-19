@@ -36,6 +36,59 @@ const context = (repoRoots: string[], procDir: string) => ({
   log: () => {},
 });
 
+const runWithCandidates = async (candidateCount: number) => {
+  const temp = tempRoot("reclaim-builds-run-");
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => {
+    rmSync(temp, { recursive: true, force: true });
+  });
+  const home = join(temp, "home");
+  const state = join(temp, "state");
+  const procDir = join(temp, "proc");
+  mkdirSync(home);
+  mkdirSync(procDir);
+  const payloads = Array.from({ length: candidateCount }, (_, index) =>
+    join(home, `project-${index}`, "dist"),
+  );
+  for (const [index, path] of payloads.entries()) {
+    mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, "artifact"), "x".repeat(index + 1));
+  }
+  const logs: string[] = [];
+  let scans = 0;
+  const baseContext = {
+    ...context([], procDir),
+    scanCacheDir: join(temp, "cache"),
+  };
+  const target = createBuildsTarget(
+    () => home,
+    () => {
+      scans += 1;
+      return payloads;
+    },
+  );
+  const result = await run([target], {
+    context: {
+      ...baseContext,
+      log: (line) => {
+        logs.push(line);
+      },
+    },
+    headroom: { drives: [] },
+    state,
+    yes: true,
+    captureLiveness: (config) =>
+      createLivenessSnapshot(config, {
+        home,
+        procs: { procRoot: procDir },
+      }),
+  });
+  expect(result.exit).toBe(0);
+  expect(payloads.every((path) => !existsSync(path))).toBe(true);
+  expect(logs.some((line) => line.includes("builds yielded"))).toBe(false);
+  return scans;
+};
+
 describe("builds target", () => {
   test("run discovery and recheck defer sizing without skipping protection", async () => {
     const home = tempRoot("reclaim-builds-defer-size-");
@@ -140,60 +193,8 @@ describe("builds target", () => {
       { verdict: "ASK", bytes: null, action: { kind: "delete", argv: [] } },
     ]);
   });
-  test("discovery count stays fixed as the engine acts on more build directories", async () => {
-    const runWithCandidates = async (candidateCount: number) => {
-      const temp = tempRoot("reclaim-builds-run-");
-      using cleanup = new DisposableStack();
-      cleanup.defer(() => {
-        rmSync(temp, { recursive: true, force: true });
-      });
-      const home = join(temp, "home");
-      const state = join(temp, "state");
-      const procDir = join(temp, "proc");
-      mkdirSync(home);
-      mkdirSync(procDir);
-      const payloads = Array.from({ length: candidateCount }, (_, index) =>
-        join(home, `project-${index}`, "dist"),
-      );
-      for (const [index, path] of payloads.entries()) {
-        mkdirSync(path, { recursive: true });
-        writeFileSync(join(path, "artifact"), "x".repeat(index + 1));
-      }
-      const logs: string[] = [];
-      let scans = 0;
-      const baseContext = {
-        ...context([], procDir),
-        scanCacheDir: join(temp, "cache"),
-      };
-      const target = createBuildsTarget(
-        () => home,
-        () => {
-          scans += 1;
-          return payloads;
-        },
-      );
-      const result = await run([target], {
-        context: {
-          ...baseContext,
-          log: (line) => {
-            logs.push(line);
-          },
-        },
-        headroom: { drives: [] },
-        state,
-        yes: true,
-        captureLiveness: (config) =>
-          createLivenessSnapshot(config, {
-            home,
-            procs: { procRoot: procDir },
-          }),
-      });
-      expect(result.exit).toBe(0);
-      expect(payloads.every((path) => !existsSync(path))).toBe(true);
-      expect(logs.some((line) => line.includes("builds yielded"))).toBe(false);
-      return scans;
-    };
 
+  test("discovery count stays fixed as the engine acts on more build directories", async () => {
     const oneCandidateScans = await runWithCandidates(1);
     const threeCandidateScans = await runWithCandidates(3);
     expect(oneCandidateScans).toBe(threeCandidateScans);

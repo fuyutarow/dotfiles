@@ -237,14 +237,13 @@ export async function gateChanged(
     checks.push(
       {
         name: "format",
-        run: () =>
-          command(["bunx", "--bun", "oxfmt", "--check", ...arguments_], root),
+        run: () => command(["bun", "fmt", "--check", ...arguments_], root),
       },
       {
         name: "lint:ts",
         run: () =>
           command(
-            ["bunx", "--bun", "oxlint", "--type-aware", ...arguments_],
+            ["bun", "lint", "--type-aware", "--deny-warnings", ...arguments_],
             root,
           ),
       },

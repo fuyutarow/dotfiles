@@ -111,6 +111,8 @@ test("returns an error when the configured age is below the undo window", async 
   });
 });
 
+const probe = () => 64 * GIB;
+
 test("returns an error for missing and invalid policy files without a default", async () => {
   await withTempDirectory(async (root) => {
     const missingPath = join(root, "missing.toml");
@@ -121,7 +123,6 @@ test("returns an error for missing and invalid policy files without a default", 
         'graveyard_min_age_hours = "old"',
       ),
     );
-    const probe = () => 64 * GIB;
 
     const missing = await loadGraveyardAgePolicy(join(root, "graveyard"), {
       availableBytes: probe,

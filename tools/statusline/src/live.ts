@@ -129,10 +129,11 @@ export async function runLive(options: LiveOptions): Promise<number> {
     }
     process.stdout.write(`${ESC}?1049h${ESC}?25l`);
   };
+  const registerCancel = (cancel: () => void) => {
+    cancelFrame = cancel;
+  };
+
   const loop = async (): Promise<number> => {
-    const registerCancel = (cancel: () => void) => {
-      cancelFrame = cancel;
-    };
     for (;;) {
       if (quitting) break;
       redrawRequested = false;

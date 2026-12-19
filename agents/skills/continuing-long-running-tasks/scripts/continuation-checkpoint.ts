@@ -304,6 +304,12 @@ async function validateProposalRevision(
   return validateProposalWriter(current, revision, proposal, handoffSlot);
 }
 
+const handoffDenied = () =>
+  failure(
+    "TCR48",
+    "WRITER may change only through a pre-bound handoff or an atomic close",
+  );
+
 async function validateProposalWriter(
   current: Snapshot,
   revision: number,
@@ -320,11 +326,7 @@ async function validateProposalWriter(
   if (writer === "none" && state === "closed") {
     return Result.ok({ revision, writer });
   }
-  const handoffDenied = () =>
-    failure(
-      "TCR48",
-      "WRITER may change only through a pre-bound handoff or an atomic close",
-    );
+
   if (handoffSlot === undefined || state === "closed") return handoffDenied();
   const target = await writerForBoundSlot(handoffSlot, current.path);
   if (target.isErr()) return Result.err(target.error);

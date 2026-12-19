@@ -200,28 +200,29 @@ const subtractWords = (x: Map<string, number>, y: Map<string, number>) =>
     n > (y.get(w) ?? 0) ? [`${w}×${n - (y.get(w) ?? 0)}`] : [],
   );
 
-async function paras(a: string, b: string): Promise<number> {
-  const blocks = async (f: string) => {
-    const body = bodyOf(await Bun.file(f).text())
-      .split("\n")
-      .filter((l) => !/^\s*%/u.test(l))
-      .join("\n");
-    return body
-      .split(/\n[ \t]*\n/u)
-      .map((blk) =>
-        (
-          blk
-            .replaceAll(
-              /\$[^$]*\$|\\[A-Za-z]+\*?(\[[^\]]*\])?(\{[^{}]*\})?(\[[^\]]*\])?/gu,
-              " ",
-            )
-            .match(/\b[A-Za-z]{3,}\b/gu) ?? []
-        )
-          .slice(0, 5)
-          .join(" "),
+const blocks = async (f: string) => {
+  const body = bodyOf(await Bun.file(f).text())
+    .split("\n")
+    .filter((l) => !/^\s*%/u.test(l))
+    .join("\n");
+  return body
+    .split(/\n[ \t]*\n/u)
+    .map((blk) =>
+      (
+        blk
+          .replaceAll(
+            /\$[^$]*\$|\\[A-Za-z]+\*?(\[[^\]]*\])?(\{[^{}]*\})?(\[[^\]]*\])?/gu,
+            " ",
+          )
+          .match(/\b[A-Za-z]{3,}\b/gu) ?? []
       )
-      .filter((paragraph) => paragraph !== "");
-  };
+        .slice(0, 5)
+        .join(" "),
+    )
+    .filter((paragraph) => paragraph !== "");
+};
+
+async function paras(a: string, b: string): Promise<number> {
   const [pa, pb] = await Promise.all([blocks(a), blocks(b)]);
   writeResult(`paragraphs: ${pa.length} vs ${pb.length}`);
   let shown = 0;

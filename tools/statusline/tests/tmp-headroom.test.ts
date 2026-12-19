@@ -134,18 +134,19 @@ describe("tmp inode colour", () => {
   });
 });
 
+const row = (entry: ReturnType<typeof tmpEntry>) =>
+  plain(
+    sysSegment(
+      Result.ok(5),
+      Result.ok({ pct: 5, frac: "1/20G" }),
+      undefined,
+      Result.ok([]),
+      [entry],
+    ),
+  );
+
 describe("tmp entry", () => {
   test("Sys renders fixture headroom and statfs failures beside disks", () => {
-    const row = (entry: ReturnType<typeof tmpEntry>) =>
-      plain(
-        sysSegment(
-          Result.ok(5),
-          Result.ok({ pct: 5, frac: "1/20G" }),
-          undefined,
-          Result.ok([]),
-          [entry],
-        ),
-      );
     expect(row(read(fixture(26.5, 1038090)))).toContain(
       "tmp 26.5GiB free · inodes 99% free",
     );

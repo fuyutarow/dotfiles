@@ -10,9 +10,10 @@
 # it here is what makes those bodies correct on a machine that has not run `brew bundle` yet.
 # Measured before this line existed: mise carried bun 1.2.22 while PATH resolved Homebrew's
 # 1.3.14, so which bun a task actually ran was decided by PATH order, not by this repo.
-# Owner decision 2026-10-17: the house Bun pin is exactly "1.4.3".
+# Owner decision 2026-12-23: the house Bun pin is exactly "1.5.0" (was "1.4.3", 2026-10-17): it brings
+# the built-in `bun lint` and `bun fmt`, which replace oxlint and oxfmt for this repo.
 # Raise this exact pin deliberately; mise-contract requires consumers to match it.
-# During migration only the previous house value "1.4" warns instead of failing.
+# During migration the previous house values "1.4" and "1.4.3" warn instead of failing.
 # package.json engines.bun declares the runtime minimum; doctor probes live binaries against it.
 # uv / rust are NOT declared, and no longer need to be: the FAILs that said otherwise were a
 # gate defect, not debt. Measured 2026-08-30 — the only `uv` in this file was inside
@@ -21,7 +22,7 @@
 # deliberate non-compliance. mise-contract now strips echo/printf arguments before the census.
 # If a body ever really invokes uv or rust, it will FAIL again, and that FAIL will be true.
 [tools]
-bun = "1.4.3"
+bun = "1.5.0"
 rumdl = "0.2.78"
 
 [tasks.accept]
@@ -83,27 +84,26 @@ run = 'exec zsh -l'
 # ── Format / Lint ────────────────────────────────────────────────────────────
 # fmt (alias f) + lint aggregate over per-language sub-tasks (<domain>:<action>),
 # mirroring example-repo. Markdown = rumdl (.rumdl.toml). Shell = shfmt + shellcheck for
-# bash. TypeScript = the ox toolchain, shared across repositories: oxfmt for FORMAT (.oxfmtrc.json)
-# + oxlint for LINT (.oxlintrc.json, see lint:ts) + bun check for TYPES (tsconfig.json, see
-# typecheck), all pinned in package.json and restored by `mise run deps`. oxfmt replaced
-# biome on 2026-09-12 with a ZERO-diff migration: `.oxfmtrc.json` (2-space, width 80,
-# double quotes, semi, trailing commas) reproduced biome's output byte-for-byte on all 93
-# house TS files, so history carries no reformat commit. zsh is syntax-gated with `zsh -n`
+# bash. TypeScript = Bun's built-ins, pinned with Bun itself: `bun fmt` for FORMAT (reads .oxfmtrc.json)
+# + `bun lint` for LINT (reads .oxlintrc.json, plus bunfig.toml [lint], see lint:ts) + `bun check` for
+# TYPES (tsconfig.json, see typecheck). They replaced oxfmt and oxlint on 2026-12-23: zero format
+# diff on 868 files, and type-aware lint fell from 13.3 s to 3.8 s. The oxlint/oxfmt packages stay
+# in package.json only for standard-presets, whose consumers still run them. zsh is syntax-gated with `zsh -n`
 # ONLY: shfmt's zsh dialect (v3.13+) is real but incomplete, and these zsh files are
 # boot-critical config (break = no interactive shell), so we do NOT auto-format them.
 # Bash file discovery is centralised via `shfmt -f <dirs>` (extension+shebang
-# detection); TS discovery is oxfmt's own glob walk, `'**/*.ts'` (node_modules, archives and the
-# vendored agents/hooks/vendor bundle are oxfmt-ignored in .oxfmtrc.json). agents/skills/** WAS excluded
+# detection); TS discovery is bun fmt's own glob walk, `'**/*.ts'` (node_modules, archives and the
+# vendored agents/hooks/vendor bundle are ignored in .oxfmtrc.json). agents/skills/** WAS excluded
 # "for vendored skill templates"; measured 2026-10-06 there is no TS template in any skill — the
 # exclusion only left the skills' own scripts and tests unformatted (and a stray prettier run in them
 # unrecoverable), so it was removed. JSON/TOML are deliberately NOT auto-formatted: the JSON population
 # is dominated by karabiner's vendored/auto-backup files and boot-critical config — hence
-# the explicit *.ts glob rather than a bare `oxfmt .`. `-ln bash` pins shfmt's dialect
+# the explicit *.ts glob rather than a bare `bun fmt`. `-ln bash` pins shfmt's dialect
 # deterministically (and makes shfmt ignore any stray .editorconfig).
 
 [tasks.fmt]
 alias = "f"
-description = "Format the repo in place: Markdown (rumdl) + bash (shfmt) + TypeScript (oxfmt). alias: f"
+description = "Format the repo in place: Markdown (rumdl) + bash (shfmt) + TypeScript (bun fmt). alias: f"
 depends = ["fmt:md", "fmt:sh", "fmt:ts"]
 
 [tasks."fmt:md"]
@@ -130,15 +130,15 @@ run = "bun scripts/fmt-sh-check.ts"
 hide = true
 depends = ["bun:check"]
 dir = "{{config_root}}"
-description = "Format TypeScript in place with oxfmt (.oxfmtrc.json)"
-run = "bunx --bun oxfmt '**/*.ts'"
+description = "Format TypeScript in place with bun fmt (.oxfmtrc.json)"
+run = "bun fmt '**/*.ts'"
 
 [tasks."fmt:ts:check"]
 hide = true
 depends = ["bun:check"]
 dir = "{{config_root}}"
 description = "Check TS formatting without writing (CI gate; lists drifted files + non-zero on drift)"
-run = "bunx --bun oxfmt --check '**/*.ts'"
+run = "bun fmt --check '**/*.ts'"
 
 # Umbrella format-check for the auto-formatted languages (Markdown check = lint:md via
 # rumdl, kept there since rumdl check is a structural lint not a format-verify).
@@ -146,15 +146,15 @@ run = "bunx --bun oxfmt --check '**/*.ts'"
 hide = true
 depends = ["bun:check"]
 description = "Verify selected jj snapshot formatting; Git migration fallback formats staged files and refuses partial hunks (wiring-mise-tasks fmt:staged)"
-run = "bun agents/skills/wiring-mise-tasks/scripts/fmt-staged.ts --tool 'ts=bunx --bun oxfmt' --tool 'sh=shfmt -w -ln bash -i 2 -ci -sr -bn -s' --tool 'md=rumdl fmt' --exclude 'agents/skills/**/*.ts' --exclude 'archives/**'"
+run = "bun agents/skills/wiring-mise-tasks/scripts/fmt-staged.ts --tool 'ts=bun fmt' --tool 'sh=shfmt -w -ln bash -i 2 -ci -sr -bn -s' --tool 'md=rumdl fmt' --exclude 'agents/skills/**/*.ts' --exclude 'archives/**'"
 
 [tasks."fmt:check"]
-description = "整形チェック (CI用・非破壊): bash (shfmt) + TypeScript (oxfmt)"
+description = "整形チェック (CI用・非破壊): bash (shfmt) + TypeScript (bun fmt)"
 depends = ["fmt:sh:check", "fmt:ts:check"]
 
 [tasks.lint]
 alias = "l"
-description = "Lint the repo: Markdown + shell/zsh + Bun script contract + TS (oxlint + bun check) + skills index"
+description = "Lint the repo: Markdown + shell/zsh + Bun script contract + TS (bun lint + bun check) + skills index"
 depends = [
   "lint:md",
   "lint:tool-changesets",
@@ -375,7 +375,7 @@ dir = "{{config_root}}"
 description = "Enforce the writing-bun-scripts floor over every tracked production Bun CLI"
 run = "bun scripts/lint-bun.ts"
 
-# oxlint over the repo's own TS (config: .oxlintrc.json). Default correctness rules everywhere
+# bun lint over the repo's own TS (config: .oxlintrc.json, plus the bun/* rules in bunfig.toml). Default correctness rules everywhere
 # tracked except agents/skills/** (vendored templates), plus the house syntax ban on EVERY
 # audited *.ts, with NO per-file opt-out and NO disable comment of any kind: `switch` and nested
 # ternaries -> an if/else chain or a lookup table (ts-pattern is equally fine in a file that
@@ -411,8 +411,8 @@ run = "bun scripts/lint-bun.ts"
 # JSON.parse that is not the body of `(): unknown => JSON.parse(..)` are errors, and the
 # type-aware `typescript/no-unsafe-*` + `no-explicit-any` rules are errors, so an annotation on a
 # JSON.parse() or any other `any` flowing into a typed slot fails too. `--type-aware` is
-# REQUIRED here: without it oxlint skips the no-unsafe-* rules silently (verified 2026-10-03) —
-# an implicit gap. It needs oxlint-tsgolint (devDependency, pinned beside oxlint) and costs ~0.8 s.
+# REQUIRED here: without it the no-unsafe-* rules are skipped silently (verified 2026-10-03) —
+# an implicit gap. bunfig.toml sets typeAware = true, so a bare `bun lint` has it too.
 # The rules landed with a measured backlog of 1534 errors in 105 files, all converted the same
 # day (2026-10-03) — including the HOOKS, which are live gates and zero-dependency, so they read
 # their payload through agents/hooks/narrow.ts instead of zod. There is no ledger and no standing
@@ -429,10 +429,15 @@ run = "bun scripts/knip-gate.ts"
 
 [tasks."lint:ts"]
 dir = "{{config_root}}"
-description = "oxlint --type-aware the repo's TS against .oxlintrc.json, with no disable comment"
-# These CLI wrappers have Node shebangs; run them with the Bun runtime declared above.
+description = "Type-aware bun lint of the repo's TS (.oxlintrc.json + bunfig.toml [lint]), with no disable comment"
 depends = ["bun:check", "lint:ts-no-disable"]
-run = "bun scripts/lint-oxlint.ts --type-aware"
+run = "bun lint --type-aware --deny-warnings --report-unused-disable-directives-severity=error"
+
+[tasks.fix]
+dir = "{{config_root}}"
+depends = ["bun:check"]
+description = "Apply bun lint's safe fixes to the repo's TS, then format it; findings without a safe fix are printed and fail"
+run = ["bun lint --type-aware --fix", "bun fmt '**/*.ts'"]
 
 # oxlint has no rule that forbids its own suppression comments, so this does: any oxlint-disable
 # or eslint-disable in tracked TS fails (audit targets get no exception rules — enforced, not

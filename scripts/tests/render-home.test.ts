@@ -694,15 +694,15 @@ describe("render-home: failure modes", () => {
   });
 });
 
-describe("render-home: the time zone from config/zsh/timezone", () => {
-  /** A dotfiles fixture whose config/zsh/timezone holds `zone`. "UTC" exists in every zone database. */
-  function withZone(base: object, zone: string): string {
-    const dotfiles = makeDotfiles(base);
-    mkdirSync(join(dotfiles, "config", "zsh"), { recursive: true });
-    writeFileSync(join(dotfiles, "config", "zsh", "timezone"), `${zone}\n`);
-    return dotfiles;
-  }
+/** A dotfiles fixture whose config/zsh/timezone holds `zone`. "UTC" exists in every zone database. */
+function withZone(base: object, zone: string): string {
+  const dotfiles = makeDotfiles(base);
+  mkdirSync(join(dotfiles, "config", "zsh"), { recursive: true });
+  writeFileSync(join(dotfiles, "config", "zsh", "timezone"), `${zone}\n`);
+  return dotfiles;
+}
 
+describe("render-home: the time zone from config/zsh/timezone", () => {
   test("the zone is rendered into env.TZ beside the base's other env keys", () => {
     const dotfiles = withZone({ env: { FOO: "1" } }, "UTC");
     const home = makeHome();
@@ -796,69 +796,65 @@ describe("render-home: the rest of the rendered half", () => {
   });
 });
 
-describe("render-home: committed jj inputs", () => {
-  function committedFixture() {
-    const dotfiles = makeDotfiles({ model: "committed-model" }, true);
-    const home = makeHome();
-    writeFileSync(join(dotfiles, ".gitignore"), "node_modules/\n");
-    const config = join(home, "jj-config.toml");
-    writeFileSync(
-      config,
-      '[user]\nname = "Render Test"\nemail = "render@example.test"\n',
-    );
-    const env = { HOME: home, DOTFILES: dotfiles, JJ_CONFIG: config };
-    mkdirSync(join(dotfiles, "scripts"));
-    for (const path of [
-      "tsconfig.json",
-      "standard-presets/typescript/tsconfig.json",
-      "scripts/package.json",
-      "scripts/render-home.ts",
-      "scripts/render-source.ts",
-      "scripts/config-registry.ts",
-      "scripts/core-tools.ts",
-      "scripts/hook-registry.ts",
-      "agents/hooks/package.json",
-      "agents/hooks/agx-roster.ts",
-      "agents/hooks/narrow.ts",
-      "agents/hooks/slugs.ts",
-      "agents/hooks/zod.ts",
-      "agents/hooks/vendor/deps.js",
-      "tools/shared/package.json",
-      "tools/shared/src/narrow.ts",
-      "tools/shared/src/zod.ts",
-      "tools/tool-tiers/package.json",
-      "tools/tool-tiers/src/tool-tiers.ts",
-      "tools/tool-tiers/src/tool-commands.ts",
-      "tools/tool-tiers/src/tool-commands.tsv",
-      "Brewfile.core",
-    ]) {
-      const target = join(dotfiles, path);
-      mkdirSync(join(target, ".."), { recursive: true });
-      writeFileSync(target, readFileSync(join(ROOT, path)));
-    }
-    writeFileSync(join(dotfiles, "scripts/link-dots.ts"), "// root fixture\n");
-    function jj(args: string[]): string {
-      const result = Bun.spawnSync(["jj", "--no-pager", ...args], {
-        cwd: dotfiles,
-        env: isolatedTestEnv(
-          home,
-          testPathWithStub(join(dotfiles, "bin")),
-          env,
-        ),
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 30_000,
-      });
-      expect(result.exitCode, result.stderr.toString()).toBe(0);
-      return result.stdout.toString().trim();
-    }
-    jj(["git", "init", "--colocate"]);
-    jj(["commit", "-m", "committed render inputs"]);
-    jj(["bookmark", "set", "alpha", "-r", "@-"]);
-    const commit = jj(["log", "--no-graph", "-r", "alpha", "-T", "commit_id"]);
-    return { dotfiles, home, env, jj, commit };
+function committedFixture() {
+  const dotfiles = makeDotfiles({ model: "committed-model" }, true);
+  const home = makeHome();
+  writeFileSync(join(dotfiles, ".gitignore"), "node_modules/\n");
+  const config = join(home, "jj-config.toml");
+  writeFileSync(
+    config,
+    '[user]\nname = "Render Test"\nemail = "render@example.test"\n',
+  );
+  const env = { HOME: home, DOTFILES: dotfiles, JJ_CONFIG: config };
+  mkdirSync(join(dotfiles, "scripts"));
+  for (const path of [
+    "tsconfig.json",
+    "standard-presets/typescript/tsconfig.json",
+    "scripts/package.json",
+    "scripts/render-home.ts",
+    "scripts/render-source.ts",
+    "scripts/config-registry.ts",
+    "scripts/core-tools.ts",
+    "scripts/hook-registry.ts",
+    "agents/hooks/package.json",
+    "agents/hooks/agx-roster.ts",
+    "agents/hooks/narrow.ts",
+    "agents/hooks/slugs.ts",
+    "agents/hooks/zod.ts",
+    "agents/hooks/vendor/deps.js",
+    "tools/shared/package.json",
+    "tools/shared/src/narrow.ts",
+    "tools/shared/src/zod.ts",
+    "tools/tool-tiers/package.json",
+    "tools/tool-tiers/src/tool-tiers.ts",
+    "tools/tool-tiers/src/tool-commands.ts",
+    "tools/tool-tiers/src/tool-commands.tsv",
+    "Brewfile.core",
+  ]) {
+    const target = join(dotfiles, path);
+    mkdirSync(join(target, ".."), { recursive: true });
+    writeFileSync(target, readFileSync(join(ROOT, path)));
   }
+  writeFileSync(join(dotfiles, "scripts/link-dots.ts"), "// root fixture\n");
+  function jj(args: string[]): string {
+    const result = Bun.spawnSync(["jj", "--no-pager", ...args], {
+      cwd: dotfiles,
+      env: isolatedTestEnv(home, testPathWithStub(join(dotfiles, "bin")), env),
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 30_000,
+    });
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    return result.stdout.toString().trim();
+  }
+  jj(["git", "init", "--colocate"]);
+  jj(["commit", "-m", "committed render inputs"]);
+  jj(["bookmark", "set", "alpha", "-r", "@-"]);
+  const commit = jj(["log", "--no-graph", "-r", "alpha", "-T", "commit_id"]);
+  return { dotfiles, home, env, jj, commit };
+}
 
+describe("render-home: committed jj inputs", () => {
   test("a pinned landed commit renders its bytes even after clean alpha advances", () => {
     const f = committedFixture();
     const original = run(f.env);
@@ -1045,6 +1041,32 @@ describe("render-home: agx guidance", () => {
   });
 });
 
+function renderReal(home: string): { out: string; code: number } {
+  return run({
+    HOME: home,
+    DOTFILES: ROOT,
+    DOTFILES_RENDER_FROM_WORKING_COPY: "1",
+    CLAUDE_SETTINGS_PRIVATE: join(home, "missing-overlay.json"),
+  });
+}
+
+function reasonNetworkHooks(home: string) {
+  const decoded = HooksConfigSchema.safeParse(
+    readObject(join(home, ".codex/hooks.json"))["hooks"],
+  );
+  expect(decoded.success).toBe(true);
+  return Object.entries(decoded.success ? decoded.data : {}).flatMap(
+    ([event, groups]) =>
+      groups.flatMap((group) =>
+        group.hooks.flatMap((hook) =>
+          String(hook["command"]).includes("reason-network")
+            ? [{ event, matcher: group["matcher"], hook }]
+            : [],
+        ),
+      ),
+  );
+}
+
 describe("Reason Network Codex hooks", () => {
   const EVENTS = [
     ["SessionStart", "session-start", "*", 10],
@@ -1053,32 +1075,6 @@ describe("Reason Network Codex hooks", () => {
     ["Stop", "stop", undefined, 10],
     ["SessionEnd", "session-end", undefined, 3],
   ] as const;
-
-  function renderReal(home: string): { out: string; code: number } {
-    return run({
-      HOME: home,
-      DOTFILES: ROOT,
-      DOTFILES_RENDER_FROM_WORKING_COPY: "1",
-      CLAUDE_SETTINGS_PRIVATE: join(home, "missing-overlay.json"),
-    });
-  }
-
-  function reasonNetworkHooks(home: string) {
-    const decoded = HooksConfigSchema.safeParse(
-      readObject(join(home, ".codex/hooks.json"))["hooks"],
-    );
-    expect(decoded.success).toBe(true);
-    return Object.entries(decoded.success ? decoded.data : {}).flatMap(
-      ([event, groups]) =>
-        groups.flatMap((group) =>
-          group.hooks.flatMap((hook) =>
-            String(hook["command"]).includes("reason-network")
-              ? [{ event, matcher: group["matcher"], hook }]
-              : [],
-          ),
-        ),
-    );
-  }
 
   test("renders the five groups with the machine's quoted absolute path and keeps existing hooks", () => {
     const home = makeHome();

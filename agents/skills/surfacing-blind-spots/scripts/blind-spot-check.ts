@@ -517,6 +517,11 @@ function checkProbes(body: string | undefined): ProbeState {
   };
 }
 
+const hasDepthContent = (value: string | undefined): boolean =>
+  value !== undefined &&
+  /\s+(?:—|-)\s+\S.{7,}$/u.test(value) &&
+  !syntheticAnswerPattern.test(value);
+
 function checkDepth(
   body: string | undefined,
   loadBearingIds: ReadonlySet<string>,
@@ -526,10 +531,6 @@ function checkDepth(
   const level1 = fieldValue(body, "Level 1");
   const level2 = fieldValue(body, "Level 2");
   const problems: string[] = [];
-  const hasDepthContent = (value: string | undefined): boolean =>
-    value !== undefined &&
-    /\s+(?:—|-)\s+\S.{7,}$/u.test(value) &&
-    !syntheticAnswerPattern.test(value);
 
   if (root === undefined || !loadBearingIds.has(root))
     problems.push("Root assumption must name a LOAD-BEARING ID");

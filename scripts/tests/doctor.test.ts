@@ -495,6 +495,59 @@ function fixtureDotfiles(): string {
   return dir;
 }
 
+/**
+ * A dotfiles fixture whose config/ssh/config gives `r99-u24` one User and (optionally) one forward.
+ */
+function fixtureSshConfig(
+  forward: string | null,
+  editor: "same" | "absent" | "forwards" = "same",
+  scoped = true,
+): string {
+  const dir = tmp("doctor-ssh-");
+  mkdirSync(join(dir, "ssh"));
+  const box = "    HostName r99.invalid\n    User tester\n";
+  const shared =
+    editor === "absent"
+      ? `Host r99-u24\n${box}`
+      : `Host r99-u24 r99-u24-code\n${box}`;
+  const fwd = forward === null ? "" : `    RemoteForward ${forward}\n`;
+  const leak =
+    editor === "forwards" && forward !== null
+      ? `Host r99-u24-code\n${fwd}`
+      : "";
+  // Scoped as config/ssh/config does it: only an interactive session carries the forward.
+  const attach = scoped
+    ? "Match originalhost r99-u24 sessiontype shell\n"
+    : "Host r99-u24\n";
+  writeFileSync(join(dir, "ssh", "config"), `${shared}${leak}${attach}${fwd}`);
+  return dir;
+}
+
+/** A HOME with mise bun installs (real dirs + one alias link) and one tracked repo pin. */
+async function fixtureBunHome(
+  installed: string[],
+  pin: string,
+): Promise<string> {
+  const home = tmp("doctor-bun-");
+  const installs = join(home, ".local/share/mise/installs/bun");
+  await mkdir(installs, { recursive: true });
+  for (const v of installed) {
+    const bin = join(installs, v, "bin");
+    await mkdir(bin, { recursive: true });
+    await writeFile(join(bin, "bun"), `#!/bin/sh\nprintf '%s\\n' '${v}'\n`, {
+      mode: 0o755,
+    });
+  }
+  await symlink(`./${installed[0]}`, join(installs, "latest"));
+  const repo = join(home, "repo");
+  await mkdir(repo);
+  await writeFile(join(repo, "mise.toml"), `[tools]\nbun = "${pin}"\n`);
+  const tracked = join(home, ".local/state/mise/tracked-configs");
+  await mkdir(tracked, { recursive: true });
+  await symlink(join(repo, "mise.toml"), join(tracked, "abc123"));
+  return home;
+}
+
 describe("doctor", () => {
   test("git-ref-locks discovers registered repos and names stale ownerless locks", async () => {
     const home = tmp("doctor-ref-locks-");
@@ -1428,37 +1481,6 @@ network_access = true
     },
   );
 
-  /**
-   * A dotfiles fixture whose config/ssh/config gives `r99-u24` one User and (optionally) one forward.
-   */
-  function fixtureSshConfig(
-    forward: string | null,
-    editor: "same" | "absent" | "forwards" = "same",
-    scoped = true,
-  ): string {
-    const dir = tmp("doctor-ssh-");
-    mkdirSync(join(dir, "ssh"));
-    const box = "    HostName r99.invalid\n    User tester\n";
-    const shared =
-      editor === "absent"
-        ? `Host r99-u24\n${box}`
-        : `Host r99-u24 r99-u24-code\n${box}`;
-    const fwd = forward === null ? "" : `    RemoteForward ${forward}\n`;
-    const leak =
-      editor === "forwards" && forward !== null
-        ? `Host r99-u24-code\n${fwd}`
-        : "";
-    // Scoped as config/ssh/config does it: only an interactive session carries the forward.
-    const attach = scoped
-      ? "Match originalhost r99-u24 sessiontype shell\n"
-      : "Host r99-u24\n";
-    writeFileSync(
-      join(dir, "ssh", "config"),
-      `${shared}${leak}${attach}${fwd}`,
-    );
-    return dir;
-  }
-
   // ssh validates Unix socket path lengths even for -G. No socket or home is created:
   // this logical client home keeps the fixture valid under arbitrarily long TMPDIRs.
   const smartOpenHome = "/tmp/doctor-client";
@@ -1597,31 +1619,6 @@ network_access = true
     expect(r.code).toBe(2);
     expect(r.out).toContain("FATAL: DOCTOR_ONLY names unknown check(s): nope");
   });
-
-  /** A HOME with mise bun installs (real dirs + one alias link) and one tracked repo pin. */
-  async function fixtureBunHome(
-    installed: string[],
-    pin: string,
-  ): Promise<string> {
-    const home = tmp("doctor-bun-");
-    const installs = join(home, ".local/share/mise/installs/bun");
-    await mkdir(installs, { recursive: true });
-    for (const v of installed) {
-      const bin = join(installs, v, "bin");
-      await mkdir(bin, { recursive: true });
-      await writeFile(join(bin, "bun"), `#!/bin/sh\nprintf '%s\\n' '${v}'\n`, {
-        mode: 0o755,
-      });
-    }
-    await symlink(`./${installed[0]}`, join(installs, "latest"));
-    const repo = join(home, "repo");
-    await mkdir(repo);
-    await writeFile(join(repo, "mise.toml"), `[tools]\nbun = "${pin}"\n`);
-    const tracked = join(home, ".local/state/mise/tracked-configs");
-    await mkdir(tracked, { recursive: true });
-    await symlink(join(repo, "mise.toml"), join(tracked, "abc123"));
-    return home;
-  }
 
   test("bun-floor: old binaries and tracked pins are named with a repair", async () => {
     const home = await fixtureBunHome(["1.4.3", "1.3.14"], "1.2.22");

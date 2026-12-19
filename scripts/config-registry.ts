@@ -976,7 +976,7 @@ const OTHER: readonly Surface[] = [
     sources: ["standard-presets", ".oxlintrc.json"],
     deployed: "the checkout (root config extends the hand-written preset)",
     consumer:
-      "preset CLI and per-language configuration consumers; oxlint (mise run lint:ts)",
+      "preset CLI and per-language configuration consumers; bun lint (mise run lint:ts)",
     writer:
       "standard-presets/typescript/.oxlintrc.json owns the shared lint config; root extends it locally; consumers receive committed copies",
     verify: "bun test standard-presets",
@@ -996,7 +996,7 @@ const OTHER: readonly Surface[] = [
     ],
     deployed: "the checkout",
     consumer:
-      "oxfmt, rumdl, bun check, mise, knip, lint:test-reach, scripts/test-units.ts",
+      "bun fmt, bun lint, rumdl, bun check, mise, knip, lint:test-reach, scripts/test-units.ts",
     writer: "human, in the repo",
     verify:
       "mise run fmt:check · lint:md · typecheck · mise tasks · lint:knip · lint:test-reach · bun test ./scripts/tests/test-units.test.ts",

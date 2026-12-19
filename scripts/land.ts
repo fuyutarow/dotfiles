@@ -880,7 +880,7 @@ function format(root: string, changed: string[]): Promise<Result<void, Error>> {
         existing.push(path);
     }
     const groups = [
-      { extensions: [".ts"], command: ["bunx", "--bun", "oxfmt"] },
+      { extensions: [".ts"], command: ["bun", "fmt"] },
       { extensions: [".md"], command: ["rumdl", "fmt"] },
       {
         // shfmt's Bash parser cannot parse zsh parameter expansions; lint:sh uses zsh -n there.

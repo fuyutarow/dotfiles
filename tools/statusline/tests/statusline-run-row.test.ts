@@ -294,6 +294,28 @@ async function render(
   return out.replace(ANSI, "");
 }
 
+// These fixtures carry doctor's orphaned classification, regardless of age or judgment.
+const orphanRow = (id: string, ageS: number, judgment: unknown = null) => ({
+  id,
+  ticket: `old ${id}`,
+  state: "ended",
+  outcome: "lost",
+  health: "orphaned",
+  row: "luna-high",
+  exit: null,
+  cwd: scratch,
+  workspace: scratch,
+  writes: [],
+  judgment,
+  report_path: null,
+  dispatcher_session: "other-session-id",
+  vendor_session: null,
+  started_at: Temporal.Now.instant().subtract({ seconds: ageS }).toString(),
+  last_progress_path: null,
+  continues: null,
+  verify: [],
+});
+
 describe("legacy enriched Run row", () => {
   test("accepts captured released agx 1.4.0 C2 rows", async () => {
     const dir = join(scratch, "captured-agx-ls-sample");
@@ -1514,28 +1536,6 @@ describe("legacy enriched Run row", () => {
     createConsola({ level: 4 }).info(
       `agx snapshot read warm cache: ${warmMs.toFixed(2)}ms`,
     );
-  });
-
-  // These fixtures carry doctor's orphaned classification, regardless of age or judgment.
-  const orphanRow = (id: string, ageS: number, judgment: unknown = null) => ({
-    id,
-    ticket: `old ${id}`,
-    state: "ended",
-    outcome: "lost",
-    health: "orphaned",
-    row: "luna-high",
-    exit: null,
-    cwd: scratch,
-    workspace: scratch,
-    writes: [],
-    judgment,
-    report_path: null,
-    dispatcher_session: "other-session-id",
-    vendor_session: null,
-    started_at: Temporal.Now.instant().subtract({ seconds: ageS }).toString(),
-    last_progress_path: null,
-    continues: null,
-    verify: [],
   });
 
   test("lost count includes doctor-classified orphans regardless of age or judgment", async () => {

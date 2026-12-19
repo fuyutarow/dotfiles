@@ -374,50 +374,50 @@ describe("usage", () => {
 const setsid = Bun.which("setsid");
 const ps = Bun.which("ps");
 
+// A pty gives the parent shell a controlling terminal; `setsid --wait` starts smart-copy in a new
+// session, which has none. The escape must still arrive on the pty, and --echo must not.
+async function underPty(
+  dir: string,
+  args: string,
+): Promise<{ screen: string; code: number }> {
+  let screen = "";
+  const pathDirs = [
+    dir,
+    dirname(setsid ?? ""),
+    dirname(ps ?? ""),
+    "/usr/bin",
+    "/bin",
+  ];
+  const p = Bun.spawn(
+    [
+      "sh",
+      "-c",
+      `printf 'héllo secret' | setsid --wait ${process.execPath} ${SMART_COPY} ${args}`,
+    ],
+    {
+      env: {
+        HOME: dir,
+        PATH: pathDirs.join(":"),
+      },
+      terminal: {
+        cols: 200,
+        rows: 24,
+        data(_terminal, data) {
+          screen += Buffer.from(data).toString("utf8");
+        },
+      },
+      signal: AbortSignal.timeout(30_000),
+      killSignal: "SIGKILL",
+    },
+  );
+  const code = await p.exited;
+  await Bun.sleep(150);
+  return { screen, code };
+}
+
 describe.skipIf(setsid === null || ps === null)(
   "a caller without a controlling terminal",
   () => {
-    // A pty gives the parent shell a controlling terminal; `setsid --wait` starts smart-copy in a new
-    // session, which has none. The escape must still arrive on the pty, and --echo must not.
-    async function underPty(
-      dir: string,
-      args: string,
-    ): Promise<{ screen: string; code: number }> {
-      let screen = "";
-      const pathDirs = [
-        dir,
-        dirname(setsid ?? ""),
-        dirname(ps ?? ""),
-        "/usr/bin",
-        "/bin",
-      ];
-      const p = Bun.spawn(
-        [
-          "sh",
-          "-c",
-          `printf 'héllo secret' | setsid --wait ${process.execPath} ${SMART_COPY} ${args}`,
-        ],
-        {
-          env: {
-            HOME: dir,
-            PATH: pathDirs.join(":"),
-          },
-          terminal: {
-            cols: 200,
-            rows: 24,
-            data(_terminal, data) {
-              screen += Buffer.from(data).toString("utf8");
-            },
-          },
-          signal: AbortSignal.timeout(30_000),
-          killSignal: "SIGKILL",
-        },
-      );
-      const code = await p.exited;
-      await Bun.sleep(150);
-      return { screen, code };
-    }
-
     test("OSC 52 reaches the terminal of the nearest ancestor that has one", async () => {
       const dir = await scratch();
       const clip = await recorder(dir, "clip.exe");

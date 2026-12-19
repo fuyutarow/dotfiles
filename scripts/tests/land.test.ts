@@ -737,11 +737,14 @@ if (args[0] === 'ledger' && args[1] === 'note' && args[3] === '--accept') {
   await chmod(mise, 0o755);
   await chmod(ssh, 0o755);
   await chmod(agx, 0o755);
-  for (const formatter of ["bunx", "rumdl", "shfmt"]) {
+  for (const formatter of ["bun", "rumdl", "shfmt"]) {
     const path = join(temp, formatter);
     await writeFile(
       path,
       `#!${process.execPath}\nimport { appendFileSync } from 'node:fs';
+// land runs \`bun fmt\` by name; every other bun call goes to the real runtime.
+if ('${formatter}' === 'bun' && process.argv[2] !== 'fmt')
+  process.exit(Bun.spawnSync([process.execPath, ...process.argv.slice(2)], { stdio: ['inherit', 'inherit', 'inherit'] }).exitCode);
 appendFileSync(process.env.LAND_EVENTS, JSON.stringify(['format', '${formatter}', ...process.argv.slice(2)]) + '\\n');\n`,
     );
     await chmod(path, 0o755);
@@ -1907,7 +1910,7 @@ process.stdout.write(JSON.stringify([{ id: 'moved-run', ticket: 'moved-entry', w
       const result = await f.land();
       expect(result.exitCode).toBe(0);
       expect((await f.log()).slice(0, 3)).toEqual([
-        ["format", "bunx", "--bun", "oxfmt", "./added.ts"],
+        ["format", "bun", "fmt", "./added.ts"],
         ["format", "rumdl", "fmt", "./added.md"],
         [
           "format",

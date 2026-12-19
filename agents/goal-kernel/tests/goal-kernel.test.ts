@@ -85,7 +85,8 @@ async function runProcess(
   });
   if (options.input !== undefined) child.stdin.end(options.input);
   else child.stdin.end();
-  const status = await new Promise<number | null>((resolve) => {
+  const status = await new Promise<number | null>((resolve, reject) => {
+    child.once("error", reject);
     child.once("close", resolve);
   });
   return {

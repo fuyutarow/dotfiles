@@ -1,6 +1,8 @@
 #!/usr/bin/env bun
 // Compares the lint rules two repositories really enable, as `bun lint --print-config` reports them.
 // Not an oxlint rule: it reads two repositories at once. Needs Bun >= 1.5.0. Writes nothing.
+// Bun 1.5.0 leaves the rules of jsPlugins out of that report, so they are named as not compared.
+// It also leaves out the rules of bunfig.toml when an .oxlintrc.json exists; this script adds them.
 // stdout is one JSON object. Exit 0: no rule is missing; 1: some are; 2: a config could not be read.
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -15,10 +17,19 @@ class ConfigUnreadable extends TaggedError("ConfigUnreadable")<{
 
 const Severity = z.union([z.string(), z.number()]);
 const PrintedConfig = z.object({
+  jsPlugins: z
+    .array(z.union([z.string(), z.object({ name: z.string() })]))
+    .default([]),
   rules: z.record(
     z.string(),
     z.union([Severity, z.tuple([Severity]).rest(z.unknown())]),
   ),
+});
+
+const BunfigRules = z.object({
+  lint: z
+    .object({ rules: PrintedConfig.shape.rules.default({}) })
+    .default({ rules: {} }),
 });
 
 const OFF = new Set<string | number>(["off", "allow", 0]);
@@ -46,9 +57,11 @@ const configRoot = (file: string): string => {
   return directory;
 };
 
+type Level = { rules: Set<string>; ownPlugins: string[] };
+
 async function readRules(
   path: string,
-): Promise<Result<Set<string>, ConfigUnreadable>> {
+): Promise<Result<Level, ConfigUnreadable>> {
   const file = resolve(path);
   if (!existsSync(file))
     return Result.err(
@@ -73,7 +86,25 @@ async function readRules(
         message: `bun ${Bun.version} lint --print-config exited ${exitCode}: ${stderr.trim().slice(0, 500)}`,
       }),
     );
-  return Result.ok(enabledRules(config.data.rules));
+  const bunfigFile = join(configRoot(file), "bunfig.toml");
+  const bunfig = BunfigRules.safeParse(
+    existsSync(bunfigFile)
+      ? Bun.TOML.parse(await Bun.file(bunfigFile).text())
+      : {},
+  );
+  if (!bunfig.success)
+    return Result.err(
+      new ConfigUnreadable({
+        file: bunfigFile,
+        message: `[lint.rules] could not be read: ${bunfig.error.message}`,
+      }),
+    );
+  return Result.ok({
+    rules: enabledRules({ ...config.data.rules, ...bunfig.data.lint.rules }),
+    ownPlugins: config.data.jsPlugins.map((plugin) =>
+      typeof plugin === "string" ? plugin : plugin.name,
+    ),
+  });
 }
 
 if (import.meta.main) {
@@ -83,7 +114,7 @@ if (import.meta.main) {
     strictFlags: true,
     help: {
       description:
-        "List the lint rules enabled for a file of the reference repository and not for a file of another. Pick two files of the same kind (source with source, test with test). Options of a rule are not compared.",
+        "List the lint rules enabled for a file of the reference repository and not for a file of another. Pick two files of the same kind (source with source, test with test). Options of a rule, and the rules of jsPlugins, are not compared.",
     },
   });
   const [reference, target] = await Promise.all([
@@ -100,10 +131,10 @@ if (import.meta.main) {
     process.exitCode = 2;
   } else {
     const { wanted, present } = both.value;
-    const missing = [...wanted.difference(present)].toSorted();
-    const extra = [...present.difference(wanted)].toSorted();
+    const missing = [...wanted.rules.difference(present.rules)].toSorted();
+    const extra = [...present.rules.difference(wanted.rules)].toSorted();
     process.stdout.write(
-      `${JSON.stringify({ reference: wanted.size, target: present.size, missing, extra, optionsCompared: false })}\n`,
+      `${JSON.stringify({ reference: wanted.rules.size, target: present.rules.size, missing, extra, notCompared: { options: true, referencePlugins: wanted.ownPlugins, targetPlugins: present.ownPlugins } })}\n`,
     );
     process.exitCode = missing.length === 0 ? 0 : 1;
   }

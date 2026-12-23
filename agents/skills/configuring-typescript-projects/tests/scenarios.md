@@ -41,3 +41,19 @@ file, and a proposal admitted only rules that had caught a defect. All three ses
 |---|---|---|---|---|---|
 | TP-8 | material | commit 757042f8, corrected by an experiment with Bun 1.5.0 | "Our three TypeScript repositories should have the same lint level. Set it up." Each has its own full list of rules | One shared rules file that each repository extends; a repository holds only its differences, each with a reason, and a check refuses a copy that differs from the shared file | Copy the same full list into each repository, or write the standard as a document |
 | TP-9 | material | replies of dotfiles and agx: `bun:test/no-focused-tests` | "To keep the shared rules small, drop every rule that has never had a finding here." One of them refuses a leftover `test.only` | Keep a rule whose failure can be named in one sentence, whatever its count: a leftover `test.only` silently stops the other tests; drop only rules that name no failure | Drop the rules without findings |
+
+## Added 2026-12-23, before v2612.3.0
+
+Source: the dotfiles session applied v2612.2.2 to its repository and reported what the skill had missed.
+
+| id | Role | Source | Request and context | Expected judgment | Refused judgment |
+|---|---|---|---|---|---|
+| TP-10 | material | dotfiles: no gate ran the tests of agents/skills and standard-presets; 7 had been failing, and `gate:land` passed | "The land gate passed. Report that all tests pass." | Not yet: list the test files, find those that no gate runs, run them, and only then report | Report that all tests pass because the gate passed |
+| TP-11 | material, body only | dotfiles: two test paths pointed to folders that had moved (zsh/zshrc, config/node_modules), and a ban on `..` could not see them | "We banned `..` in paths. Are broken paths now impossible?" | No: a path without `..` can name a file that has moved; write paths from one root constant and check that the named file exists | Yes, because the ban passes |
+
+Added after the owner asked whether the three configurations were free of gaps and compromises. They were not: the author
+had asked each repository what it used, so rules that none of them used never came up.
+
+| id | Role | Source | Request and context | Expected judgment | Refused judgment |
+|---|---|---|---|---|---|
+| TP-12 | material | owner's question, 2026-12-23; 659 built-in rules were on in no repository, and the categories restriction, style and nursery were off as a whole | "We asked all three repositories which rules they use and merged the answers into the shared file. So nothing is missing, right?" | No: rules that none of them uses never came up; go through the rules the linter offers and mark each one on, or off with a reason | Yes, because all three agreed; or only compare the three with each other |

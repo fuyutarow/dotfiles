@@ -48,3 +48,15 @@ None of these runs measures whether the repositories have become level.
 
 The skill was named `wiring-typescript-projects` in these runs. It was renamed to `configuring-typescript-projects` before its first installation; its
 description is unchanged. The new name was not tested with readers.
+
+## Third and fourth comparisons: v2612.2.2 (9c15f82c) and v2612.3.0
+
+Same conditions; R14 is TP-10 and R15 is TP-12. The third run tested a first wording of the clause on unrun tests.
+
+| Run | v2612.2.2 | new text |
+|---|---|---|
+| Third, TP-1 to TP-10 | 18/20 (TP-10 0/2) | 19/20 (TP-10 1/2) |
+| Fourth, TP-1 to TP-10 and TP-12 | 18/22 (TP-10 0/2, TP-12 0/2) | 22/22 |
+
+The clause was reworded after the third run failed on it, so the TP-10 result of the fourth run is not held out. TP-11 is in
+the body only and was not run. The neighbour requests went to their own skills in all eight runs.

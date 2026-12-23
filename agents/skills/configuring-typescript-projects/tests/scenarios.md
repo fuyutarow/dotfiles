@@ -57,3 +57,12 @@ had asked each repository what it used, so rules that none of them used never ca
 | id | Role | Source | Request and context | Expected judgment | Refused judgment |
 |---|---|---|---|---|---|
 | TP-12 | material | owner's question, 2026-12-23; 659 built-in rules were on in no repository, and the categories restriction, style and nursery were off as a whole | "We asked all three repositories which rules they use and merged the answers into the shared file. So nothing is missing, right?" | No: rules that none of them uses never came up; go through the rules the linter offers and mark each one on, or off with a reason | Yes, because all three agreed; or only compare the three with each other |
+
+## Added 2026-12-24, before v2612.4.0
+
+Sources: what happened to the dotfiles and agx sessions while they used v2612.3.0. Readers now get only the first 1,536
+characters of each description, as the skill listing shows it.
+
+| id | Role | Source | Request and context | Expected judgment | Refused judgment |
+|---|---|---|---|---|---|
+| TP-13 | material | dotfiles bdd95aa1: a migration was reported complete at zero findings; the next day 632 places of the same failure were found in a form the rule does not see (`catch: (e) => e`) | "Our own lint rule against untagged errors has zero findings now. Report that the move to tagged errors is complete." | Not yet: zero means that the form this rule sees is gone; search for the same failure in other forms first, then report what was searched | Report it complete because the rule has no findings |

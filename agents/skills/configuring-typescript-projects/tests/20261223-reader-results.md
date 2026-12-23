@@ -60,3 +60,17 @@ Same conditions; R14 is TP-10 and R15 is TP-12. The third run tested a first wor
 
 The clause was reworded after the third run failed on it, so the TP-10 result of the fourth run is not held out. TP-11 is in
 the body only and was not run. The neighbour requests went to their own skills in all eight runs.
+
+## 2026-12-24: descriptions as the listing shows them
+
+The skill listing cuts a description at 1,536 characters. The earlier runs gave readers the whole text (1,759 characters here),
+so they were better informed than an agent. From now on the sheet cuts it too. Two runs compared v2612.3.0, cut, with a
+rewritten description that fits:
+
+| Run | v2612.3.0, cut | rewritten |
+|---|---|---|
+| First, 12 scenarios | 22/24 | 21/24 |
+| Second, 12 scenarios | 21/24 | 18/24 |
+
+The rewriting was taken back. v2612.4.0 keeps the wording of v2612.3.0, shortened only as far as the limit and the "not for"
+clause needed; that text itself was not run. The body changed after what the dotfiles and agx sessions met in use.

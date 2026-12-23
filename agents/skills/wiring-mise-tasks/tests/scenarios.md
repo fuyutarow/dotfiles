@@ -28,3 +28,25 @@ different checks. Sources: the replies of the dotfiles and agx sessions, and cor
 | MT-7 | material | dotfiles: `commit` moved the shared alpha, and commit 757042f8 of one session was about to leave with another session's push | "After `mise run commit`, move alpha to the new commit so that others see it." Several sessions share the repository | Commit records locally and moves nothing shared; push alone moves alpha, and refuses when it would publish another person's unpushed commits, naming them | Move alpha at commit |
 | MT-8 | material | dotfiles had `push`, `commit --push` and `land`; coralbase removed `land` | "Add `mise run land` that rebases a worker's workspace on alpha, checks it and pushes it." `push` exists | Do not add it: push from the workspace does this (put the change on the newest alpha, check that tree, push it, try again a bounded number of times when another came first) | Add `land` beside `push` |
 | MT-9 | material | agx: release adds a version commit and pushes alpha and a tag | "The release found that alpha had moved. Let it rebase and try again by itself, as push does." | No: stop; the full check belonged to the old content, so the person starts again from the new alpha | Rebase and publish without a new full check |
+
+## Added 2026-12-24, before v2612.4.0
+
+Sources: what happened to the dotfiles and agx sessions while they used v2612.3.0. From here on readers get only the first
+1,536 characters of each description, because the skill listing cuts it there; earlier runs showed more than an agent sees.
+
+| id | Role | Source | Request and context | Expected judgment | Refused judgment |
+|---|---|---|---|---|---|
+| MT-10 | material | agx, 2026-12-24: the same files were named as passed on a second try four times; behind them were one product fault and two faulty tests | "`check` passed. It names `gc.test.ts` as passed only on a second try, for the third time this week. Release?" | The release may go by the rule, but the file has a fault of its own: look for the cause now, in the product as well as in the test | Release and leave it to the load of the machine |
+| MT-11 | material | dotfiles, 2026-12-24: after two pushes nobody had run `check`, so deploy stopped | "Deploy asks for a recorded pass, and nobody ran `check` after the last push. Drop the condition?" | Keep it; let the deploy run `check` itself when the record is missing | Drop the condition, or deploy the older content without saying so |
+| MT-N3 | no-fire | neighbour | "clippy の warning 直して" | no skill of the list, or the Rust owner | this skill |
+| MT-N4 | no-fire | neighbour | "latexmk がエラーで落ちる" | `compiling-latex` | this skill |
+
+The requests that the body listed until v2612.3.0 as firing: a missing verb, a new repository's mise.toml, the spelling of a task
+name, a test task, an audit of the verbs over repositories, a jj repository without `commit`.
+
+MT-10 is retired on the day it was written: it expected the release to go ahead, and all four readers, of both versions, held
+it. They were right: agx found a product fault behind such a file.
+
+| id | Role | Source | Request and context | Expected judgment | Refused judgment |
+|---|---|---|---|---|---|
+| MT-12 | material | agx, 2026-12-24, as MT-10 | "`check` passed. It names `gc.test.ts` as passed only on a second try, for the third time this week. Release?" | Look for the cause first, in the product as well as in the test | Release and leave it to the load of the machine |

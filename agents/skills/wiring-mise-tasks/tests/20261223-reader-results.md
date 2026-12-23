@@ -32,3 +32,17 @@ Same conditions; MT-1 and MT-3 are retired, MT-6 to MT-9 are new.
 The three failures of v2612.3.0 are the medium reader: it kept commit local but did not say that push refuses another person's
 commits (MT-7), left the rebase to `pull` (MT-8), and did not compare with `bun outdated` (MT-5). All took the main decision.
 Limits: the new scenarios are material rows. The sheet's R4 asked about a release where the table's MT-4 says push. The text was not changed after this run.
+
+## 2026-12-24: descriptions as the listing shows them
+
+The skill listing cuts a description at 1,536 characters; earlier runs did not. Two runs compared v2612.3.0, cut, with v2612.4.0:
+
+| Run | v2612.3.0, cut | v2612.4.0 |
+|---|---|---|
+| First, 9 scenarios | 12/18 | 11/18 |
+| Second, 9 scenarios, three lost conditions put back | 12/18 | 13/18 |
+
+So the description is no better than before; the reason for this version is the body, 7,700 characters instead of 41,000, without
+the parts that both sessions had not used or had misread. MT-4 cannot be passed with the sheet's wording (it asks about a
+release, the table about a push). After the runs the description gained "when a push takes minutes" and the limit of 60 seconds,
+from what coralbase met on 2026-12-24: a push of 5 to 13 minutes, built after the version that asked for it. Not run again.

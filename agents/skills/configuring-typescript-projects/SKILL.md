@@ -1,12 +1,24 @@
 ---
 name: configuring-typescript-projects
 description: >-
-  Use to set up, migrate, audit or level the checks of a TypeScript project: lint rules, type check, workspaces, import boundaries, knip, commit gate. Invariant: every difference between a repository's checks and the shared level is written in that repository with a reason. Exit 0 does not show it. (1) The level is one shared rules file that repositories extend, not a document and not a full list copied into each; a repository holds only its differences, and a check refuses a stale copy. (2) Before calling a setup or migration done, compare the rules in force with the shared level (`lint-level`) and account for each missing one. Before reporting that tests pass, find the test files the gate does not run, and run them: a passed gate says nothing about those. Remove the old linter's config before counting findings. (3) A rule belongs in the level when its failure can be named in one sentence, even with no finding so far; an `off` needs a wrong finding or a failure that cannot happen here. The number of findings is never a reason; what is left is reported as remaining work. Go through every rule the linter offers: a category switched off as a whole, or a list of what the repositories already use, hides the rules nobody looked at. (4) Order: real workspace packages with `#src/*` and `exports`, then the ban on relative imports. Files copied into other repositories cannot use this repository's aliases. (5) Fix the cause: break a cycle by moving the shared part out, not by `z.lazy`, dynamic import or a disable comment. (6) Write a gate of your own only for what types and lint cannot refuse. Not for code style (writing-typescript), task names (wiring-mise-tasks), one script (writing-bun-scripts), or repository layers (wiring-repositories).
+  Use to set up, migrate, audit or level the checks of a TypeScript project: lint rules, type check, workspaces, import
+  boundaries, knip. Not for code style (writing-typescript), task names, commit or push (wiring-mise-tasks), one script
+  (writing-bun-scripts). Invariant: every difference between a repository's checks and the shared level is written in that
+  repository with a reason. Exit 0 does not show it. (1) The level is one shared rules file that repositories extend, not a
+  document and not a full list copied into each; a check refuses an edited copy. (2) Before calling a setup or migration done,
+  compare the rules in force with the shared level (`lint-level`) and account for each missing one. Before reporting that tests
+  pass, find the test files the gate does not run, and run them. Remove the old linter's config before counting findings.
+  (3) A rule belongs in the level when its failure can be named in one sentence, even with no finding so far. The number of
+  findings is never a reason for `off`; what is left is reported as remaining work. Go through every rule the linter offers, not
+  only those the repositories use. (4) Order: real workspace packages with `#src/*` and `exports`, then the ban on relative
+  imports. Files copied into other repositories cannot use this repository's aliases. (5) Break a cycle by moving the shared part
+  out, not by `z.lazy`, dynamic import or a disable comment. (6) Write a gate of your own only for what types and lint cannot
+  refuse.
 ---
 
 # Configuring TypeScript projects
 
-> **Version**: v2612.3.0 (2026-12-23)
+> **Version**: v2612.4.0 (2026-12-24)
 
 **Every difference between a repository's checks and the shared level is written in that repository, with a reason.**
 The linter, its file format and the kind of project may change; this does not. It applies `base-usecase-grounding`
@@ -22,7 +34,8 @@ The linter, its file format and the kind of project may change; this does not. I
 
 A repository that does not extend the shared file is not level, whatever its own list says. `mise run preset -- diff typescript
 --to <repo>` compares a copy with the shared file and exits 1 when they differ; run it from dotfiles. The repository's own
-`lint:level` works without dotfiles: it compares the copy with `.oxlint/SHA256SUMS`, which `apply` writes.
+`lint:level` works without dotfiles: it compares the copy with `.oxlint/SHA256SUMS`, which `apply` writes. Keep the copies out
+of the repository's formatter and linter, or `bun fmt` rewrites them and the comparison fails.
 
 Facts of Bun 1.5.0 (tried on 2026-12-23), to check again after an upgrade:
 
@@ -40,14 +53,13 @@ mise exec bun@1.5.0 -- lint-level <reference repo>/src/a.ts <this repo>/src/b.ts
 
 Repeat it for a test file and for each group of `overrides`. Two things are not compared, and the result names
 them: options (read `no-restricted-syntax` and `no-restricted-imports` by eye) and the rules of own plugins, which Bun 1.5.0
-leaves out of `--print-config` (read them in the config files). Then break each gate once and see it refuse. Until a repository extends the shared file,
-take as reference the sibling that enables the most rules that apply here.
+leaves out of `--print-config` (read them in the config files). Then break the gates this change touched and see them refuse.
 
 ## Decide
 
 - **A ready-made rule** is in the level when the failure it prevents fits in one sentence. A repository that has findings
-  writes the difference, with the number left, and works it down; the linter's suppressions file holds that number, and fails
-  when it rises or when the file is out of date. A rule that only counts lines or items names no failure.
+  writes the difference, with the number left, and works it down; `oxlint-suppressions.json` holds that number and fails
+  when it rises, and also when it falls and the file is out of date: `bun lint --fix --prune-suppressions` lowers it. A rule that only counts lines or items names no failure.
 - **Completeness** is judged against the linter's own list (`bun lint --rules`), not against the other repositories. Look at
   each rule once; turn on those that prevent a failure, and write at a category's `off` the version and date of that look. Do
   not copy the list into the config. After an upgrade, look only at the difference between the two lists.
@@ -67,8 +79,8 @@ take as reference the sibling that enables the most rules that apply here.
    file exists.
 3. Save `bun lint --print-config <file>`. Extend the shared level, delete the old config and packages, print again, and
    restore every rule that was lost. Only now count. A rule that shows no findings may not
-   be running: put one violation in and see it refused.
+   be running: put one violation in and see it refused. A rule that has reached zero shows only that the form it sees is gone:
+   count the same failure in other forms (`catch: (e) => e` beside `throw`) before you report a migration complete.
 4. Fix by cause. Run the tests after a Bun upgrade even when lint passes: a fixture can change its meaning.
-5. Check the whole tree before a change reaches others, at the commit or at the push: a changed type breaks unchanged
-   files. Compare the test files in the repository with those the gate runs; a file no gate runs can fail for weeks.
+5. Check the whole tree that a push would publish: a changed type breaks unchanged files. Compare the test files in the repository with those the gate runs; a file no gate runs can fail for weeks.
 6. Measure again. Report what differs, why, and what remains.

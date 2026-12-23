@@ -32,14 +32,15 @@ run = "bun standard-presets/publishing/publish.ts push"
 hide = true
 description = "What a push must pass: format, lint and types of the whole tree. Tests run in `check`, before a deploy"
 run = [
-  "mise exec -- bun install --frozen-lockfile --silent",
+  "mise exec -- bun install --frozen-lockfile",
   { tasks = ["fmt:check", "lint", "lint:changesets", "lint:no-project-names"] },
 ]
 
 ["push:release"]
 hide = true
 description = "Turn pending tool changesets into versions and changelogs, in the tree a push checks"
-run = "mise exec -- bun install --frozen-lockfile --silent && bun scripts/release-tools.ts"
+# stdout is the title alone.
+run = "mise exec -- bun install --frozen-lockfile >&2 && bun scripts/release-tools.ts"
 
 [gc]
 description = "Clean up jj objects and operations by running only jj util gc; by default, remove items older than two weeks."

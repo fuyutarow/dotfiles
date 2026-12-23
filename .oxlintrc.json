@@ -38,7 +38,6 @@
     "agents/claude/hooks/repo-retrieve.ts",
     "standard-presets/tests/fixtures",
     "standard-presets/typescript/zod.ts",
-    "agents/skills/writing-typescript/assets/consumer-repo",
     "agents/hooks/vendor",
     ".obsidian"
   ],

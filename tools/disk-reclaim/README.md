@@ -1,6 +1,5 @@
 # disk-reclaim
 
-
 Plan configured reclamation as one JSONL record per candidate. `apply` reads those records from
 stdin, revalidates each fingerprint and target safety, then acts only on selected safe records.
 The CLI registers fourteen reclaim targets. The no-argument invocation renders the same plan

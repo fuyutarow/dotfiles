@@ -1,6 +1,5 @@
 # statusline
 
-
 Package-owned statusline, ported from the former Claude implementation. The first row ends
 with the version imported from `package.json`.
 `agents/claude/settings.json` declares `statusLine.command` as `~/.bun/bin/statusline --session stdin`, this package's `bin`

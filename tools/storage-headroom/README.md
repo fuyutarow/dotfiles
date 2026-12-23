@@ -1,6 +1,5 @@
 # storage-headroom
 
-
 Read-only view of the shared storage thresholds and current filesystem headroom.
 
 ```text

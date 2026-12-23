@@ -14,7 +14,6 @@ repo-retrieve
 secrets-push
 serena-foreground
 smart-open
-spec
 statusline
 storage-headroom
 sui-keystore-merge

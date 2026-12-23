@@ -136,7 +136,7 @@ if (import.meta.main) {
 
   const echoState = echo === undefined ? undefined : echoText(echo);
   if (argv.flags.status)
-    await Bun.write(Bun.stdout, `${statusLine(terminal, native, echoState)}\n`);
+    process.stdout.write(`${statusLine(terminal, native, echoState)}\n`);
   // One stderr line per route, only when none delivered; a partial failure is --status's to name.
   if (!terminal.ok && !native.ok) {
     process.stderr.write(`smart-copy: terminal: ${terminal.reason}\n`);

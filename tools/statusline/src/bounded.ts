@@ -75,9 +75,11 @@ export function failWhy(
 // performance.now(): monotonic, immune to a clock step, and defined on a bun without Temporal
 // (the floor check at the bottom must still get to print its message).
 export const RENDER_BUDGET_MS = 4000;
-export let RENDER_T0 = performance.now();
+let renderStartedAt = performance.now();
+/** performance.now() at the start of this render. */
+export const renderStart = (): number => renderStartedAt;
 export function resetRenderBudget(): void {
-  RENDER_T0 = performance.now();
+  renderStartedAt = performance.now();
 }
 export interface ExecFailure {
   why: string; // the n/a reason, from failWhy
@@ -165,7 +167,7 @@ export function execAsyncRenderBounded(
   ownBoundMs: number,
   env?: NodeJS.ProcessEnv,
 ): Promise<Result<string, ExecFailure>> {
-  const left = RENDER_BUDGET_MS - (performance.now() - RENDER_T0);
+  const left = RENDER_BUDGET_MS - (performance.now() - renderStart());
   if (left <= 0)
     return Promise.resolve(
       Result.err({

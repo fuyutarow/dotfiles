@@ -46,6 +46,9 @@ export const TEST_GLOBS = [
 ] as const;
 
 const DEFAULT_TIMEOUT_S = 900;
+// One test's limit. Units run side by side, so a test that spawns jj or bun a few times passes 5 s
+// (Bun's default) on a loaded host without being stuck; the unit's own limit ends a real hang.
+const TEST_TIMEOUT_MS = 60_000;
 const MAX_JOBS = 64;
 const OUTPUT_TAIL_CHARS = 65_536;
 const OUTPUT_TAIL_LINES = 200;
@@ -306,15 +309,24 @@ export async function runUnit(
 ): Promise<Outcome> {
   const started = performance.now();
   const signal = AbortSignal.timeout(timeoutMs);
-  const child = Bun.spawn([process.execPath, "test", `./${unit}`], {
-    cwd: root,
-    env: { ...process.env, TZ: "UTC" },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    signal,
-    killSignal: "SIGKILL",
-  });
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      "test",
+      "--timeout",
+      String(TEST_TIMEOUT_MS),
+      `./${unit}`,
+    ],
+    {
+      cwd: root,
+      env: { ...process.env, TZ: "UTC" },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      signal,
+      killSignal: "SIGKILL",
+    },
+  );
   running.add(child);
   const out = tail(child.stdout);
   const err = tail(child.stderr);

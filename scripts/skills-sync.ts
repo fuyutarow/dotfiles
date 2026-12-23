@@ -1,14 +1,7 @@
 // Copy in-house skills to Claude Code and Codex, retire the local plugin, and reconcile declared vendors.
 // Upstream and Claude copies are staged in throwaway HOMEs; only verified results reach the live HOME.
 
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import {
   access,
   cp,
@@ -345,7 +338,6 @@ async function syncInHouseClaude(
   home: string,
   root: string,
   names: readonly string[],
-  cliVersion: string,
   dryRun: boolean,
   prepared: PreparedSkills = resolve(root, "agents/skills"),
 ): Promise<string | undefined> {
@@ -363,68 +355,18 @@ async function syncInHouseClaude(
     for (const name of names.toSorted())
       print(
         install.includes(name)
-          ? `[dry-run] would copy-install Claude skill ${name}: bunx --bun --yes skills@${cliVersion} add ${source} --skill ${name} -g -a claude-code --copy -y`
+          ? `[dry-run] would copy Claude skill ${name} from ${join(source, name)}`
           : `[dry-run] would keep current Claude copy ${name}`,
       );
     return undefined;
   }
   if (install.length === 0) return undefined;
 
-  const stageHome = mkdtempSync(join(tmpdir(), "skills-sync-claude-home-"));
-  using _stage = {
-    [Symbol.dispose]: () => {
-      rmSync(stageHome, { recursive: true, force: true });
-    },
-  };
-  mkdirSync(join(stageHome, ".agents"), { recursive: true });
-  mkdirSync(join(stageHome, ".claude/skills"), { recursive: true });
-  const result = await runPinnedSkillsCommand(
-    cliVersion,
-    [
-      "add",
-      source,
-      ...install.toSorted().flatMap((name) => ["--skill", name]),
-      "-g",
-      "-a",
-      "claude-code",
-      "--copy",
-      "-y",
-    ],
-    stageHome,
-    root,
-  );
-  if (result.timedOut || result.exitCode !== 0)
-    return `skills add for Claude ${result.timedOut ? "timed out" : `exited ${result.exitCode}`}`;
-
-  const invalid = install.filter((name) => {
-    const target = resolve(stageHome, ".claude/skills", name);
-    const info = Result.try({
-      try: () => ((path: string) => lstatSync(path))(target),
-      catch: (e: unknown) => e,
-    });
-    return (
-      info.isErr() ||
-      info.value.isSymbolicLink() ||
-      !info.value.isDirectory() ||
-      readFileSync(resolve(target, "SKILL.md"), "utf8") !==
-        readFileSync(resolve(source, name, "SKILL.md"), "utf8")
-    );
-  });
-  if (invalid.length > 0)
-    return `skills CLI did not stage matching Claude copies: ${invalid.join(", ")}`;
-
-  for (const name of install)
-    await cp(
-      preparedSkill(prepared, name),
-      resolve(stageHome, ".claude/skills", name),
-      { recursive: true },
-    );
-
   const skillsRoot = resolve(home, ".claude/skills");
   const installError = await installPreparedSkills(
     skillsRoot,
     install,
-    resolve(stageHome, ".claude/skills"),
+    prepared,
   );
   if (installError !== undefined) return installError;
 
@@ -864,7 +806,6 @@ async function main(): Promise<void> {
         home,
         dotfiles,
         inHouseNames,
-        declaration.value.cli_version,
         true,
       );
       if (claudeError !== undefined) {
@@ -1005,19 +946,7 @@ async function main(): Promise<void> {
     const stale = [...(await previousInHouseNames(home, dotfiles))].filter(
       (name) => !inHouseSet.has(name) && !names.includes(name),
     );
-    const claudeError = await syncInHouseClaude(
-      home,
-      dotfiles,
-      inHouseNames,
-      declaration.value.cli_version,
-      false,
-      prepared,
-    );
-    if (claudeError !== undefined) {
-      fail(`FATAL: ${claudeError}`);
-      process.exitCode = 1;
-      return;
-    }
+    // The Codex copy goes through the skills CLI, which can fail; nothing is replaced until it succeeds.
     const codexError = await syncInHouseCodex(
       home,
       dotfiles,
@@ -1030,6 +959,18 @@ async function main(): Promise<void> {
     );
     if (codexError !== undefined) {
       fail(`FATAL: ${codexError}`);
+      process.exitCode = 1;
+      return;
+    }
+    const claudeError = await syncInHouseClaude(
+      home,
+      dotfiles,
+      inHouseNames,
+      false,
+      prepared,
+    );
+    if (claudeError !== undefined) {
+      fail(`FATAL: ${claudeError}`);
       process.exitCode = 1;
       return;
     }

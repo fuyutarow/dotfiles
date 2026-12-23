@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { scanCache } from "#src/lib/scan-cache.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 
-declare var self: Worker;
+declare const self: Worker;
 
 type ScanNode = {
   path: string;

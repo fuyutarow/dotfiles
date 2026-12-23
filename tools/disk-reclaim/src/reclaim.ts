@@ -131,14 +131,14 @@ const usageExit = (code: number) => {
 const durationMs = (value: string | undefined): number | undefined => {
   if (value === undefined) return undefined;
   const parsed = /^(\d+(?:\.\d+)?)(ms|s|m|h)$/u.exec(value);
-  if (parsed === null) return NaN;
+  if (parsed === null) return Number.NaN;
   const scale: Record<string, number> = {
     ms: 1,
     s: 1000,
     m: 60_000,
     h: 3_600_000,
   };
-  return Number(parsed[1]) * (scale[parsed[2] ?? ""] ?? NaN);
+  return Number(parsed[1]) * (scale[parsed[2] ?? ""] ?? Number.NaN);
 };
 const common = { strictFlags: true };
 const planFlags = {
@@ -692,8 +692,15 @@ export async function main(
         targetName: "delete",
         reportProgress: f.noProgress
           ? undefined
-          : (_target, _root, entries, bytes, done, phase = "scan", total) => {
-              reporter.report("delete", phase, entries, bytes, done, total);
+          : (_target, _root, entries, bytes, done, phase, total) => {
+              reporter.report(
+                "delete",
+                phase ?? "scan",
+                entries,
+                bytes,
+                done,
+                total,
+              );
             },
       },
       diagnostics: (_summary, failures) => {

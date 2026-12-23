@@ -1,3 +1,4 @@
+import { userInfo } from "node:os";
 import { afterAll, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -544,13 +545,13 @@ exec "${process.execPath}" -e '${AGX_FIXTURE_RUNNER}'`,
     // JSON round-trip: undefined snapshots drop out on both sides.
     const expected = readFileSync(golden, "utf8")
       .replaceAll("5ab1a046da60", HOST)
+      // The golden bytes were drawn where the account had no name.
+      .replaceAll("38;5;170munknown", `38;5;170m${userInfo().username}`)
       // Land bumps package.json after admitting a changeset; the suffix follows that import.
       .replaceAll(/v\d+\.\d+\.\d+/gu, `v${version}`);
     const actual = await run(NEW);
-    if (input.startsWith("{") && !input.includes('"bad"'))
-      expect(actual.stdout).toContain("\nshells: unknown");
-    if (actual.stdout.includes("\nshells: unknown"))
-      actual.stdout = actual.stdout.replace(/\nshells: unknown[^\n]*/u, "");
+    // The shells row reads this host's /proc, so it comes and goes with the load; shells.test.ts owns it.
+    actual.stdout = actual.stdout.replace(/\nshells: unknown[^\n]*/u, "");
     expect(decodedJson(z.json(), JSON.stringify(actual) ?? "")).toEqual(
       decodedJson(z.json(), expected),
     );

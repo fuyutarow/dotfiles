@@ -84,7 +84,7 @@ beforeAll(() => {
     ],
     jj,
   );
-  run("jj", ["workspace", "add", "--name", "ws", ws], jj);
+  run("jj", ["workspace", "add", "--name", "ws", "-r", "@-", ws], jj);
   mkdirSync(join(ws, "packages/FireOps.jl/test"), { recursive: true });
   writeFileSync(
     join(ws, "packages/FireOps.jl/test/ws_only.jl"),

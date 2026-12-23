@@ -55,9 +55,8 @@ import {
   planReport,
   writePlanJsonl,
 } from "#src/index-plan.ts";
+import { gitHead, asError } from "#src/git-head.ts";
 
-const asError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error));
 const pathAccessible = (path: string) =>
   Result.tryPromise({ try: () => access(path), catch: asError });
 
@@ -191,7 +190,6 @@ const WATERMARK_BASENAME = "INDEXED_AT";
 const INDEX_REQUEST_BASENAME = "INDEX_REQUEST.json";
 const AUTO_REINDEX_STAMP_BASENAME = "AUTO_REINDEX_AT";
 const AUTO_REINDEX_LOCK_BASENAME = "AUTO_REINDEX.lock";
-const INDEX_ATTEMPTS = 3;
 const INDEX_POLL_MS = 1_000;
 const INDEX_STALL_MS = 600_000;
 const AUTO_REINDEX_WINDOW_MS = 120_000;
@@ -821,50 +819,6 @@ async function hasIndexArtifacts(
   return Result.ok(false);
 }
 
-// null means "no usable HEAD" (not a git repo, or an unborn branch with zero commits) -- a real,
-// if rare, project state, not an error condition.
-//
-// An earlier version of this gate treated a null HEAD as unverifiable and warned-and-proceeded on
-// the SEARCH side: it printed a warning to stderr and then fell through to ccc search anyway, so
-// the served answer still came out as `RESULT: PASS` on stdout with exit 0 -- byte-for-byte
-// indistinguishable, to any caller reading only stdout+exit code, from a genuinely verified
-// answer. Reproduced live: a non-git ccc project was indexed once, its indexed file was then
-// rewritten without reindexing, and the stale content still came back as PASS. The tension that
-// motivated that design was real -- refusing outright would break every non-git or
-// pre-first-commit ccc project, forever, since a HEAD-based watermark can never be written for a
-// project that structurally has no HEAD -- but "serve unverified results with a warning" was the
-// wrong resolution to it.
-//
-// The actual resolution: null is not unverifiable, it is a DIFFERENT value HEAD can take, and it
-// is `index` -- not the read side -- who can observe and record it, at the moment it runs. `index`
-// writes `head: null` into the watermark only after it has observed its own `ccc index` child
-// process actually exit 0 (see runIndexWrapper); the read side then compares `watermark.head` to
-// `currentHead` exactly as it always has, with no special case, because `null === null` already
-// means "still no git, nothing changed" and any other combination already means "drift,
-// re-index". A pre-existing project that has never run `index` under this scheme -- which, on day
-// one, is every project on the machine -- has no watermark at all yet, and gets the same answer
-// any unindexed project gets: NO_INDEX (exit 3), never a silent pass. One `repo-retrieve index`
-// closes that gap permanently, including for a project that never has and never will have a git
-// HEAD.
-export async function gitHead(
-  project: string,
-): Promise<Result<string | null, Error>> {
-  const git = requireExecutable("git");
-  if (git.isErr()) return Result.err(git.error);
-  const child = await Result.tryPromise({
-    try: () =>
-      runChildCaptured(
-        [git.value, "--no-optional-locks", "-C", project, "rev-parse", "HEAD"],
-        10_000,
-        false,
-      ),
-    catch: asError,
-  });
-  return child.map((result) =>
-    result.exitCode === 0 ? result.stdout.trim() : null,
-  );
-}
-
 async function isWorkingTreeDirty(
   project: string,
 ): Promise<Result<boolean, Error>> {
@@ -1120,58 +1074,39 @@ async function reindexCertified(
   );
   const cccVersion = version.exitCode === 0 ? version.stdout.trim() : "unknown";
   const basisBefore = await captureBasisRecord(project, cccVersion);
-  let head: string | null = null;
-  let certified = false;
-  for (
-    let indexAttempt = 1;
-    indexAttempt <= INDEX_ATTEMPTS && !certified;
-    indexAttempt++
-  ) {
-    const headBeforeResult = await gitHead(project);
-    if (headBeforeResult.isErr()) return Result.err(headBeforeResult.error);
-    const headBefore = headBeforeResult.value;
-    if (expectedHead !== undefined && headBefore !== expectedHead) {
-      process.stderr.write(
-        `FATAL: HEAD changed since detached index request (${headLabel(expectedHead)} -> ${headLabel(headBefore)}); index is stale\n`,
-      );
-      return Result.ok({ code: 2, head: null });
-    }
-
-    process.stderr.write(`ROUTE: index -> ccc index project=${project}\n`);
-    const child = await Result.tryPromise({
-      try: () => runChildToStderr([ccc, "index"], timeoutMs, project),
-      catch: asError,
-    });
-    if (child.isErr()) return Result.err(child.error);
-    const { exitCode, cause } = child.value;
-    if (exitCode !== 0) {
-      process.stderr.write(
-        `FATAL: ccc index failed (exit ${exitCode}); ${cause}; watermark left unchanged\n`,
-      );
-      return Result.ok({ code: exitCode, head: null });
-    }
-
-    const headAfterResult = await gitHead(project);
-    if (headAfterResult.isErr()) return Result.err(headAfterResult.error);
-    const headAfter = headAfterResult.value;
-    head = headBefore;
-    if (headBefore !== headAfter) {
-      process.stderr.write(
-        `NOTE: HEAD moved during 'ccc index' (${headLabel(headBefore)} -> ${headLabel(headAfter)}); recording the scan-start watermark\n`,
-      );
-    }
-    certified = true;
-    break;
-  }
-  if (!certified) {
+  const headBeforeResult = await gitHead(project);
+  if (headBeforeResult.isErr()) return Result.err(headBeforeResult.error);
+  const headBefore = headBeforeResult.value;
+  if (expectedHead !== undefined && headBefore !== expectedHead) {
     process.stderr.write(
-      `FATAL: HEAD moved during 'ccc index' on all ${INDEX_ATTEMPTS} attempts through in-scope ` +
-        "(or undecidable) changes, so no scan can be honestly certified against a single HEAD. " +
-        "Watermark left unwritten -- re-run 'repo-retrieve index' once commits to indexed paths " +
-        "pause\n",
+      `FATAL: HEAD changed since detached index request (${headLabel(expectedHead)} -> ${headLabel(headBefore)}); index is stale\n`,
     );
     return Result.ok({ code: 2, head: null });
   }
+
+  process.stderr.write(`ROUTE: index -> ccc index project=${project}\n`);
+  const child = await Result.tryPromise({
+    try: () => runChildToStderr([ccc, "index"], timeoutMs, project),
+    catch: asError,
+  });
+  if (child.isErr()) return Result.err(child.error);
+  const { exitCode, cause } = child.value;
+  if (exitCode !== 0) {
+    process.stderr.write(
+      `FATAL: ccc index failed (exit ${exitCode}); ${cause}; watermark left unchanged\n`,
+    );
+    return Result.ok({ code: exitCode, head: null });
+  }
+
+  const headAfterResult = await gitHead(project);
+  if (headAfterResult.isErr()) return Result.err(headAfterResult.error);
+  const headAfter = headAfterResult.value;
+  if (headBefore !== headAfter) {
+    process.stderr.write(
+      `NOTE: HEAD moved during 'ccc index' (${headLabel(headBefore)} -> ${headLabel(headAfter)}); recording the scan-start watermark\n`,
+    );
+  }
+  const head = headBefore;
 
   // `ccc index` exits 0 only after the daemon's build for this request completes (its client
   // streams progress until the final IndexResponse), so that exit certifies the scan. Waiting

@@ -817,7 +817,7 @@ async function main(): Promise<void> {
 // Guarded so the test file can import judge/parseKv/toMntPath without this script reaching for
 // ssh on import — the house pattern (reclaim-clean.ts, reclaim-toolchains.ts).
 if (import.meta.main) {
-  await main().catch((err) => {
+  await main().catch((err: unknown) => {
     consola.error(`FATAL: ${err instanceof Error ? err.message : String(err)}`);
     process.exitCode = 1;
   });

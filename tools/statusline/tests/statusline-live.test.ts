@@ -66,8 +66,8 @@ function captureTimeout(
     await writeFile(bytesPath, Buffer.concat(chunks));
     const index = homes.indexOf(home);
     if (index !== -1) homes.splice(index, 1);
-    console.error(
-      `PTY timeout diagnostics: ${path}; raw bytes: ${bytesPath}\n${report}`,
+    process.stderr.write(
+      `PTY timeout diagnostics: ${path}; raw bytes: ${bytesPath}\n${report}\n`,
     );
   };
 }

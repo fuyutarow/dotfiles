@@ -84,7 +84,7 @@ if (command === "index") {
   if (process.env["FAKE_CCC_HANG"] === "1") {
     // Never resolves — proves the caller's AbortSignal.timeout is what ends this, not a
     // hand-rolled setTimeout in the fixture.
-    await new Promise(() => {});
+    await Bun.sleep(60_000);
   }
 
   const dbDir = resolveDbDir(cwd);

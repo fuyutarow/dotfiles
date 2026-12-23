@@ -21,12 +21,12 @@ function source(mode = "read"): IdentityIo {
           (mode === "missing-after" && brackets === 2)
         )
           return new Promise<string>((_resolve, reject) => {
-            reject(Object.assign(new Error(), { code: "ENOENT" }));
+            reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
           });
       }
       if (!self && mode === "permission")
         return new Promise<string>((_resolve, reject) => {
-          reject(Object.assign(new Error(), { code: "EACCES" }));
+          reject(Object.assign(new Error("EACCES"), { code: "EACCES" }));
         });
       if (!self && mode === "limit") return "x".repeat(4097);
       if (path.endsWith("stat"))

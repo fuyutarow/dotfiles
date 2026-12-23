@@ -1,72 +1,29 @@
 #!/usr/bin/env bun
-import {
-  readdir,
-  readFile,
-  readlink,
-  rename,
-  unlink,
-  writeFile,
-} from "node:fs/promises";
+import { readdir, rename, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
-import { z, jsonOf } from "@dotfiles/shared/src/zod.ts";
-import cliPackage from "#root/package.json" with { type: "json" };
+import { z } from "@dotfiles/shared/src/zod.ts";
+import cliPackage from "#root/package.json";
 import { produceMac } from "#src/macos.ts";
+import {
+  sessionId,
+  type Proc,
+  type Vendor,
+  rss,
+  type Options,
+  nvidia,
+  optional,
+  read,
+  vendorOf,
+  runStarts,
+  type Row,
+  workers,
+  runsWithDispatcher,
+} from "#src/agents.ts";
 
 const WINDOW = 2000;
-const uuid = z.uuid();
-const rowSchema = z.object({
-  id: z.string().optional(),
-  started_at: z.string().nullable().optional(),
-  dispatcher_session: z.string().nullable(),
-  lease: z
-    .object({
-      unit: z.string().nullable().optional(),
-      pid: z.number().nullable().optional(),
-    })
-    .nullable()
-    .optional(),
-});
-export type Row = z.infer<typeof rowSchema>;
 
-/** Each running run with its dispatcher session, for readers that count workers by session id. */
-export function runsWithDispatcher(rows: readonly Row[]) {
-  const dispatcher = new Map(
-    rows.map((row) => [row.id, row.dispatcher_session]),
-  );
-  return runStarts(rows).map((started) => ({
-    id: started.id,
-    started_at: started.started_at,
-    dispatcher_session: dispatcher.get(started.id) ?? null,
-  }));
-}
-
-/** Each run's id and start, so a reader can tell how long it has been running. */
-export function runStarts(
-  rows: readonly Row[],
-): { id: string; started_at: string }[] {
-  return rows.flatMap((row) =>
-    row.id === undefined ||
-    row.started_at === null ||
-    row.started_at === undefined
-      ? []
-      : [{ id: row.id, started_at: row.started_at }],
-  );
-}
-type Vendor = "claude" | "codex";
-type Proc = {
-  pid: number;
-  parent: number;
-  ticks: number;
-  start: string;
-  name: string;
-  args: string[];
-  vendor?: Vendor;
-  unit?: string;
-  group: string;
-  rss?: number;
-};
 type Sample = {
   processes: Map<number, Proc>;
   host: number;
@@ -75,23 +32,7 @@ type Sample = {
   units: Map<string, number>;
   unitPaths: Map<string, string>;
 };
-export type Options = {
-  proc: string;
-  cgroup: string;
-  home: string;
-  hz: number;
-  now: () => string;
-  sleep: (ms: number) => Promise<void>;
-  agx: string;
-  timeout: number;
-  nvidia: string;
-  nvidiaTimeout: number;
-  platform?: string;
-  ps?: string;
-  vmstat?: string;
-  sysctl?: string;
-  lsof?: string;
-};
+
 const defaults = (): Options => ({
   proc: "/proc",
   cgroup: "/sys/fs/cgroup",
@@ -104,22 +45,7 @@ const defaults = (): Options => ({
   nvidia: "nvidia-smi",
   nvidiaTimeout: 5000,
 });
-const read = (path: string) => readFile(path, "utf8");
-const optional = (path: string) => read(path).catch(() => "");
-export function vendorOf(args: string[]): Vendor | undefined {
-  // Claude Code's background sessions rewrite argv[0] to "claude bg-spare": judge its first word.
-  const first = basename((args[0] ?? "").split(" ")[0] ?? "");
-  const executable = /^(node|bun)$/u.test(first)
-    ? basename(args[1] ?? "")
-    : first;
-  if (/^(claude|claude-code)(\.js)?$/u.test(executable)) return "claude";
-  // Sessions the Claude Code daemon starts run the versioned binary itself
-  // (~/.local/share/claude/versions/2.1.353 --session-id <id> …); its basename is the version.
-  if (/\/claude\/versions\/[^/]+$/u.test((args[0] ?? "").split(" ")[0] ?? ""))
-    return "claude";
-  if (/^(codex|codex-cli)(\.js)?$/u.test(executable)) return "codex";
-  return undefined;
-}
+
 async function sample(options: Options, rows: Row[]): Promise<Sample | null> {
   const [stat, names] = await Promise.all([
     read(join(options.proc, "stat")),
@@ -226,32 +152,7 @@ async function sample(options: Options, rows: Row[]): Promise<Sample | null> {
     unitPaths: groups,
   };
 }
-async function nvidia(options: Options, query: "compute" | "host") {
-  return Promise.try(async () => {
-    const args =
-      query === "compute"
-        ? [
-            "--query-compute-apps=pid,used_memory",
-            "--format=csv,noheader,nounits",
-          ]
-        : [
-            "--query-gpu=memory.used,memory.total",
-            "--format=csv,noheader,nounits",
-          ];
-    const child = Bun.spawn({
-      cmd: [options.nvidia, ...args],
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: options.nvidiaTimeout,
-    });
-    const [out, , code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    return code === 0 ? out : null;
-  }).catch(() => null);
-}
+
 function parseGpu(raw: string | null) {
   if (raw === null) return null;
   const values = new Map<number, number>();
@@ -291,11 +192,7 @@ function parseHostGpu(raw: string | null) {
     total: rows.reduce((sum, row) => sum + (row[1] ?? 0), 0) * 1048576,
   };
 }
-async function rss(options: Options, proc: Proc) {
-  const raw = await optional(join(options.proc, String(proc.pid), "status"));
-  const match = /^VmRSS:\s+(\d+)\s+kB$/mu.exec(raw);
-  return match?.[1] === undefined ? 0 : Number(match[1]) * 1024;
-}
+
 function hostMemory(raw: string) {
   const total = /^MemTotal:\s+(\d+)\s+kB$/mu.exec(raw)?.[1];
   const available = /^MemAvailable:\s+(\d+)\s+kB$/mu.exec(raw)?.[1];
@@ -313,84 +210,7 @@ function hostMemory(raw: string) {
     ram_total_bytes: totalKb * 1024,
   };
 }
-export const claudeFile = jsonOf(z.object({ sessionId: uuid }));
-export function codexResumeId(args: string[]): string | undefined {
-  const offset = /^(node|bun)$/u.test(basename(args[0] ?? "")) ? 2 : 1;
-  if (args[offset] !== "resume") return undefined;
-  const id = args[offset + 1];
-  return uuid.safeParse(id).success ? id : undefined;
-}
-const rolloutMeta = jsonOf(
-  z.object({
-    type: z.literal("session_meta"),
-    payload: z.object({ id: uuid.optional(), session_id: uuid.optional() }),
-  }),
-);
-export async function descriptorId(
-  target: string,
-  vendor: Vendor | undefined,
-): Promise<string | undefined> {
-  if (!target.endsWith(".jsonl")) return undefined;
-  if (vendor === "claude") {
-    const id = basename(target, ".jsonl");
-    return uuid.safeParse(id).success && target.includes("/.claude/projects/")
-      ? id
-      : undefined;
-  }
-  if (!basename(target).startsWith("rollout-")) return undefined;
-  const line = (await optional(target)).split("\n")[0] ?? "";
-  const parsed = rolloutMeta.safeParse(line);
-  if (!parsed.success) return undefined;
-  return parsed.data.payload.id ?? parsed.data.payload.session_id;
-}
-async function sessionId(
-  proc: Proc,
-  options: Options,
-): Promise<string | undefined> {
-  if (proc.vendor === "claude") {
-    // A daemon-started session names its own id on the command line. It wins over open .jsonl
-    // descriptors, which include the transcript it resumed from (a different session's id).
-    const flag = proc.args.indexOf("--session-id");
-    const named = uuid.safeParse(flag === -1 ? undefined : proc.args[flag + 1]);
-    if (named.success) return named.data;
-    const raw = await optional(
-      join(options.home, ".claude", "sessions", `${proc.pid}.json`),
-    );
-    const parsed = claudeFile.safeParse(raw);
-    if (parsed.success) return parsed.data.sessionId;
-  }
-  const fd = join(options.proc, String(proc.pid), "fd");
-  const names = await readdir(fd).catch(() => []);
-  const ids = new Set<string>();
-  for (const name of names) {
-    const target = await readlink(join(fd, name)).catch(() => "");
-    const id = await descriptorId(target, proc.vendor);
-    if (id !== undefined) ids.add(id);
-  }
-  if (ids.size > 0) return ids.size === 1 ? [...ids][0] : undefined;
-  return proc.vendor === "codex" ? codexResumeId(proc.args) : undefined;
-}
-export async function workers(options: Options): Promise<Row[] | null> {
-  return Promise.try(async () => {
-    const child = Bun.spawn({
-      cmd: [options.agx, "worker", "ls", "--json", "--running"],
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: options.timeout,
-    });
-    const [out, , code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    if (code !== 0) return null;
-    const parsed = jsonOf(
-      z.union([z.array(rowSchema), z.object({ runs: z.array(rowSchema) })]),
-    ).safeParse(out);
-    if (!parsed.success) return null;
-    return Array.isArray(parsed.data) ? parsed.data : parsed.data.runs;
-  }).catch(() => null);
-}
+
 export async function produce(options: Options) {
   if (options.platform === "darwin") return produceMac(options);
   const rows = await workers(options);

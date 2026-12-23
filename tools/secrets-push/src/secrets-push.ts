@@ -160,7 +160,7 @@ async function readSource(
     bytes = fnoxValue(result.bytes);
   } else if (source === undefined) {
     const file = Bun.file(
-      spec.path.replace(/^~(?=\/)/u, Bun.env["HOME"] ?? "~"),
+      spec.path.replace(/^~(?=\/)/u, process.env["HOME"] ?? "~"),
     );
     if (!(await file.exists()))
       return `source file for ${spec.name} does not exist`;

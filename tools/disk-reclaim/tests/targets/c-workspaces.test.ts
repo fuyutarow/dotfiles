@@ -3,7 +3,8 @@ import {
   afterEach,
   describe,
   expect,
-  test as bunTest,
+  setDefaultTimeout,
+  test,
 } from "bun:test";
 import assert from "node:assert/strict";
 import {
@@ -29,13 +30,7 @@ import { directoryProtection, removeTree } from "#src/lib/remove-tree.ts";
 type Recovery = NonNullable<ReceiptAction["recovery"]>;
 // Each case runs several real jj children, each bounded at twenty seconds by World.
 // Keep the case bounded without applying a five-second budget to the whole chain.
-const test = (
-  name: string,
-  run: () => void | Promise<void>,
-  timeout = 60_000,
-) => {
-  bunTest(name, run, timeout);
-};
+setDefaultTimeout(60_000);
 // Each test owns its process fixture. The busy-cwd case adds one real child process.
 const probe = (dir: string) => {
   const w = worlds.find((world) => dir.startsWith(`${world.root}/`));

@@ -284,7 +284,7 @@ async function compileRule(
     );
   const re = await Promise.try(() => new RegExp(source, "gu")).then(
     (ok) => ok,
-    (e: Error) => e.message,
+    (e: unknown) => (e instanceof Error ? e.message : String(e)),
   );
   if (typeof re === "string") return contractError(lineNo, `bad regex: ${re}`);
   return { kind: "rule", id: `R${n}`, re, reason };

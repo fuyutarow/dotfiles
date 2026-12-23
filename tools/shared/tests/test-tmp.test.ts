@@ -67,7 +67,9 @@ test("this test process runs with its own TMPDIR under a run parent", () => {
 
 test("a test may persist state only in its own home", async () => {
   previousHome = process.env["HOME"];
-  await writeFile(join(previousHome ?? "", "hidden-state"), "fixture");
+  const state = join(previousHome ?? "", "hidden-state");
+  await writeFile(state, "fixture");
+  expect(await Bun.file(state).text()).toBe("fixture");
 });
 
 test("the next test has a fresh home and child processes inherit its paths", async () => {

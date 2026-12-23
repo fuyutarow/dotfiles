@@ -10,7 +10,7 @@ import {
   workers,
   type Options,
   type Row,
-} from "#src/agent-cpu.ts";
+} from "#src/agents.ts";
 
 type Process = {
   pid: number;

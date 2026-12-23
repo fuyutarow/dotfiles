@@ -236,7 +236,7 @@ async function main(audit: DecisionAudit): Promise<number> {
       ? undefined
       : withoutToolInputs(response, selection?.toolInputs ?? []);
   const hasResponseText = responseText !== undefined && responseText !== "";
-  let text = "";
+  let text: string;
   if (response === "") {
     text = response;
   } else if (hasResponseText) {

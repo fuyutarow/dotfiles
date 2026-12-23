@@ -70,7 +70,16 @@ describe("tracked-files.ts", () => {
     expect(
       (
         await run(
-          ["jj", "workspace", "add", "--name", "secondary", secondary],
+          [
+            "jj",
+            "workspace",
+            "add",
+            "--name",
+            "secondary",
+            "-r",
+            "@-",
+            secondary,
+          ],
           root,
         )
       ).code,
@@ -99,7 +108,16 @@ describe("tracked-files.ts", () => {
     expect(
       (
         await run(
-          ["jj", "workspace", "add", "--name", "secondary", secondary],
+          [
+            "jj",
+            "workspace",
+            "add",
+            "--name",
+            "secondary",
+            "-r",
+            "@-",
+            secondary,
+          ],
           root,
         )
       ).code,

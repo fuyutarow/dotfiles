@@ -49,7 +49,7 @@ function zshHead(home: string): Part[] {
   writeFileSync(join(zdot, ".zshenv"), "");
   writeFileSync(
     join(zdot, ".zshrc"),
-    `source ${JSON.stringify(join(REPO, "zsh", "zshrc"))}\n`,
+    `source ${JSON.stringify(join(REPO, "config/zsh/zshrc"))}\n`,
   );
   const r = Bun.spawnSync(
     [

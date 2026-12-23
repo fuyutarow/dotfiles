@@ -132,9 +132,8 @@ function deletion(
       const blocked =
         r.exit === 2 && r.out.includes("process usage is unknown");
       if (blocked)
-        console.log(
-          "BLOCKED removal by spec-required unreadable-process refusal: " +
-            name,
+        process.stdout.write(
+          `BLOCKED removal by spec-required unreadable-process refusal: ${name}\n`,
         );
       expect(r.exit, r.out + r.err).toBe(refusal || blocked ? 2 : 0);
       expect(existsSync(target)).toBe(refusal || blocked);
@@ -447,4 +446,3 @@ wsTest("§3.3 conflicted @ is KEEP", "KEEP", (f, w) => {
     ),
   ).not.toBe("");
 });
-test.skip("Deletion primitive: concurrent creation during deletion (no deterministic CLI synchronization; unreadable process gate blocks deletion on this host)", () => {});

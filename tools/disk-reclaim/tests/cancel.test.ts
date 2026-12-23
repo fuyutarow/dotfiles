@@ -64,7 +64,7 @@ test("SIGINT exits the real plan CLI and reaps its child during a slow scan", as
   expect(nowMs() - started).toBeLessThan(2000);
   const stderr = await new Response(proc.stderr).text();
   expect(stderr).toContain("cancelled during scan");
-  expect(() => process.kill(childPid, 0)).toThrow();
+  expect(() => process.kill(childPid, 0)).toThrow("ESRCH");
 }, 10_000);
 
 test("SIGTERM exits the real plan CLI with 143 and reaps its child", async () => {
@@ -83,7 +83,7 @@ test("SIGTERM exits the real plan CLI with 143 and reaps its child", async () =>
     Bun.sleep(1900).then(() => null),
   ]);
   expect(code).toBe(143);
-  expect(() => process.kill(childPid, 0)).toThrow();
+  expect(() => process.kill(childPid, 0)).toThrow("ESRCH");
   const stderr = await new Response(proc.stderr).text();
   expect(stderr).toContain("cancelled during scan");
 }, 10_000);

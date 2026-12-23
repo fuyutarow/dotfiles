@@ -7,6 +7,11 @@
     "skill-check": "src/skill-check.ts"
   },
   "dependencies": {
+    "@dotfiles/hooks": "workspace:*",
+    "@dotfiles/shared": "workspace:*",
     "cleye": "2.6.0"
+  },
+  "imports": {
+    "#root/*": "./*"
   }
 }

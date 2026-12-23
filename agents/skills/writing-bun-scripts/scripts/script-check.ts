@@ -878,7 +878,7 @@ async function main(): Promise<void> {
   );
 }
 
-await main().catch((error) => {
+await main().catch((error: unknown) => {
   process.stderr.write(
     `FATAL: ${error instanceof Error ? error.message : String(error)}\n`,
   );

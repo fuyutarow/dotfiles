@@ -6,7 +6,7 @@
 // permission to hand-parse process.argv. An env var needs no parser.
 //
 // A THIRD copy of the same cache-and-fetch logic already in tools/statusline/src/identity.ts's
-// agentName() and hooks/herdr-tab-name.ts's agentName() — deliberately not imported from
+// agentName() — deliberately not imported from
 // either: both are already shipped/tested and this file has a different call shape (one sync
 // input, no retry loop — /quote is a manual one-shot invocation, so paying the plain
 // ~0.5-0.75s `claude agents --json` cost on an outright cache miss is fine, no race to guard
@@ -60,7 +60,7 @@ function buildEntries(
     // exactOptionalPropertyTypes: omit `name` entirely when absent rather than
     // assigning an explicit `undefined` into the optional slot (JSON.stringify would
     // drop it either way). name-then-at keeps the on-disk key order this file has
-    // always written (herdr-tab-name.ts likewise), so a refactor leaves no byte-diff.
+    // always written, so a refactor leaves no byte-diff.
     next[a.sessionId] =
       a.name !== undefined ? { name: a.name, at: now } : { at: now };
   }

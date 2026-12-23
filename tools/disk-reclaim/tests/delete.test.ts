@@ -477,8 +477,6 @@ test("another uid is refused while sibling entries are removed and delete exits 
   });
 });
 
-test.skip("nested mount boundary (requires mount capability unavailable in the tmp-dir test harness)", () => {});
-
 test("refuses a target with a same-uid child process cwd inside it", async () => {
   const f = fixture();
   const target = join(f.path, "busy");

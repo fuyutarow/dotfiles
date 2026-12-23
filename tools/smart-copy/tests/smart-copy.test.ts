@@ -265,7 +265,7 @@ describe("native tools", () => {
     );
     expect(r.ms).toBeLessThan(10_000);
     const pid = Number((await readFile(pidFile, "utf8")).trim());
-    expect(() => process.kill(pid, 0)).toThrow();
+    expect(() => process.kill(pid, 0)).toThrow("ESRCH");
   });
 });
 

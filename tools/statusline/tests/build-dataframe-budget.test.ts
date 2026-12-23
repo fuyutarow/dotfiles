@@ -70,7 +70,7 @@ describe("buildDataframe source budgets", () => {
     expect(gitStarted).toBe(true);
     expect([...timers.values()]).toEqual([40]);
     now = 40;
-    for (const callback of timers.keys()) callback();
+    for (const fire of timers.keys()) fire();
     const dataframe = await pending;
     const text = render(dataframe).replaceAll(
       new RegExp(`${ESC}\\[[0-9;]*m`, "gu"),

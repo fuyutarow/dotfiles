@@ -87,7 +87,8 @@ async function runCase(
     return Result.ok(undefined);
   }
   const rank = answer.cards.findIndex((d) => c.truth.includes(d.name)) + 1;
-  const t = (tally[lang] ??= { n: 0, top1: 0, top3: 0, top10: 0 });
+  tally[lang] ??= { n: 0, top1: 0, top3: 0, top10: 0 };
+  const t = tally[lang];
   t.n += 1;
   if (rank === 1) t.top1 += 1;
   if (rank >= 1 && rank <= 3) t.top3 += 1;

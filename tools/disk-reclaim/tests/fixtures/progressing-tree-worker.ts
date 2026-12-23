@@ -1,4 +1,5 @@
-declare var self: Worker;
+export {};
+declare const self: Worker;
 self.addEventListener("message", () => {
   let entries = 0;
   const timer = setInterval(() => {

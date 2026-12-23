@@ -34,7 +34,92 @@
     "agents/hooks/vendor",
     ".obsidian"
   ],
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "node", "import", "promise"],
   "rules": {
+    // The rules below are on in coralbase too. Each names a failure; the tree has no finding of them (2026-12-23).
+    "eslint/default-param-last": "error",
+    "eslint/guard-for-in": "error",
+    "eslint/no-console": "error",
+    "eslint/no-empty": "error",
+    "eslint/no-multi-assign": "error",
+    "eslint/no-new-func": "error",
+    "eslint/no-proto": "error",
+    "eslint/no-regex-spaces": "error",
+    "eslint/no-return-assign": "error",
+    "eslint/no-sequences": "error",
+    "eslint/no-unreachable-loop": "error",
+    "eslint/no-useless-assignment": "error",
+    "eslint/no-var": "error",
+    "bun:test/expect-expect": ["error", { "assertFunctionNames": ["expect", "expect*", "check*", "bunTest", "restartThrice"] }],
+    "bun:test/no-commented-out-tests": "error",
+    "bun:test/no-disabled-tests": "error",
+    "bun:test/no-done-callback": "error",
+    "bun:test/no-focused-tests": "error",
+    "bun:test/prefer-spy-on": "error",
+    "bun:test/require-to-throw-message": "error",
+    "bun:test/valid-describe-callback": "error",
+    "bun:test/valid-expect": "error",
+    "bun:test/valid-expect-in-promise": "error",
+    "import/default": "error",
+    "import/export": "error",
+    "import/named": "error",
+    "import/namespace": "error",
+    "import/no-absolute-path": "error",
+    "import/no-commonjs": "error",
+    "import/no-cycle": "error",
+    "import/no-dynamic-require": "error",
+    "import/no-mutable-exports": "error",
+    "import/no-named-as-default": "error",
+    "import/no-self-import": "error",
+    "import/unambiguous": "error",
+    "node/callback-return": "error",
+    "node/handle-callback-err": "error",
+    "node/no-new-require": "error",
+    "node/no-path-concat": "error",
+    "oxc/no-barrel-file": "error",
+    "promise/catch-or-return": ["error",{"allowThen":true}],
+    "promise/no-callback-in-promise": "error",
+    "promise/no-multiple-resolved": "error",
+    "promise/no-new-statics": "error",
+    "promise/no-promise-in-callback": "error",
+    "promise/no-return-in-finally": "error",
+    "promise/spec-only": "error",
+    "promise/valid-params": "error",
+    "typescript/consistent-type-assertions": ["error",{"assertionStyle":"never"}],
+    "typescript/consistent-type-exports": "error",
+    "typescript/no-empty-object-type": ["error",{"allowInterfaces":"with-single-extends"}],
+    "typescript/no-non-null-asserted-nullish-coalescing": "error",
+    "typescript/no-require-imports": "error",
+    "typescript/no-var-requires": "error",
+    "typescript/prefer-reduce-type-parameter": "error",
+    "typescript/use-unknown-in-catch-callback-variable": "error",
+    "unicorn/error-message": "error",
+    "unicorn/no-useless-error-capture-stack-trace": "error",
+    "unicorn/no-useless-iterator-to-array": "error",
+    "unicorn/prefer-modern-math-apis": "error",
+    "unicorn/prefer-module": "error",
+    "unicorn/prefer-number-properties": "error",
+    "unicorn/prefer-structured-clone": "error",
+    "eslint/no-restricted-properties": ["error", { "object": "Bun", "property": "env", "message": "Read process.env: one name for the environment." }],
+    // On in coralbase, off here, with the reason.
+    // 63 hits. A count of imports names no failure.
+    "import/max-dependencies": "off",
+    // 2 hits, both modules imported for what they do on load.
+    "import/no-unassigned-import": "off",
+    // 18 hits, all then(onDone, onFailed) used for its effect; nothing reads the value.
+    "promise/always-return": "off",
+    // 542 hits. Guards a Cloudflare Worker's startup limit; nothing here is a Worker.
+    "node/no-top-level-await": "off",
+    // 1079 hits. Hooks and CLIs read the environment they are started with; there is no server config module to guard.
+    "node/no-process-env": "off",
+    // 1409 hits. Prevents a throw before the promise exists; throw itself is banned here.
+    "typescript/promise-function-async": "off",
+    // 4 hits, all entry shims whose job is to load the rest at start.
+    "bun/no-eager-dynamic-import": "off",
+    // 45 hits, all shell text (`${HOME}`) that must reach the shell unexpanded.
+    "eslint/no-template-curly-in-string": "off",
+    // 54 hits, all reads of Cleye's positional tuple `argv._[n]`; there is no enum in this repo.
+    "typescript/no-unsafe-enum-assignment": "off",
     "dotfiles-js/no-restricted-syntax": [
       "error",
       {
@@ -84,6 +169,19 @@
     ]
   },
   "overrides": [
+    {
+      // Obsidian loads its plugins, and only them, as CommonJS.
+      "files": ["config/obsidian/local-plugins/**", "config/obsidian/doc-view.test.ts", "config/obsidian/obsidian.d.ts"],
+      "rules": {
+        "import/no-commonjs": "off",
+        "import/unambiguous": "off",
+        "unicorn/prefer-module": "off",
+        "typescript/no-require-imports": "off",
+        "typescript/no-var-requires": "off",
+        "typescript/use-unknown-in-catch-callback-variable": "off",
+        "eslint/no-console": "off"
+      }
+    },
     {
       // The TypeScript preset is copied flat into a consumer's .oxlint/ (preset sync), where no
       // dotfiles package or alias exists; its files reach their siblings by relative path.

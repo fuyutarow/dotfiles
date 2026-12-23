@@ -195,7 +195,7 @@ async function main(): Promise<void> {
   const result = await declareRentedCodexHost({
     home,
     rented: parsed.flags.rented ?? false,
-    hostname: Bun.env["HOSTNAME"] ?? "unknown",
+    hostname: process.env["HOSTNAME"] ?? "unknown",
     date: Temporal.Now.plainDateISO().toString(),
     probes: hostDeclarationProbes(),
     say: (line) => {

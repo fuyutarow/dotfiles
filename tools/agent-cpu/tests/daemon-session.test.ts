@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { runsWithDispatcher, vendorOf } from "#src/agent-cpu.ts";
+import { runsWithDispatcher, vendorOf } from "#src/agents.ts";
 
 test("a session the Claude Code daemon starts runs the versioned binary and is still claude", () => {
   expect(

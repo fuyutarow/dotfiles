@@ -85,8 +85,7 @@ export async function ultracodeConfiguredAsync(): Promise<boolean | undefined> {
 // A miss keeps 30s for the reason it always had: caught live 2026-08-28, restarting a session
 // with `claude -c` can race `claude agents --json`'s own self-registration, so the very first
 // lookup right after a restart can miss even though the session is real — 30s lets the next
-// render self-heal instead of showing nothing for up to 5 minutes. (herdr-tab-name.ts
-// additionally retries within its own SessionStart firing, since it gets no next render.)
+// render self-heal instead of showing nothing for up to 5 minutes.
 //
 // TTL only bounds staleness for a pane that actually RE-RENDERS. A pane blocked on a
 // long-running subagent (Task tool work) may not redraw its statusline for the whole duration,

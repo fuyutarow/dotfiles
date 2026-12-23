@@ -1,4 +1,5 @@
-declare var self: Worker;
+export {};
+declare const self: Worker;
 self.addEventListener("message", () => {
   // Heartbeats with unchanged counters are not progress.
   setInterval(() => {

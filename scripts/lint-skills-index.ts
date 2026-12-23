@@ -5,7 +5,7 @@
 // into a worktree view so an uncommitted declaration or removal is still checkable before review.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import consola from "consola";
+import { consola } from "consola";
 import {
   jjCandidate,
   jjContent,

@@ -1,7 +1,6 @@
 import { access as accessPath } from "node:fs/promises";
 
 import { $ } from "bun";
-import {} from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 

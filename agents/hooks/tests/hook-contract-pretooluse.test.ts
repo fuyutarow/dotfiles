@@ -105,7 +105,7 @@ const cases = [
   },
 ];
 
-function check(
+function expectDenied(
   name: string,
   claude: boolean,
   command: string,
@@ -130,12 +130,18 @@ function check(
 test.each(cases)(
   "$name Bash adapter contract",
   ({ name, claude, command, reason, background }) => {
-    check(name, claude, command, reason, background);
+    expectDenied(name, claude, command, reason, background);
   },
 );
 
 test("one payload produces independent supervised and background-waits denials", () => {
   const command = "nohup ./job.sh &";
-  check("supervised-execution", true, command, "run_in_background", true);
-  check("background-waits", true, command, "drop the `&`", true);
+  expectDenied(
+    "supervised-execution",
+    true,
+    command,
+    "run_in_background",
+    true,
+  );
+  expectDenied("background-waits", true, command, "drop the `&`", true);
 });

@@ -11,7 +11,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { produce, run, vendorOf, type Options } from "#src/agent-cpu.ts";
+import { produce, run } from "#src/agent-cpu.ts";
+import { vendorOf, type Options } from "#src/agents.ts";
 import { deployMacStatusline } from "@dotfiles/scripts/link-dots.ts";
 
 const id = "12345678-1234-4234-8234-123456789abc";

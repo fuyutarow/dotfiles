@@ -1,8 +1,12 @@
 #!/usr/bin/env bun
 import { access, readdir } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
-import { cli } from "cleye";
+import { cli as cleyeCli } from "cleye";
+import { standardCli } from "@dotfiles/shared/src/cli.ts";
+import pkg from "#root/package.json" with { type: "json" };
 import { jsonText, z } from "@dotfiles/hooks/zod.ts";
+
+const cli = standardCli(cleyeCli, pkg, () => process.argv.slice(2));
 
 const BudgetSchema = z.object({ maxListingChars: z.unknown() });
 
@@ -431,7 +435,8 @@ async function reportListingBudget(
 async function main(): Promise<void> {
   const parsed = cli(
     {
-      name: "skill-check.ts",
+      name: "skill-check",
+      version: pkg.version,
       parameters: ["[directories...]"],
       strictFlags: true,
 
@@ -463,7 +468,7 @@ async function main(): Promise<void> {
   process.exit(failures === 0 ? 0 : 1);
 }
 
-await main().catch((error) => {
+await main().catch((error: unknown) => {
   process.stderr.write(
     `FATAL: ${error instanceof Error ? error.message : String(error)}\n`,
   );

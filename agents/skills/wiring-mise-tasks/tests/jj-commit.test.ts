@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -18,6 +18,8 @@ import {
   type JjPrecommit,
 } from "#scripts/jj-precommit.ts";
 
+// Each case builds real jj repositories and runs the gated commit in them.
+setDefaultTimeout(60_000);
 const SCRIPT = resolve(import.meta.dir, "../scripts/jj-commit.ts");
 const dirs: string[] = [];
 afterAll(() => {

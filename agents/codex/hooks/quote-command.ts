@@ -183,7 +183,7 @@ function downloadCommand(file: string): string | null {
   const connection = process.env["SSH_CONNECTION"]?.trim().split(/\s+/u);
   const host = connection?.[2];
   const port = connection?.[3];
-  let target = "";
+  let target: string;
   if (explicitTarget) target = configured;
   else if (host !== undefined && host !== "")
     target = `${userInfo().username}@${host}`;

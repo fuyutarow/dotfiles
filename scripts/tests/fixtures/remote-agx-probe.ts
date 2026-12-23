@@ -22,3 +22,5 @@ if (mode === "pass") {
   process.stderr.write("unknown fixture mode\n");
   process.exitCode = 2;
 }
+
+export {};

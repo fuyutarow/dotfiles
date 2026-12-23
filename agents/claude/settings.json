@@ -79,11 +79,6 @@
             "type": "command",
             "command": "HOOK_SLUG=dotfiles:claude-task-continuity sh ~/.claude/hooks/run.sh task-continuity.ts",
             "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:herdr-tab-name sh ~/.claude/hooks/run.sh herdr-tab-name.ts",
-            "timeout": 10
           }
         ]
       },

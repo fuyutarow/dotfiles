@@ -158,11 +158,6 @@ script = "claude/hooks/record-bash-duration.ts"
 commands = ["sh ~/.claude/hooks/run.sh record-bash-duration.ts"]
 
 [[vendor_hook]]
-slug = "herdr-tab-name"
-script = "claude/hooks/herdr-tab-name.ts"
-commands = ["sh ~/.claude/hooks/run.sh herdr-tab-name.ts"]
-
-[[vendor_hook]]
 slug = "claude-goal-kernel"
 script = "claude/hooks/goal-kernel.ts"
 commands = [

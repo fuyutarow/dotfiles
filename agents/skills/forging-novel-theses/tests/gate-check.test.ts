@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test as bunTest } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,13 +9,7 @@ const temporaryDirectories: string[] = [];
 const pendingWrites: Promise<void>[] = [];
 const recoveryRule =
   "ONE targeted regeneration in an unoccupied legitimate cell; then COVERAGE GAP";
-const test = (
-  name: string,
-  callback: () => Promise<void>,
-  timeout = 30_000,
-): void => {
-  bunTest(name, callback, timeout);
-};
+setDefaultTimeout(30_000);
 
 type RunResult = Readonly<{
   exitCode: number;

@@ -44,31 +44,31 @@ const HAS_CPU = HAS_PROC || IS_MAC;
 const HANG = "exec /bin/sleep 8";
 
 describe("repository root markers", () => {
-  test("an empty .git directory is not a root", () => {
+  test("an empty .git directory is not a root", async () => {
     const root = mkdtempSync(join(tmpdir(), "statusline-empty-git-"));
     mkdirSync(join(root, ".git"));
-    expect(repositoryRoot(root)).resolves.toBeUndefined();
+    expect(await repositoryRoot(root)).toBeUndefined();
   });
 
-  test("a .git directory with HEAD is a root", () => {
+  test("a .git directory with HEAD is a root", async () => {
     const root = mkdtempSync(join(tmpdir(), "statusline-valid-git-"));
     mkdirSync(join(root, ".git"));
     writeFileSync(join(root, ".git", "HEAD"), "ref: refs/heads/main\n");
-    expect(repositoryRoot(root)).resolves.toBe(root);
+    expect(await repositoryRoot(root)).toBe(root);
   });
 
-  test("a .git file and a colocated jj workspace resolve as roots", () => {
+  test("a .git file and a colocated jj workspace resolve as roots", async () => {
     const gitFileRoot = mkdtempSync(join(tmpdir(), "statusline-gitfile-"));
     writeFileSync(
       join(gitFileRoot, ".git"),
       "gitdir: ../repo/.git/worktrees/x\n",
     );
-    expect(repositoryRoot(gitFileRoot)).resolves.toBe(gitFileRoot);
+    expect(await repositoryRoot(gitFileRoot)).toBe(gitFileRoot);
 
     const jjRoot = mkdtempSync(join(tmpdir(), "statusline-jj-"));
     mkdirSync(join(jjRoot, ".jj"));
     writeFileSync(join(jjRoot, ".git"), "gitdir: ../repo/.git/worktrees/x\n");
-    expect(repositoryRoot(jjRoot)).resolves.toBe(jjRoot);
+    expect(await repositoryRoot(jjRoot)).toBe(jjRoot);
   });
 
   test(

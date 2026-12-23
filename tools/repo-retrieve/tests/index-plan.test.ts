@@ -1096,7 +1096,14 @@ test("invalid allowance paths and limits fail through production config before e
     if (result.isErr())
       expect(result.error.message).toContain("invalid rr.toml");
   }
-  for (const cap of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, Infinity, NaN]) {
+  for (const cap of [
+    0,
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+    Infinity,
+    Number.NaN,
+  ]) {
     const config = allowanceConfig("spec.md", cap)
       .replace("Infinity", "inf")
       .replace("NaN", "nan");

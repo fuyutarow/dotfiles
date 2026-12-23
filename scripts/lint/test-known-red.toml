@@ -20,11 +20,6 @@ since = "2026-11-20"
 reason = "red before any gate ran tests; under diagnosis"
 
 [[unit]]
-path = "scripts/tests/ccc-db-location.test.ts"
-since = "2026-11-20"
-reason = "red before any gate ran tests; under diagnosis"
-
-[[unit]]
 path = "scripts/tests/import-boundary.test.ts"
 since = "2026-11-20"
 reason = "red before any gate ran tests; under diagnosis"
@@ -41,15 +36,5 @@ reason = "red before any gate ran tests; under diagnosis"
 
 [[unit]]
 path = "scripts/tests/consumer-gate.test.ts"
-since = "2026-11-20"
-reason = "red before any gate ran tests; under diagnosis"
-
-[[unit]]
-path = "tools/disk-reclaim/tests"
-since = "2026-11-20"
-reason = "red before any gate ran tests; under diagnosis"
-
-[[unit]]
-path = "tools/repo-retrieve/tests"
 since = "2026-11-20"
 reason = "red before any gate ran tests; under diagnosis"

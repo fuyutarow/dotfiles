@@ -11,3 +11,5 @@ if (process.env["FAKE_UV_FAIL"] === "1") {
 }
 process.stdout.write("fake uv: installed cocoindex-code[full]\n");
 process.exit(0);
+
+export {};

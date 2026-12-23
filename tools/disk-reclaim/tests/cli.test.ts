@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, expect, test as bunTest } from "bun:test";
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import {
   existsSync,
   chmodSync,
@@ -25,13 +25,7 @@ import { realTmpdir } from "#tests/fixtures/temp.ts";
 
 const script = resolve(import.meta.dir, "../src/reclaim.ts");
 // CLI cases may spawn several children; retain a bounded case budget above startup jitter.
-const test = (
-  name: string,
-  run: () => void | Promise<void>,
-  timeout = 30_000,
-) => {
-  bunTest(name, run, timeout);
-};
+setDefaultTimeout(30_000);
 const dirs: string[] = [];
 function fixture() {
   const dir = tempRoot("reclaim-cli-");

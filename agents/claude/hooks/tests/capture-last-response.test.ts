@@ -68,10 +68,11 @@ describe("capture-last-response", () => {
       z.object({ decision: z.string(), reason: z.string() }),
       parseJson(quote.stdout),
     );
-    expect(output.reason).toContain(
+    // The reply names the size of what it copied: the final answer, not the blocked draft.
+    const size = Buffer.byteLength(
       "Stop hook が表示した日本語の最終返信です。",
     );
-    expect(output.reason).not.toContain("English draft blocked by Stop");
+    expect(output.reason).toContain(`| ${size}B |`);
   });
 
   test("a new turn appends even after a prior retry", () => {

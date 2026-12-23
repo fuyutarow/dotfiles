@@ -1,6 +1,7 @@
 // Shared, non-executing path resolution for coordinator reads. Unknown expansions retain their
 // spelling: only an explicit coordinator-location prefix can exempt them from repository search.
 import { realpathSync, statSync } from "node:fs";
+import { Result } from "#src/result.ts";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { ShellCommand } from "#src/shell-syntax.ts";
@@ -13,11 +14,19 @@ export function insidePath(path: string, root: string): boolean {
   );
 }
 
+/** A word of a command is not always a path: an expanded $PATH is longer than any file name and stat
+ * throws ENAMETOOLONG for it, which crashed the hooks on `echo "$PATH" | …`. It names no file. */
+const namesFile = (path: string): boolean =>
+  Result.try({
+    try: () => statSync(path, { throwIfNoEntry: false }) !== undefined,
+    catch: (error: unknown) => error,
+  }).unwrapOr(false);
+
 /** Resolve existing ancestors as well as existing files, so symlinks cannot hide repo targets. */
 export function physicalPath(path: string): string {
   let parent = resolve(path);
   const suffix: string[] = [];
-  while (statSync(parent, { throwIfNoEntry: false }) === undefined) {
+  while (!namesFile(parent)) {
     const next = dirname(parent);
     if (next === parent) return resolve(path);
     suffix.unshift(relative(next, parent));

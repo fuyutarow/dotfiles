@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test as bunTest } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   mkdir,
   mkdtemp,
@@ -20,13 +20,7 @@ const DISABLE_COMMENT = ["// eslint", "disable\n"].join("-");
 // These fixtures exercise multiple real jj snapshots and gate subprocesses. Match the
 // suite's 30s integration guard so scheduling load cannot kill a valid child at 12s.
 const SLOW_JJ_FIXTURE_TIMEOUT_MS = 30_000;
-function test(
-  name: string,
-  body: () => void | Promise<void>,
-  timeout = SLOW_JJ_FIXTURE_TIMEOUT_MS,
-): void {
-  bunTest(name, body, timeout);
-}
+setDefaultTimeout(SLOW_JJ_FIXTURE_TIMEOUT_MS);
 const dirs: string[] = [];
 afterAll(async () => {
   for (const dir of dirs) await rm(dir, { recursive: true, force: true });

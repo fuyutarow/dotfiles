@@ -45,8 +45,19 @@ describe("lint-ts-no-disable.ts", () => {
     expect(run(["jj", "git", "init", "--colocate", root], root).code).toBe(0);
     expect(run(["jj", "new", "-m", "disable lint fixture"], root).code).toBe(0);
     expect(
-      run(["jj", "workspace", "add", "--name", "secondary", secondary], root)
-        .code,
+      run(
+        [
+          "jj",
+          "workspace",
+          "add",
+          "--name",
+          "secondary",
+          "-r",
+          "@-",
+          secondary,
+        ],
+        root,
+      ).code,
     ).toBe(0);
 
     expect(run(["bun", SCRIPT], root).code).toBe(0);

@@ -26,14 +26,10 @@ export type CodexThread = {
 async function firstLine(path: string): Promise<string | undefined> {
   const input = createReadStream(path, "utf8");
   const lines = createInterface({ input });
-  for await (const line of lines) {
-    lines.close();
-    input.destroy();
-    return line;
-  }
+  const first = await lines[Symbol.asyncIterator]().next();
   lines.close();
   input.destroy();
-  return undefined;
+  return first.done === true ? undefined : first.value;
 }
 
 async function readThread(path: string): Promise<CodexThread | undefined> {

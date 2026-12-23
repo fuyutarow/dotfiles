@@ -40,7 +40,7 @@ export function requestedBytes(input: string | undefined): number | null {
   const unit = parsed.data.match(/[A-Za-z]+$/u)?.[0];
   const bytes =
     Number(parsed.data.replace(/[A-Za-z]+$/u, "").trim()) *
-    (units.get(unit ?? "") ?? NaN);
+    (units.get(unit ?? "") ?? Number.NaN);
   return Number.isFinite(bytes) && bytes > 0 ? Math.ceil(bytes) : null;
 }
 

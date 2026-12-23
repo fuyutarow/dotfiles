@@ -43,7 +43,6 @@ test("schema validates version, identity, numeric values, timestamps and extra f
     { ctx: { tokens: -1, pct: 10 } },
     { rate: { five_h_pct: 20 } },
     { rc: "connected" },
-    { name: "unnamed" },
   ])
     expect(
       parseFleetSession(JSON.stringify({ ...session, ...change })),

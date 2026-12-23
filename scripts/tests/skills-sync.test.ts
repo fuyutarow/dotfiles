@@ -326,13 +326,10 @@ describe("skills:sync", () => {
       .trim()
       .split("\n")
       .map((line) => line.split("\t"));
-    expect(calls).toHaveLength(4); // Claude copy + Codex copy + upstream comparison + vendor install
+    expect(calls).toHaveLength(3); // Codex copy + upstream comparison + vendor install
     const localInstall = calls.find(
       (row) => row[2] === "add" && row[3] === join(dotfiles, "agents/skills"),
     );
-    expect(
-      localInstall?.[0]?.startsWith(join(tmpdir(), "skills-sync-claude-home-")),
-    ).toBe(true);
     expect(localInstall?.[1]).toBe(dotfiles);
     expect(localInstall?.[4]).toBe("house-skill");
     expect(
@@ -350,7 +347,6 @@ describe("skills:sync", () => {
       ).length,
     ).toBe(2);
     const args = readFileSync(`${marker}.args`, "utf8");
-    expect(args).toContain("-a\tclaude-code");
     expect(args).toContain("--agent\tcodex");
     expect(args).toContain("--copy");
     expect(args).toContain("-g");
@@ -376,7 +372,7 @@ describe("skills:sync", () => {
       "house-skill",
     ]);
     const calls = readFileSync(marker, "utf8").trim().split("\n");
-    expect(calls).toHaveLength(3); // Claude copy + Codex copy + upstream comparison
+    expect(calls).toHaveLength(2); // Codex copy + upstream comparison
     expect(
       calls.some((line) =>
         line.startsWith(join(tmpdir(), "skills-sync-codex-home-")),
@@ -451,10 +447,7 @@ describe("skills:sync", () => {
     const skillsAfterFirst = readFileSync(`${marker}.args`, "utf8")
       .trim()
       .split("\n");
-    expect(skillsAfterFirst).toHaveLength(2);
-    expect(
-      skillsAfterFirst.some((line) => line.includes("-a\tclaude-code")),
-    ).toBe(true);
+    expect(skillsAfterFirst).toHaveLength(1);
     expect(
       skillsAfterFirst.some((line) => line.includes("--agent\tcodex")),
     ).toBe(true);
@@ -473,7 +466,7 @@ describe("skills:sync", () => {
     ).not.toContain("uninstall");
     expect(
       readFileSync(`${marker}.args`, "utf8").trim().split("\n"),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     cleanup(dotfiles, home, personal);
   });
 
@@ -532,7 +525,7 @@ describe("skills:sync", () => {
     cleanup(dotfiles, home);
   });
 
-  test("partial Claude install failure preserves every existing in-house copy", () => {
+  test("a failed skills CLI run preserves every existing in-house copy", () => {
     const dotfiles = makeDotfiles([], ["alpha", "beta"]);
     const home = makeHome({
       version: 3,
@@ -560,7 +553,7 @@ describe("skills:sync", () => {
     const marker = join(home, "cli-calls.log");
     const result = run(dotfiles, home, marker, false, false, true);
     expect(result.code).toBe(1);
-    expect(result.out).toContain("skills add for Claude exited 17");
+    expect(result.out).toContain("skills add for Codex exited 17");
     expect(
       readFileSync(join(home, ".claude/skills/alpha/SKILL.md"), "utf8"),
     ).toBe(oldAlpha);
@@ -608,7 +601,7 @@ describe("skills:sync", () => {
       "[dry-run] would uninstall dotfiles@dotfiles from every installed scope",
     );
     expect(result.out).toContain(
-      `[dry-run] would copy-install Claude skill house-skill: bunx --bun --yes skills@1.5.22 add ${join(dotfiles, "agents/skills")} --skill house-skill -g -a claude-code --copy -y`,
+      `[dry-run] would copy Claude skill house-skill from ${join(dotfiles, "agents/skills/house-skill")}`,
     );
     expect(result.out).toContain(
       "[dry-run] would compare and reconcile third-party skills from vendor/repo: alpha",

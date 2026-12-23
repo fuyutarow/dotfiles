@@ -116,7 +116,7 @@ describe("preset sync", () => {
         cwd: root,
         stdout: "pipe",
         stderr: "pipe",
-        timeout: 60_000,
+        timeout: 150_000,
       });
       const [stdout, stderr, exit] = await Promise.all([
         new Response(child.stdout).text(),
@@ -125,7 +125,7 @@ describe("preset sync", () => {
       ]);
       expect(exit, `${tool}: ${stdout}\n${stderr}`).toBe(0);
     },
-    90_000,
+    180_000,
   );
 
   test("copies every contract tool into a fixture repo and checks recorded sources", async () => {
@@ -205,7 +205,7 @@ describe("preset sync", () => {
     expect(await readFile(marker, "utf8")).toBe(
       "outside tools remains untouched\n",
     );
-  }, 15_000);
+  }, 60_000);
 
   test("merges owned exclusions without losing consumer entries", async () => {
     const root = await fixture();

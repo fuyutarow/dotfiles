@@ -264,7 +264,7 @@ export function createCccIndexDbTarget(
         const unknownOpenPaths = open?.unknown ?? [];
         const fresh = touchedAt !== undefined && touchedAt >= cutoff;
         let verdict: Candidate["verdict"] = "RECLAIM";
-        let reason = "older than deregistered-index TTL";
+        let reason: string;
         if (measurementError !== undefined) {
           verdict = "ASK";
           reason = measurementError;

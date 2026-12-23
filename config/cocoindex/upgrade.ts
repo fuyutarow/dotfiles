@@ -6,6 +6,10 @@ import { $ } from "bun";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+const say = (line: string): void => {
+  process.stdout.write(`${line}\n`);
+};
+
 const TOOL = "cocoindex-code";
 const PYTHON = join(homedir(), ".local/share/uv/tools", TOOL, "bin/python");
 // config/cocoindex/ccc_gpu_only.py replaces this method; a version without it would silently
@@ -38,11 +42,11 @@ async function indexing(): Promise<boolean> {
 async function main(): Promise<number> {
   const before = await installedVersion();
   if (before === undefined) {
-    console.log("ccc is not installed here; nothing to upgrade");
+    say("ccc is not installed here; nothing to upgrade");
     return 0;
   }
   if (await indexing()) {
-    console.log(
+    say(
       `ccc ${before}: a project is indexing, so the upgrade waits for the next run ` +
         "(`ccc daemon status` lists no [indexing] project when it can go)",
     );
@@ -52,20 +56,20 @@ async function main(): Promise<number> {
   if (upgrade.exitCode !== 0) return 1;
   const after = await installedVersion();
   if (after === before) {
-    console.log(`ccc ${before} is current`);
+    say(`ccc ${before} is current`);
     return 0;
   }
   const failure = await verified();
   if (failure !== undefined) {
-    console.error(
-      `ccc ${after} failed verification (${failure}); rolling back to ${before}`,
+    process.stderr.write(
+      `ccc ${after} failed verification (${failure}); rolling back to ${before}\n`,
     );
     await $`uv tool install --force ${`${TOOL}[full]==${before}`}`.nothrow();
     return 1;
   }
-  console.log(`ccc ${before} -> ${after}; patched entry points verified`);
+  say(`ccc ${before} -> ${after}; patched entry points verified`);
   await $`systemctl --user restart ccc-daemon`.nothrow();
-  console.log("ccc: daemon restarted on the new version");
+  say("ccc: daemon restarted on the new version");
   return 0;
 }
 

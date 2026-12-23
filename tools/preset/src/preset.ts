@@ -205,7 +205,7 @@ const failure = <T>(error: unknown): Outcome<T> => ({
 const fsResult = <T>(fn: () => T | Promise<T>): Promise<Outcome<T>> =>
   Promise.try(fn).then(
     (value): Outcome<T> => success(value),
-    (error): Outcome<T> => failure(error),
+    (error: unknown): Outcome<T> => failure(error),
   );
 const inside = (root: string, path: string) => {
   const rel = relative(root, path);
@@ -217,9 +217,16 @@ const inside = (root: string, path: string) => {
 
 function rendered(bytes: Buffer, mapping: FileMapping, commit: string): Buffer {
   let text = bytes.toString("utf8");
-  text = text.replaceAll("../../../hooks/zod.ts", "../support/zod.ts");
+  // A consumer has neither this repo's workspaces nor its `#` imports: name the copied file beside it.
+  // The two climbing forms are how sources recorded before the aliases spelled the same imports.
+  text = text
+    .replaceAll(/from "#(scripts|tests)\//gu, 'from "../$1/')
+    .replaceAll("@dotfiles/hooks/zod.ts", "../support/zod.ts")
+    .replaceAll("../../../hooks/zod.ts", "../support/zod.ts");
   if (mapping[1] === "support/zod.ts")
-    text = text.replace("../../../agents/hooks/vendor/deps.js", "./deps.js");
+    text = text
+      .replace("@dotfiles/hooks/vendor/deps.js", "./deps.js")
+      .replace("../../../agents/hooks/vendor/deps.js", "./deps.js");
   const header = marker(commit, mapping[0]);
   if (mapping[1].endsWith(".json")) return Buffer.from(text);
   if (mapping[1].endsWith(".md"))

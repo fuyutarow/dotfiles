@@ -30,29 +30,6 @@ import { runHook } from "#hooks/tests/helpers.ts";
 // starts through the worker tool, so every one of these calls is denied with its entry points and the roster
 // table. The roster itself loads strictly: an unknown key — including the retired `enabled`
 // switch — rejects the load, and the hook then fails closed.
-// Captured from the hook and production roster; use_for values are normalized below
-// because the installed agx may omit that optional field.
-const PRODUCTION_DENIAL =
-  '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[dotfiles:dispatch-contract] the Agent tool dispatches nothing — every worker starts with `agx worker run <ticket>` or `agx-worker run <ticket>`. Dispatch with `agx worker dispatch <ticket>` or `agx-worker dispatch <ticket>`. For durable runs use `systemd-run --user --unit=agt_<slug> --collect -- agx worker dispatch …`; continue with `agx worker run <ticket> --continue <run>` or `agx-worker run <ticket> --continue <run>`.\\nRoster (agx worker roster --json):\\n| id | route | AA | TB4 | SciCode | $in/cache/out | cost | use for |\\n| --- | --- | --: | --: | --: | --- | --: | --- |\\n| `luna-low` | codex | 22 | – | – | $0.10/$0.01/$0.50 | 1x | – |\\n| `luna-medium` | codex | 30 | 2.5 | 50.9 | $0.10/$0.01/$0.50 | 1x | – |\\n| `luna-high` | codex | 33 | 4.5 | 50.3 | $0.10/$0.01/$0.50 | 1x | – |\\n| `luna-xhigh` | codex | 35 | 8.1 | 51.7 | $0.10/$0.01/$0.50 | 1x | – |\\n| `luna-max` | codex | 38 | 12.6 | 54.6 | $0.10/$0.01/$0.50 | 1x | – |\\n| `terra-low` | codex | 36 | 15.2 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-terra-vs-gpt-6-astra)) | 52.4 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-terra-vs-gpt-6-astra)) | $1/$0.05/$5 | 10x | – |\\n| `terra-medium` | codex | 41 | 32.3 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-terra-vs-gpt-6-astra)) | 51.6 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-terra-vs-gpt-6-astra)) | $1/$0.05/$5 | 10x | – |\\n| `terra-high` | codex | 44 | 41.9 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-terra-vs-gpt-6-astra)) | 51.6 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-terra-vs-gpt-6-astra)) | $1/$0.05/$5 | 10x | – |\\n| `terra-xhigh` | codex | 45 | 46.5 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-terra-vs-gpt-6-astra)) | 53.4 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-terra-vs-gpt-6-astra)) | $1/$0.05/$5 | 10x | – |\\n| `terra-max` | codex | 48 | 55.6 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-terra-vs-gpt-6-astra)) | 55.1 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-terra-vs-gpt-6-astra)) | $1/$0.05/$5 | 10x | – |\\n| `sol-low` | codex | 42 | 30.8 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | 53.2 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | $2/$0.10/$10 | 20x | – |\\n| `sol-medium` | codex | 48 | 48 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | 53.2 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | $2/$0.10/$10 | 20x | – |\\n| `sol-high` | codex | 50 | 51.5 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | 55.8 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | $2/$0.10/$10 | 20x | – |\\n| `sol-xhigh` | codex | 51 | 54 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | 55.7 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | $2/$0.10/$10 | 20x | – |\\n| `sol-max` | codex | 52 | 56.1 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | 54.2 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | $2/$0.10/$10 | 20x | – |\\n| `astra-low` | codex | 46 | 41.9 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | 54.1 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | $10/$1/$50 | 100x | – |\\n| `astra-medium` | codex | 50 | 49.5 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | 54.2 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | $10/$1/$50 | 100x | – |\\n| `astra-high` | codex | 51 | 54 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | 55.4 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | $10/$1/$50 | 100x | – |\\n| `astra-xhigh` | codex | 52 | 59.6 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | 55.7 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | $10/$1/$50 | 100x | – |\\n| `astra-max` | codex | 53 | 59.1 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | 56.5 ([AA](https://artificialanalysis.ai/models/releases/comparisons/gpt-6-1-sol-vs-gpt-6-astra)) | $10/$1/$50 | 100x | – |\\n| `haiku-low` | claude | 29 | 12.6 ([AA](https://artificialanalysis.ai/models/releases/comparisons/claude-haiku-5-5-vs-deepseek-v4-pro)) | – | $0.10/—/$0.50 | 1x | – |\\n| `haiku-medium` | claude | 34 | 15.2 ([AA](https://artificialanalysis.ai/models/releases/comparisons/claude-haiku-5-5-vs-deepseek-v4-pro)) | 49 ([AA](https://artificialanalysis.ai/models/comparisons/claude-haiku-5-5-medium-vs-claude-haiku-5-5-xhigh)) | $0.10/—/$0.50 | 1x | – |\\n| `haiku-high` | claude | 38 | 21.7 ([AA](https://artificialanalysis.ai/models/releases/comparisons/claude-haiku-5-5-vs-deepseek-v4-pro)) | 49 ([AA](https://artificialanalysis.ai/models/comparisons/claude-haiku-5-5-high-vs-claude-haiku-5-5-medium)) | $0.10/—/$0.50 | 1x | – |\\n| `haiku-xhigh` | claude | 41 | 29.3 ([AA](https://artificialanalysis.ai/models/releases/comparisons/claude-haiku-5-5-vs-deepseek-v4-pro)) | 52 ([AA](https://artificialanalysis.ai/models/comparisons/claude-haiku-5-5-vs-claude-haiku-5-5-xhigh)) | $0.10/—/$0.50 | 1x | – |\\n| `haiku-max` | claude | 43 | 32.8 ([AA](https://artificialanalysis.ai/models/releases/comparisons/claude-haiku-5-5-vs-deepseek-v4-pro)) | 55 ([AA](https://artificialanalysis.ai/models/comparisons/claude-haiku-5-5-vs-claude-haiku-5-5-xhigh)) | $0.10/—/$0.50 | 1x | – |\\n| `sonnet-low` | claude | 36 | – | – | $2/—/$10 | 20x | – |\\n| `sonnet-medium` | claude | 41 | 29.8 | 52.9 | $2/—/$10 | 20x | – |\\n| `sonnet-high` | claude | 47 | 43.9 | 53.7 | $2/—/$10 | 20x | – |\\n| `sonnet-xhigh` | claude | 52 | – | – | $2/—/$10 | 20x | – |\\n| `sonnet-max` | claude | 56 | – | – | $2/—/$10 | 20x | – |\\n| `opus-low` | claude | 42 | – | – | $4/—/$20 | 40x | – |\\n| `opus-medium` | claude | 51 | 52.5 | 59.3 | $4/—/$20 | 40x | – |\\n| `opus-high` | claude | 54 | – | – | $4/—/$20 | 40x | – |\\n| `opus-xhigh` | claude | 56 | – | – | $4/—/$20 | 40x | – |\\n| `opus-max` | claude | 58 | – | – | $4/—/$20 | 40x | – |\\n| `fable-low` | claude | 47 | – | – | $10/—/$50 | 100x | – |\\n| `fable-medium` | claude | 49 | – | – | $10/—/$50 | 100x | – |\\n| `fable-high` | claude | 51 | – | – | $10/—/$50 | 100x | – |\\n| `fable-xhigh` | claude | 53 | – | – | $10/—/$50 | 100x | – |\\n| `fable-max` | claude | 53 | – | – | $10/—/$50 | 100x | – |"}}\n';
-const PRODUCTION_DENIAL_WITHOUT_USE_FOR: string | null = (() => {
-  const output = obj(at(parseJson(PRODUCTION_DENIAL), "hookSpecificOutput"));
-  const reason = strAt(output, "permissionDecisionReason");
-  if (output === undefined || reason === undefined) return null;
-  const projected = reason
-    .split("\n")
-    .map((line) => {
-      if (!line.startsWith("| `")) return line;
-      const separator = line.lastIndexOf(" | ");
-      return `${line.slice(0, separator + 3)}– |`;
-    })
-    .join("\n");
-  return `${JSON.stringify({
-    hookSpecificOutput: {
-      ...output,
-      permissionDecisionReason: projected,
-    },
-  })}\n`;
-})();
 const HOOK = "enforce-dispatch-contract.ts";
 const decisionOf = (stdout: string) => {
   const text = stdout.trim();
@@ -176,9 +153,9 @@ describe("enforce-dispatch-contract", () => {
       expect(d.reason).not.toMatch(
         /\bagx (?:run|dispatch|check|ls|judge|stats|roster|doctor|jev)\b/u,
       );
-      // the table names every candidate, claude rows included, with its measured numbers and cost
-      expect(d.reason).toContain("| `luna-high` | codex | 33 | 4.5 |");
-      expect(d.reason).toContain("| `sonnet-high` | claude | 47 | 43.9 |");
+      // The table names candidates of both vendors; the numbers and routes are agx's to change.
+      expect(d.reason).toMatch(/^\| `luna-high` \| codex/mu);
+      expect(d.reason).toMatch(/^\| `sonnet-high` \| claude/mu);
     },
   );
 
@@ -240,16 +217,6 @@ describe("enforce-dispatch-contract", () => {
     expect(d.decision).toBe("deny");
     expect(d.reason).toContain("invalid roster JSON");
     expect(d.reason).toContain("route");
-  });
-
-  test("production denial matches the public CLI projection fixture from any cwd", () => {
-    const result = dispatchHook("Agent", {}, { AGX_CONFIG }, scratch);
-    expect(result.code).toBe(0);
-    if (PRODUCTION_DENIAL_WITHOUT_USE_FOR === null) {
-      expect(PRODUCTION_DENIAL_WITHOUT_USE_FOR).not.toBeNull();
-      return;
-    }
-    expect(result.stdout).toBe(PRODUCTION_DENIAL_WITHOUT_USE_FOR);
   });
 
   test("unreadable roster fails closed through the CLI", () => {

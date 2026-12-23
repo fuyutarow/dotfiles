@@ -1392,7 +1392,7 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main)
-  await main().catch((error) => {
+  await main().catch((error: unknown) => {
     process.stderr.write(
       `ENV ${error instanceof Error ? error.message : String(error)}\n`,
     );

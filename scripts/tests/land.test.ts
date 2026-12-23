@@ -5,7 +5,8 @@ import {
   afterEach,
   describe,
   expect,
-  test as bunTest,
+  setDefaultTimeout,
+  test,
 } from "bun:test";
 import {
   appendFile,
@@ -59,13 +60,7 @@ afterAll(async () => {
 const LAND_FORMATTER_TEST_TIMEOUT_MS = 60_000;
 // All cases construct real JJ repositories and spawn the landing command; keep their
 // suite-load allowance consistent rather than letting a different case hit 5s each run.
-function test(
-  name: string,
-  body: () => void | Promise<void>,
-  timeout = LAND_FORMATTER_TEST_TIMEOUT_MS,
-): void {
-  bunTest(name, body, timeout);
-}
+setDefaultTimeout(LAND_FORMATTER_TEST_TIMEOUT_MS);
 describe("parseWorkspaceList marker output", () => {
   // jj 0.47.1 prints `name (current): path change-id commit-id ...` for the current workspace.
   const root = "/repo";

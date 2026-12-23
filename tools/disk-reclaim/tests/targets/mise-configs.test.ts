@@ -145,9 +145,9 @@ test("reports dead records, prunes once with --configs, and records receipt coun
   expect(
     lstatSync(liveIgnored).isSymbolicLink() || process.platform === "win32",
   ).toBe(true);
-  expect(() => lstatSync(deadConfig)).toThrow();
-  expect(() => lstatSync(deadTrusted)).toThrow();
-  expect(() => lstatSync(deadIgnored)).toThrow();
+  expect(() => lstatSync(deadConfig)).toThrow("ENOENT");
+  expect(() => lstatSync(deadTrusted)).toThrow("ENOENT");
+  expect(() => lstatSync(deadIgnored)).toThrow("ENOENT");
   const receiptAction = ReceiptAction.safeParse({
     id: candidate.id,
     path: null,

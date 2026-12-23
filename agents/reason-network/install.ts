@@ -19,7 +19,9 @@ function sha256(bytes: Uint8Array): string {
 async function upgrade(): Promise<string | undefined> {
   const present = Bun.which("reason-network");
   if (present === null) {
-    console.log("reason-network is not installed here; nothing to upgrade");
+    process.stdout.write(
+      "reason-network is not installed here; nothing to upgrade\n",
+    );
     return undefined;
   }
   const child = Bun.spawn([present, "upgrade"], {
@@ -50,7 +52,7 @@ async function main(): Promise<string | undefined> {
   if (process.argv[2] !== "install")
     return "expected install, check or upgrade";
   if (existing !== null) {
-    console.log(`Already present: ${existing}`);
+    process.stdout.write(`Already present: ${existing}\n`);
     return undefined;
   }
   const binDir = join(homedir(), ".local", "bin");
@@ -62,7 +64,7 @@ async function main(): Promise<string | undefined> {
   const archive = new Uint8Array(await response.arrayBuffer());
   if (sha256(archive) !== assetSha256)
     return "asset sha256 mismatch; not extracting";
-  console.log(`Verified asset sha256: ${assetSha256}`);
+  process.stdout.write(`Verified asset sha256: ${assetSha256}\n`);
   const tar = Bun.spawn(["tar", "-xzOf", "-", "reason-network"], {
     stdin: "pipe",
     stdout: "pipe",
@@ -80,26 +82,26 @@ async function main(): Promise<string | undefined> {
   if ((await tar.exited) !== 0) return "asset extraction failed";
   if (sha256(bytes) !== binarySha256)
     return "binary sha256 mismatch; not installing";
-  console.log(`Verified binary sha256: ${binarySha256}`);
+  process.stdout.write(`Verified binary sha256: ${binarySha256}\n`);
   await mkdir(binDir, { recursive: true });
   const target = join(binDir, "reason-network");
   await using file = await open(target, "wx", 0o755);
   await file.writeFile(bytes);
   await file.chmod(0o755);
-  console.log(`Installed ${target}`);
+  process.stdout.write(`Installed ${target}\n`);
   return undefined;
 }
 
 await Promise.try(main).then(
   (error) => {
     if (error !== undefined) {
-      console.error(`reason-network: ${error}`);
+      process.stderr.write(`reason-network: ${error}\n`);
       process.exitCode = 1;
     }
   },
   (error: unknown) => {
-    console.error(
-      `reason-network: ${error instanceof Error ? error.message : String(error)}`,
+    process.stderr.write(
+      `reason-network: ${error instanceof Error ? error.message : String(error)}\n`,
     );
     process.exitCode = 1;
   },

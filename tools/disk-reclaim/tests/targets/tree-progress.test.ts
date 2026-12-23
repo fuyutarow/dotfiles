@@ -24,7 +24,9 @@ test("worker sizing delivers intermediate counters and preserves allocated bytes
     updates.push({ entries, bytes });
   });
   expect(result).toBe(expected);
-  expect(updates.map((update) => update.entries)).toEqual([128, 256, 301]);
+  expect(updates.map((update) => update.entries)).toStrictEqual([
+    128, 256, 301,
+  ]);
   expect(updates[0]?.bytes).toBeLessThan(result);
   expect(updates.at(-1)?.bytes).toBe(result);
 });
@@ -77,7 +79,9 @@ test("aborting a tree scan terminates its worker", async () => {
     (error: unknown) => error,
   );
   expect(result).toBeInstanceOf(Error);
-  if (result instanceof Error) expect(result.message).toContain("aborted");
+  expect(result instanceof Error ? result.message : "aborted").toContain(
+    "aborted",
+  );
 });
 
 test("tree scanner stops itself when heartbeat counters do not advance", async () => {
@@ -95,7 +99,9 @@ test("tree scanner stops itself when heartbeat counters do not advance", async (
     (error: unknown) => error,
   );
   expect(result).toBeInstanceOf(Error);
-  if (result instanceof Error) expect(result.message).toContain("no progress");
+  expect(result instanceof Error ? result.message : "no progress").toContain(
+    "no progress",
+  );
   expect(performance.now() - started).toBeLessThan(1000);
 });
 

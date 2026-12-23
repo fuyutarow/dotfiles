@@ -48,8 +48,8 @@ test("apply touches only safe records present in stdin", async () => {
       return Promise.resolve({ ok: true, reason: "fixture delete" });
     },
   });
-  expect(calls).toEqual([selected]);
-  expect(receipts.map((item) => item.outcome)).toEqual(["deleted"]);
+  expect(calls).toStrictEqual([selected]);
+  expect(receipts.map((item) => item.outcome)).toStrictEqual(["deleted"]);
   expect(existsSync(selected)).toBe(false);
   expect(existsSync(absent)).toBe(true);
   rmSync(root, { recursive: true, force: true });
@@ -140,7 +140,7 @@ test("ask, deny, and keep records never reach the action", async () => {
       return Promise.resolve({ ok: true, reason: "unexpected" });
     },
   });
-  expect(calls).toEqual([]);
+  expect(calls).toStrictEqual([]);
   expect(receipts.every((item) => item.outcome === "skipped")).toBe(true);
   rmSync(root, { recursive: true, force: true });
 });
@@ -213,7 +213,7 @@ test("plan candidates become one flat record with allocation and holder facts", 
     holders: [],
     verdict: "safe",
   });
-  expect(rows[0]?.fingerprint).toEqual(await fingerprint(path));
+  expect(rows[0]?.fingerprint).toStrictEqual(await fingerprint(path));
   const ownerOnlyPlan = structuredClone(parsedPlan.data);
   const firstTarget = ownerOnlyPlan.targets[0];
   const firstCandidate = firstTarget?.candidates[0];

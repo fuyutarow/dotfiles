@@ -173,7 +173,7 @@ export const createRustTarget = (root?: () => string) =>
       const targets = [...new Set(discovered)];
       const snapshot = collectProcesses({
         procRoot: resolveProcRoot(ctx.procDir),
-        ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs ?? [],
+        ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs,
         diagnostics: (summary, details) => {
           if (ctx.reportProcessFailures !== undefined) {
             ctx.reportProcessFailures(summary, details);

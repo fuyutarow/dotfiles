@@ -129,8 +129,9 @@ export async function record(
   const workspace = join(root, "checkout");
   const temp = join(root, "tmp");
   const name = `baseline-${crypto.randomUUID()}`;
-  let registered = false;
+  const registration = { registered: false };
   const controller = new AbortController();
+  const isCancelled = (): boolean => controller.signal.aborted;
   const interrupt = () => {
     controller.abort();
   };
@@ -159,7 +160,7 @@ export async function record(
         return Result.err(
           new BaselineNotRecorded({ message: added.stderr.trim() }),
         );
-      registered = true;
+      registration.registered = true;
       if (controller.signal.aborted)
         return Result.err(
           new BaselineNotRecorded({ message: "record interrupted" }),
@@ -176,7 +177,7 @@ export async function record(
         // A nested test preload must own its scratch under this run, not an inherited test parent.
         DOTFILES_TEST_RUN_DIR: undefined,
       });
-      if (controller.signal.aborted || child.signal !== null)
+      if (isCancelled() || child.signal !== null)
         return Result.err(
           new BaselineNotRecorded({
             message: "test command was interrupted or exceeded 30 minutes",
@@ -206,7 +207,7 @@ export async function record(
     catch: (error: unknown) => error,
   });
   const workspaceExists =
-    registered ||
+    registration.registered ||
     (
       await Result.tryPromise({
         try: () => stat(join(workspace, ".jj")),

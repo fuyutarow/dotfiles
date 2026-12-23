@@ -91,7 +91,7 @@ test("undo-window candidates report paths, eligibility and shortfall without del
   await using f = await fixture();
   const path = await f.payload("young", 4096, 590_000);
   const result = await recoverGraveyard("1KiB", f.options());
-  expect(result.eligible_at).toEqual([
+  expect(result.eligible_at).toStrictEqual([
     {
       path,
       eligible_at: Temporal.Instant.fromEpochMilliseconds(
@@ -132,8 +132,8 @@ test("recover expires only payloads older than the collection age at available s
       statfs: () => ({ bavail: availableBytes, bsize: 1 }),
     }),
   );
-  expect(result.eligible_payloads).toEqual([older]);
-  expect(result.eligible_at).toEqual([
+  expect(result.eligible_payloads).toStrictEqual([older]);
+  expect(result.eligible_at).toStrictEqual([
     {
       path: younger,
       eligible_at: Temporal.Instant.fromEpochMilliseconds(
@@ -141,7 +141,7 @@ test("recover expires only payloads older than the collection age at available s
       ).toString(),
     },
   ]);
-  expect(result.deleted_payloads).toEqual([older]);
+  expect(result.deleted_payloads).toStrictEqual([older]);
   expect(existsSync(younger)).toBe(true);
   expect(existsSync(older)).toBe(false);
 });
@@ -178,15 +178,15 @@ test("recover rounds a fractional policy age up to integer milliseconds", async 
     }),
   );
 
-  expect(result.errors).toEqual([]);
-  expect(result.eligible_payloads).toEqual([older]);
-  expect(result.eligible_at).toEqual([
+  expect(result.errors).toStrictEqual([]);
+  expect(result.eligible_payloads).toStrictEqual([older]);
+  expect(result.eligible_at).toStrictEqual([
     {
       path: younger,
       eligible_at: Temporal.Instant.fromEpochMilliseconds(now + 1).toString(),
     },
   ]);
-  expect(result.deleted_payloads).toEqual([older]);
+  expect(result.deleted_payloads).toStrictEqual([older]);
   expect(existsSync(younger)).toBe(true);
   expect(existsSync(older)).toBe(false);
 });
@@ -202,7 +202,7 @@ test("recover returns an unknown outcome when the graveyard age policy is unread
   expect(result.errors.join("\n")).toContain("graveyard age policy");
   expect(result.errors.join("\n")).toContain("collection policy: cannot read");
   expect(result.errors.join("\n")).toContain(policyPath);
-  expect(result.deleted_payloads).toEqual([]);
+  expect(result.deleted_payloads).toStrictEqual([]);
   expect(existsSync(path)).toBe(true);
 });
 
@@ -263,8 +263,8 @@ test("recover waits within its work budget and proceeds when the holder releases
   await release;
   expect(performance.now() - started).toBeGreaterThanOrEqual(1_900);
   expect(lines.some((line) => line.includes("fixture-holder"))).toBe(true);
-  expect(result.deleted_payloads).toEqual([path]);
-  expect(result.errors).toEqual([]);
+  expect(result.deleted_payloads).toStrictEqual([path]);
+  expect(result.errors).toStrictEqual([]);
   expect(await hasForegroundWaiter(join(f.temp, "state"))).toBe(false);
 });
 
@@ -359,8 +359,8 @@ test("rip expiry yields its lock after one payload to a waiting recover", async 
   const [timerResult, recoverResult] = await Promise.all([timer, foreground]);
   expect(waiterRegistered).toBe(true);
   expect(timerResult.exit).toBe(0);
-  expect(timerDeleted).toEqual([timerPayload]);
-  expect(recoverResult.deleted_payloads).toEqual([recoverPayload]);
+  expect(timerDeleted).toStrictEqual([timerPayload]);
+  expect(recoverResult.deleted_payloads).toStrictEqual([recoverPayload]);
   expect(existsSync(timerPayload)).toBe(false);
   expect(existsSync(recoverPayload)).toBe(false);
   expect(logs.some((line) => line.includes("foreground capacity waiter"))).toBe(
@@ -439,7 +439,7 @@ test("stops before next payload when available-byte goal is reached", async () =
     }),
   );
   expect(result.outcome).toBe("met");
-  expect(result.deleted_payloads).toEqual([first]);
+  expect(result.deleted_payloads).toStrictEqual([first]);
   expect(existsSync(next)).toBe(true);
 });
 

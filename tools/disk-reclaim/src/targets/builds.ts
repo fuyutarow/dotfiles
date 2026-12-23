@@ -21,7 +21,7 @@ const protection = (path: string, ctx: Context) =>
     procDir: ctx.procDir,
     repoRoots: [...ctx.config.repo_roots, ...ctx.config.repos],
     protectedPaths: ctx.config.protected ?? [],
-    ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs ?? [],
+    ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs,
     processes: ctx.liveness,
   });
 export const createBuildsTarget = (

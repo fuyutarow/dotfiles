@@ -31,7 +31,13 @@ test("unmeasured removal progress reports counters without a preliminary tree wa
   expect(progress).toMatchObject({ entries: 0, bytes: 0 });
   if (progress === false) return;
   progress.onProgress(3, 4096, false);
-  expect(reports[0]?.slice(2)).toEqual([3, 4096, false, "delete", undefined]);
+  expect(reports[0]?.slice(2)).toStrictEqual([
+    3,
+    4096,
+    false,
+    "delete",
+    undefined,
+  ]);
 });
 
 function fixture() {

@@ -24,10 +24,10 @@ test("later system copies pass; earlier copies and later user bins are shadows",
   const { home, brew, system } = await fixture();
   expect(
     await findToolCommandShadows(["mise"], `${brew}:${system}`, brew, home),
-  ).toEqual([]);
+  ).toStrictEqual([]);
   expect(
     await findToolCommandShadows(["mise"], `${system}:${brew}`, brew, home),
-  ).toEqual([
+  ).toStrictEqual([
     {
       command: "mise",
       shadow: join(system, "mise"),
@@ -45,7 +45,7 @@ test("later system copies pass; earlier copies and later user bins are shadows",
         brew,
         home,
       ),
-    ).toEqual([
+    ).toStrictEqual([
       {
         command: "mise",
         shadow: join(userBin, "mise"),
@@ -61,12 +61,12 @@ test("only regular PATH entries count; directories and symlinks do not", async (
   await mkdir(join(bin, "mise"), { recursive: true });
   expect(
     await findToolCommandShadows(["mise"], `${bin}:${brew}`, brew, home),
-  ).toEqual([]);
+  ).toStrictEqual([]);
   await Bun.write(join(brew, "bun"), "fixture bun");
   await symlink(join(brew, "bun"), join(bin, "bun"));
   expect(
     await findToolCommandShadows(["bun"], `${bin}:${brew}`, brew, home),
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 
 test("doctor fails naming both paths and rip; without the shadow it passes", async () => {
@@ -98,16 +98,14 @@ test("doctor fails naming both paths and rip; without the shadow it passes", asy
       child.exited,
     ]);
     expect(err).toBe("");
-    if (path.startsWith(local)) {
-      expect(code).toBe(1);
-      expect(out).toContain("FAIL  brew-shadows");
-      expect(out).toContain(join(local, "mise"));
-      expect(out).toContain(join(brew, "mise"));
-      expect(out).toContain("rip <shadow>");
-      expect(out).not.toContain(join(system, "mise"));
-    } else {
-      expect(code).toBe(0);
-      expect(out).toContain("PASS  brew-shadows");
-    }
+    const shadowed = path.startsWith(local);
+    expect(code).toBe(shadowed ? 1 : 0);
+    expect(out).toContain(
+      shadowed ? "FAIL  brew-shadows" : "PASS  brew-shadows",
+    );
+    expect(shadowed ? out : "").toContain(shadowed ? join(local, "mise") : "");
+    expect(shadowed ? out : "").toContain(shadowed ? join(brew, "mise") : "");
+    expect(shadowed ? out : "").toContain(shadowed ? "rip <shadow>" : "");
+    expect(shadowed && out.includes(join(system, "mise"))).toBe(false);
   }
 });

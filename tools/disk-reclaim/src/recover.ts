@@ -165,7 +165,7 @@ async function locateFilesystem(
   path: string,
 ): Promise<{ path: string; stat: Awaited<ReturnType<typeof lstat>> } | null> {
   let candidate = path;
-  while (true) {
+  for (;;) {
     const inspectPath = candidate;
     const inspected = await Result.tryPromise({
       try: () => lstat(inspectPath),
@@ -381,7 +381,7 @@ async function executeRecovery(
   );
   if (lock.release === null) {
     result.outcome = "busy";
-    result.errors.push(lock.error ?? "reclaim lock unavailable");
+    result.errors.push(lock.error);
     await saveReceipt(context);
     return result;
   }

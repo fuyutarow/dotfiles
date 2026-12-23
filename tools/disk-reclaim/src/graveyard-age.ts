@@ -32,7 +32,7 @@ async function filesystemAvailableBytes(
   path: string,
 ): Promise<Result<number, GraveyardAgePolicyRefused>> {
   let probePath = path;
-  while (true) {
+  for (;;) {
     const currentPath = probePath;
     const measured = await Result.tryPromise({
       try: () => statfs(currentPath),

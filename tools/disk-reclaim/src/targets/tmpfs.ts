@@ -75,6 +75,18 @@ function awaitMountInfo(): Mount[] | null {
 const within = (path: string, root: string): boolean =>
   path === root || path.startsWith(`${root}/`);
 
+const isGraveyardPath = (path: string, options: PlanOptions) => {
+  const name = basename(path);
+  return (
+    (options.ripGraveyard !== undefined &&
+      (within(path, resolve(options.ripGraveyard)) ||
+        within(resolve(options.ripGraveyard), path))) ||
+    [...options.graveyardRoots].some((root) => within(path, root)) ||
+    name === "graveyard" ||
+    name.startsWith("graveyard-")
+  );
+};
+
 function inspectTree(path: string, options: PlanOptions, cutoff?: number) {
   const summary = {
     bytes: 0,
@@ -158,7 +170,7 @@ function usage(
 
 function isDiskBacked(path: string): boolean {
   let current = resolve(path);
-  while (true) {
+  for (;;) {
     const exists = pathExists(current);
     if (exists.isErr()) return false;
     if (exists.value) break;
@@ -198,14 +210,6 @@ export function createTmpfsTarget(options: TmpfsOptions = {}) {
   const stageTotals = { candidates: 0, entries: 0, bytes: 0 };
   // One process snapshot and one options record per stage (keyed by the stage's
   // liveness snapshot), shared by the plan and by every per-candidate recheck.
-  const optionsFor = (ctx: Context): PlanOptions => {
-    const key = ctx;
-    const cached = stageOptions.get(key);
-    if (cached !== undefined) return cached;
-    const built = buildOptions(ctx);
-    stageOptions.set(key, built);
-    return built;
-  };
   const buildOptions = (ctx: Context): PlanOptions => {
     const procRoot =
       process.env["RECLAIM_UNIT_PROC_ROOT"] ??
@@ -235,6 +239,14 @@ export function createTmpfsTarget(options: TmpfsOptions = {}) {
       scanMaxEntries: options.scanMaxEntries ?? MAX_TREE_SCAN_ENTRIES,
       scanMaxMs: options.scanMaxMs ?? MAX_TREE_SCAN_MS,
     };
+  };
+  const optionsFor = (ctx: Context): PlanOptions => {
+    const key = ctx;
+    const cached = stageOptions.get(key);
+    if (cached !== undefined) return cached;
+    const built = buildOptions(ctx);
+    stageOptions.set(key, built);
+    return built;
   };
   return {
     name: "tmpfs",
@@ -337,18 +349,6 @@ export function createTmpfsTarget(options: TmpfsOptions = {}) {
     },
   } satisfies Target;
 }
-
-const isGraveyardPath = (path: string, options: PlanOptions) => {
-  const name = basename(path);
-  return (
-    (options.ripGraveyard !== undefined &&
-      (within(path, resolve(options.ripGraveyard)) ||
-        within(resolve(options.ripGraveyard), path))) ||
-    [...options.graveyardRoots].some((root) => within(path, root)) ||
-    name === "graveyard" ||
-    name.startsWith("graveyard-")
-  );
-};
 
 function logUsage(
   root: string,
@@ -504,13 +504,13 @@ function planEntry(
     });
   }
   const cutoff = options.now - 60 * 60_000;
-  if (!isGraveyard && st.mtimeMs > cutoff)
+  if (st.mtimeMs > cutoff)
     return candidate(path, "KEEP", "younger than 60 minutes", null, {
       kind: "command",
       argv: [],
     });
   const measurement = Result.try({
-    try: () => inspectTree(path, options, isGraveyard ? undefined : cutoff),
+    try: () => inspectTree(path, options, cutoff),
     catch: (e: unknown) => e,
   }).unwrapOr(null);
   if (measurement?.graveyard === true)
@@ -535,7 +535,7 @@ function planEntry(
         argv: [],
       },
     );
-  if (!isGraveyard && measurement !== null && measurement.newestMtime > cutoff)
+  if (measurement !== null && measurement.newestMtime > cutoff)
     return candidate(path, "KEEP", "younger than 60 minutes", null, {
       kind: "command",
       argv: [],

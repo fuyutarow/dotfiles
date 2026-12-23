@@ -542,12 +542,9 @@ async function recheckAndAct(
     ctx.log(`${target.name}: invalid recheck: ${parsed.error.message}`);
     return 2;
   }
-  const found =
-    parsed !== null && parsed.success
-      ? parsed.data.find(
-          (c) => c.id === original.id && c.path === original.path,
-        )
-      : undefined;
+  const found = parsed?.data.find(
+    (c) => c.id === original.id && c.path === original.path,
+  );
   if (found === undefined) {
     row.candidates[index] = {
       ...original,
@@ -570,7 +567,7 @@ async function recheckAndAct(
         ...freshContext.config.repos,
       ],
       protectedPaths: freshContext.config.protected ?? [],
-      ignoreUnreadableProcs: freshContext.config.ignore_unreadable_procs ?? [],
+      ignoreUnreadableProcs: freshContext.config.ignore_unreadable_procs,
       processes:
         target.name === "rip-expire"
           ? { openPaths: () => ({ open: [], unknown: [] }) }
@@ -677,7 +674,7 @@ export async function actPlannedPath(
       ...freshContext.config.repos,
     ],
     protectedPaths: freshContext.config.protected ?? [],
-    ignoreUnreadableProcs: freshContext.config.ignore_unreadable_procs ?? [],
+    ignoreUnreadableProcs: freshContext.config.ignore_unreadable_procs,
   });
   if (protection !== null)
     return { ok: false, bytes_freed: null, error: protection };
@@ -774,7 +771,7 @@ async function executeTarget(
   writeFileSync(output, "", { mode: 0o600 });
   const actions: ReceiptAction[] = [];
   const receipt = (): ReceiptV2 => {
-    const lockYield = ctx.foregroundLockYieldReceipt?.();
+    const lockYield = options.context.foregroundLockYieldReceipt?.();
     return {
       schema: 2,
       name: target.name,

@@ -126,10 +126,12 @@ describe("sui-keystore-merge", () => {
     );
     expect(mergedKeys.success).toBe(true);
     expect(mergedAliases.success).toBe(true);
-    if (mergedKeys.success)
-      expect(mergedKeys.data).toEqual([existing.privateKey, next.privateKey]);
-    if (mergedAliases.success)
-      expect(mergedAliases.data).toEqual([existing.alias, next.alias]);
+    expect(mergedKeys.success ? mergedKeys.data : null).toStrictEqual(
+      mergedKeys.success ? [existing.privateKey, next.privateKey] : null,
+    );
+    expect(mergedAliases.success ? mergedAliases.data : null).toStrictEqual(
+      mergedAliases.success ? [existing.alias, next.alias] : null,
+    );
     expect(await readFile(t.client, "utf8")).toBe("active-address: keep-me\n");
     expect((await stat(join(t.configDir, "sui.keystore"))).mode & 0o777).toBe(
       0o600,
@@ -153,14 +155,16 @@ describe("sui-keystore-merge", () => {
       [item.alias],
     );
     expect(typeof result).not.toBe("string");
-    if (typeof result !== "string") {
-      expect(result.keystoreCounts).toEqual({
-        existing: 1,
-        added: 0,
-        total: 1,
-      });
-      expect(result.aliasCounts).toEqual({ existing: 1, added: 0, total: 1 });
-    }
+    expect(
+      typeof result === "string" ? null : result.keystoreCounts,
+    ).toStrictEqual(
+      typeof result === "string" ? null : { existing: 1, added: 0, total: 1 },
+    );
+    expect(
+      typeof result === "string" ? null : result.aliasCounts,
+    ).toStrictEqual(
+      typeof result === "string" ? null : { existing: 1, added: 0, total: 1 },
+    );
   });
 
   test("dry run reports counts and does not write", async () => {

@@ -46,10 +46,11 @@ test("native plan CLI drains a large JSON document before exiting", async () => 
   expect(output.length).toBeGreaterThan(65536);
   const parsed = jsonOf(Plan).safeParse(output);
   expect(parsed.success).toBe(true);
-  if (parsed.success)
-    expect(
-      parsed.data.targets[0]?.candidates.filter((candidate) =>
-        candidate.id.startsWith("cache:item-"),
-      ),
-    ).toHaveLength(5000);
+  expect(
+    parsed.success
+      ? parsed.data.targets[0]?.candidates.filter((candidate) =>
+          candidate.id.startsWith("cache:item-"),
+        )
+      : [],
+  ).toHaveLength(5000);
 }, 30_000);

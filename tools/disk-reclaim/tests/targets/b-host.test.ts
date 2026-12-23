@@ -83,8 +83,9 @@ test("VSS allocated storage is an ASK record and cannot execute even when approv
     verdict: "ask",
     fingerprint: null,
   });
-  if (rows[0] !== undefined)
-    expect(await target.act(rows[0], ctx)).toMatchObject({ ok: false });
+  expect(
+    rows[0] === undefined ? { ok: false } : await target.act(rows[0], ctx),
+  ).toMatchObject({ ok: false });
   expect(calls).toBe(0);
   expect(hostProbe).toContain("Win32_ShadowStorage");
   expect(hostProbe).toContain("$store.AllocatedSpace");
@@ -161,7 +162,7 @@ test("host cleanup roots exclude installed WinGet portable packages and links", 
     rootPaths.filter((path) =>
       /\\WinGet\\(?:Packages|Links)(?:\\|$)/iu.test(path),
     ),
-  ).toEqual([]);
+  ).toStrictEqual([]);
   expect(rootPaths).not.toContain("$env:LOCALAPPDATA\\Microsoft\\WinGet");
 });
 test("non-WSL CLI uses only encoded SSH stubs, records per-lever deltas, and gates approvals", async () => {
@@ -228,7 +229,7 @@ test("non-WSL CLI uses only encoded SSH stubs, records per-lever deltas, and gat
           c.host_lever?.approval !== undefined,
       )
       .map((c) => c.verdict),
-  ).toEqual(["ASK", "ASK", "ASK", "ASK", "ASK"]);
+  ).toStrictEqual(["ASK", "ASK", "ASK", "ASK", "ASK"]);
   expect(readFileSync(env.HOST_STUB_LOG, "utf8")).not.toContain("c_before");
   const refused = invoke(["run", "host", "--approve", "recycle-bin", "--json"]);
   expect(refused.exitCode).toBe(2);
@@ -243,8 +244,9 @@ test("non-WSL CLI uses only encoded SSH stubs, records per-lever deltas, and gat
   expect(
     acted.every(
       (c) =>
-        c.result?.c_free_before !== undefined &&
-        c.result?.c_free_after !== undefined,
+        c.result !== null &&
+        c.result.c_free_before !== undefined &&
+        c.result.c_free_after !== undefined,
     ),
   ).toBe(true);
   expect(acted.some((c) => c.result?.c_free_delta === 2097152)).toBe(true);
@@ -344,7 +346,7 @@ test("host plan matches dry-run swap selection and runner is injected", async ()
   const data = parseProbe(
     "swap=100|10|C:\\Temp\\old\\swap.vhdx\nswap=300|20|C:\\Temp\\live\\swap.vhdx\nwinget_cache=0\n",
   );
-  expect(classifySwaps(data.swaps).orphans.map((x) => x.path)).toEqual([
+  expect(classifySwaps(data.swaps).orphans.map((x) => x.path)).toStrictEqual([
     "C:\\Temp\\old\\swap.vhdx",
   ]);
   let calls = 0;
@@ -369,12 +371,12 @@ test("host plan matches dry-run swap selection and runner is injected", async ()
     },
     log: () => {},
   });
-  expect(plan.map((c) => c.id)).toEqual(["C:\\Temp\\old\\swap.vhdx"]);
+  expect(plan.map((c) => c.id)).toStrictEqual(["C:\\Temp\\old\\swap.vhdx"]);
   expect(calls).toBe(0);
 });
 
 test("host classifies no swaps without a live or reclaimable path", () => {
-  expect(classifySwaps([])).toEqual({
+  expect(classifySwaps([])).toStrictEqual({
     live: null,
     orphans: [],
     reclaimBytes: 0,
@@ -383,7 +385,7 @@ test("host classifies no swaps without a live or reclaimable path", () => {
 
 test("host keeps its only swap and never marks it orphaned", () => {
   const only = { path: "A", mtimeMs: 100, bytes: 16 * 1024 ** 3 };
-  expect(classifySwaps([only])).toEqual({
+  expect(classifySwaps([only])).toStrictEqual({
     live: only,
     orphans: [],
     reclaimBytes: 0,
@@ -396,7 +398,7 @@ test("host keeps newest swap and reports every older swap's reclaimable bytes", 
   const dead2 = { path: "old2", mtimeMs: 200, bytes: 2 * 1024 ** 3 };
   const result = classifySwaps([dead1, live, dead2]);
   expect(result.live).toBe(live);
-  expect(result.orphans.map((item) => item.path).toSorted()).toEqual([
+  expect(result.orphans.map((item) => item.path).toSorted()).toStrictEqual([
     "old1",
     "old2",
   ]);
@@ -432,7 +434,7 @@ test("one plan shares a failed short SSH probe across remote targets", async () 
     target.available({ ...ctx }),
   ]);
   expect(first.available).toBe(false);
-  expect(second).toEqual(first);
+  expect(second).toStrictEqual(first);
   expect(first.skip_reason).toContain("skipped after one short SSH probe");
   expect(calls).toBe(1);
 });

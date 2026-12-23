@@ -228,7 +228,7 @@ export function createCccIndexDbTarget(
         processSnapshot = collectProcesses({
           ...(ctx.procDir === undefined ? {} : { procRoot: ctx.procDir }),
           uid: process.getuid?.() ?? 0,
-          ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs ?? [],
+          ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs,
         });
       }
 

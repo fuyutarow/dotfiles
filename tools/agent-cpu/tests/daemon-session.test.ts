@@ -27,7 +27,7 @@ test("each running run keeps its dispatcher session, so a reader can count by se
       },
       { id: "r3", started_at: null, dispatcher_session: "s1" },
     ]),
-  ).toEqual([
+  ).toStrictEqual([
     {
       id: "r1",
       started_at: "2026-12-20T00:00:00.000Z",

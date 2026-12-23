@@ -40,7 +40,7 @@ test("one-directory slices make durable progress instead of restarting discovery
   const errors: string[] = [];
   expect(
     await discoverBuilds(root, context(cache, errors), { directories: 1 }),
-  ).toEqual([]);
+  ).toStrictEqual([]);
   expect(errors.at(-1)).toContain("pending=8");
   let found: string[] = [];
   for (let n = 0; n < 8; n++) {
@@ -50,10 +50,10 @@ test("one-directory slices make durable progress instead of restarting discovery
     });
     expect(found.length).toBe(n + 1);
   }
-  expect(found.toSorted()).toEqual(
+  expect(found.toSorted()).toStrictEqual(
     Array.from({ length: 8 }, (_, n) => join(root, `p${n}`, "dist")),
   );
-  expect(errors).toEqual([]);
+  expect(errors).toStrictEqual([]);
 });
 
 test("a cooperative time slice persists its frontier and does not follow directory symlinks", async () => {
@@ -74,15 +74,15 @@ test("a cooperative time slice persists its frontier and does not follow directo
       milliseconds: 10,
       now: () => (ticks++ < 2 ? 0 : 20),
     }),
-  ).toEqual([]);
+  ).toStrictEqual([]);
   expect(errors.at(-1)).toContain("visited=1 pending=1");
   expect(
     await discoverBuilds(root, context(cache, []), { directories: 1 }),
-  ).toEqual([join(root, "project", "dist")]);
+  ).toStrictEqual([join(root, "project", "dist")]);
   // A new complete cycle rediscovers additions and drops removed candidates.
   rmSync(join(root, "project", "dist"), { recursive: true });
   mkdirSync(join(root, "project", "build"));
-  expect(await discoverBuilds(root, context(cache, []))).toEqual([
+  expect(await discoverBuilds(root, context(cache, []))).toStrictEqual([
     join(root, "project", "build"),
   ]);
 });

@@ -114,7 +114,7 @@ export function currentToolHost(): ToolHost {
 }
 
 function conditionFor(line: string, host: ToolHost): boolean {
-  if (/microsoft/iu.test(line)) return host.isWsl;
+  if (line.includes("/proc/sys/kernel/osrelease")) return host.isWsl;
   if (line.includes("OS.mac?")) return host.isMac;
   if (line.includes("OS.linux?")) return host.isLinux;
   return true;

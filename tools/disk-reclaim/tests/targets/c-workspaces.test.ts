@@ -31,6 +31,7 @@ type Recovery = NonNullable<ReceiptAction["recovery"]>;
 // Each case runs several real jj children, each bounded at twenty seconds by World.
 // Keep the case bounded without applying a five-second budget to the whole chain.
 setDefaultTimeout(60_000);
+const worlds: World[] = [];
 // Each test owns its process fixture. The busy-cwd case adds one real child process.
 const probe = (dir: string) => {
   const w = worlds.find((world) => dir.startsWith(`${world.root}/`));
@@ -42,7 +43,6 @@ const probe = (dir: string) => {
   }).openPaths(dir);
 };
 const target = createWorkspacesTarget({ openPaths: probe });
-const worlds: World[] = [];
 const originalPath = process.env["PATH"];
 const world = (files?: Record<string, string>) => {
   const w = new World(files);
@@ -106,7 +106,7 @@ describe("workspaces target", () => {
     );
     expect(previous.verdict).toBe("ASK");
     expect(previous.reason).toContain(".rumdl_cache");
-    expect(failed(previous)).toEqual(["ignored files are regenerable"]);
+    expect(failed(previous)).toStrictEqual(["ignored files are regenerable"]);
     const row = only(
       await plan(w, "plan", {
         regenerable_ignored: declared.config.regenerable_ignored,
@@ -143,7 +143,7 @@ describe("workspaces target", () => {
     const checked = createWorkspacesTarget({
       openPaths: (path) => snapshot.openPaths(path),
     });
-    expect(snapshot.openPaths(w.root).unknown).toEqual([]);
+    expect(snapshot.openPaths(w.root).unknown).toStrictEqual([]);
     const rows = await checked.plan(ctx);
     for (const path of paths) {
       const row = only(rows, path);
@@ -189,7 +189,7 @@ describe("workspaces target", () => {
     expect(result.error).toBeNull();
     expect(result.ok).toBe(true);
     expect(existsSync(ws)).toBe(false);
-    expect(w.workspaceNames()).toEqual(["default"]);
+    expect(w.workspaceNames()).toStrictEqual(["default"]);
     expect(recovery).toHaveLength(1);
     expect(recovery[0]).toMatchObject({
       repo: w.repo,
@@ -211,10 +211,10 @@ describe("workspaces target", () => {
 
   test("default and the store-holding repo are never candidates", async () => {
     const w = world();
-    expect(await plan(w)).toEqual([]);
+    expect(await plan(w)).toStrictEqual([]);
     const ws = w.add("ws1");
     const paths = (await plan(w)).map((c) => c.path);
-    expect(paths).toEqual([ws]);
+    expect(paths).toStrictEqual([ws]);
   }, 30_000);
 
   test("an unpushed commit is ASK and nothing is touched", async () => {
@@ -328,8 +328,8 @@ describe("workspaces target", () => {
     const recovery: Recovery[] = [];
     const ctx = w.context("run", {}, recovery);
     const result = await target.act(candidate, ctx);
-    expect(result).toEqual({ ok: true, bytes_freed: 0, error: null });
-    expect(w.workspaceNames()).toEqual(["default"]);
+    expect(result).toStrictEqual({ ok: true, bytes_freed: 0, error: null });
+    expect(w.workspaceNames()).toStrictEqual(["default"]);
     expect(recovery[0]?.commit_id).toBe(wc);
   });
 

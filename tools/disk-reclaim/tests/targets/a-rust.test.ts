@@ -65,7 +65,7 @@ describe("rust target", () => {
     const procDir = join(root, "proc");
     mkdirSync(procDir);
     const rows = await plan(root, procDir);
-    expect(rows.map(({ path, verdict }) => [path, verdict])).toEqual([
+    expect(rows.map(({ path, verdict }) => [path, verdict])).toStrictEqual([
       [target, "RECLAIM"],
     ]);
   });

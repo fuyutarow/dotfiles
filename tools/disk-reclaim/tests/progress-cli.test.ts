@@ -55,10 +55,8 @@ test("TTY process summary remains singular; pipes stay free of progress frames",
     expect(transcript).toContain("40 fds (40 probes)");
     expect(transcript).toContain("ASK targets: probe, peer");
     expect(transcript).not.toContain("fd/10:");
-    if (!tty) {
-      expect(result.out + result.err).not.toContain("\u001B");
-      expect(result.err).not.toContain("scan found");
-    }
+    expect(tty ? "" : result.out + result.err).not.toContain("\u001B");
+    expect(tty ? "" : result.err).not.toContain("scan found");
   }
   const verbose = invoke(false, ["--verbose"]);
   expect(verbose.exit).toBe(0);

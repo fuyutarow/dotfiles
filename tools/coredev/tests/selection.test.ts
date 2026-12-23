@@ -183,10 +183,10 @@ describe("coredev selection", () => {
     expect(selected.isOk()).toBe(true);
     if (selected.isErr()) return;
     const selection = selected.value;
-    expect(selection.tasks).toEqual([
+    expect(selection.tasks).toStrictEqual([
       { task: "core:install", timeoutSeconds: 1 },
     ]);
-    expect(calls).toEqual([
+    expect(calls).toStrictEqual([
       [
         "bun",
         `${REPO_ROOT}/scripts/deployment-selection.ts`,
@@ -248,7 +248,7 @@ describe("coredev selection", () => {
       () => {},
     );
     expect(executed.isOk()).toBe(true);
-    expect(localTaskCalls).toEqual([]);
+    expect(localTaskCalls).toStrictEqual([]);
     expect(transportCalls).toHaveLength(3);
     for (const call of transportCalls) {
       expect(call[0]).toBe("ssh");
@@ -273,7 +273,7 @@ describe("coredev selection", () => {
     const selected = await readSelection(REPO_ROOT, "linux", "deploy", runner);
     expect(selected.isOk()).toBe(true);
     if (selected.isErr()) return;
-    expect(selected.value.tasks).toEqual([
+    expect(selected.value.tasks).toStrictEqual([
       { task: "core:install", timeoutSeconds: 1 },
     ]);
     const executed = await executeSelection(
@@ -284,12 +284,12 @@ describe("coredev selection", () => {
     );
     expect(executed.isOk()).toBe(true);
     expect(transport.calls).toHaveLength(2);
-    expect(transport.calls[0]).toEqual([
+    expect(transport.calls[0]).toStrictEqual([
       "ssh",
       "fixture-host",
       expect.stringContaining("deployment-selection.ts"),
     ]);
-    expect(transport.calls[1]).toEqual([
+    expect(transport.calls[1]).toStrictEqual([
       "ssh",
       "fixture-host",
       expect.stringMatching(/^sh -lc /u),
@@ -352,7 +352,7 @@ describe("coredev selection", () => {
     expect(result.isErr()).toBe(true);
     if (result.isOk()) return;
     expect(result.error.message).toContain("coredev deploy first: exited 9");
-    expect(calls).toEqual(["first"]);
+    expect(calls).toStrictEqual(["first"]);
   });
 
   test("doctor fails when the selected runtime check fails", async () => {

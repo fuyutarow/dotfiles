@@ -187,7 +187,7 @@ test("GPU slot holders run in a caller-independent systemd scope", () => {
       "flock",
       "gpu.0",
     ]),
-  ).toEqual([
+  ).toStrictEqual([
     "systemd-run",
     "--user",
     "--scope",
@@ -368,7 +368,7 @@ test("manifest schema retains bounds and compile slot extension", () => {
     expect(validateManifest(value).isErr()).toBe(true);
   const defaulted = validateManifest(manifest());
   expect(defaulted.isOk()).toBe(true);
-  if (defaulted.isOk()) expect(defaulted.value.admission_wait_s).toBe(0);
+  expect(defaulted.isOk() ? defaulted.value.admission_wait_s : 0).toBe(0);
 });
 test("GPU manifests remain independent of compile slots", () => {
   expect(
@@ -878,8 +878,9 @@ for (const stopMode of ["real-stop", "false-success"])
       );
       const firstResult = await first;
       expect(firstResult.exit, firstResult.stdout + firstResult.stderr).toBe(0);
-      if (stopMode === "false-success")
-        expect(firstResult.stderr).toContain("scope cgroup still populated");
+      expect(firstResult.stderr).toContain(
+        stopMode === "false-success" ? "scope cgroup still populated" : "",
+      );
       const afterCleanup = await invoke(
         [
           "--manifest",
@@ -923,9 +924,9 @@ test.skipIf(!live)(
       expect(result.stdout).toContain("ADMIT job=");
       expect(result.stdout).toContain("RELEASE job=");
       const names = await readdir(join(runtime, "agent-resource", "slots"));
-      expect(names.filter((name) => name.startsWith("julia-compile."))).toEqual(
-        [],
-      );
+      expect(
+        names.filter((name) => name.startsWith("julia-compile.")),
+      ).toStrictEqual([]);
     }
     const f = manifestForm;
     for (const flags of [[], ["--job-id", `override-${crypto.randomUUID()}`]]) {
@@ -1089,7 +1090,9 @@ test.skipIf(!live)(
     expect(overBudget.stdout).toContain(`admitted=${7 * 1024 ** 3}`);
     for (const result of results) expect(result.exit, result.stderr).toBe(0);
     const slotNames = await readdir(join(runtime, "agent-resource", "slots"));
-    expect(slotNames.filter((name) => /^gpu\.0\.\d+$/u.test(name))).toEqual([]);
+    expect(
+      slotNames.filter((name) => /^gpu\.0\.\d+$/u.test(name)),
+    ).toStrictEqual([]);
   },
   30000,
 );
@@ -1199,7 +1202,7 @@ test.skipIf(!live)(
     expect(result.stdout).toContain("RELEASE job=");
     const unit = result.stderr.match(/agent-resource-[a-z0-9-]+\.scope/u)?.[0];
     expect(unit).toBeDefined();
-    if (unit === undefined) expect.unreachable("missing scope unit");
+    if (unit === undefined) return;
     const journal = Bun.spawn(
       ["journalctl", "--user", "-u", unit, "--no-pager", "-n", "20"],
       { stdout: "pipe", stderr: "pipe", timeout: 5000 },

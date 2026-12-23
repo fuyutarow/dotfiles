@@ -120,8 +120,8 @@ test.each([
     fixture.env["TMPDIR"] = root;
     const result = runHook(HOOK, bash("touch output"), fixture.env);
     expect(decisionOf(result.stdout)?.permissionDecision).toBe(expected);
-    if (message === undefined) expect(result.stdout).toBe("");
-    else expect(result.stdout).toContain(message);
+    expect(message === undefined ? result.stdout : "").toBe("");
+    expect(message === undefined ? "" : result.stdout).toContain(message ?? "");
     expect(runHook(HOOK, bash("disk-reclaim plan"), fixture.env).stdout).toBe(
       "",
     );
@@ -261,10 +261,14 @@ function toToml(doc: Doc): string {
   return `${out.join("\n")}\n`;
 }
 
-const driveRow = (c: Doc, name: string): Row =>
-  c.drive[name] ?? (expect(c.drive[name]).toBeDefined(), {});
-const firstBudget = (c: Doc): Row =>
-  c.budget[0] ?? (expect(c.budget[0]).toBeDefined(), {});
+const driveRow = (c: Doc, name: string): Row => {
+  expect(c.drive[name]).toBeDefined();
+  return c.drive[name] ?? {};
+};
+const firstBudget = (c: Doc): Row => {
+  expect(c.budget[0]).toBeDefined();
+  return c.budget[0] ?? {};
+};
 
 function config(edit: (c: Doc) => void): Record<string, string> {
   const c = decoded(Doc, Bun.TOML.parse(readFileSync(REAL, "utf8")));
@@ -364,12 +368,14 @@ describe("enforce-storage-headroom", () => {
       const withRate = loadStorageHeadroom(
         withRateFixture.env["STORAGE_HEADROOM_CONFIG"] ?? "",
       );
-      expect(baseline.errors).toEqual([]);
-      expect(withRate.errors).toEqual([]);
+      expect(baseline.errors).toStrictEqual([]);
+      expect(withRate.errors).toStrictEqual([]);
       const measurement = { free: freeGib * GiB, total: 100 * GiB };
       expect(
         withRate.drives.map((drive) => assess(drive, measurement)),
-      ).toEqual(baseline.drives.map((drive) => assess(drive, measurement)));
+      ).toStrictEqual(
+        baseline.drives.map((drive) => assess(drive, measurement)),
+      );
       const baselineRun = runHook(HOOK, bash("cp x y"), baselineFixture.env);
       const withRateRun = runHook(HOOK, bash("cp x y"), withRateFixture.env);
       expect(withRateRun.code).toBe(baselineRun.code);
@@ -737,15 +743,15 @@ describe("enforce-storage-headroom", () => {
       catch: (error: unknown) => error,
     });
     expect(parsed.isOk()).toBe(true);
-    if (parsed.isOk()) {
-      const parsedConfig = decoded(
-        z.object({ deny: z.object({ advice: z.string() }) }),
-        parsed.value,
-      );
-      expect(parsedConfig.deny.advice.split("\n")[0]).toContain(
-        "disk-reclaim run",
-      );
-    }
+    expect(parsed.isOk()).toBe(true);
+    if (!parsed.isOk()) return;
+    const parsedConfig = decoded(
+      z.object({ deny: z.object({ advice: z.string() }) }),
+      parsed.value,
+    );
+    expect(parsedConfig.deny.advice.split("\n")[0]).toContain(
+      "disk-reclaim run",
+    );
   });
 
   test("STORAGE_ASSERT_OVERRIDE does not bypass the universal deny line", () => {
@@ -921,8 +927,8 @@ describe("enforce-storage-headroom", () => {
     test("an invalid config denies non-allowlisted calls with EVERY error in one decision", () => {
       const bad = config((c) => {
         driveRow(c, "host")["deny_gib"] = "thirty"; // wrong type
-        (c.launcher[0] ?? (expect(c.launcher[0]).toBeDefined(), {}))["comand"] =
-          "typo"; // unknown key
+        expect(c.launcher[0]).toBeDefined();
+        (c.launcher[0] ?? {})["comand"] = "typo"; // unknown key
       });
       const d = decisionOf(runHook(HOOK, bash("cp x y"), bad).stdout);
       expect(d?.permissionDecision).toBe("deny");
@@ -953,7 +959,7 @@ describe("enforce-storage-headroom", () => {
           readdirSync(dirname(snapshotPath(fixture.env))).filter((n) =>
             n.endsWith(".tmp"),
           ),
-        ).toEqual([]);
+        ).toStrictEqual([]);
       });
 
       test("an invalid config with a snapshot is allowed with a warning naming the errors", () => {

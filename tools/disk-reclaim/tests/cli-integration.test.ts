@@ -57,13 +57,10 @@ function invoke(w: World, env: ReturnType<typeof cliEnv>, args: string[]) {
 }
 function validPlan(result: ReturnType<typeof invoke>): Plan {
   expect(result.exit, `${result.stdout}\n${result.stderr}`).toBe(0);
-  const parsed = jsonOf(Plan).safeParse(result.stdout);
-  if (!parsed.success) {
-    expect(parsed.error.message).toBe("");
-    process.exit(1);
-  }
   expect(result.stdout.trim().split("\n")).toHaveLength(1);
-  return parsed.data;
+  const parsed = jsonOf(Plan).safeParse(result.stdout);
+  if (parsed.success) return parsed.data;
+  return expect.unreachable(parsed.error.message);
 }
 
 test("tmp HOME CLI plans all 16 targets and blind run includes bounded rip expiry; v2 receipts persist", () => {
@@ -98,7 +95,7 @@ test("tmp HOME CLI plans all 16 targets and blind run includes bounded rip expir
 
   const preview = validPlan(invoke(w, env, ["plan", "--json"]));
   expect(preview.schema).toBe("reclaim.plan/1");
-  expect(preview.targets.map((t) => [t.name, t.tier])).toEqual(
+  expect(preview.targets.map((t) => [t.name, t.tier])).toStrictEqual(
     registry.map((t) => [t.name, t.tier]),
   );
   expect(preview.targets).toHaveLength(16);
@@ -136,7 +133,7 @@ test("tmp HOME CLI plans all 16 targets and blind run includes bounded rip expir
   const result = invoke(w, env, ["run", "--tier", "blind", "--yes", "--json"]);
   expect(result.exit, `blind run: ${result.stderr}\n${result.stdout}`).toBe(0);
   const executed = validPlan(result);
-  expect(executed.targets.map((t) => t.name)).toEqual([
+  expect(executed.targets.map((t) => t.name)).toStrictEqual([
     "tmpfs",
     "clean",
     "ccc-index-db",
@@ -164,22 +161,19 @@ test("tmp HOME CLI plans all 16 targets and blind run includes bounded rip expir
     grave,
   ])
     expect(existsSync(kept)).toBe(true);
-  expect(w.workspaceNames()).toEqual(["default", "unpushed"]);
+  expect(w.workspaceNames()).toStrictEqual(["default", "unpushed"]);
   expect(readFileSync(join(unpushedWs, "work.txt"), "utf8")).toBe("not pushed");
 
   const lines = readFileSync(join(env.RECLAIM_STATE_DIR, "log.jsonl"), "utf8")
     .trim()
     .split("\n");
   expect(lines).toHaveLength(11);
-  const receipts = lines.map((line) => {
+  const receipts = lines.flatMap((line) => {
     const parsed = jsonOf(ReceiptV2).safeParse(line);
-    if (!parsed.success) {
-      expect(parsed.error.message).toBe("");
-      process.exit(1);
-    }
-    return parsed.data;
+    return parsed.success ? [parsed.data] : [];
   });
-  expect(receipts.map((r) => r.target)).toEqual(
+  expect(receipts).toHaveLength(lines.length);
+  expect(receipts.map((r) => r.target)).toStrictEqual(
     executed.targets.map((t) => t.name),
   );
   const workspaceReceipt = receipts.find((r) => r.target === "workspaces");
@@ -247,7 +241,7 @@ test("one plan shares one process and registry scan between workspaces and scrat
   expect(
     result.plan?.targets[1]?.candidates.some((c) => c.verdict === "RECLAIM"),
   ).toBe(true);
-  expect([snapshots, procs.scans(), registries]).toEqual([1, 1, 1]);
+  expect([snapshots, procs.scans(), registries]).toStrictEqual([1, 1, 1]);
 }, 60_000);
 
 test("--fetch is off by default, works on plan and blind run, and fetch failure yields ASK", () => {

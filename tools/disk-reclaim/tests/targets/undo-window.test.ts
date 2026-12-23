@@ -134,14 +134,15 @@ for (const underPressure of [false, true]) {
       const shortfall = rows.find(
         (row) => row.id === "rip graveyard capacity shortfall",
       );
-      if (age < 600_000) {
-        expect(shortfall?.reason).toContain(
-          "1 undo-window payloads held (at least 11811160064 bytes)",
-        );
-        expect(shortfall?.reason).toMatch(
-          /at least 107374\d+ bytes over soft target/u,
-        );
-      } else expect(shortfall).toBeUndefined();
+      expect(shortfall === undefined).toBe(age >= 600_000);
+      expect(shortfall?.reason ?? "").toContain(
+        age < 600_000
+          ? "1 undo-window payloads held (at least 11811160064 bytes)"
+          : "",
+      );
+      expect(shortfall?.reason ?? "").toMatch(
+        age < 600_000 ? /at least 107374\d+ bytes over soft target/u : /(?:)/u,
+      );
       const purgeRows = await purgeCandidates({ RIP_GRAVEYARD: root }, root, {
         config,
         now,
@@ -188,8 +189,9 @@ for (const underPressure of [false, true]) {
       if (row === undefined) return;
       const checked = await target.recheck(row, ctx);
       expect(checked?.verdict).toBe(age < 600_000 ? "KEEP" : "RECLAIM");
-      if (checked?.verdict === "RECLAIM")
-        expect((await target.act(checked, ctx)).ok).toBe(true);
+      const acted =
+        checked?.verdict === "RECLAIM" ? await target.act(checked, ctx) : null;
+      expect(acted?.ok ?? true).toBe(true);
       await target.finish(ctx);
       expect(
         await access(payload).then(
@@ -197,8 +199,9 @@ for (const underPressure of [false, true]) {
           () => false,
         ),
       ).toBe(age < 600_000);
-      if (age < 600_000)
-        expect(logs.join("\n")).toContain("capacity shortfall");
+      expect(logs.join("\n")).toContain(
+        age < 600_000 ? "capacity shortfall" : "",
+      );
     });
   }
 }
@@ -241,10 +244,11 @@ for (const record of [
       const row = rows.find((candidate) => candidate.path === payload);
       expect(row).toMatchObject({ verdict });
       // The fresh estimate is held with an estimated message; the wording depends on the path.
-      if (verdict === "KEEP")
-        expect(row?.reason).toMatch(
-          /burial time estimated from ctime|estimated burial is too recent/u,
-        );
+      expect(row?.reason ?? "").toMatch(
+        verdict === "KEEP"
+          ? /burial time estimated from ctime|estimated burial is too recent/u
+          : /(?:)/u,
+      );
     }
   });
 }
@@ -275,7 +279,7 @@ test("capacity expiry skips protected entries while retaining oldest-first eligi
   });
   expect(
     rows.filter((row) => row.verdict === "RECLAIM").map((row) => row.path),
-  ).toEqual([join(root, "z-oldest"), join(root, "a-next")]);
+  ).toStrictEqual([join(root, "z-oldest"), join(root, "a-next")]);
   expect(rows.find((row) => row.path === join(root, "fresh"))?.verdict).toBe(
     "KEEP",
   );
@@ -350,7 +354,7 @@ test("rip expiry timer resolves its age from engine config and filesystem space"
     log: () => {},
   };
   const highSpaceRows = await target.plan(highSpaceContext);
-  await target.finish?.(highSpaceContext);
+  await target.finish(highSpaceContext);
   expect(
     highSpaceRows.find((row) => row.path === join(root, "younger"))?.verdict,
   ).toBe("KEEP");
@@ -373,7 +377,7 @@ test("rip expiry timer resolves its age from engine config and filesystem space"
     log: () => {},
   };
   const pressuredRows = await pressuredTarget.plan(pressuredContext);
-  await pressuredTarget.finish?.(pressuredContext);
+  await pressuredTarget.finish(pressuredContext);
   expect(
     pressuredRows.find((row) => row.path === join(root, "younger"))?.verdict,
   ).toBe("KEEP");
@@ -490,7 +494,7 @@ test("rip expiry returns an unreadable graveyard age policy as an ASK candidate"
   expect(failure?.reason).toContain("collection policy: cannot read");
   expect(failure?.reason).toContain(policyPath);
   if (failure === undefined) return;
-  expect(await target.recheck(failure, context)).toEqual(failure);
+  expect(await target.recheck(failure, context)).toStrictEqual(failure);
 });
 
 test("rip expiry uses a ceiled fractional policy age for deletion eligibility", async () => {

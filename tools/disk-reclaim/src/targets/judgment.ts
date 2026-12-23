@@ -109,7 +109,7 @@ export const judgment: Target = {
         ? {}
         : { protectedPaths: ctx.config.protected }),
       ...(ctx.procDir === undefined ? {} : { procDir: ctx.procDir }),
-      ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs ?? [],
+      ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs,
     }),
   act: async (c, ctx): Promise<ActionResult> => {
     if (c.path === null)
@@ -121,7 +121,7 @@ export const judgment: Target = {
         procDir: ctx.procDir,
         repoRoots: [...ctx.config.repo_roots, ...ctx.config.repos],
         protectedPaths: ctx.config.protected ?? [],
-        ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs ?? [],
+        ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs,
       },
       progress: await removeTreeProgress(c.path, c.bytes, ctx),
     });

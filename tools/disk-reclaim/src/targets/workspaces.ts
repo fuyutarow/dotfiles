@@ -135,6 +135,33 @@ const processComm = (pid: number, procDir?: string): string => {
   const comm = result.value.trim();
   return comm === "" ? "unknown" : comm;
 };
+const WorkspaceScanFacts = z.object({
+  fresh: z.object({ ok: z.boolean().nullable(), detail: z.string() }),
+  unpushed: z.array(z.string()).nullable(),
+  conflicts: z.array(z.string()).nullable(),
+  bookmarks: z.array(z.string()).nullable(),
+  foreign: z.array(z.string()).nullable(),
+  lastFetch: z.string(),
+});
+
+const ask = (
+  id: string,
+  path: string | null,
+  reason: string,
+  name: string,
+  check: string,
+): Candidate => ({
+  id,
+  path,
+  verdict: "ASK",
+  reason,
+  checks: [{ name: check, ok: false, detail: reason }],
+  bytes: null,
+  bytes_kind: "estimate",
+  action: { kind: "jj-forget+delete", argv: [name] },
+  result: null,
+});
+
 const FORGET = (store: string, name: string) => [
   "jj",
   "-R",
@@ -376,15 +403,6 @@ async function gather(
   return facts;
 }
 
-const WorkspaceScanFacts = z.object({
-  fresh: z.object({ ok: z.boolean().nullable(), detail: z.string() }),
-  unpushed: z.array(z.string()).nullable(),
-  conflicts: z.array(z.string()).nullable(),
-  bookmarks: z.array(z.string()).nullable(),
-  foreign: z.array(z.string()).nullable(),
-  lastFetch: z.string(),
-});
-
 const FoundRoots = z.object({
   stores: z.array(z.string()),
   workspaces: z.array(z.string()),
@@ -399,43 +417,26 @@ function cachedWorkspaceRoots(
     checkScanDeadline(ctx);
     const cache = scanCache(root, "workspace-discovery-v1", ctx);
     const saved = FoundRoots.safeParse(cache.value);
-    let bounded = false;
+    const walk = { bounded: false };
     const current = saved.success
       ? saved.data
       : walkRoots([root], {
           deadline: budget.deadline,
           onBounded: () => {
-            bounded = true;
+            walk.bounded = true;
             budget.hit = true;
           },
         });
     if (saved.success)
       ctx.reportActivity?.("workspaces", `cache hit discovery ${root}`);
     // A bounded walk is partial: caching it would hide the missing workspaces on later plans.
-    else if (!bounded) cache.save(current);
+    else if (!walk.bounded) cache.save(current);
     found.stores.push(...current.stores);
     found.workspaces.push(...current.workspaces);
   }
   return found;
 }
 
-const ask = (
-  id: string,
-  path: string | null,
-  reason: string,
-  name: string,
-  check: string,
-): Candidate => ({
-  id,
-  path,
-  verdict: "ASK",
-  reason,
-  checks: [{ name: check, ok: false, detail: reason }],
-  bytes: null,
-  bytes_kind: "estimate",
-  action: { kind: "jj-forget+delete", argv: [name] },
-  result: null,
-});
 const failAction = (error: string): ActionResult => ({
   ok: false,
   bytes_freed: null,
@@ -609,7 +610,7 @@ export function createWorkspacesTarget(
           procDir: ctx.procDir,
           repoRoots: [...ctx.config.repo_roots, ...ctx.config.repos],
           protectedPaths: ctx.config.protected ?? [],
-          ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs ?? [],
+          ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs,
         });
         if (protection === null) {
           rows.push(candidate);
@@ -714,7 +715,7 @@ export function createWorkspacesTarget(
             procDir: ctx.procDir,
             repoRoots: [...ctx.config.repo_roots, ...ctx.config.repos],
             protectedPaths: ctx.config.protected ?? [],
-            ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs ?? [],
+            ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs,
           },
         } satisfies Omit<RemoveTreeOptions, "progress">;
         const preflight = await removeTree(path, {
@@ -778,7 +779,7 @@ export function createWorkspacesTarget(
           procDir: ctx.procDir,
           repoRoots: [...ctx.config.repo_roots, ...ctx.config.repos],
           protectedPaths: ctx.config.protected ?? [],
-          ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs ?? [],
+          ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs,
         },
         progress: await removeTreeProgress(path, candidate.bytes, ctx),
       });

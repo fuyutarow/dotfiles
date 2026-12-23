@@ -98,7 +98,7 @@ async function recorded(
     TMP: temp,
     TEMP: temp,
   });
-  expect(readdirSync(temp)).toEqual([]);
+  expect(readdirSync(temp)).toStrictEqual([]);
   expect(
     (await jj(["workspace", "list", "-T", 'name ++ "\n"'], path)).out,
   ).toBe(before.out);
@@ -137,12 +137,12 @@ test("diff {a,b} and {b,c} emits only c, exits 1; equal sets exit 0", async () =
   const head = join(scratch, "head.txt");
   writeFileSync(base, "a\nb\n");
   writeFileSync(head, "b\nc\n");
-  expect(await baseline(["diff", base, head])).toEqual({
+  expect(await baseline(["diff", base, head])).toStrictEqual({
     out: "c\n",
     error: "",
     exit: 1,
   });
-  expect(await baseline(["diff", base, base])).toEqual({
+  expect(await baseline(["diff", base, base])).toStrictEqual({
     out: "",
     error: "",
     exit: 0,
@@ -150,9 +150,9 @@ test("diff {a,b} and {b,c} emits only c, exits 1; equal sets exit 0", async () =
 });
 
 test("diff treats duplicates, unsorted inputs, CRLF and blank lines as sets", () => {
-  expect(newFailures("a\r\nb\r\n", "z\nb\nc\nc\n\n")).toEqual(["c", "z"]);
-  expect(newFailures("a\nb\n", "b\n")).toEqual([]);
-  expect(newFailures("", "")).toEqual([]);
+  expect(newFailures("a\r\nb\r\n", "z\nb\nc\nc\n\n")).toStrictEqual(["c", "z"]);
+  expect(newFailures("a\nb\n", "b\n")).toStrictEqual([]);
+  expect(newFailures("", "")).toStrictEqual([]);
 });
 
 test("recorded base and head never report an existing failure as new", async () => {
@@ -184,7 +184,7 @@ test("recorded base and head never report an existing failure as new", async () 
   const headPath = join(scratch, "recorded-head.txt");
   writeFileSync(basePath, base.out);
   writeFileSync(headPath, head.out);
-  expect(await baseline(["diff", basePath, headPath])).toEqual({
+  expect(await baseline(["diff", basePath, headPath])).toStrictEqual({
     out: "delta.test.ts\tc\n",
     error: "",
     exit: 1,
@@ -252,7 +252,7 @@ test("parser strips color and timings, deduplicates, keeps file and suite identi
   const output =
     "a.test.ts:\n\u001B[31m(fail) suite > same [1.25ms]\u001B[0m\n(fail) suite > same [2.00ms]\nb.test.ts:\n(fail) suite > same\n 3 fail\nRan 3 tests across 2 files. [4.00ms]\n";
   const parsed = parseFailures(output, "/repo");
-  expect(parsed.isOk() && parsed.value).toEqual([
+  expect(parsed.isOk() && parsed.value).toStrictEqual([
     "a.test.ts\tsuite > same",
     "b.test.ts\tsuite > same",
   ]);
@@ -319,6 +319,6 @@ test("SIGTERM cancels the child and removes workspace and scratch before exit", 
   expect(started).toBe(true);
   expect(exit).toBe(2);
   expect(out).toBe("");
-  expect(readdirSync(temp)).toEqual([]);
+  expect(readdirSync(temp)).toStrictEqual([]);
   expect((await jj(["workspace", "list"], path)).out).toBe(before.out);
 });

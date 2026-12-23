@@ -254,10 +254,10 @@ export async function wrap(
       if (spawned.isOk()) {
         const proc = spawned.value;
         const [, , code] = await Promise.all([
-          proc.stdout === null || proc.stdout === undefined
+          proc.stdout === undefined
             ? Promise.resolve()
             : tee(proc.stdout, process.stdout),
-          proc.stderr === null || proc.stderr === undefined
+          proc.stderr === undefined
             ? Promise.resolve()
             : tee(proc.stderr, process.stderr),
           proc.exited,

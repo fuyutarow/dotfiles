@@ -26,7 +26,7 @@ export function runHook(
       ...(cwd !== undefined && cwd !== "" ? { cwd } : {}),
     },
   );
-  const verdict = parseJson(r.stdout ?? "");
+  const verdict = parseJson(r.stdout);
   const decision = strAt(verdict, "decision");
   const reason = strAt(verdict, "reason");
   const context = strAt(verdict, "additionalContext");
@@ -42,7 +42,7 @@ export function runHook(
   };
   return {
     code: r.status,
-    stderr: r.stderr ?? "",
+    stderr: r.stderr,
     stdout:
       decision === "warn" || decision === "deny" || reason !== undefined
         ? `${JSON.stringify({ hookSpecificOutput: specific })}\n`

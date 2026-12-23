@@ -153,7 +153,7 @@ export function createScratchTarget(options: ScratchTargetOptions = {}) {
             ...(ctx?.config.repos ?? []),
           ],
           protectedPaths: ctx?.config.protected ?? [],
-          ignoreUnreadableProcs: ctx?.config.ignore_unreadable_procs ?? [],
+          ignoreUnreadableProcs: ctx?.config.ignore_unreadable_procs,
         },
         progress: await removeTreeProgress(path, null, ctx),
       }));

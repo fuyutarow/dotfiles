@@ -35,7 +35,19 @@ export async function treeBytes(
     let lastProbes = 0;
     let lastProgress = performance.now();
     let lastTick = lastProgress;
-    const watchdog = setInterval(
+    let watchdog: ReturnType<typeof setInterval> | undefined;
+    const cleanup = () => {
+      clearInterval(watchdog);
+      worker.terminate();
+    };
+    const abort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      signal?.removeEventListener("abort", abort);
+      reject(new Error("tree scan aborted"));
+    };
+    watchdog = setInterval(
       () => {
         if (settled) return;
         const tick = performance.now();
@@ -60,17 +72,6 @@ export async function treeBytes(
       },
       Math.min(250, options.stallMs ?? 10_000),
     );
-    const cleanup = () => {
-      clearInterval(watchdog);
-      signal?.removeEventListener("abort", abort);
-      worker.terminate();
-    };
-    const abort = () => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(new Error("tree scan aborted"));
-    };
     worker.addEventListener(
       "message",
       (event: MessageEvent<TreeScanMessage>) => {
@@ -168,7 +169,7 @@ export async function measuredTreeBytes(
     return cached.data;
   }
   ctx?.reportActivity?.(ctx.targetName ?? path, `walking ${path}`);
-  let truncated = false;
+  const scan = { truncated: false };
   const bytes = await treeBytes(
     path,
     ctx?.reportProgress === undefined
@@ -185,7 +186,7 @@ export async function measuredTreeBytes(
     {
       onMetadataProgress,
       onTruncated: () => {
-        truncated = true;
+        scan.truncated = true;
         bound?.onTruncated();
       },
       ...(bound?.maxEntries === undefined
@@ -198,7 +199,7 @@ export async function measuredTreeBytes(
     },
   );
   // A truncated walk is a lower bound: never cached as the tree's size.
-  if (!truncated) cache.save(bytes);
+  if (!scan.truncated) cache.save(bytes);
   return bytes;
 }
 
@@ -284,7 +285,7 @@ export async function deleteTree(candidate: Candidate, ctx: Context) {
       procDir: ctx.procDir,
       repoRoots: [...ctx.config.repo_roots, ...ctx.config.repos],
       protectedPaths: ctx.config.protected ?? [],
-      ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs ?? [],
+      ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs,
     },
     progress: await removeTreeProgress(
       candidate.path,

@@ -73,8 +73,8 @@ export function hasScriptAgeProvider(config: string): boolean {
   return false;
 }
 
-export function parseSecretSpecs(values: string[]): SecretSpec[] | string {
-  values = values.length === 0 ? DEFAULT_SECRETS : values;
+export function parseSecretSpecs(argv: string[]): SecretSpec[] | string {
+  const values = argv.length === 0 ? DEFAULT_SECRETS : argv;
   const specs: SecretSpec[] = [];
   const names = new Set<string>();
   for (const value of values) {

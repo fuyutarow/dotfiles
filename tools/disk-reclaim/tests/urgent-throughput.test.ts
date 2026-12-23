@@ -66,12 +66,16 @@ test("concurrent graveyard unlinks retain payload order, undo window and externa
   for (const row of rows) {
     const checked = await target.recheck(row, ctx);
     if (checked?.verdict !== "RECLAIM") continue;
-    if (acted.length > 0) expect(existsSync(acted.at(-1) ?? "")).toBe(false);
+    expect(acted.length > 0 ? existsSync(acted.at(-1) ?? "") : false).toBe(
+      false,
+    );
     expect((await target.act(checked, ctx)).ok).toBe(true);
     acted.push(checked.path ?? "");
   }
   await target.finish(ctx);
-  expect(acted).toEqual(names.slice(0, 2).map((name) => join(graveyard, name)));
+  expect(acted).toStrictEqual(
+    names.slice(0, 2).map((name) => join(graveyard, name)),
+  );
   expect(existsSync(join(graveyard, "fresh", "file-0"))).toBe(true);
   expect(readFileSync(join(outside, "sentinel"), "utf8")).toBe("retain");
   expect(readFileSync(join(graveyard, ".record"), "utf8")).toBe(

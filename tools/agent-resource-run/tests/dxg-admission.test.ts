@@ -169,7 +169,7 @@ for (const target of ["leader", "task"] as const)
           ...control.options,
         }),
       ).toBeUndefined();
-      expect(control.sleeps).toEqual(
+      expect(control.sleeps).toStrictEqual(
         Array.from({ length: observation - 1 }, () => 3000),
       );
     });
@@ -189,13 +189,13 @@ for (const elapsed of [2999, 3000, 4500])
         return Promise.resolve();
       },
     });
-    if (elapsed < 3000) {
-      expect(refusal).toBeUndefined();
-      expect(sleeps).toEqual([3000]);
-    } else {
-      expect(refusal).toContain("observations=10 interval_ms>=3000");
-      expect(sleeps).toEqual(Array.from({ length: 9 }, () => 3000));
-    }
+    expect(refusal === undefined).toBe(elapsed < 3000);
+    expect(refusal ?? "").toContain(
+      elapsed < 3000 ? "" : "observations=10 interval_ms>=3000",
+    );
+    expect(sleeps).toStrictEqual(
+      elapsed < 3000 ? [3000] : Array.from({ length: 9 }, () => 3000),
+    );
   });
 
 for (const scope of ["unmanaged.scope", "agent-resource-existing.scope"])
@@ -210,7 +210,7 @@ for (const scope of ["unmanaged.scope", "agent-resource-existing.scope"])
     });
     expect(refusal).toContain("GPU persistent dxg stall pid=123 state=D");
     expect(refusal).toContain("observations=10 interval_ms>=3000");
-    expect(control.sleeps).toEqual(Array.from({ length: 9 }, () => 3000));
+    expect(control.sleeps).toStrictEqual(Array.from({ length: 9 }, () => 3000));
     expect(refusal).toContain("dxgk_wait_for_completion");
     expect(refusal).toContain(join(f.base, "stat"));
     expect(refusal).toContain(join(f.base, "wchan"));
@@ -229,7 +229,7 @@ test("Z leader with a distinct live dxg D-state task admits with advisory task e
   expect(refusal).toContain(
     "GPU persistent dxg stall tgid=123 tid=456 leader_state=Z task_state=D",
   );
-  expect(control.sleeps).toEqual(Array.from({ length: 9 }, () => 3000));
+  expect(control.sleeps).toStrictEqual(Array.from({ length: 9 }, () => 3000));
   for (const path of [join(f.base, "stat"), task.statPath, task.wchanPath])
     expect(refusal).toContain(path);
 });
@@ -262,7 +262,7 @@ for (const transition of ["exit", "wake", "reuse"])
         ...control.options,
       }),
     ).toBeUndefined();
-    expect(control.sleeps).toEqual([3000]);
+    expect(control.sleeps).toStrictEqual([3000]);
   });
 
 for (const transition of ["exit", "wake", "reuse"])
@@ -288,7 +288,7 @@ for (const transition of ["exit", "wake", "reuse"])
         ...control.options,
       }),
     ).toBeUndefined();
-    expect(control.sleeps).toEqual([3000]);
+    expect(control.sleeps).toStrictEqual([3000]);
   });
 
 test("confirmation evidence becoming inaccessible records advisory evidence", async () => {
@@ -304,7 +304,7 @@ test("confirmation evidence becoming inaccessible records advisory evidence", as
   ).toContain(
     `GPU D-state wait channel unavailable pid=123; evidence=${wchanPath}`,
   );
-  expect(control.sleeps).toEqual(Array.from({ length: 9 }, () => 3000));
+  expect(control.sleeps).toStrictEqual(Array.from({ length: 9 }, () => 3000));
 });
 
 test("leader confirmation with an extant stat missing its identity records advisory evidence", async () => {
@@ -321,7 +321,7 @@ test("leader confirmation with an extant stat missing its identity records advis
   ).toContain(
     `GPU D-state confirmation identity unavailable pid=123; evidence=${join(f.base, "stat")}`,
   );
-  expect(control.sleeps).toEqual(Array.from({ length: 9 }, () => 3000));
+  expect(control.sleeps).toStrictEqual(Array.from({ length: 9 }, () => 3000));
 });
 
 for (const target of ["task", "leader"] as const)
@@ -352,7 +352,7 @@ for (const target of ["task", "leader"] as const)
         ...control.options,
       }),
     ).toContain(expected);
-    expect(control.sleeps).toEqual(Array.from({ length: 9 }, () => 3000));
+    expect(control.sleeps).toStrictEqual(Array.from({ length: 9 }, () => 3000));
   });
 
 for (const target of ["leader", "task", "task leader"] as const)
@@ -414,7 +414,7 @@ for (const target of ["leader", "task", "task leader"] as const)
         ...control.options,
       }),
     ).toContain(expected);
-    expect(control.sleeps).toEqual(Array.from({ length: 9 }, () => 3000));
+    expect(control.sleeps).toStrictEqual(Array.from({ length: 9 }, () => 3000));
   });
 
 test("no D/dxg candidate is the fast path", async () => {
@@ -428,7 +428,7 @@ test("no D/dxg candidate is the fast path", async () => {
       ...control.options,
     }),
   ).toBeUndefined();
-  expect(control.sleeps).toEqual([]);
+  expect(control.sleeps).toStrictEqual([]);
 });
 
 test("leader and task candidates share nine bounded confirmation intervals", async () => {
@@ -446,7 +446,7 @@ test("leader and task candidates share nine bounded confirmation intervals", asy
     "GPU persistent dxg stall tgid=123 tid=456 leader_state=S task_state=D",
   );
   expect(refusal).toContain(task.wchanPath);
-  expect(control.sleeps).toEqual(Array.from({ length: 9 }, () => 3000));
+  expect(control.sleeps).toStrictEqual(Array.from({ length: 9 }, () => 3000));
 });
 
 for (const transition of ["exit", "wake", "reuse"])
@@ -531,7 +531,7 @@ for (const channel of ["", "0", "missing", "unreadable"])
     expect(refusal).toContain(
       `GPU persistent D-state wait channel unavailable tgid=123 tid=456 leader_state=Z task_state=D; observations=10 interval_ms>=3000; evidence=${join(f.base, "stat")},${task.statPath},${path}`,
     );
-    expect(control.sleeps).toEqual(Array.from({ length: 9 }, () => 3000));
+    expect(control.sleeps).toStrictEqual(Array.from({ length: 9 }, () => 3000));
   });
 
 const unavailableChannelCases = (["leader", "task"] as const).flatMap(
@@ -580,16 +580,16 @@ for (const { target, tie, channel } of unavailableChannelCases)
       },
       ...control.options,
     });
-    if (tie === "none") {
-      expect(refusal).toBeUndefined();
-      expect(control.sleeps).toEqual([]);
-    } else {
-      expect(refusal).toContain("wait channel unavailable");
-      expect(refusal).toContain(wchanPath);
-      expect(control.sleeps).toEqual(
-        target === "task" ? Array.from({ length: 9 }, () => 3000) : [],
-      );
-    }
+    expect(refusal === undefined).toBe(tie === "none");
+    expect(refusal ?? "").toContain(
+      tie === "none" ? "" : "wait channel unavailable",
+    );
+    expect(refusal ?? "").toContain(tie === "none" ? "" : wchanPath);
+    expect(control.sleeps).toStrictEqual(
+      tie !== "none" && target === "task"
+        ? Array.from({ length: 9 }, () => 3000)
+        : [],
+    );
   });
 
 for (const target of ["leader", "task"] as const)
@@ -609,7 +609,7 @@ for (const target of ["leader", "task"] as const)
         ...control.options,
       }),
     ).toContain("GPU persistent dxg stall");
-    expect(control.sleeps).toEqual(Array.from({ length: 9 }, () => 3000));
+    expect(control.sleeps).toStrictEqual(Array.from({ length: 9 }, () => 3000));
   });
 
 for (const processState of ["S", "R", "Z", "T", "t", "I", "X", "x"])
@@ -712,7 +712,7 @@ test("admission inspection never spawns GPU tools or workload processes", async 
       ...control.options,
     }),
   ).toContain("GPU persistent dxg stall");
-  expect(control.sleeps).toEqual(Array.from({ length: 9 }, () => 3000));
+  expect(control.sleeps).toStrictEqual(Array.from({ length: 9 }, () => 3000));
   await fs.writeFile(join(f.base, "stat"), stat("S"));
   expect(
     await dxgAdvisory(request, 512, { procRoot: f.root, state }),
@@ -780,6 +780,7 @@ for (const scenario of [
     type ReadPath = Parameters<typeof readFile>[0];
     type ReadOptions = Parameters<typeof readFile>[1];
     type ReadResult = Awaited<ReturnType<typeof readFile>>;
+    let cgroupReads = 0;
     function readHolder(
       path: ReadPath,
       options?:
@@ -822,7 +823,6 @@ for (const scenario of [
       return readFile(path, options ?? null);
     }
     const read = spyOn(fs, "readFile").mockImplementation(readHolder);
-    let cgroupReads = 0;
     using _restore = {
       [Symbol.dispose]: () => {
         read.mockRestore();
@@ -832,31 +832,34 @@ for (const scenario of [
       procRoot: f.root,
       state: { ...state, processes: [{ pid: 123, usedMiB: 1 }] },
     });
-    if (scenario === "live-admitted") expect(warning).toBe("");
-    else if (scenario === "live-unadmitted")
-      expect(warning).toContain("GPU holder admission receipt unavailable");
-    else {
-      const reasons = {
-        absent: "reason=absent-or-pid-namespace-mismatch",
-        gone: "reason=gone-during-check",
-        reuse: "reason=pid-reused-during-check",
-        "stat-unreadable": "reason=stat-unreadable",
-        "cgroup-missing": "reason=cgroup-unreadable-or-gone",
-        "cgroup-unreadable": "reason=cgroup-unreadable-or-gone",
-        namespace: "reason=pid-namespace-or-tgid-mismatch",
-        tgid: "reason=pid-namespace-or-tgid-mismatch",
-        "status-unreadable": "reason=status-unreadable-or-gone",
-        esrch: "reason=stat-unreadable",
-        malformed: "reason=stat-identity-invalid",
-        "live-outside": "local_scope=outside-admitted-GPU-scope",
-      };
-      expect(warning).toContain(reasons[scenario]);
-      expect(warning).not.toContain("GPU holder outside admitted GPU scope");
-      expect(warning).toContain("unverified");
-      expect(warning).toContain("sampled_namespace=unknown");
-      expect(warning).toContain(join(f.base, "stat"));
-    }
-    if (scenario !== "absent") expect(holderStatReads).toBe(1);
+    const detailed =
+      scenario !== "live-admitted" && scenario !== "live-unadmitted";
+    expect(warning === "").toBe(scenario === "live-admitted");
+    expect(warning).toContain(
+      scenario === "live-unadmitted"
+        ? "GPU holder admission receipt unavailable"
+        : "",
+    );
+    const reasons: Record<string, string> = {
+      absent: "reason=absent-or-pid-namespace-mismatch",
+      gone: "reason=gone-during-check",
+      reuse: "reason=pid-reused-during-check",
+      "stat-unreadable": "reason=stat-unreadable",
+      "cgroup-missing": "reason=cgroup-unreadable-or-gone",
+      "cgroup-unreadable": "reason=cgroup-unreadable-or-gone",
+      namespace: "reason=pid-namespace-or-tgid-mismatch",
+      tgid: "reason=pid-namespace-or-tgid-mismatch",
+      "status-unreadable": "reason=status-unreadable-or-gone",
+      esrch: "reason=stat-unreadable",
+      malformed: "reason=stat-identity-invalid",
+      "live-outside": "local_scope=outside-admitted-GPU-scope",
+    };
+    expect(warning).toContain(detailed ? (reasons[scenario] ?? "") : "");
+    expect(warning).not.toContain("GPU holder outside admitted GPU scope");
+    expect(warning).toContain(detailed ? "unverified" : "");
+    expect(warning).toContain(detailed ? "sampled_namespace=unknown" : "");
+    expect(warning).toContain(detailed ? join(f.base, "stat") : "");
+    expect(scenario === "absent" ? 1 : holderStatReads).toBe(1);
   });
 
 test("ordinary sampler publication correlates an unresolved holder without driver binding or extra queries", async () => {
@@ -918,8 +921,8 @@ process.stdout.write(${JSON.stringify(xml)});\n`,
   ).toBe("sampled");
   const loaded = await readGpuState(statePath);
   expect(loaded?.sampledAt).toBe(at);
-  expect(loaded?.samples.map((sample) => sample.ts)).toEqual([at]);
-  expect(loaded?.processes).toEqual([
+  expect(loaded?.samples.map((sample) => sample.ts)).toStrictEqual([at]);
+  expect(loaded?.processes).toStrictEqual([
     { pid: 123, usedMiB: 1 },
     { pid: 456, usedMiB: 0 },
   ]);
@@ -982,8 +985,9 @@ for (const status of [
     await fs.rm(f.base, { recursive: true });
     const cached = retainedState();
     const identity = sampleIdentity();
-    const process = identity.processes[0];
-    if (process === undefined) expect.unreachable("missing process fixture");
+    const process = identity.processes.at(0);
+    expect(process).toBeDefined();
+    if (process === undefined) return;
     process.status = status;
     identity.processes.push({ ...process, rawDriverPid: 456 });
     cached.processIdentity = identity;
@@ -1032,8 +1036,9 @@ for (const scenario of [
     await fs.rm(f.base, { recursive: true });
     const cached = retainedState();
     const identity = sampleIdentity();
-    const process = identity.processes[0];
-    if (process === undefined) expect.unreachable("missing process fixture");
+    const process = identity.processes.at(0);
+    expect(process).toBeDefined();
+    if (process === undefined) return;
     if (scenario === "old-sample") identity.sampleAt = 0;
     if (scenario === "wrong-pid") process.rawDriverPid = 456;
     if (scenario === "omitted") {
@@ -1075,26 +1080,24 @@ for (const scenario of ["outside", "admitted", "nested", "empty"] as const)
       `State:\tS\nPid:\t123\nTgid:\t123\nNSpid:\t${scenario === "nested" ? "900 123" : "123"}\n`,
     );
     const cached = retainedState();
-    if (scenario === "nested") {
-      const local = cached.processIdentity?.processes[0]?.local;
-      if (local === undefined)
-        expect.unreachable("missing local process fixture");
-      local.nspid = [900, 123];
-    }
+    const local = cached.processIdentity?.processes.at(0)?.local;
+    expect(scenario === "nested" ? local : true).toBeDefined();
+    if (scenario === "nested" && local !== undefined) local.nspid = [900, 123];
     if (scenario === "empty") cached.processes = [];
     const warning = await advisoryAdmission(request, 512, {
       procRoot: f.root,
       state: cached,
     });
-    if (scenario === "admitted" || scenario === "empty")
-      expect(warning).toBe("");
-    else {
-      expect(warning).toContain("unverified");
-      expect(warning).toContain("driver_binding=unknown");
-      expect(warning).toContain("sampler_identity=sample-correlated");
-      if (scenario === "nested")
-        expect(warning).toContain("local_nspid=900,123");
-    }
+    const silent = scenario === "admitted" || scenario === "empty";
+    expect(warning === "").toBe(silent);
+    expect(warning).toContain(silent ? "" : "unverified");
+    expect(warning).toContain(silent ? "" : "driver_binding=unknown");
+    expect(warning).toContain(
+      silent ? "" : "sampler_identity=sample-correlated",
+    );
+    expect(warning).toContain(
+      scenario === "nested" ? "local_nspid=900,123" : "",
+    );
   });
 
 test("malformed metadata is rejected by the production reader and never grants admission", async () => {
@@ -1124,13 +1127,9 @@ async function dxgAdvisory(...args: Parameters<typeof gpuAdmissionRefusal>) {
   const lines = messages.filter((line) =>
     line.startsWith("WARN dxg-suspected:"),
   );
-  let observation: string | undefined;
-  if (record.reason !== "dxg-suspected") expect(lines).toHaveLength(0);
-  else {
-    expect(lines).toHaveLength(1);
-    observation = lines[0];
-  }
-  return observation;
+  const suspected = record.reason === "dxg-suspected";
+  expect(lines).toHaveLength(suspected ? 1 : 0);
+  return suspected ? lines[0] : undefined;
 }
 
 for (const incident of ["set", "cleared", "unchanged"] as const)
@@ -1138,6 +1137,7 @@ for (const incident of ["set", "cleared", "unchanged"] as const)
     await using f = await fixture();
     const control = confirmation();
     let reads = 0;
+    const sleepsAtRead: number[] = [];
     const initial = {
       ...state,
       ...(incident === "cleared" ? { unresponsiveSince: 1 } : {}),
@@ -1153,19 +1153,17 @@ for (const incident of ["set", "cleared", "unchanged"] as const)
         ...control.options,
         readState: () => {
           reads++;
-          if (reads === 1) {
-            expect(control.sleeps).toHaveLength(0);
-            return Promise.resolve(initial);
-          }
-          expect(control.sleeps).toHaveLength(9);
-          return Promise.resolve(fresh);
+          sleepsAtRead.push(control.sleeps.length);
+          return Promise.resolve(reads === 1 ? initial : fresh);
         },
       }),
     );
     expect(reads).toBe(2);
-    if (incident === "set")
-      expect(refusal).toContain("GPU stall recorded since 2");
-    else expect(refusal).toBeUndefined();
+    expect(sleepsAtRead).toStrictEqual([0, 9]);
+    expect(refusal ?? "").toContain(
+      incident === "set" ? "GPU stall recorded since 2" : "",
+    );
+    expect(refusal === undefined).toBe(incident !== "set");
     expect(record.reason).toBe("dxg-suspected");
   });
 
@@ -1181,12 +1179,9 @@ for (const target of ["leader", "task"] as const)
       await fs.writeFile(wchanPath, "0");
       const cached = retainedState();
       if (identity === "pid-only") cached.processIdentity = undefined;
-      if (identity === "reused") {
-        const local = cached.processIdentity?.processes[0]?.local;
-        if (local === undefined)
-          expect.unreachable("missing local process fixture");
-        local.starttime = "99";
-      }
+      const local = cached.processIdentity?.processes.at(0)?.local;
+      expect(identity === "reused" ? local : true).toBeDefined();
+      if (identity === "reused" && local !== undefined) local.starttime = "99";
       if (identity === "fd") {
         cached.processIdentity = undefined;
         await fs.mkdir(join(f.base, "fd"));
@@ -1198,10 +1193,12 @@ for (const target of ["leader", "task"] as const)
         state: cached,
         ...control.options,
       });
-      if (identity === "pid-only" || identity === "reused") {
-        expect(observation).toBeUndefined();
-        expect(control.sleeps).toHaveLength(0);
-      } else expect(observation).toContain("wait channel unavailable");
+      const unavailable = identity !== "pid-only" && identity !== "reused";
+      expect(observation === undefined).toBe(!unavailable);
+      expect(observation ?? "").toContain(
+        unavailable ? "wait channel unavailable" : "",
+      );
+      expect(unavailable ? [] : control.sleeps).toHaveLength(0);
     });
 
 test("persistent dxg advisory never overrides the declared VRAM capacity refusal", async () => {

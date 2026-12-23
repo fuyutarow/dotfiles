@@ -56,6 +56,14 @@ const context = (log: (message: string) => void) =>
     log,
   }) satisfies Context;
 
+const removeWhenDead = (record: string): void => {
+  const target =
+    process.platform === "win32"
+      ? readFileSync(record, "utf8").trim()
+      : readlinkSync(record);
+  if (!existsSync(target)) rmSync(record);
+};
+
 const fakePrune = (state: string): void => {
   for (const directory of [
     "tracked-configs",
@@ -64,14 +72,6 @@ const fakePrune = (state: string): void => {
   ])
     for (const name of readdirSync(join(state, directory)))
       removeWhenDead(join(state, directory, name));
-};
-
-const removeWhenDead = (record: string): void => {
-  const target =
-    process.platform === "win32"
-      ? readFileSync(record, "utf8").trim()
-      : readlinkSync(record);
-  if (!existsSync(target)) rmSync(record);
 };
 
 test("reports dead records, prunes once with --configs, and records receipt counts", async () => {
@@ -130,7 +130,7 @@ test("reports dead records, prunes once with --configs, and records receipt coun
   if (candidate === undefined) return;
 
   const result = await target.act(candidate, ctx);
-  expect(calls).toEqual([["/fake/mise", "prune", "--configs"]]);
+  expect(calls).toStrictEqual([["/fake/mise", "prune", "--configs"]]);
   expect(result).toMatchObject({
     ok: true,
     mise_configs_before: 3,
@@ -162,11 +162,11 @@ test("reports dead records, prunes once with --configs, and records receipt coun
     recovery: null,
   });
   expect(receiptAction.success).toBe(true);
-  if (receiptAction.success)
-    expect(receiptAction.data).toMatchObject({
-      mise_configs_before: 3,
-      mise_configs_after: 0,
-    });
+  if (!receiptAction.success) return;
+  expect(receiptAction.data).toMatchObject({
+    mise_configs_before: 3,
+    mise_configs_after: 0,
+  });
 });
 
 test("does not act when only live records remain", async () => {
@@ -192,9 +192,9 @@ test("does not act when only live records remain", async () => {
         logs.push(message);
       }),
     ),
-  ).toEqual([]);
+  ).toStrictEqual([]);
   expect(logs).toContain("mise-configs: found 0 dead config records");
-  expect(calls).toEqual([]);
+  expect(calls).toStrictEqual([]);
   expect(
     lstatSync(record).isSymbolicLink() || process.platform === "win32",
   ).toBe(true);
@@ -211,11 +211,11 @@ test("missing mise is skipped without failing or invoking prune", () => {
       return Promise.resolve({ code: 0, out: "", err: "" });
     },
   });
-  expect(target.available()).toEqual({
+  expect(target.available()).toStrictEqual({
     available: false,
     skip_reason: "mise binary is unavailable",
   });
-  expect(calls).toEqual([]);
+  expect(calls).toStrictEqual([]);
 });
 
 test("never exposes a prune command that can remove tool versions", async () => {
@@ -227,7 +227,7 @@ test("never exposes a prune command that can remove tool versions", async () => 
     misePath: () => "mise",
     run: () => Promise.resolve({ code: 0, out: "", err: "" }),
   });
-  expect((await target.plan(context(() => {})))[0]?.action.argv).toEqual([
+  expect((await target.plan(context(() => {})))[0]?.action.argv).toStrictEqual([
     "mise",
     "prune",
     "--configs",

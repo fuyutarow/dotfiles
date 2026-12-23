@@ -188,7 +188,7 @@ describe("builds target", () => {
     expect(scans).toBe(0);
     expect(
       rows.map(({ verdict, bytes, action }) => ({ verdict, bytes, action })),
-    ).toEqual([
+    ).toStrictEqual([
       { verdict: "KEEP", bytes: null, action: { kind: "delete", argv: [] } },
       { verdict: "ASK", bytes: null, action: { kind: "delete", argv: [] } },
     ]);
@@ -257,7 +257,7 @@ describe("builds target", () => {
       (
         await createBuildsTarget(() => home).plan(context([project], procDir))
       ).map((candidate) => candidate.path),
-    ).toEqual([dist]);
+    ).toStrictEqual([dist]);
   });
 
   test("keeps project virtualenv and dependencies in the blind tier", async () => {
@@ -282,7 +282,7 @@ describe("builds target", () => {
     );
     expect(
       candidates.map(({ path, verdict, reason }) => [path, verdict, reason]),
-    ).toEqual([
+    ).toStrictEqual([
       [
         venv,
         "KEEP",

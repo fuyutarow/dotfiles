@@ -304,7 +304,7 @@ export async function freeGraveyard(
         result.outcome = "busy";
         result.lock_holder = lock.holder ?? null;
         result.lock_elapsed_ms = lock.elapsed_ms ?? 0;
-        result.errors.push(lock.error ?? "reclaim lock unavailable");
+        result.errors.push(lock.error);
         return;
       }
       using _lock = { [Symbol.dispose]: lock.release };
@@ -347,7 +347,7 @@ export async function freeGraveyard(
         if (row.hold !== undefined || path === null) return;
         if (!(await unchanged(row, path))) return;
         const current = await lstat(path);
-        const owner = options.owner?.(path)?.uid ?? current.uid;
+        const owner = options.owner?.(path).uid ?? current.uid;
         if (owner !== (process.getuid?.() ?? 0)) {
           skip("foreign_uid", path);
           return;

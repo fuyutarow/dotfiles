@@ -44,10 +44,10 @@ function fixture(): string {
 test("command map lookup retains default, qualified, and missing formula behavior", async () => {
   const map = await readToolCommandMap();
   expect(await commandsForFormula("rustup")).toContain("cargo");
-  expect(await commandsForFormula("neovim")).toEqual(["nvim"]);
-  expect(await commandsForFormula("tap/name/unknown-formula", map)).toEqual([
-    "unknown-formula",
-  ]);
+  expect(await commandsForFormula("neovim")).toStrictEqual(["nvim"]);
+  expect(
+    await commandsForFormula("tap/name/unknown-formula", map),
+  ).toStrictEqual(["unknown-formula"]);
   expect(
     await readToolCommandMap(join(fixture(), "missing-map")).then(
       () => false,
@@ -58,31 +58,31 @@ test("command map lookup retains default, qualified, and missing formula behavio
 
 test("tool declarations resolve tier and formula while honoring OS guards", async () => {
   const root = fixture();
-  expect(await toolDeclaration(root, "bun", linux)).toEqual({
+  expect(await toolDeclaration(root, "bun", linux)).toStrictEqual({
     command: "bun",
     tier: "core",
     kind: "formula",
     package: "bun",
   });
-  expect(await toolDeclaration(root, "delta", mac)).toEqual({
+  expect(await toolDeclaration(root, "delta", mac)).toStrictEqual({
     command: "delta",
     tier: "ondemand",
     kind: "formula",
     package: "git-delta",
   });
-  expect(await toolDeclaration(root, "bwrap", linux)).toEqual({
+  expect(await toolDeclaration(root, "bwrap", linux)).toStrictEqual({
     command: "bwrap",
     tier: "ondemand",
     kind: "formula",
     package: "bubblewrap",
   });
-  expect(await toolDeclaration(root, "git-lfs", linux)).toEqual({
+  expect(await toolDeclaration(root, "git-lfs", linux)).toStrictEqual({
     command: "git-lfs",
     tier: "ondemand",
     kind: "formula",
     package: "git-lfs",
   });
-  expect(await toolDeclaration(root, "codex", wsl)).toEqual({
+  expect(await toolDeclaration(root, "codex", wsl)).toStrictEqual({
     command: "codex",
     tier: "core",
     kind: "cask",
@@ -92,7 +92,7 @@ test("tool declarations resolve tier and formula while honoring OS guards", asyn
   expect(await toolDeclaration(root, "maccy", mac)).toBeUndefined();
   expect(
     (await brewEntries(root, mac)).map(({ kind, name }) => [kind, name]),
-  ).toEqual([
+  ).toStrictEqual([
     ["formula", "bun"],
     ["formula", "git-delta"],
     ["formula", "git-lfs"],
@@ -111,17 +111,17 @@ test("agx and semlint are unconditional core formulas on every host", async () =
       (await brewEntries(root, host))
         .map(({ name }) => name)
         .filter((name) => name.startsWith("fuyutarow/tap/")),
-    ).toEqual(["fuyutarow/tap/agx", "fuyutarow/tap/semlint"]);
+    ).toStrictEqual(["fuyutarow/tap/agx", "fuyutarow/tap/semlint"]);
   }
   for (const host of [linux, mac, wsl])
-    expect(await toolDeclaration(root, "agx", host)).toEqual({
+    expect(await toolDeclaration(root, "agx", host)).toStrictEqual({
       command: "agx",
       tier: "core",
       kind: "formula",
       package: "fuyutarow/tap/agx",
     });
   for (const host of [linux, mac, wsl])
-    expect(await toolDeclaration(root, "semlint", host)).toEqual({
+    expect(await toolDeclaration(root, "semlint", host)).toStrictEqual({
       command: "semlint",
       tier: "core",
       kind: "formula",
@@ -143,14 +143,16 @@ test("declared command shadows name the duplicate and Homebrew copy", async () =
 
   expect(
     await findToolCommandShadows(["mise"], `${shadowBin}:${brewBin}`, brewBin),
-  ).toEqual([
+  ).toStrictEqual([
     {
       command: "mise",
       shadow: join(shadowBin, "mise"),
       homebrew: join(brewBin, "mise"),
     },
   ]);
-  expect(await findToolCommandShadows(["mise"], brewBin, brewBin)).toEqual([]);
+  expect(
+    await findToolCommandShadows(["mise"], brewBin, brewBin),
+  ).toStrictEqual([]);
 });
 
 test("tool:get only installs a declared missing formula", async () => {
@@ -165,7 +167,7 @@ test("tool:get only installs a declared missing formula", async () => {
     },
   });
   expect(result.status).toBe("installed");
-  expect(installed).toEqual(["git-delta"]);
+  expect(installed).toStrictEqual(["git-delta"]);
 
   const undeclared = await getTool(root, "maccy", {
     host: mac,
@@ -176,7 +178,7 @@ test("tool:get only installs a declared missing formula", async () => {
     },
   });
   expect(undeclared.status).toBe("undeclared");
-  expect(installed).toEqual(["git-delta"]);
+  expect(installed).toStrictEqual(["git-delta"]);
 
   const gitLfs = await getTool(root, "git-lfs", {
     host: linux,
@@ -186,7 +188,7 @@ test("tool:get only installs a declared missing formula", async () => {
       return Promise.resolve(0);
     },
   });
-  expect(gitLfs).toEqual({
+  expect(gitLfs).toStrictEqual({
     status: "installed",
     declaration: {
       command: "git-lfs",
@@ -195,7 +197,7 @@ test("tool:get only installs a declared missing formula", async () => {
       package: "git-lfs",
     },
   });
-  expect(installed).toEqual(["git-delta", "git-lfs"]);
+  expect(installed).toStrictEqual(["git-delta", "git-lfs"]);
 });
 
 test("tool:get preserves cask ownership for a declared cask command", async () => {
@@ -209,7 +211,7 @@ test("tool:get preserves cask ownership for a declared cask command", async () =
       return Promise.resolve(0);
     },
   });
-  expect(result).toEqual({
+  expect(result).toStrictEqual({
     status: "installed",
     declaration: {
       command: "codex",
@@ -218,5 +220,5 @@ test("tool:get preserves cask ownership for a declared cask command", async () =
       package: "codex",
     },
   });
-  expect(installs).toEqual(["cask:codex"]);
+  expect(installs).toStrictEqual(["cask:codex"]);
 });

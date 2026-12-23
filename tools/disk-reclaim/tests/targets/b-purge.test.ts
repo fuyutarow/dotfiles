@@ -195,7 +195,7 @@ test("purge planning selects each configured graveyard root", async () => {
   mkdirSync(env.RIP_GRAVEYARD, { recursive: true });
   mkdirSync(join(env.XDG_DATA_HOME, "Trash/files"), { recursive: true });
   mkdirSync(join(env.XDG_DATA_HOME, "Trash/info"), { recursive: true });
-  expect(await purgeCandidates(env, env.HOME)).toEqual([]);
+  expect(await purgeCandidates(env, env.HOME)).toStrictEqual([]);
 });
 
 test("blind rip expiry purges old rip entries only and leaves XDG Trash owner-only", async () => {
@@ -746,8 +746,8 @@ test("existing graveyards retain only present directories and allow no matches",
     existingGraveyards(candidates, (path) => present.has(path)).map(
       (g) => g.path,
     ),
-  ).toEqual([...present]);
-  expect(existingGraveyards(candidates, () => false)).toEqual([]);
+  ).toStrictEqual([...present]);
+  expect(existingGraveyards(candidates, () => false)).toStrictEqual([]);
 });
 
 test("purge progress counts nested entries and symlinks without following links", async () => {
@@ -780,7 +780,7 @@ test("terminal yes empties fixture graveyards and the purge process exits", asyn
 test("terminal no, empty answer and Escape abort without removing fixture entries", async () => {
   for (const keys of ["no\r", "\r", "\u001B"]) {
     const result = await purgeTty(keys);
-    expect([keys, result.code]).toEqual([keys, 1]);
+    expect([keys, result.code]).toStrictEqual([keys, 1]);
     expect(existsSync(join(result.root, "grave/keep"))).toBe(true);
   }
 }, 30_000);
@@ -827,8 +827,7 @@ test("purge reports an unreadable graveyard age policy as an ASK candidate", asy
     log: () => {},
   };
   expect(purge.recheck).toBeDefined();
-  if (purge.recheck === undefined) return;
-  expect(await purge.recheck(failure, context)).toEqual(failure);
+  expect(await purge.recheck(failure, context)).toStrictEqual(failure);
 });
 
 test("purge keeps young payloads and deletes old ones at a fractional policy age", async () => {

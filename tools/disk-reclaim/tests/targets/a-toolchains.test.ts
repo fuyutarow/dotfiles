@@ -88,7 +88,7 @@ describe("toolchains target and version stores", () => {
           keepDays: 2,
         }),
       ),
-    ).toEqual([]);
+    ).toStrictEqual([]);
     expect(
       names(
         releasesToRemove(found.releases, {
@@ -98,7 +98,7 @@ describe("toolchains target and version stores", () => {
           keepDays: 2,
         }),
       ),
-    ).toEqual(["0.9"]);
+    ).toStrictEqual(["0.9"]);
   });
 
   test("matches a current pointer resolving inside a release directory", async () => {
@@ -136,7 +136,7 @@ describe("toolchains target and version stores", () => {
         nowSec: NOW,
         keepDays: 0,
       }),
-    ).toEqual([]);
+    ).toStrictEqual([]);
     expect(
       releasesToRemove(found.releases, {
         current: "2.0",
@@ -144,7 +144,7 @@ describe("toolchains target and version stores", () => {
         nowSec: NOW,
         keepDays: 0,
       }),
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   test("reads executable paths from fixture proc and strips the deleted suffix; missing proc is unknown", async () => {
@@ -156,7 +156,7 @@ describe("toolchains target and version stores", () => {
     mkdirSync(join(proc, "42"));
     symlinkSync("/opt/tool/1.0 (deleted)", join(proc, "42/exe"));
     mkdirSync(join(proc, "self"));
-    expect(await liveExecutables(proc)).toEqual(["/opt/tool/1.0"]);
+    expect(await liveExecutables(proc)).toStrictEqual(["/opt/tool/1.0"]);
     expect(await liveExecutables(join(proc, "missing"))).toBeUndefined();
   });
 
@@ -243,7 +243,7 @@ describe("toolchains target and version stores", () => {
           (left.path ?? "").localeCompare(right.path ?? ""),
         )
         .map(({ path, verdict, reason }) => [path, verdict, reason]),
-    ).toEqual([
+    ).toStrictEqual([
       [removablePath, "RECLAIM", "non-default rustup toolchain is not pinned"],
       [pinnedPath, "KEEP", "pinned rustup toolchain"],
       [defaultPath, "KEEP", "default rustup toolchain"],

@@ -17,7 +17,7 @@ describe("cgroupMemory", () => {
       "/sys/fs/cgroup/memory.stat":
         "anon 174124761088\nfile 6868021248\ninactive_file 4927918080\n",
     });
-    expect(cgroupMemory(read, HOST)).toEqual({
+    expect(cgroupMemory(read, HOST)).toStrictEqual({
       limitBytes: 183501848576,
       usedBytes: 183289466880 - 4927918080,
       version: 2,
@@ -51,7 +51,7 @@ describe("cgroupMemory", () => {
       "/sys/fs/cgroup/memory/memory.usage_in_bytes": `${10 * GiB}\n`,
       "/sys/fs/cgroup/memory/memory.stat": `cache 1\ntotal_inactive_file ${2 * GiB}\n`,
     });
-    expect(cgroupMemory(read, HOST)).toEqual({
+    expect(cgroupMemory(read, HOST)).toStrictEqual({
       limitBytes: 16 * GiB,
       usedBytes: 8 * GiB,
       version: 1,

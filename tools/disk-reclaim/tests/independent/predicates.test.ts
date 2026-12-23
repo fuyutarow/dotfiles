@@ -12,11 +12,12 @@ import {
   lstatSync,
   readdirSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { tempRoot } from "#tests/fixtures/temp.ts";
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { jsonOf } from "@dotfiles/shared/src/zod.ts";
 import { Plan, type Candidate } from "#src/model.ts";
-const cli = resolve("tools/disk-reclaim/src/reclaim.ts");
+const cli = join(REPO_ROOT, "tools/disk-reclaim/src/reclaim.ts");
 function repair(p: string) {
   if (!existsSync(p)) return;
   const st = lstatSync(p);
@@ -119,28 +120,23 @@ function deletion(
   setup: (f: ReturnType<typeof fixture>, target: string) => () => void,
   refusal = false,
 ) {
-  test(
-    name,
-    async () => {
-      const f = fixture();
-      await using cleanup = new AsyncDisposableStack();
-      cleanup.defer(f.cleanup);
-      const target = join(f.allowed, "target");
-      mkdirSync(target);
-      const verify = setup(f, target);
-      const r = f.run("delete", target, "--yes", "--json");
-      const blocked =
-        r.exit === 2 && r.out.includes("process usage is unknown");
-      if (blocked)
-        process.stdout.write(
-          `BLOCKED removal by spec-required unreadable-process refusal: ${name}\n`,
-        );
-      expect(r.exit, r.out + r.err).toBe(refusal || blocked ? 2 : 0);
-      expect(existsSync(target)).toBe(refusal || blocked);
-      verify();
-    },
-    30000,
-  );
+  test(`predicate: ${name}`, async () => {
+    const f = fixture();
+    await using cleanup = new AsyncDisposableStack();
+    cleanup.defer(f.cleanup);
+    const target = join(f.allowed, "target");
+    mkdirSync(target);
+    const verify = setup(f, target);
+    const r = f.run("delete", target, "--yes", "--json");
+    const blocked = r.exit === 2 && r.out.includes("process usage is unknown");
+    if (blocked)
+      process.stdout.write(
+        `BLOCKED removal by spec-required unreadable-process refusal: ${name}\n`,
+      );
+    expect(r.exit, r.out + r.err).toBe(refusal || blocked ? 2 : 0);
+    expect(existsSync(target)).toBe(refusal || blocked);
+    verify();
+  }, 30000);
 }
 test("approved delete refuses when the process scan is unavailable", async () => {
   const f = fixture();
@@ -289,38 +285,32 @@ function wsTest(
   colocated = false,
   expectedExit = 0,
 ) {
-  test(
-    name,
-    async () => {
-      const f = fixture();
-      await using cleanup = new AsyncDisposableStack();
-      cleanup.defer(f.cleanup);
-      const w = workspace(f, colocated);
-      modify(f, w);
-      const r = await (async () => {
-        await using children = new AsyncDisposableStack();
-        children.defer(f.stopChildren);
-        return f.run("run", "workspaces", "--yes", "--json");
-      })();
-      expect(r.exit, r.out + r.err).toBe(expectedExit);
-      const parsed = jsonOf(Plan).safeParse(r.out);
-      expect(parsed.success).toBe(true);
-      if (!parsed.success) return;
-      const candidates = parsed.data.targets.flatMap(
-        (target) => target.candidates,
-      );
-      const candidate = candidates.find((item) => item.path === w.ws);
-      expect(candidate, JSON.stringify(candidates)).toBeDefined();
-      if (candidate === undefined) return;
-      const acceptable = Array.isArray(expected) ? expected : [expected];
-      expect(acceptable, JSON.stringify(candidate)).toContain(
-        candidate.verdict,
-      );
-      expect(existsSync(w.ws)).toBe(candidate.verdict !== "RECLAIM");
-      expect(existsSync(w.repo)).toBe(true);
-    },
-    120_000,
-  );
+  test(`predicate: ${name}`, async () => {
+    const f = fixture();
+    await using cleanup = new AsyncDisposableStack();
+    cleanup.defer(f.cleanup);
+    const w = workspace(f, colocated);
+    modify(f, w);
+    const r = await (async () => {
+      await using children = new AsyncDisposableStack();
+      children.defer(f.stopChildren);
+      return f.run("run", "workspaces", "--yes", "--json");
+    })();
+    expect(r.exit, r.out + r.err).toBe(expectedExit);
+    const parsed = jsonOf(Plan).safeParse(r.out);
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    const candidates = parsed.data.targets.flatMap(
+      (target) => target.candidates,
+    );
+    const candidate = candidates.find((item) => item.path === w.ws);
+    expect(candidate, JSON.stringify(candidates)).toBeDefined();
+    if (candidate === undefined) return;
+    const acceptable = Array.isArray(expected) ? expected : [expected];
+    expect(acceptable, JSON.stringify(candidate)).toContain(candidate.verdict);
+    expect(existsSync(w.ws)).toBe(candidate.verdict !== "RECLAIM");
+    expect(existsSync(w.repo)).toBe(true);
+  }, 120_000);
 }
 wsTest(
   "§3 all checks pass: pushed clean unused workspace is RECLAIM",
@@ -404,8 +394,7 @@ test.skipIf(process.platform !== "linux")(
     );
     const candidate = candidates.find((item) => item.path === w.ws);
     expect(candidate, JSON.stringify(candidates)).toBeDefined();
-    if (candidate !== undefined)
-      expect(["KEEP", "ASK"]).toContain(candidate.verdict);
+    expect(["KEEP", "ASK"]).toContain(candidate?.verdict ?? "KEEP");
   },
 );
 test("§3 never touch default workspace or store holder", async () => {
@@ -420,7 +409,7 @@ test("§3 never touch default workspace or store holder", async () => {
   if (!parsed.success) return;
   const candidates = parsed.data.targets.flatMap((target) => target.candidates);
   const candidate = candidates.find((item) => item.path === w.repo);
-  if (candidate !== undefined) expect(candidate.verdict).toBe("KEEP");
+  expect(candidate?.verdict ?? "KEEP").toBe("KEEP");
   expect(existsSync(join(w.repo, ".jj/repo/store"))).toBe(true);
 }, 120_000);
 

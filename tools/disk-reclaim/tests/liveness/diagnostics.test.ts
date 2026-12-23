@@ -33,11 +33,13 @@ test("40 EACCES fds yield one expected summary on TTY and pipes; verbose keeps d
       },
     });
     expect(lines).toHaveLength(tty ? 1 : 0);
-    if (tty) {
-      expect(lines[0]).toContain("40 fds (40 probes) in 1 processes");
-      expect(lines[0]).toContain("expected, not a probe problem");
-      expect(lines[0]).toContain("no effect on targets");
-    }
+    expect(tty ? lines[0] : "").toContain(
+      tty ? "40 fds (40 probes) in 1 processes" : "",
+    );
+    expect(tty ? lines[0] : "").toContain(
+      tty ? "expected, not a probe problem" : "",
+    );
+    expect(tty ? lines[0] : "").toContain(tty ? "no effect on targets" : "");
     expect(verbose).toHaveLength(40);
     expect(snapshot.openPaths(root).unknown).toHaveLength(0);
     expect(summarizeProcessFailures(verbose)).toHaveLength(1);

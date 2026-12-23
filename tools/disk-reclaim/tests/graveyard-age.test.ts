@@ -57,12 +57,11 @@ test("returns the relaxed age when injected free space meets recover headroom", 
 
     expect(probedPath).toBe(graveyardPath);
     expect(result.isOk()).toBe(true);
-    if (result.isOk()) {
-      expect(result.value).toEqual({
-        minimumAgeMinutes: policy.value.graveyardMinAgeHours * 60,
-        undoWindowMinutes: policy.value.undoWindowMinutes,
-      });
-    }
+    if (!result.isOk()) return;
+    expect(result.value).toStrictEqual({
+      minimumAgeMinutes: policy.value.graveyardMinAgeHours * 60,
+      undoWindowMinutes: policy.value.undoWindowMinutes,
+    });
   });
 });
 
@@ -81,17 +80,14 @@ test("uses the policy age curve below recover headroom", async () => {
     });
 
     expect(result.isOk()).toBe(true);
-    if (result.isOk()) {
-      expect(result.value.minimumAgeMinutes).toBe(
-        policy.value.graveyardMinAgeMinutesAt(availableGiB),
-      );
-      expect(result.value.minimumAgeMinutes).toBeLessThan(
-        policy.value.graveyardMinAgeHours * 60,
-      );
-      expect(result.value.undoWindowMinutes).toBe(
-        policy.value.undoWindowMinutes,
-      );
-    }
+    if (!result.isOk()) return;
+    expect(result.value.minimumAgeMinutes).toBe(
+      policy.value.graveyardMinAgeMinutesAt(availableGiB),
+    );
+    expect(result.value.minimumAgeMinutes).toBeLessThan(
+      policy.value.graveyardMinAgeHours * 60,
+    );
+    expect(result.value.undoWindowMinutes).toBe(policy.value.undoWindowMinutes);
   });
 });
 

@@ -46,8 +46,12 @@ describe("system target", () => {
       log: () => {},
     };
     const plan = await target.plan(ctx);
-    expect(plan.map((c) => c.action.argv[0])).toEqual(["sudo", "sudo", "sudo"]);
-    expect(calls).toEqual([]);
+    expect(plan.map((c) => c.action.argv[0])).toStrictEqual([
+      "sudo",
+      "sudo",
+      "sudo",
+    ]);
+    expect(calls).toStrictEqual([]);
     const candidate = plan[0];
     assert.ok(candidate !== undefined);
     expect(await target.act(candidate, ctx)).toMatchObject({ ok: true });
@@ -80,7 +84,7 @@ describe("system target", () => {
     const candidate = (await target.plan(systemContext))[0];
     expect(candidate).toBeDefined();
     if (candidate === undefined) return;
-    expect(candidate.action.argv).toEqual([
+    expect(candidate.action.argv).toStrictEqual([
       "sudo",
       "-n",
       "/usr/bin/systemctl",
@@ -91,7 +95,7 @@ describe("system target", () => {
     expect(await target.act(candidate, systemContext)).toMatchObject({
       ok: true,
     });
-    expect(calls).toEqual([candidate.action.argv]);
+    expect(calls).toStrictEqual([candidate.action.argv]);
   });
 
   test("reports the legacy direct fstrim fallback if the unit is absent", async () => {
@@ -105,7 +109,13 @@ describe("system target", () => {
     const candidate = (await target.plan(systemContext))[2];
     expect(candidate).toBeDefined();
     if (candidate === undefined) return;
-    expect(candidate.action.argv).toEqual(["sudo", "-n", "fstrim", "-v", "/"]);
+    expect(candidate.action.argv).toStrictEqual([
+      "sudo",
+      "-n",
+      "fstrim",
+      "-v",
+      "/",
+    ]);
     expect(candidate.reason).toContain("fallback");
   });
 });

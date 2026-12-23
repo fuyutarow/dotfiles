@@ -531,7 +531,7 @@ export function createRipExpiryTarget(
         uid: process.getuid?.() ?? 0,
         graveyard: true,
         incrementalGraveyard: true,
-        ...(state === undefined ? {} : { signal: state.signal }),
+        signal: state.signal,
         progress: {
           entries: 0,
           bytes: candidate.bytes ?? 0,
@@ -571,33 +571,29 @@ export function createRipExpiryTarget(
       ctx.log(
         `${candidate.id}: ${result.ok ? 1 : 0} payload expired; ${result.entries_removed} entries removed (${result.entries_removed} files and directories, ${result.bytes_freed} bytes)`,
       );
-      if (state !== undefined) {
-        state.freed += result.bytes_freed;
-        const payload = state.payloads.find(
-          (row) => row.candidate.id === candidate.id,
+      state.freed += result.bytes_freed;
+      const payload = state.payloads.find(
+        (row) => row.candidate.id === candidate.id,
+      );
+      if (payload !== undefined) {
+        state.knownBytes -= payload.logical;
+        // A refused or cancelled payload can have lost some children already.
+        // Discard its old witness so later capacity checks cannot over-delete.
+        payload.logical = 0;
+        payload.pending = [{ path: candidate.path, counted: false }];
+      }
+      if (result.ok) {
+        state.expired += 1;
+        state.payloads = state.payloads.filter(
+          (row) => row.candidate.id !== candidate.id,
         );
-        if (payload !== undefined) {
-          state.knownBytes -= payload.logical;
-          // A refused or cancelled payload can have lost some children already.
-          // Discard its old witness so later capacity checks cannot over-delete.
-          payload.logical = 0;
-          payload.pending = [{ path: candidate.path, counted: false }];
-        }
-        if (result.ok) {
-          state.expired += 1;
-          state.payloads = state.payloads.filter(
-            (row) => row.candidate.id !== candidate.id,
-          );
-        }
-        state.completedPayloads += 1;
-        if (
-          (await ctx.yieldForegroundLock?.(state.completedPayloads)) === true
-        ) {
-          state.yielded = true;
-          ctx.log(
-            `graveyard expiry yielded after ${state.completedPayloads} payload actions for a foreground capacity waiter`,
-          );
-        }
+      }
+      state.completedPayloads += 1;
+      if ((await ctx.yieldForegroundLock?.(state.completedPayloads)) === true) {
+        state.yielded = true;
+        ctx.log(
+          `graveyard expiry yielded after ${state.completedPayloads} payload actions for a foreground capacity waiter`,
+        );
       }
       return {
         ok: result.ok || (skipped.length > 0 && failures.length === 0),
@@ -723,7 +719,7 @@ export function createMultiRipExpiryTarget(
     recheck: async (candidate, ctx) => {
       const route = routes.get(ctx)?.get(candidate.id);
       if (route === undefined)
-        return (await expiry.target.recheck?.(candidate, ctx)) ?? null;
+        return (await expiry.target.recheck(candidate, ctx)) ?? null;
       const checked = await route.target.recheck?.(
         route.original,
         route.context,
@@ -741,7 +737,7 @@ export function createMultiRipExpiryTarget(
       );
     },
     finish: async (ctx) => {
-      if (!children.has(ctx)) return expiry.target.finish?.(ctx);
+      if (!children.has(ctx)) return expiry.target.finish(ctx);
       for (const child of children.get(ctx) ?? [])
         await child.target.finish?.(child.context);
       children.delete(ctx);

@@ -88,7 +88,7 @@ test("registry exposes every production target with its contract tier", () => {
   expect(parsed.success).toBe(true);
   if (!parsed.success) return;
   const rows = parsed.data;
-  expect(rows.map(({ name, tier }) => [name, tier])).toEqual([
+  expect(rows.map(({ name, tier }) => [name, tier])).toStrictEqual([
     ["tmpfs", "blind"],
     ["clean", "blind"],
     ["ccc-index-db", "blind"],
@@ -140,12 +140,9 @@ test("every registered target survives plan and run smoke checks in a fixture HO
     expect(ran.stderr, `${name} run: ${ran.stderr}`).not.toContain(
       "finally is not a function",
     );
-    if (name === "vhdx" || name === "audit") {
-      expect(ran.exit, `${name} run: ${ran.stderr}`).toBe(2);
-      expect(ran.stderr).toContain("plan-only");
-    } else {
-      expect(ran.exit, `${name} run: ${ran.stderr}`).not.toBe(2);
-    }
+    const planOnly = name === "vhdx" || name === "audit";
+    expect(ran.exit === 2, `${name} run: ${ran.stderr}`).toBe(planOnly);
+    expect(planOnly ? ran.stderr : "plan-only").toContain("plan-only");
   }
 }, 120_000);
 test("usage failures exit 2, help exits 0", () => {
@@ -183,18 +180,17 @@ test("wrap preserves stdout, stderr, child status, output log, and v1 fields", (
     readFileSync(join(state, "log.jsonl"), "utf8").trim(),
   );
   expect(parsed.success).toBe(true);
-  if (parsed.success) {
-    expect(parsed.data.command).toEqual([
-      "sh",
-      "-c",
-      "echo freed; echo detail >&2; exit 3",
-    ]);
-    assert.ok(parsed.data.output !== null);
-    expect(readFileSync(parsed.data.output, "utf8")).toContain("freed");
-    expect(readFileSync(parsed.data.output, "utf8")).toContain("detail");
-  }
+  if (!parsed.success) return;
+  expect(parsed.data.command).toStrictEqual([
+    "sh",
+    "-c",
+    "echo freed; echo detail >&2; exit 3",
+  ]);
+  assert.ok(parsed.data.output !== null);
+  expect(readFileSync(parsed.data.output, "utf8")).toContain("freed");
+  expect(readFileSync(parsed.data.output, "utf8")).toContain("detail");
   expect(existsSync(join(state, "lock"))).toBe(false);
-  expect(readReceipts(1, state).errors).toEqual([]);
+  expect(readReceipts(1, state).errors).toStrictEqual([]);
 });
 test("wrap refuses non-TTY interactive before running", () => {
   const state = fixture();
@@ -248,7 +244,7 @@ test("receipts accepts v1; refuses future schema; last zero is empty", () => {
   if (legacy.success) writeReceipt(legacy.data, state);
   expect(readReceipts(1, state).receipts[0]).not.toHaveProperty("schema");
   expect(invoke(["receipts", "--last", "1", "--json"], state).exit).toBe(0);
-  expect(readReceipts(0, state).receipts).toEqual([]);
+  expect(readReceipts(0, state).receipts).toStrictEqual([]);
   writeFileSync(
     join(state, "log.jsonl"),
     JSON.stringify({ ...first, schema: 99 }),
@@ -264,18 +260,18 @@ test("state directory precedence and config declarations", () => {
   );
   const config = loadConfig().config;
   expect(config?.session_grace_hours).toBe(24);
-  expect(config?.ignore_unreadable_procs).toEqual(["sshd"]);
+  expect(config?.ignore_unreadable_procs).toStrictEqual(["sshd"]);
   expect(config?.scratch_roots[0]).toMatch(/^\/tmp\/claude-\d+$/u);
 });
 test("engine loader accepts the real collection policy and remains strict", () => {
   const loaded = loadConfig();
   expect(loaded.error).toBeNull();
-  expect(loaded.config?.collection_policy?.class_rules.ownerless_cache).toEqual(
-    {
-      default_owner: "dotfiles",
-      ttl_days: 14,
-    },
-  );
+  expect(
+    loaded.config?.collection_policy?.class_rules.ownerless_cache,
+  ).toStrictEqual({
+    default_owner: "dotfiles",
+    ttl_days: 14,
+  });
 
   const path = join(fixture(), "unknown-top-level.toml");
   writeFileSync(
@@ -292,7 +288,9 @@ test("minimal reclaim config defaults unreadable process exceptions to sshd", ()
     path,
     `repo_roots = []\nrepos = []\nscratch_roots = []\nsession_grace_hours = 24\n`,
   );
-  expect(loadConfig(path).config?.ignore_unreadable_procs).toEqual(["sshd"]);
+  expect(loadConfig(path).config?.ignore_unreadable_procs).toStrictEqual([
+    "sshd",
+  ]);
 });
 test("recover with the real config and no --yes leaves eligible payloads intact", () => {
   const root = fixture();
@@ -324,7 +322,7 @@ test("recover with the real config and no --yes leaves eligible payloads intact"
   expect(parsed.success).toBe(true);
   if (!parsed.success) return;
   expect(parsed.data.eligible_payloads).toContain(payload);
-  expect(parsed.data.deleted_payloads).toEqual([]);
+  expect(parsed.data.deleted_payloads).toStrictEqual([]);
   expect(existsSync(payload)).toBe(true);
 });
 test("delete prints a plan without --yes and leaves its candidate intact", () => {

@@ -81,10 +81,10 @@ describe("scanWorkspace", () => {
       ["node_modules"],
       Temporal.Now.instant().epochMilliseconds + 10_000,
     );
-    expect(scan.foreign).toEqual(["src/.env"]);
-    expect(scan.newer).toEqual([]);
+    expect(scan.foreign).toStrictEqual(["src/.env"]);
+    expect(scan.newer).toStrictEqual([]);
     expect(
       (await scanWorkspace(root, ["src/lib.ts"], ["node_modules"], 1)).newer,
-    ).toEqual(["src/lib.ts"]);
+    ).toStrictEqual(["src/lib.ts"]);
   });
 });

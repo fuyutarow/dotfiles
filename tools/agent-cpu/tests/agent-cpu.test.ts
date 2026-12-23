@@ -120,7 +120,7 @@ test("attributes nearest agents, worker cgroups and top unowned", async () => {
   expect(doc).not.toBeNull();
   if (doc === null) return;
   expect(doc.schema).toBe(2);
-  expect(doc.host).toEqual({
+  expect(doc.host).toStrictEqual({
     cpu_pct: 100,
     cores: 2,
     ram_bytes: 786432,
@@ -128,7 +128,7 @@ test("attributes nearest agents, worker cgroups and top unowned", async () => {
     vram_bytes: 314572800,
     vram_total_bytes: 3145728000,
   });
-  expect(doc.sessions).toEqual([
+  expect(doc.sessions).toStrictEqual([
     {
       session_id: id,
       pid: 10,
@@ -145,7 +145,7 @@ test("attributes nearest agents, worker cgroups and top unowned", async () => {
       },
     },
   ]);
-  expect(doc.unresolved_agents).toEqual([
+  expect(doc.unresolved_agents).toStrictEqual([
     {
       pid: 12,
       vendor: "codex",
@@ -154,7 +154,7 @@ test("attributes nearest agents, worker cgroups and top unowned", async () => {
       vram_bytes: 7340032,
     },
   ]);
-  expect(doc.unowned).toEqual([
+  expect(doc.unowned).toStrictEqual([
     { label: "orphan:alpha", cpu_pct: 50, ram_bytes: 100 * 1024 },
     { label: "orphan:beta", cpu_pct: 40, ram_bytes: 80 * 1024 },
     { label: "orphan:gamma", cpu_pct: 30, ram_bytes: 60 * 1024 },
@@ -175,7 +175,7 @@ test("resolves a Codex session from its open rollout", async () => {
   expect(doc).not.toBeNull();
   if (doc === null) return;
   expect(doc.sessions.find((row) => row.pid === 12)?.session_id).toBe(id);
-  expect(doc.unresolved_agents).toEqual([]);
+  expect(doc.unresolved_agents).toStrictEqual([]);
 });
 test("resolves a resumed Codex process without an open rollout", async () => {
   const f = await fixture("ok", `codex\0resume\0${id}\0`);
@@ -185,7 +185,7 @@ test("resolves a resumed Codex process without an open rollout", async () => {
     vendor: "codex",
     workers: { count: 1, cpu_pct: 50, ram_bytes: 4096 },
   });
-  expect(doc?.unresolved_agents).toEqual([]);
+  expect(doc?.unresolved_agents).toStrictEqual([]);
 });
 test("unowned excludes values below five percent", async () => {
   const f = await fixture();
@@ -194,7 +194,7 @@ test("unowned excludes values below five percent", async () => {
   const doc = await produce(f.options);
   expect(doc).not.toBeNull();
   if (doc === null) return;
-  expect(doc.unowned).toEqual([
+  expect(doc.unowned).toStrictEqual([
     { label: "demo.service", cpu_pct: 10, ram_bytes: 20 * 1024 },
     { label: "orphan:edge", cpu_pct: 5, ram_bytes: 10 * 1024 },
   ]);
@@ -226,8 +226,6 @@ for (const mode of ["fail", "timeout"])
   test(`agx ${mode} produces null workers`, async () => {
     const f = await fixture(mode);
     const doc = await produce(f.options);
-    expect(doc).not.toBeNull();
-    if (doc === null) return;
     expect(doc).not.toBeNull();
     if (doc === null) return;
     expect(doc.agx).toBe("unavailable");
@@ -317,7 +315,7 @@ test("macOS attributes ps trees and worker lease without proc or cgroups", async
     lsof,
     sleep: async () => set(true),
   });
-  expect(doc?.sessions[0]).toEqual({
+  expect(doc?.sessions[0]).toStrictEqual({
     session_id: id,
     pid: 10,
     vendor: "claude",
@@ -332,8 +330,8 @@ test("macOS attributes ps trees and worker lease without proc or cgroups", async
       runs: [],
     },
   });
-  expect(doc?.unresolved_agents).toEqual([]);
-  expect(doc?.sessions[1]).toEqual({
+  expect(doc?.unresolved_agents).toStrictEqual([]);
+  expect(doc?.sessions[1]).toStrictEqual({
     session_id: codexId,
     pid: 30,
     vendor: "codex",
@@ -382,7 +380,7 @@ test("macOS deploy bootstraps the declared agent-cpu plist", async () => {
     "agent-cpu",
   );
   expect(result).toBeUndefined();
-  expect(calls.map((args) => args[0])).toEqual([
+  expect(calls.map((args) => args[0])).toStrictEqual([
     "print",
     "bootout",
     "bootstrap",

@@ -46,10 +46,10 @@ describe("workspaces plan time bounds", () => {
       performance.now() - 1,
     );
     expect(bounded.bounded).toBe(true);
-    expect(bounded.foreign).toEqual([]);
+    expect(bounded.foreign).toStrictEqual([]);
     const complete = await scanWorkspace(dir, ["a/tracked"], [], null);
     expect(complete.bounded).toBeUndefined();
-    expect(complete.foreign).toEqual(["stray"]);
+    expect(complete.foreign).toStrictEqual(["stray"]);
   });
 
   test("a tree walk past its deadline never starts and resolves truncated", async () => {
@@ -101,7 +101,7 @@ describe("workspaces plan time bounds", () => {
         reports.push(`${partial === true}:${message}`);
       },
     });
-    expect(rows).toEqual([]);
+    expect(rows).toStrictEqual([]);
     expect(
       reports.some((r) => r.startsWith("true:") && r.includes("incomplete")),
     ).toBe(true);

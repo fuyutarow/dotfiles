@@ -21,7 +21,7 @@ test("judgment owns rust-docs only; Rust target directories belong to rust", asy
     { RUSTUP_HOME: join(root, ".rustup") },
     root,
   );
-  expect(selected.map((c) => c.path)).toEqual([docs]);
+  expect(selected.map((c) => c.path)).toStrictEqual([docs]);
   expect(selected[0]).toMatchObject({
     verdict: "KEEP",
     reason: "protected: tool installation root",

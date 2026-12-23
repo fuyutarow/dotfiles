@@ -42,12 +42,12 @@ test("ripBurial estimates only a top-level unrecorded entry, from its own ctime"
   );
   const records = ripRecords(root);
 
-  expect(await ripBurial(root, top, records)).toEqual({
+  expect(await ripBurial(root, top, records)).toStrictEqual({
     time: Math.floor(lstatSync(top).ctimeMs),
     estimated: true,
   });
   // A record inside the recorded payload dates it; it is not estimated.
-  expect(await ripBurial(root, recorded, records)).toEqual({
+  expect(await ripBurial(root, recorded, records)).toStrictEqual({
     time: buried,
     estimated: false,
   });
@@ -81,7 +81,7 @@ test("discovers only valid records within bounded roots without following links"
     `2000-01-01T00:00:00Z\t/source\t${join(outside, "old")}\n`,
   );
   symlinkSync(outside, join(home, "Workspace/link"));
-  expect(await discoverRipGraveyards(home)).toEqual([graveyard]);
+  expect(await discoverRipGraveyards(home)).toStrictEqual([graveyard]);
   rmSync(home, { recursive: true, force: true });
 });
 

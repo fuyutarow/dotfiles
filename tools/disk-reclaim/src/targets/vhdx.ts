@@ -223,6 +223,23 @@ const unknownCandidate = (
   result: null,
 });
 
+const numeric = (
+  value: string | undefined,
+  positive = false,
+): number | null => {
+  if (value === undefined || value.trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && (!positive || n > 0) ? n : null;
+};
+const gb = (bytes: number | null): string =>
+  bytes === null ? "?" : `${(bytes / 1024 ** 3).toFixed(1)}GB`;
+const toMntPath = (path: string): string | null => {
+  const match = /^([A-Za-z]):\\(.*)$/u.exec(path);
+  return match?.[1] === undefined || match[2] === undefined
+    ? null
+    : `/mnt/${match[1].toLowerCase()}/${match[2].replaceAll("\\", "/")}`;
+};
+
 export function createVhdxTarget(options: {
   runner: VhdxRunner;
   host?: string;
@@ -353,20 +370,4 @@ export function createVhdxTarget(options: {
   } satisfies Target;
 }
 
-const numeric = (
-  value: string | undefined,
-  positive = false,
-): number | null => {
-  if (value === undefined || value.trim() === "") return null;
-  const n = Number(value);
-  return Number.isFinite(n) && (!positive || n > 0) ? n : null;
-};
-const gb = (bytes: number | null): string =>
-  bytes === null ? "?" : `${(bytes / 1024 ** 3).toFixed(1)}GB`;
-const toMntPath = (path: string): string | null => {
-  const match = /^([A-Za-z]):\\(.*)$/u.exec(path);
-  return match?.[1] === undefined || match[2] === undefined
-    ? null
-    : `/mnt/${match[1].toLowerCase()}/${match[2].replaceAll("\\", "/")}`;
-};
 export const vhdx = createVhdxTarget({ runner });

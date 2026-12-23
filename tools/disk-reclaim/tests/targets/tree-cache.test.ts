@@ -49,7 +49,7 @@ test("unchanged plan roots reuse persisted measurements without a second walk", 
   expect(await measuredTreeBytes(path, ctx)).toBe(first);
   expect(activity.some((task) => task.includes("cache hit"))).toBe(true);
   expect(activity.some((task) => task.includes("walking"))).toBe(false);
-  expect(counters).toEqual([]);
+  expect(counters).toStrictEqual([]);
   writeFileSync(join(path, "new"), "changed".repeat(2000));
   activity.length = 0;
   expect(await measuredTreeBytes(path, ctx)).toBeGreaterThan(first);

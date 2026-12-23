@@ -128,9 +128,9 @@ describe("secrets:push CLI and config ownership", () => {
       "target",
     ]);
     expect(defaults._.target).toBe("target");
-    expect(parseSecretSpecs([])).toEqual([{ name: "TYPESAFE_API_KEY" }]);
-    expect(repeated.flags.secret).toEqual(["A", "B=@/tmp/key"]);
-    expect(parseSecretSpecs(repeated.flags.secret)).toEqual([
+    expect(parseSecretSpecs([])).toStrictEqual([{ name: "TYPESAFE_API_KEY" }]);
+    expect(repeated.flags.secret).toStrictEqual(["A", "B=@/tmp/key"]);
+    expect(parseSecretSpecs(repeated.flags.secret)).toStrictEqual([
       { name: "A" },
       { name: "B", path: "/tmp/key" },
     ]);

@@ -40,5 +40,5 @@ test("bounded host sampling reports the maximum measured C: free space", async (
       sleep: () => Promise.resolve(),
     },
   );
-  expect(after).toEqual({ guestFree: 23, hostCFree: 12 });
+  expect(after).toStrictEqual({ guestFree: 23, hostCFree: 12 });
 });

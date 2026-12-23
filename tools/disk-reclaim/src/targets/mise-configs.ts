@@ -129,6 +129,11 @@ async function isDeadRecord(
   return requiresFile && !statResult.value.isFile();
 }
 
+const commandError = (result: CommandResult): string => {
+  if (result.err.length > 0) return result.err;
+  return `mise prune --configs exited ${result.code}`;
+};
+
 export const createMiseConfigsTarget = (options: MiseConfigsOptions = {}) => {
   const stateDir = options.stateDir ?? defaultStateDir;
   const misePath = options.misePath ?? (() => Bun.which("mise"));
@@ -201,11 +206,6 @@ export const createMiseConfigsTarget = (options: MiseConfigsOptions = {}) => {
       };
     },
   } satisfies Target;
-};
-
-const commandError = (result: CommandResult): string => {
-  if (result.err.length > 0) return result.err;
-  return `mise prune --configs exited ${result.code}`;
 };
 
 export const miseConfigs = createMiseConfigsTarget();

@@ -111,7 +111,7 @@ test("free chooses oldest burial first; ties by stable id; stops after SIZE", as
   const tie = await f.payload("b-tie", 1024, 700_000);
   const result = await freeGraveyard("2KiB", f.options);
   expect(result.outcome).toBe("met");
-  expect(result.deleted_payloads).toEqual([
+  expect(result.deleted_payloads).toStrictEqual([
     "rip graveyard: z-oldest",
     "rip graveyard: a-next",
   ]);
@@ -208,7 +208,7 @@ test("held reclaim lock returns busy within short bound, holder and elapsed, no 
   expect(performance.now() - start).toBeLessThan(500);
   expect(result.outcome).toBe("busy");
   expect(freeExit(result)).toBe(3);
-  expect(result.lock_holder).toEqual(holder);
+  expect(result.lock_holder).toStrictEqual(holder);
   expect(result.lock_elapsed_ms).toBeGreaterThanOrEqual(50);
   expect(result.unlinked_bytes).toBe(0);
   expect(existsSync(payload)).toBe(true);
@@ -281,7 +281,7 @@ test("rip expiry yields after one complete payload to a foreground free request"
     ...f.options,
     now: currentTime,
     processes: () => {
-      expect(backgroundDeleted).toEqual([backgroundPayload]);
+      expect(backgroundDeleted).toStrictEqual([backgroundPayload]);
       expect(existsSync(foregroundPayload)).toBe(true);
       foregroundLocked.resolve();
       return { openPaths: () => ({ open: [], unknown: [] }) };
@@ -302,8 +302,10 @@ test("rip expiry yields after one complete payload to a foreground free request"
   ]);
   expect(backgroundResult.exit).toBe(0);
   expect(freeResult.outcome).toBe("met");
-  expect(freeResult.deleted_payloads).toEqual(["rip graveyard: payload-10"]);
-  expect(backgroundDeleted).toEqual([backgroundPayload]);
+  expect(freeResult.deleted_payloads).toStrictEqual([
+    "rip graveyard: payload-10",
+  ]);
+  expect(backgroundDeleted).toStrictEqual([backgroundPayload]);
   expect(payloads.filter((path) => !existsSync(path))).toHaveLength(2);
   expect(existsSync(backgroundPayload)).toBe(false);
   expect(existsSync(foregroundPayload)).toBe(false);
@@ -318,7 +320,7 @@ test("rip expiry yields after one complete payload to a foreground free request"
   if (receiptLine === undefined) return;
   const receipt = jsonOf(ReceiptV2).safeParse(receiptLine);
   expect(receipt.success).toBe(true);
-  expect(receipt.success ? receipt.data.lock_yield : undefined).toEqual({
+  expect(receipt.success ? receipt.data.lock_yield : undefined).toStrictEqual({
     payloads_completed: 1,
     reason: "foreground capacity waiter",
   });
@@ -337,7 +339,7 @@ test("stale foreground waiter is ignored and removed", async () => {
     }),
   );
   expect(await hasForegroundWaiter(f.options.state)).toBe(false);
-  expect(await readdir(waiters)).toEqual([]);
+  expect(await readdir(waiters)).toStrictEqual([]);
 });
 
 test("protected payloads skip while the oldest open payload is reclaimed", async () => {
@@ -357,7 +359,7 @@ test("protected payloads skip while the oldest open payload is reclaimed", async
     }),
   });
   expect(result.outcome).toBe("met");
-  expect(result.skip_counts).toEqual({
+  expect(result.skip_counts).toStrictEqual({
     foreign_uid: 0,
     unknown_burial: 0,
     u_protected: 0,
@@ -415,19 +417,22 @@ test("partial unreadable proc paths and an open fd match capacity expiry oldest-
       path: heldPath,
     });
 
-    if (mode === "free") {
-      const result = await freeGraveyard("6GiB", {
-        ...f.options,
-        processes: () => processes,
-      });
-      expect(result.outcome).toBe("met");
-      expect(result.skip_counts.in_use).toBe(0);
-      deleted.set(mode, result.deleted_payloads);
+    const freeResult =
+      mode === "free"
+        ? await freeGraveyard("6GiB", {
+            ...f.options,
+            processes: () => processes,
+          })
+        : undefined;
+    expect(freeResult?.outcome ?? "met").toBe("met");
+    expect(freeResult?.skip_counts.in_use ?? 0).toBe(0);
+    if (freeResult !== undefined) {
+      deleted.set(mode, freeResult.deleted_payloads);
     } else {
       deleted.set(mode, await expireCapacity(f, processes));
     }
     // No age expiry: all are <24h old. Both commands remove the first two 5 GiB payloads.
-    expect(deleted.get(mode)).toEqual(
+    expect(deleted.get(mode)).toStrictEqual(
       names.slice(0, 2).map((name) => `rip graveyard: ${name}`),
     );
     expect(existsSync(paths[0] ?? f.root)).toBe(false);
@@ -436,7 +441,7 @@ test("partial unreadable proc paths and an open fd match capacity expiry oldest-
     expect((await held.stat()).nlink).toBe(0);
     expect(await readFile(join(f.root, ".record"), "utf8")).toBe(record);
   }
-  expect(deleted.get("free")).toEqual(deleted.get("capacity"));
+  expect(deleted.get("free")).toStrictEqual(deleted.get("capacity"));
 });
 
 test("snapshot excludes later writers", async () => {
@@ -484,15 +489,15 @@ test("one request deletes eligible payloads with more than 100000 entries", asyn
   const result = await freeGraveyard(`${bytes / 1024}KiB`, f.options);
   expect(result.outcome).toBe("met");
   expect(result.unlinked_bytes).toBe(bytes);
-  expect(result.deleted_payloads).toEqual([
+  expect(result.deleted_payloads).toStrictEqual([
     "rip graveyard: oldest",
     "rip graveyard: next",
   ]);
   expect(result.budget.entries).toBeNull();
   expect(result.budget.visited).toBeGreaterThan(100_000);
   expect(result.budget.exhausted).toBe(false);
-  expect(result.partial_payloads).toEqual([]);
-  expect(result.errors).toEqual([]);
+  expect(result.partial_payloads).toStrictEqual([]);
+  expect(result.errors).toStrictEqual([]);
   for (const path of payloads) expect(existsSync(path)).toBe(false);
 }, 120_000);
 
@@ -510,8 +515,8 @@ test("time exhaustion between payloads keeps the younger candidate", async () =>
   expect(result.outcome).toBe("partial");
   expect(result.budget.exhausted).toBe(true);
   expect(result.unlinked_bytes).toBe(1024);
-  expect(result.deleted_payloads).toEqual(["rip graveyard: old"]);
-  expect(result.partial_payloads).toEqual([]);
+  expect(result.deleted_payloads).toStrictEqual(["rip graveyard: old"]);
+  expect(result.partial_payloads).toStrictEqual([]);
   expect(existsSync(first)).toBe(false);
   expect(existsSync(second)).toBe(true);
 });
@@ -546,10 +551,10 @@ test("time exhaustion inside unlinking reports the payload and actual bytes", as
   expect(result.budget.exhausted).toBe(true);
   expect(result.skip_counts.budget).toBe(1);
   expect(result.unlinked_bytes).toBe(unlinked);
-  expect(result.partial_payloads).toEqual([
+  expect(result.partial_payloads).toStrictEqual([
     { path: payload, unlinked_bytes: unlinked },
   ]);
-  expect(result.deleted_payloads).toEqual([]);
+  expect(result.deleted_payloads).toStrictEqual([]);
   expect(
     result.errors.some((error) => error.includes("budget exhausted")),
   ).toBe(true);
@@ -580,7 +585,7 @@ test("large young mirrored payloads never consume the eligible payload walk budg
   await writeFile(join(f.root, ".record"), records.join("\n"));
   const result = await freeGraveyard("1KiB", f.options);
   expect(result.outcome).toBe("met");
-  expect(result.deleted_payloads).toEqual(["rip graveyard: z-eligible"]);
+  expect(result.deleted_payloads).toStrictEqual(["rip graveyard: z-eligible"]);
   expect(result.skip_counts.u_protected).toBe(12);
   expect(result.budget.exhausted).toBe(false);
   expect(result.budget.visited).toBeLessThan(128);

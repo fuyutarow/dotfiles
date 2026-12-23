@@ -183,7 +183,7 @@ describe("scratch target", () => {
         path,
         verdict,
       })),
-    ).toEqual([
+    ).toStrictEqual([
       { path: dead, verdict: "RECLAIM" },
       { path: live, verdict: "KEEP" },
       { path: unknown, verdict: "ASK" },

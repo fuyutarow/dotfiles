@@ -10,6 +10,15 @@ import {
 import { join, relative, resolve } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
+
+// Segments of a relative path: one more than its separators (what split("/").length counted).
+const segmentCount = (path: string): number => {
+  let count = 1;
+  for (const character of path) {
+    if (character === "/") count += 1;
+  }
+  return count;
+};
 import { acquirePlanLock } from "#src/lib/plan-lock.ts";
 import { defaultScanCacheDir } from "#src/lib/scan-cache.ts";
 import type { Context } from "#src/targets/index.ts";
@@ -58,13 +67,13 @@ async function loadCursor(
     state.pending.every(
       ({ path, depth }) =>
         within(path, root) &&
-        (path === root ? 0 : relative(root, path).split("/").length) === depth,
+        (path === root ? 0 : segmentCount(relative(root, path))) === depth,
     ) &&
     [...state.known, ...state.seen].every(
       (path) =>
         within(path, root) &&
         path !== root &&
-        relative(root, path).split("/").length <= 5 &&
+        segmentCount(relative(root, path)) <= 5 &&
         BUILD_NAMES.has(path.split("/").at(-1) ?? ""),
     );
   return valid ? state : fresh;

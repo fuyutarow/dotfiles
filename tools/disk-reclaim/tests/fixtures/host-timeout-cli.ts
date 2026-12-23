@@ -10,4 +10,4 @@ const result = await Result.tryPromise({
   catch: (e: unknown) => e,
 });
 if (result.isErr()) process.stderr.write(`fixture: ${String(result.error)}\n`);
-process.exit(result.isOk() ? result.value : 2);
+process.exitCode = result.isOk() ? result.value : 2;

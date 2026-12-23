@@ -299,7 +299,7 @@ export async function removeTree(
   let lastProgress = 0;
   const pending: { path: string; stat: Stats }[] = [];
   let inspected = 0;
-  let yielded = false;
+  const yieldState = { yielded: false };
   const aborted = () => options.signal?.aborted === true;
   const writeProgress = (final = false): void => {
     const progress = options.progress;
@@ -460,8 +460,8 @@ export async function removeTree(
     if (aborted()) return false;
     if (options.yieldForegroundLock === undefined) return true;
     if (!(await drain()) || aborted()) return false;
-    yielded = await options.yieldForegroundLock(0);
-    return !yielded && !aborted();
+    yieldState.yielded = await options.yieldForegroundLock(0);
+    return !yieldState.yielded && !aborted();
   };
   const queueOrRemove = async (entry: {
     path: string;
@@ -482,19 +482,8 @@ export async function removeTree(
     void removal.then(() => inFlight.delete(removal));
     return true;
   };
-  const visitChildren = async (
-    entry: string,
-    children: string[],
-  ): Promise<boolean> => {
-    let complete = true;
-    for (const child of children) {
-      if (options.signal?.aborted === true || yielded) return false;
-      complete = (await visit(join(entry, child))) && complete;
-    }
-    return complete;
-  };
   const visit = async (entry: string): Promise<boolean> => {
-    if (options.signal?.aborted === true || yielded) return false;
+    if (options.signal?.aborted === true || yieldState.yielded) return false;
     if (options.allowVisit?.() === false) {
       errors.push({ path: entry, error: "request work budget exhausted" });
       return false;
@@ -599,7 +588,12 @@ export async function removeTree(
         errors.push({ path: entry, error: message(children.error) });
         return false;
       }
-      const complete = await visitChildren(entry, children.value);
+      // visit() returns false at entry once aborted or yielded, so the siblings
+      // after such a point add no work.
+      let complete = true;
+      for (const child of children.value) {
+        complete = (await visit(join(entry, child))) && complete;
+      }
       if (!complete) return false;
       if (options.dryRun === true) return true;
       return queueOrRemove({ path: entry, stat });
@@ -609,7 +603,7 @@ export async function removeTree(
   };
   const complete = await visit(path);
   await drain();
-  if (yielded)
+  if (yieldState.yielded)
     errors.push({ path, error: "tree removal yielded to foreground work" });
   if (
     options.dryRun !== true &&

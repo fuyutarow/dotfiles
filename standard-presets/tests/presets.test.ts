@@ -12,8 +12,8 @@ const ShowConfig = z.looseObject({
 async function showConfig(path: string): Promise<Record<string, unknown>> {
   const config = await Bun.file(path).text();
   const parsed = ShowConfig.safeParse(Bun.JSONC.parse(config));
-  if (!parsed.success)
-    return expect.unreachable(`tsconfig: ${parsed.error.message}`);
+  expect(parsed.success).toBe(true);
+  if (!parsed.success) return {};
   const inherited =
     parsed.data.extends === undefined
       ? {}

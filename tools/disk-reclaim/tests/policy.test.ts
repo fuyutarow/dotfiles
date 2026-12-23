@@ -34,29 +34,29 @@ async function expectPolicyError(path: string, message: string): Promise<void> {
   const result = await loadCollectionPolicy(path);
   const error = result.isErr() ? result.error : null;
   expect(error?._tag).toBe("CollectionPolicyUnusable");
-  if (error?._tag === "CollectionPolicyUnusable")
-    expect(error.message).toContain(message);
+  expect(
+    error?._tag === "CollectionPolicyUnusable" ? error.message : message,
+  ).toContain(message);
 }
 
 test("loads declared class policy and derives its graveyard age curve", async () => {
   const result = await loadCollectionPolicy();
   expect(result.isOk()).toBe(true);
-  if (result.isOk()) {
-    const policy = result.value;
-    expect(policy.undoWindowMinutes).toBe(10);
-    expect(policy.graveyardMinAgeHours).toBe(24);
-    expect(policy.recoverHeadroomGiB).toBe(48);
-    expect(policy.denyHeadroomGiB).toBe(6);
-    expect(policy.stopFloorGiB).toBe(4);
-    expect(policy.classRules.ownerlessCache).toEqual({
-      defaultOwner: "dotfiles",
-      ttlDays: 14,
-    });
-    expect(policy.classRules.deregisteredIndexDb).toEqual({ ttlDays: 7 });
-    expect(policy.graveyardMinAgeMinutesAt(48)).toBe(1440);
-    expect(policy.graveyardMinAgeMinutesAt(27)).toBe(725);
-    expect(policy.graveyardMinAgeMinutesAt(6)).toBe(10);
-  }
+  if (!result.isOk()) return;
+  const policy = result.value;
+  expect(policy.undoWindowMinutes).toBe(10);
+  expect(policy.graveyardMinAgeHours).toBe(24);
+  expect(policy.recoverHeadroomGiB).toBe(48);
+  expect(policy.denyHeadroomGiB).toBe(6);
+  expect(policy.stopFloorGiB).toBe(4);
+  expect(policy.classRules.ownerlessCache).toStrictEqual({
+    defaultOwner: "dotfiles",
+    ttlDays: 14,
+  });
+  expect(policy.classRules.deregisteredIndexDb).toStrictEqual({ ttlDays: 7 });
+  expect(policy.graveyardMinAgeMinutesAt(48)).toBe(1440);
+  expect(policy.graveyardMinAgeMinutesAt(27)).toBe(725);
+  expect(policy.graveyardMinAgeMinutesAt(6)).toBe(10);
 });
 
 test("rejects unknown collection policy keys with a named error", async () => {
@@ -104,13 +104,13 @@ test("graveyard age resolution returns a named error when its policy cannot load
         policyPath: path,
       });
       expect(result.isErr()).toBe(true);
-      if (result.isErr()) {
-        expect(result.error._tag).toBe("CollectionPolicyUnusable");
-        if (result.error._tag === "CollectionPolicyUnusable")
-          expect(result.error.message).toContain(
-            "collection_policy.class_rules.deregistered_index_db",
-          );
-      }
+      if (!result.isErr()) return;
+      expect(result.error._tag).toBe("CollectionPolicyUnusable");
+      expect(
+        result.error._tag === "CollectionPolicyUnusable"
+          ? result.error.message
+          : "collection_policy.class_rules.deregistered_index_db",
+      ).toContain("collection_policy.class_rules.deregistered_index_db");
     },
   );
 });

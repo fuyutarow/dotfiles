@@ -113,6 +113,11 @@ export function scanEnviron(procRoot: string, uid: number): Probe<string[]> {
   return collectProcesses({ procRoot, uid }).environSessionIds;
 }
 
+const pathFacts = (paths: OpenPaths): Probe<string[]> =>
+  paths.unknown.length > 0
+    ? fail(paths.unknown.join("; "))
+    : ok(paths.open.map((p) => p.path));
+
 export function scanOpenPaths(
   procRoot: string,
   uid: number,
@@ -120,10 +125,6 @@ export function scanOpenPaths(
 ): Probe<string[]> {
   return pathFacts(collectProcesses({ procRoot, uid }).openPaths(dir));
 }
-const pathFacts = (paths: OpenPaths): Probe<string[]> =>
-  paths.unknown.length > 0
-    ? fail(paths.unknown.join("; "))
-    : ok(paths.open.map((p) => p.path));
 
 export function statTranscript(path: string): Probe<TranscriptFact> {
   if (!existsSync(path)) return ok({ exists: false });
@@ -214,7 +215,7 @@ export function createLivenessSnapshot(
       value = collectProcesses({
         ...options.procs,
         uid,
-        ignoreUnreadableProcs: config.ignore_unreadable_procs ?? [],
+        ignoreUnreadableProcs: config.ignore_unreadable_procs,
       });
       processes.set(uid, value);
     }

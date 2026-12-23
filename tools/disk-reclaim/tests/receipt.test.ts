@@ -31,7 +31,7 @@ test("readReceipts preserves deadline fields and reports unknown outcomes", () =
       .join("\n") + "\n",
   );
   const result = readReceipts(10, dir);
-  expect(result.receipts).toEqual([deadline, receipt]);
+  expect(result.receipts).toStrictEqual([deadline, receipt]);
   expect(result.errors).toHaveLength(1);
   expect(result.errors[0]).toContain("log.jsonl:3:");
 });

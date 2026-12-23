@@ -108,7 +108,7 @@ for (const via of ["cwd", "fd", "fd/3", "environ"]) {
       expect(judgeWorkspace({ ...safeWorkspace, open }).verdict).toBe(
         via === "environ" ? "RECLAIM" : expected,
       );
-      expect(snapshot.openPaths(ref.dir).unknown).toEqual(open.unknown);
+      expect(snapshot.openPaths(ref.dir).unknown).toStrictEqual(open.unknown);
       expect(snapshot.facts(ref)).toBe(snapshot.facts(ref));
       expect(proc.scans()).toBe(2); // one shared snapshot + one independent compatibility probe
     });
@@ -237,7 +237,7 @@ test("unreadable environ stays a liveness uncertainty with process identity deta
   expect(fact.ok).toBe(false);
   if (fact.ok) return;
   expect(fact.error).toContain("comm=python");
-  expect(snapshot.openPaths(root).unknown).toEqual([]);
+  expect(snapshot.openPaths(root).unknown).toStrictEqual([]);
 });
 
 test("same-uid exe and mapped files resolve paths when environ is unreadable", async () => {
@@ -256,7 +256,7 @@ test("same-uid exe and mapped files resolve paths when environ is unreadable", a
   );
   const snapshot = collectProcesses(proc);
   expect(snapshot.environSessionIds.ok).toBe(false);
-  expect(snapshot.openPaths(cache)).toEqual({
+  expect(snapshot.openPaths(cache)).toStrictEqual({
     open: [{ pid: 9999999, via: "maps", path: mapped }],
     unknown: [],
   });
@@ -342,11 +342,13 @@ test("allowlisted permission failures do not suppress readable live paths; delet
     ...proc,
     ignoreUnreadableProcs: ["sshd"],
   });
-  expect(snapshot.openPaths(join(root, "candidate")).open).toEqual([
+  expect(snapshot.openPaths(join(root, "candidate")).open).toStrictEqual([
     { pid: 9999999, via: "fd/3", path: `${root}/candidate/data` },
   ]);
-  expect(snapshot.openPaths(join(root, "candidate-sibling")).open).toEqual([]);
-  expect(snapshot.openPaths(root).unknown).toEqual([]);
+  expect(
+    snapshot.openPaths(join(root, "candidate-sibling")).open,
+  ).toStrictEqual([]);
+  expect(snapshot.openPaths(root).unknown).toStrictEqual([]);
 });
 
 test("a known conflict requires KEEP even when process evidence is unknown", () => {
@@ -373,8 +375,8 @@ test("foreign uid unreadable processes have no effect", () => {
       uid: () => (process.getuid?.() ?? 0) + 1,
     },
   });
-  expect(snapshot.openPaths(root).unknown).toEqual([]);
-  expect(snapshot.openPaths(root).open).toEqual([]);
+  expect(snapshot.openPaths(root).unknown).toStrictEqual([]);
+  expect(snapshot.openPaths(root).open).toStrictEqual([]);
 });
 
 test("foreign root process permission failures have no effect", () => {
@@ -389,7 +391,7 @@ test("foreign root process permission failures have no effect", () => {
     uid: 1,
     fs: { ...proc.fs, uid: () => 0 },
   });
-  expect(snapshot.openPaths(root).unknown).toEqual([]);
+  expect(snapshot.openPaths(root).unknown).toStrictEqual([]);
 });
 
 test("same-uid cwd inside the candidate is KEEP evidence", () => {
@@ -402,7 +404,7 @@ test("same-uid cwd inside the candidate is KEEP evidence", () => {
   unlinkSync(join(proc.base, "cwd"));
   symlinkSync(join(root, "candidate", "nested"), join(proc.base, "cwd"));
   const snapshot = collectProcesses(proc);
-  expect(snapshot.openPaths(join(root, "candidate")).open).toEqual([
+  expect(snapshot.openPaths(join(root, "candidate")).open).toStrictEqual([
     {
       pid: 9999999,
       via: "cwd",

@@ -277,10 +277,6 @@ const commands = [
 const print = (value: unknown, human: string, json: boolean): void => {
   process.stdout.write(`${json ? JSON.stringify(value) : human}\n`);
 };
-const fail = (message: string): number => {
-  process.stderr.write(`disk-reclaim: ${safeStderr(message)}\n`);
-  return 2;
-};
 const safeStderr = (message: string) =>
   message
     .split("")
@@ -289,6 +285,10 @@ const safeStderr = (message: string) =>
       return code < 32 || (code >= 127 && code <= 159) ? " " : character;
     })
     .join("");
+const fail = (message: string): number => {
+  process.stderr.write(`disk-reclaim: ${safeStderr(message)}\n`);
+  return 2;
+};
 
 function watchProgress(reporter: ProgressReporter): () => void {
   const restore = () => {
@@ -402,8 +402,7 @@ async function applyInput(
 ): Promise<number> {
   const freeBefore = freeBytes();
   const lock = await waitForLock("apply", stateDir(), context.log);
-  if (lock.release === null)
-    return fail(lock.error ?? "could not acquire apply lock");
+  if (lock.release === null) return fail(lock.error);
   using _lock = { [Symbol.dispose]: lock.release };
   const wslBefore = await wslStorageSnapshot();
   const applyOne = async (record: ReclaimRecord) => {
@@ -673,7 +672,7 @@ export async function main(
     const paths = p._.map(String);
     if (paths.length === 0) return fail("delete requires at least one path");
     const loaded = loadConfig();
-    if (loaded.config === null) return fail(loaded.error ?? "invalid config");
+    if (loaded.config === null) return fail(loaded.error);
     const reporter = new ProgressReporter({ tty: progressIsTty(f.json) });
     const cleanup = watchProgress(reporter);
     const details = new Set<string>();
@@ -750,7 +749,7 @@ export async function main(
     return 0;
   }
   const loaded = loadConfig();
-  if (loaded.config === null) return fail(loaded.error ?? "invalid config");
+  if (loaded.config === null) return fail(loaded.error);
   const progressTty =
     !f.json &&
     (process.env["CI"] ?? "") === "" &&

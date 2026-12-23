@@ -96,7 +96,7 @@ describe("clean target", () => {
     expect(loaded.error).toBeNull();
     if (loaded.config === null) return;
     const rules = loaded.config.regenerable_caches ?? [];
-    expect(rules).toEqual([
+    expect(rules).toStrictEqual([
       { path: "~/.cache/sccache", class: "REGENERABLE", process: "sccache" },
       { path: "~/.cache/Homebrew", class: "REGENERABLE", process: "brew" },
     ]);
@@ -110,14 +110,14 @@ describe("clean target", () => {
       () => home,
       () => false,
     ).plan(ctx);
-    expect(idle.map(({ path, verdict }) => [path, verdict])).toEqual(
+    expect(idle.map(({ path, verdict }) => [path, verdict])).toStrictEqual(
       rules.map((rule) => [rule.path.replace(/^~/u, home), "RECLAIM"]),
     );
     const busy = await createCleanTarget(
       () => home,
       () => true,
     ).plan(ctx);
-    expect(busy.map(({ verdict, reason }) => [verdict, reason])).toEqual([
+    expect(busy.map(({ verdict, reason }) => [verdict, reason])).toStrictEqual([
       ["KEEP", "busy: sccache"],
       ["KEEP", "busy: brew"],
     ]);
@@ -135,7 +135,7 @@ describe("clean target", () => {
         },
       });
     expect(processBusy("julia", fake(0))).toBe(true);
-    expect(argv).toEqual([
+    expect(argv).toStrictEqual([
       "pgrep",
       "-u",
       String(process.getuid?.() ?? 0),
@@ -176,7 +176,7 @@ describe("clean target", () => {
     expect(target.available(context)).toMatchObject({ available: true });
     expect(
       (await target.plan(context)).map((candidate) => candidate.path),
-    ).toEqual(relative.map((path) => join(home, path)));
+    ).toStrictEqual(relative.map((path) => join(home, path)));
     expect(
       (await target.plan(context)).every(
         (candidate) => candidate.action.kind === "delete",
@@ -199,7 +199,7 @@ describe("clean target", () => {
       (await createCleanTarget().plan(context)).map(
         (candidate) => candidate.path,
       ),
-    ).toEqual([join(fixtureHome, ".cache/uv")]);
+    ).toStrictEqual([join(fixtureHome, ".cache/uv")]);
   });
 
   test("a selected cache is actually deleted through the target action", async () => {
@@ -245,8 +245,10 @@ describe("clean target", () => {
       },
     );
     const candidates = await target.plan(context);
-    expect(probes).toEqual(["uv", "julia", "julia"]);
-    expect(candidates.map(({ verdict, reason }) => [verdict, reason])).toEqual([
+    expect(probes).toStrictEqual(["uv", "julia", "julia"]);
+    expect(
+      candidates.map(({ verdict, reason }) => [verdict, reason]),
+    ).toStrictEqual([
       ["KEEP", "busy: uv"],
       ["KEEP", "busy: julia"],
       ["KEEP", "busy: julia"],
@@ -278,7 +280,7 @@ describe("clean target", () => {
     );
     expect(
       (await target.plan(context)).map((candidate) => candidate.path),
-    ).toEqual([join(julia, "compiled"), join(julia, "scratchspaces")]);
+    ).toStrictEqual([join(julia, "compiled"), join(julia, "scratchspaces")]);
   });
 
   test("a Bun cache is kept when the process probe finds a running bun process", async () => {
@@ -298,13 +300,13 @@ describe("clean target", () => {
         return name === "bun";
       },
     );
-    expect(probed).toEqual([]);
+    expect(probed).toStrictEqual([]);
     expect((await target.plan(context))[0]).toMatchObject({
       path: cache,
       verdict: "KEEP",
       reason: "busy: bun",
     });
-    expect(probed).toEqual(["bun"]);
+    expect(probed).toStrictEqual(["bun"]);
   });
 
   test("Cargo registry and git caches are kept while same-uid Rust tools run", async () => {
@@ -335,14 +337,14 @@ describe("clean target", () => {
           verdict,
           reason,
         ]),
-      ).toEqual(
+      ).toStrictEqual(
         relative.map((path) => [join(home, path), "KEEP", "busy: cargo"]),
       );
       const busyChecks = ["cargo", "rustc", "rust-analyzer"].slice(
         0,
         ["cargo", "rustc", "rust-analyzer"].indexOf(liveComm) + 1,
       );
-      expect(probed).toEqual(relative.flatMap(() => busyChecks));
+      expect(probed).toStrictEqual(relative.flatMap(() => busyChecks));
     }
   });
 
@@ -374,7 +376,7 @@ describe("clean target", () => {
     expect(
       await target.act(candidate, { ...context, mode: "run", procDir }),
     ).toMatchObject({ ok: true });
-    expect(calls).toEqual([home]);
+    expect(calls).toStrictEqual([home]);
     expect(existsSync(cache)).toBe(false);
   });
 

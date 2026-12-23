@@ -71,11 +71,13 @@ const quietLiveness: LivenessSnapshot = {
   openPaths: () => ({ open: [], unknown: [] }),
   refresh: () => quietLiveness,
 };
+// Always fails the running test; a missing config cannot pass silently.
+const missingConfig = (reason: string | undefined): never =>
+  expect.unreachable(reason ?? "config unavailable");
 const config = () => {
   const loaded = loadConfig();
-  if (loaded.config === null)
-    return expect.unreachable(loaded.error ?? "config unavailable");
-  return { ...loaded.config, repo_roots: [], repos: [], scratch_roots: [] };
+  const base = loaded.config ?? missingConfig(loaded.error);
+  return { ...base, repo_roots: [], repos: [], scratch_roots: [] };
 };
 function repoStoreTree(path: string): void {
   mkdirSync(join(path, "repo", ".git", "objects"), { recursive: true });
@@ -128,7 +130,7 @@ test("delete of a graveyard subtree succeeds, repo stores included, with live an
     ...options,
     yes: false,
   });
-  expect(refused.rows.map((row) => row.allowed)).toEqual([false, false]);
+  expect(refused.rows.map((row) => row.allowed)).toStrictEqual([false, false]);
 });
 
 test("a graveyard entry holding .git and .jj is purged; outside a graveyard it is still refused", async () => {
@@ -169,9 +171,9 @@ for (const scenario of ["foreign", "failure", "mixed"] as const) {
     }
     if (scenario !== "foreign") {
       writeFileSync(failed, "owned payload");
-      expect(lstatSync(failed).uid).toBe(uid);
       utimesSync(failed, old, old);
     }
+    expect(scenario === "foreign" ? uid : lstatSync(failed).uid).toBe(uid);
     writeExpiredBurialRecords(graveyard, [
       ...(scenario !== "failure" ? [foreign] : []),
       ...(scenario !== "foreign" ? [failed] : []),
@@ -221,38 +223,69 @@ for (const scenario of ["foreign", "failure", "mixed"] as const) {
     });
     expect(result.exit).toBe(scenario === "foreign" ? 0 : 1);
     const receipts = readReceipts(10, state);
-    expect(receipts.errors).toEqual([]);
+    expect(receipts.errors).toStrictEqual([]);
     expect(receipts.receipts).toHaveLength(1);
     const parsed = ReceiptV2.safeParse(receipts.receipts[0]);
-    if (!parsed.success) expect.unreachable("missing v2 stage receipt");
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
     const receipt = parsed.data;
     expect(receipt.exit).toBe(result.exit);
-    if (scenario !== "failure") {
-      const action = receipt.actions.find((row) => row.path === foreign);
-      expect(action?.ok).toBe(true);
-      expect(action?.error).toBeNull();
-      expect(action?.bytes_freed).toBe(0);
-      expect(action?.skipped).toEqual([
-        { path: foreign, reason: "foreign-owner", owner_uid: uid + 1 },
-      ]);
-      expect(receipt.output).not.toBeNull();
-      const output = readFileSync(receipt.output ?? "", "utf8");
-      expect(
-        output.split(`skipped: foreign-owner uid=${uid + 1}`),
-      ).toHaveLength(2);
-      expect(readFileSync(join(foreign, "payload"), "utf8")).toBe(
-        "foreign payload",
-      );
-      expect(lstatSync(foreign).mode & 0o777).toBe(0o500);
-      expect(lstatSync(foreign).uid).toBe(uid);
-    }
-    if (scenario !== "foreign") {
-      const action = receipt.actions.find((row) => row.path === failed);
-      expect(action?.ok).toBe(false);
-      expect(action?.error).toContain("injected owned-entry unlink failure");
-      expect(action?.skipped).toBeUndefined();
-      expect(readFileSync(failed, "utf8")).toBe("owned payload");
-    }
+    const foreignAction = receipt.actions.find((row) => row.path === foreign);
+    expect(
+      scenario === "failure"
+        ? null
+        : {
+            ok: foreignAction?.ok,
+            error: foreignAction?.error,
+            bytes_freed: foreignAction?.bytes_freed,
+            skipped: foreignAction?.skipped,
+            output_present: receipt.output !== null,
+            output_lines: readFileSync(receipt.output ?? "", "utf8").split(
+              `skipped: foreign-owner uid=${uid + 1}`,
+            ).length,
+            payload: readFileSync(join(foreign, "payload"), "utf8"),
+            mode: lstatSync(foreign).mode & 0o777,
+            owner: lstatSync(foreign).uid,
+          },
+    ).toStrictEqual(
+      scenario === "failure"
+        ? null
+        : {
+            ok: true,
+            error: null,
+            bytes_freed: 0,
+            skipped: [
+              { path: foreign, reason: "foreign-owner", owner_uid: uid + 1 },
+            ],
+            output_present: true,
+            output_lines: 2,
+            payload: "foreign payload",
+            mode: 0o500,
+            owner: uid,
+          },
+    );
+    const failedAction = receipt.actions.find((row) => row.path === failed);
+    expect(
+      scenario === "foreign"
+        ? null
+        : {
+            ok: failedAction?.ok,
+            error_injected: failedAction?.error?.includes(
+              "injected owned-entry unlink failure",
+            ),
+            skipped: failedAction?.skipped,
+            content: readFileSync(failed, "utf8"),
+          },
+    ).toStrictEqual(
+      scenario === "foreign"
+        ? null
+        : {
+            ok: false,
+            error_injected: true,
+            skipped: undefined,
+            content: "owned payload",
+          },
+    );
   });
 }
 
@@ -289,7 +322,9 @@ test("rip-expire handles equally old subtrees in path order and can be limited t
     config: config(),
     only: join(graveyard, "tmp"),
   });
-  expect(candidates.map((item) => item.path)).toEqual([join(graveyard, "tmp")]);
+  expect(candidates.map((item) => item.path)).toStrictEqual([
+    join(graveyard, "tmp"),
+  ]);
   const previous = process.env["RIP_GRAVEYARD"];
   process.env["RIP_GRAVEYARD"] = graveyard;
   const result = await run([target], {
@@ -310,7 +345,7 @@ test("rip-expire handles equally old subtrees in path order and can be limited t
     else process.env["RIP_GRAVEYARD"] = previous;
   });
   expect(result.exit).toBe(0);
-  expect(acted.map((id) => id.split(": ")[1])).toEqual(["home", "tmp"]);
+  expect(acted.map((id) => id.split(": ")[1])).toStrictEqual(["home", "tmp"]);
   expect(existsSync(join(graveyard, "home"))).toBe(false);
 });
 
@@ -370,7 +405,7 @@ scaleTest(
           },
         } satisfies EngineOptions);
         expect(result.exit, logs.slice(-5).join("\n")).toBe(0);
-        expect(readdirSync(mount)).toEqual([]);
+        expect(readdirSync(mount)).toStrictEqual([]);
         // Preview, under-lock preview, action-stage plan, completion: one read each.
         expect(statfsCalls).toBe(4);
         expect(snapshots).toBeGreaterThan(0);
@@ -501,7 +536,7 @@ test("tmpfs acts small-first and --only limits removal to a named subtree", asyn
     (await target.plan({ ...context, only: small }))
       .filter((c) => c.verdict === "RECLAIM")
       .map((c) => c.path),
-  ).toEqual([small]);
+  ).toStrictEqual([small]);
   const result = await run([wrapped], {
     context,
     headroom: { drives: [] },
@@ -510,7 +545,7 @@ test("tmpfs acts small-first and --only limits removal to a named subtree", asyn
     captureLiveness: () => quietLiveness,
   });
   expect(result.exit).toBe(0);
-  expect(acted).toEqual([small, large]);
+  expect(acted).toStrictEqual([small, large]);
 });
 
 test("ownership conflicts distinguish siblings, prefixes, identical paths, and nested owners", async () => {
@@ -564,10 +599,11 @@ test("ownership conflicts distinguish siblings, prefixes, identical paths, and n
           : [],
       );
       expect(candidate.verdict).toBe(owners.length > 0 ? "ASK" : "RECLAIM");
-      if (owners.length > 0)
-        expect(candidate.reason).toBe(
-          `ownership conflict: ${[target.name, ...owners].toSorted().join(", ")}`,
-        );
+      expect(candidate.reason).toBe(
+        owners.length > 0
+          ? `ownership conflict: ${[target.name, ...owners].toSorted().join(", ")}`
+          : candidate.reason,
+      );
     }
   });
 });
@@ -652,6 +688,6 @@ test("rip-expire --only never follows an intermediate graveyard symlink", async 
       ripOnly: true,
       only: join(graveyard, "escape", "child"),
     }),
-  ).toEqual([]);
+  ).toStrictEqual([]);
   expect(existsSync(join(outside, "child"))).toBe(true);
 });

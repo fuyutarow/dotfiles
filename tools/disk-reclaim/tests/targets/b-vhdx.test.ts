@@ -205,7 +205,7 @@ test("a remote host keeps guest-used unknown instead of measuring a guessed gues
     },
   });
   const [plan] = await target.plan(planContext);
-  expect(calls).toEqual(["r99:$probe"]);
+  expect(calls).toStrictEqual(["r99:$probe"]);
   expect(plan?.bytes).toBeNull();
   expect(plan?.reason).toContain("allocated ? logical");
 });
@@ -226,7 +226,7 @@ test("vhdx missing measurements remain unknown and run refuses", async () => {
   expect(plan[0]?.reason).toContain("allocated ? logical ? guest-used ?");
   const candidate = plan[0];
   assert.ok(candidate !== undefined);
-  expect(target.act(candidate, { ...planContext, mode: "run" })).toEqual({
+  expect(target.act(candidate, { ...planContext, mode: "run" })).toStrictEqual({
     ok: false,
     bytes_freed: null,
     error: "vhdx is plan-only",
@@ -254,11 +254,11 @@ test("engine run refuses vhdx with exit 2 before calling its runner", async () =
 
 test("Lxss resolution matches the distro name case-insensitively and strips the \\\\?\\ prefix", () => {
   const text = `optimize_vhd=False\nlxss=U24|\\\\?\\E:\\wsl\\u24\nlxss=R99-U26|${R99_BASE}\nlxss_logical=U24|7\n`;
-  expect(parseLxssProbe(text).registrations).toEqual([
+  expect(parseLxssProbe(text).registrations).toStrictEqual([
     { name: "U24", base: "E:\\wsl\\u24" },
     { name: "R99-U26", base: R99_BASE },
   ]);
-  expect(resolveVhdx(text, "u24")).toEqual({
+  expect(resolveVhdx(text, "u24")).toStrictEqual({
     ok: true,
     name: "U24",
     path: "E:\\wsl\\u24\\ext4.vhdx",
@@ -266,7 +266,7 @@ test("Lxss resolution matches the distro name case-insensitively and strips the 
     optimize: false,
   });
   // The registry spelling names the procedure, even when the probe asks in another case.
-  expect(resolveVhdx(text, "r99-u26")).toEqual({
+  expect(resolveVhdx(text, "r99-u26")).toStrictEqual({
     ok: true,
     name: "R99-U26",
     path: R99_VHDX,
@@ -321,7 +321,7 @@ test("plan-only candidates without a path are named on stderr lines", () => {
     receipt: null,
   });
   assert.ok(parsed.success, "fixture plan must match the Plan schema");
-  expect(planOnlyNotices(parsed.data)).toEqual([
+  expect(planOnlyNotices(parsed.data)).toStrictEqual([
     `disk-reclaim: PLAN vhdx KEEP: plan only: vhdx=${R99_VHDX}`,
   ]);
 });

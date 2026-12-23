@@ -145,15 +145,16 @@ async function expectFixture(
   row: Awaited<ReturnType<typeof records>>[number] | undefined,
   name: string,
 ) {
-  if (row === undefined) expect.unreachable("missing decision record");
+  expect(row).toBeDefined();
+  if (row === undefined) return;
   const parsedExpected = jsonOf(z.record(z.string(), z.unknown())).safeParse(
     await readFile(join(fixtures, name), "utf8"),
   );
-  if (!parsedExpected.success)
-    expect.unreachable(`invalid decision fixture ${name}`);
+  expect(parsedExpected.success, `invalid decision fixture ${name}`).toBe(true);
+  if (!parsedExpected.success) return;
   const expected = parsedExpected.data;
   expect(row).toMatchObject(expected);
-  expect(Object.keys(row).toSorted()).toEqual(
+  expect(Object.keys(row).toSorted()).toStrictEqual(
     [
       "decision_id",
       "systemd_unit",
@@ -207,8 +208,9 @@ for (const code of [69, 75] as const)
     expect(result.exit, result.stdout + result.stderr).toBe(code);
     expect(result.stdout).toContain(`RELEASE job=record-fixture code=${code}`);
     expect(result.stdout).not.toContain("reservation not granted");
-    if (code === 75)
-      expect(result.stdout).not.toContain("admission lock wait expired");
+    expect(code === 75 ? result.stdout : "").not.toContain(
+      "admission lock wait expired",
+    );
     const rows = await records(f.root);
     expect(rows).toHaveLength(1);
     await expectFixture(rows[0], `command-exit-${code}.json`);

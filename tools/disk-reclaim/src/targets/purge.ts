@@ -203,11 +203,11 @@ export async function purgeCandidates(
           reason = `recent: rip'd ${age} ago${basis}`;
         else reason = `older than ${agePolicy.minimumAgeMinutes / 60}h${basis}`;
         const cache = scanCache(entry, "purge-allocated-v1", options.context);
-        const cached = z.number().nonnegative().safeParse(cache?.value);
+        const cached = z.number().nonnegative().safeParse(cache.value);
         const bytes = cached.success
           ? cached.data
           : size(entry, options.context);
-        if (!cached.success) cache?.save(bytes);
+        if (!cached.success) cache.save(bytes);
         return {
           id: `${graveyard.label}: ${entry.slice(graveyard.path.length + 1)}`,
           path: entry,
@@ -349,7 +349,7 @@ export function createPurgeTarget(
             procDir: ctx.procDir,
             repoRoots: [...ctx.config.repo_roots, ...ctx.config.repos],
             protectedPaths: ctx.config.protected ?? [],
-            ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs ?? [],
+            ignoreUnreadableProcs: ctx.config.ignore_unreadable_procs,
           },
           progress: await removeTreeProgress(entry, null, ctx),
         });

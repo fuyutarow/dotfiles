@@ -17,7 +17,7 @@ describe("explicit Serena lifecycle", () => {
       context: SERENA_DEFAULT_CONTEXT,
       port: 9121,
     });
-    expect(command).toEqual([
+    expect(command).toStrictEqual([
       "uvx",
       "--from",
       `git+https://github.com/oraios/serena@${SERENA_COMMIT}`,

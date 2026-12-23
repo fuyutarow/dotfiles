@@ -33,7 +33,7 @@ describe("last-known-good snapshot", () => {
 
   test("round-trips the text and the time it was first stored, with no temp file left", async () => {
     await storeSnapshot(CONFIG, "schema = 1\n", 1_000, dir);
-    expect(await readSnapshot(CONFIG, dir)).toEqual({
+    expect(await readSnapshot(CONFIG, dir)).toStrictEqual({
       path: CONFIG,
       savedAtMs: 1_000,
       toml: "schema = 1\n",
@@ -42,7 +42,7 @@ describe("last-known-good snapshot", () => {
       readdirSync(dirname(snapshotFile(CONFIG, dir))).filter((n) =>
         n.endsWith(".tmp"),
       ),
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   test("an unchanged config is not rewritten; a changed one replaces it", async () => {
@@ -96,6 +96,6 @@ describe("last-known-good snapshot", () => {
     const inside = join(blocked, "state");
     await storeSnapshot(CONFIG, "schema = 1\n", 1, inside);
     expect(await readSnapshot(CONFIG, inside)).toBeUndefined();
-    expect(readdirSync(dir)).toEqual(["blocked"]);
+    expect(readdirSync(dir)).toStrictEqual(["blocked"]);
   });
 });

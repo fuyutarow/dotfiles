@@ -142,7 +142,7 @@ test("each configured custom entry has bad and good fixture proof", () => {
         .filter((row) => row.scope === scope && row.entry >= 0)
         .map((row) => row.entry)
         .toSorted((a, b) => a - b),
-    ).toEqual(entries[scope].map((_, index) => index));
+    ).toStrictEqual(entries[scope].map((_, index) => index));
   }
 });
 for (const { row, which, file, index } of proofCases) {

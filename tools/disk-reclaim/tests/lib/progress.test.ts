@@ -17,7 +17,7 @@ test("non-TTY progress is silent", () => {
   time = 2100;
   reporter.report("clean", "scan", 3, 30);
   reporter.report("clean", "scan", 3, 30, true);
-  expect(output).toEqual([]);
+  expect(output).toStrictEqual([]);
 });
 
 test("TTY progress redraws active target rows in place", () => {

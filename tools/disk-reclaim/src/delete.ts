@@ -189,7 +189,7 @@ async function evaluate(
     !protectedPath &&
     escaped === null &&
     !inGraveyard &&
-    targetStat?.isDirectory()
+    targetStat.isDirectory()
       ? await Result.tryPromise({
           try: () => directoryProtection(path),
           catch: (e: unknown) => e,
@@ -256,7 +256,7 @@ export async function deleteApproved(paths: string[], options: Options) {
     ...(options.procRoot === undefined ? {} : { procRoot: options.procRoot }),
     ...(options.procFs === undefined ? {} : { fs: options.procFs }),
     uid: process.getuid?.() ?? 0,
-    ignoreUnreadableProcs: options.config.ignore_unreadable_procs ?? [],
+    ignoreUnreadableProcs: options.config.ignore_unreadable_procs,
   };
   const graveyard = graveyardRoot(options);
   const planProcesses = collectProcesses(procOptions);
@@ -331,7 +331,7 @@ export async function deleteApproved(paths: string[], options: Options) {
         processes: lockedProcesses,
         ownerTarget: "delete",
         procDir: options.procRoot,
-        ignoreUnreadableProcs: options.config.ignore_unreadable_procs ?? [],
+        ignoreUnreadableProcs: options.config.ignore_unreadable_procs,
         repoRoots: [...options.config.repo_roots, ...options.config.repos],
         protectedPaths: options.config.protected ?? [],
       },

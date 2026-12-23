@@ -980,11 +980,10 @@ export async function gpuAdmissionRefusal(
       optionalText(join(base, "cgroup")),
       optionalText(join(base, "environ")),
     ]);
-    const scope = cgroup.isOk()
-      ? cgroup.value?.match(
-          /(?:^|\/)(agent-resource-[^/\n]+\.scope)(?:$|\n)/mu,
-        )?.[1]
-      : undefined;
+    const cgroupText = cgroup.unwrapOr(undefined);
+    const scope = cgroupText?.match(
+      /(?:^|\/)(agent-resource-[^/\n]+\.scope)(?:$|\n)/mu,
+    )?.[1];
     if (scope === undefined || scopes.has(scope)) continue;
     const receiptText = environ
       .unwrapOr(undefined)
@@ -1105,11 +1104,10 @@ export async function gpuAdmissionRefusal(
       return uncertain("pid-namespace-or-tgid-mismatch");
     if (cgroup.isErr() || cgroup.value === undefined)
       return uncertain("cgroup-unreadable-or-gone");
-    const scope = cgroup.isOk()
-      ? cgroup.value?.match(
-          /(?:^|\/)(agent-resource-[^/\n]+\.scope)(?:$|\n)/mu,
-        )?.[1]
-      : undefined;
+    const cgroupText = cgroup.unwrapOr(undefined);
+    const scope = cgroupText?.match(
+      /(?:^|\/)(agent-resource-[^/\n]+\.scope)(?:$|\n)/mu,
+    )?.[1];
     const zombie =
       processStatus.isOk() && /^State:\s+Z/mu.test(processStatus.value ?? "");
     if (scope === undefined)

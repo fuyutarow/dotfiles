@@ -84,7 +84,10 @@ describe("prompt archive", () => {
       codexHistory: paths.codex,
       dataHome: paths.data,
     };
-    expect(await runArchive(options)).toEqual({ archived: 4, skipped: 3 });
+    expect(await runArchive(options)).toStrictEqual({
+      archived: 4,
+      skipped: 3,
+    });
     for (const [month, count] of [
       ["2026-08", 1],
       ["2026-09", 1],
@@ -97,9 +100,14 @@ describe("prompt archive", () => {
       expect(text.trim().split("\n")).toHaveLength(count);
       expect(text).not.toContain("generated answer");
       expect(text).not.toContain("injected context");
-      if (month === "2026-08") expect(text).toContain("typed paste");
+      expect(month === "2026-08" ? text : "typed paste").toContain(
+        "typed paste",
+      );
     }
-    expect(await runArchive(options)).toEqual({ archived: 0, skipped: 3 });
+    expect(await runArchive(options)).toStrictEqual({
+      archived: 0,
+      skipped: 3,
+    });
   });
 
   test("migrates legacy month files without losing expired history or duplicating current input", async () => {
@@ -131,8 +139,14 @@ describe("prompt archive", () => {
       codexHistory: paths.codex,
       dataHome: paths.data,
     };
-    expect(await runArchive(options)).toEqual({ archived: 2, skipped: 0 });
-    expect(await runArchive(options)).toEqual({ archived: 0, skipped: 0 });
+    expect(await runArchive(options)).toStrictEqual({
+      archived: 2,
+      skipped: 0,
+    });
+    expect(await runArchive(options)).toStrictEqual({
+      archived: 0,
+      skipped: 0,
+    });
     expect(
       await readFile(
         join(paths.data, "prompt-archive", "2026-09.jsonl"),
@@ -178,9 +192,9 @@ describe("prompt archive", () => {
     expect(decodedRows.success).toBe(true);
     const rows = decodedRows.success ? decodedRows.data : [];
 
-    expect(result).toEqual({ archived: 2, skipped: 0 });
+    expect(result).toStrictEqual({ archived: 2, skipped: 0 });
     expect(rows).toHaveLength(2);
-    expect(rows.map((row) => row["vendor"])).toEqual(["claude", "codex"]);
+    expect(rows.map((row) => row["vendor"])).toStrictEqual(["claude", "codex"]);
     expect(rows[0]).toMatchObject({
       display: "synthetic Claude input",
       sessionId: "claude-session",
@@ -210,14 +224,14 @@ describe("prompt archive", () => {
         codexHistory: paths.codex,
         dataHome: paths.data,
       }),
-    ).toEqual({ archived: 1, skipped: 0 });
+    ).toStrictEqual({ archived: 1, skipped: 0 });
     expect(
       await runArchive({
         claudeHistory: paths.claude,
         codexHistory: paths.codex,
         dataHome: paths.data,
       }),
-    ).toEqual({ archived: 0, skipped: 0 });
+    ).toStrictEqual({ archived: 0, skipped: 0 });
     const archive = await readFile(
       join(paths.data, "prompt-archive", "2026-10.jsonl"),
       "utf8",
@@ -240,6 +254,6 @@ describe("prompt archive", () => {
         codexHistory: paths.codex,
         dataHome: paths.data,
       }),
-    ).toEqual({ archived: 0, skipped: 2 });
+    ).toStrictEqual({ archived: 0, skipped: 2 });
   });
 });

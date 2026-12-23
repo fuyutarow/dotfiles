@@ -131,7 +131,8 @@ export async function waitForRecoveryVerdict(
   const start = performance.now();
   const deadline = start + waitSeconds * 1000;
   let last = assessment;
-  while (true) {
+  const isCancelled = (): boolean => controller.signal.aborted;
+  for (;;) {
     const next =
       last.recordedAtMs === undefined
         ? "unknown"
@@ -168,9 +169,9 @@ export async function waitForRecoveryVerdict(
       controller.signal.addEventListener("abort", done, { once: true });
       if (controller.signal.aborted) done();
     });
-    if (controller.signal.aborted) continue;
+    if (isCancelled()) continue;
     assessment = assessRecoveryVerdict(await read());
-    if (controller.signal.aborted) continue;
+    if (isCancelled()) continue;
     if (assessment.state === "emergency") return assessment;
     if (
       assessment.state === "ok" &&

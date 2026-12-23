@@ -29,7 +29,7 @@ function fixtureConfig() {
 }
 test("disk-reclaim cache names come from the .gitignore source block", () => {
   const loaded = loadConfig();
-  expect(loaded.config?.regenerable_ignored).toEqual([
+  expect(loaded.config?.regenerable_ignored).toStrictEqual([
     "target",
     "node_modules",
     ".venv",
@@ -100,17 +100,17 @@ test("bounded runs resume after the interrupted candidate and recheck later cand
     return item.id === "held" ? { ...item, verdict: "KEEP" } : item;
   };
   expect((await run([target], opts)).exit).toBe(1);
-  expect(checked).toEqual(["heavy"]);
-  expect(acted).toEqual([]);
+  expect(checked).toStrictEqual(["heavy"]);
+  expect(acted).toStrictEqual([]);
   expect(
     jsonOf(z.object({ after: z.string() })).safeParse(
       readFileSync(join(opts.state, "candidate-cursor-fake.json"), "utf8"),
     ),
-  ).toEqual({ success: true, data: { after: "heavy" } });
+  ).toStrictEqual({ success: true, data: { after: "heavy" } });
   checked.length = 0;
   expect((await run([target], opts)).exit).toBe(1);
-  expect(checked).toEqual(["held", "tail", "heavy"]);
-  expect(acted).toEqual(["tail"]);
+  expect(checked).toStrictEqual(["held", "tail", "heavy"]);
+  expect(acted).toStrictEqual(["tail"]);
 });
 
 test.each([
@@ -243,10 +243,8 @@ test("run uses the default budget and combines the caller signal", async () => {
   let plans = 0;
   target.plan = (ctx) => {
     plans += 1;
-    if (plans === 2) {
-      caller.abort();
-      expect(ctx.signal?.aborted).toBe(true);
-    }
+    if (plans === 2) caller.abort();
+    expect(plans === 2 ? ctx.signal?.aborted : true).toBe(true);
     return [];
   };
   const result = await run([target], opts);
@@ -271,12 +269,12 @@ test("plan is read-only, validates reclaim.plan/1, and ASK/KEEP do not fail", as
   const result = await plan([target], opts);
   expect(result.exit).toBe(0);
   expect(Plan.safeParse(result.plan).success).toBe(true);
-  expect(result.plan?.targets[0]?.totals).toEqual({
+  expect(result.plan?.targets[0]?.totals).toStrictEqual({
     reclaim: 1,
     ask: 1,
     keep: 1,
   });
-  expect(acted).toEqual([]);
+  expect(acted).toStrictEqual([]);
   expect(existsSync(join(opts.state, "lock"))).toBe(false);
   expect(existsSync(join(opts.state, "log.jsonl"))).toBe(false);
 });
@@ -289,17 +287,17 @@ test("concurrent scans preserve serial target results and refusals do not block 
   const serialFirst = await plan([first.target], options());
   const serialSecond = await plan([second.target], options());
   const parallel = await plan([first.target, second.target], options());
-  expect(parallel.plan?.targets).toEqual([
+  expect(parallel.plan?.targets).toStrictEqual([
     ...(serialFirst.plan?.targets ?? []),
     ...(serialSecond.plan?.targets ?? []),
   ]);
-  expect(first.acted).toEqual([]);
-  expect(second.acted).toEqual([]);
+  expect(first.acted).toStrictEqual([]);
+  expect(second.acted).toStrictEqual([]);
 
   const result = await run([first.target, second.target], options());
   expect(result.exit).toBe(0);
-  expect(first.acted).toEqual([]);
-  expect(second.acted).toEqual(["delete"]);
+  expect(first.acted).toStrictEqual([]);
+  expect(second.acted).toStrictEqual(["delete"]);
 });
 test("invalid target plans are recorded per target and do not block healthy targets", async () => {
   const broken = fakeTarget({ name: "broken" });
@@ -308,7 +306,7 @@ test("invalid target plans are recorded per target and do not block healthy targ
   const healthy = fakeTarget({ name: "healthy" });
   const result = await run([broken.target, healthy.target], options());
   expect(result.exit).toBe(1);
-  expect(result.plan?.targets.map((row) => row.name)).toEqual([
+  expect(result.plan?.targets.map((row) => row.name)).toStrictEqual([
     "broken",
     "healthy",
   ]);
@@ -317,7 +315,7 @@ test("invalid target plans are recorded per target and do not block healthy targ
     available: false,
     skip_reason: "duplicate candidate id",
   });
-  expect(healthy.acted).toEqual(["delete"]);
+  expect(healthy.acted).toStrictEqual(["delete"]);
 });
 test("jj listing and refused SSH probes skip only their targets and name failures", async () => {
   const progress: { name: string; done: boolean }[] = [];
@@ -351,7 +349,7 @@ test("jj listing and refused SSH probes skip only their targets and name failure
   const healthy = fakeTarget({ name: "healthy" });
   const result = await run([workspaces, host, healthy.target], opts);
   expect(result.exit).toBe(1);
-  expect(result.plan?.targets.map((row) => row.name)).toEqual([
+  expect(result.plan?.targets.map((row) => row.name)).toStrictEqual([
     "workspaces",
     "host",
     "healthy",
@@ -361,7 +359,7 @@ test("jj listing and refused SSH probes skip only their targets and name failure
   expect(result.plan?.targets[1]?.exit).toBe(1);
   expect(result.plan?.targets[1]?.available).toBe(false);
   expect(result.plan?.targets[1]?.skip_reason).toContain("Connection refused");
-  expect(healthy.acted).toEqual(["delete"]);
+  expect(healthy.acted).toStrictEqual(["delete"]);
   expect(progress.filter((row) => row.done).map((row) => row.name)).toContain(
     "workspaces",
   );
@@ -402,7 +400,9 @@ test("plan reports overlapping owners as ASK and emits a valid JSON plan", async
     { verdict: "ASK", reason: "ownership conflict: first, second" },
     { verdict: "ASK", reason: "ownership conflict: first, second" },
   ]);
-  expect(result.plan?.targets.map((row) => row.totals.ask)).toEqual([1, 1]);
+  expect(result.plan?.targets.map((row) => row.totals.ask)).toStrictEqual([
+    1, 1,
+  ]);
   const runFirst = fakeTarget({
     name: "first",
     candidates: [candidate("shared")],
@@ -413,38 +413,37 @@ test("plan reports overlapping owners as ASK and emits a valid JSON plan", async
   });
   const acted = await run([runFirst.target, runSecond.target], options());
   expect(acted.exit).toBe(0);
-  expect(runFirst.acted).toEqual([]);
-  expect(runSecond.acted).toEqual([]);
+  expect(runFirst.acted).toStrictEqual([]);
+  expect(runSecond.acted).toStrictEqual([]);
 });
 test("run acts only on RECLAIM, records before/after free space, and writes v2 with action results", async () => {
   const { target, acted } = fakeTarget();
   const opts = options({ underPressure: true });
   const originalPlan = target.plan;
   target.plan = (ctx) => {
-    expect(ctx.headroom).toEqual(opts.headroom);
+    expect(ctx.headroom).toStrictEqual(opts.headroom);
     expect(ctx.underPressure).toBe(true);
     return originalPlan(ctx);
   };
   const result = await run([target], opts);
   expect(result.exit).toBe(0);
-  expect(acted).toEqual(["delete"]);
+  expect(acted).toStrictEqual(["delete"]);
   expect(Plan.safeParse(result.plan).success).toBe(true);
   expect(result.plan?.totals.freed_bytes).toBe(100);
   const receipt = readReceipts(10, opts.state).receipts[0];
   expect(ReceiptV2.safeParse(receipt).success).toBe(true);
   const parsed = ReceiptV2.safeParse(receipt);
-  if (parsed.success) {
-    expect(Number.isFinite(parsed.data.free_before)).toBe(true);
-    expect(Number.isFinite(parsed.data.free_after)).toBe(true);
-    expect(parsed.data.headroom).toEqual(opts.headroom);
-    expect(parsed.data.under_pressure).toBe(true);
-    expect(parsed.data.command).toContain("--under-pressure");
-    expect(parsed.data.actions[0]).toMatchObject({
-      verdict_at_act: "RECLAIM",
-      ok: true,
-      bytes_freed: 100,
-    });
-  }
+  if (!parsed.success) return;
+  expect(Number.isFinite(parsed.data.free_before)).toBe(true);
+  expect(Number.isFinite(parsed.data.free_after)).toBe(true);
+  expect(parsed.data.headroom).toStrictEqual(opts.headroom);
+  expect(parsed.data.under_pressure).toBe(true);
+  expect(parsed.data.command).toContain("--under-pressure");
+  expect(parsed.data.actions[0]).toMatchObject({
+    verdict_at_act: "RECLAIM",
+    ok: true,
+    bytes_freed: 100,
+  });
   expect(existsSync(join(opts.state, "lock"))).toBe(false);
 });
 test("under-lock recheck flips RECLAIM to KEEP", async () => {
@@ -452,13 +451,14 @@ test("under-lock recheck flips RECLAIM to KEEP", async () => {
   const opts = options();
   const original = target.plan;
   target.plan = (ctx) => {
-    if (ctx.mode === "run")
-      expect(existsSync(join(opts.state, "lock"))).toBe(true);
+    expect(
+      ctx.mode === "run" ? existsSync(join(opts.state, "lock")) : true,
+    ).toBe(true);
     return original(ctx);
   };
   const result = await run([target], opts);
   expect(result.exit).toBe(0);
-  expect(acted).toEqual([]);
+  expect(acted).toStrictEqual([]);
   expect(result.plan?.targets[0]?.candidates[0]?.verdict).toBe("KEEP");
 });
 test("blind targets continue after a candidate failure and still run later targets", async () => {
@@ -469,8 +469,8 @@ test("blind targets continue after a candidate failure and still run later targe
   const second = fakeTarget({ name: "next" });
   const result = await run([first.target, second.target], options());
   expect(result.exit).toBe(1);
-  expect(first.acted).toEqual(["a", "b"]);
-  expect(second.acted).toEqual(["delete"]);
+  expect(first.acted).toStrictEqual(["a", "b"]);
+  expect(second.acted).toStrictEqual(["delete"]);
 });
 test("stopOnError restores stop-after-first-failure behavior", async () => {
   const fake = fakeTarget({
@@ -480,7 +480,7 @@ test("stopOnError restores stop-after-first-failure behavior", async () => {
   expect((await run([fake.target], options({ stopOnError: true }))).exit).toBe(
     1,
   );
-  expect(fake.acted).toEqual(["a"]);
+  expect(fake.acted).toStrictEqual(["a"]);
 });
 test("non-blind targets retain stop-after-first-failure behavior", async () => {
   const fake = fakeTarget({
@@ -489,7 +489,7 @@ test("non-blind targets retain stop-after-first-failure behavior", async () => {
     failIds: ["a"],
   });
   expect((await run([fake.target], options())).exit).toBe(1);
-  expect(fake.acted).toEqual(["a"]);
+  expect(fake.acted).toStrictEqual(["a"]);
 });
 test("run requires yes and refuses plan-only/unnamed irreversible targets", async () => {
   expect((await run([fakeTarget().target], options({ yes: false }))).exit).toBe(
@@ -571,7 +571,7 @@ test("busy lock waits briefly, returns 3 and never acts", async () => {
   if (held.ok) held.release();
   expect(result.exit).toBe(3);
   expect(result.error).toContain("held by other");
-  expect(fake.acted).toEqual([]);
+  expect(fake.acted).toStrictEqual([]);
 });
 test("unknown check cannot masquerade as RECLAIM", async () => {
   const bad = candidate("x");
@@ -595,7 +595,7 @@ test("recheck ASK is not acted on, and failed rechecks fail closed", async () =>
     ctx.mode === "run" ? [candidate("delete", "ASK")] : original(ctx);
   const result = await run([fake.target], options());
   expect(result.exit).toBe(0);
-  expect(fake.acted).toEqual([]);
+  expect(fake.acted).toStrictEqual([]);
   expect(result.plan?.targets[0]?.candidates[0]?.verdict).toBe("ASK");
   fake.target.plan = (ctx) =>
     ctx.mode === "run" ? missingCandidates() : original(ctx);
@@ -603,7 +603,7 @@ test("recheck ASK is not acted on, and failed rechecks fail closed", async () =>
     (await run([fake.target], options())).plan?.targets[0]?.candidates[0]
       ?.reason,
   ).toContain("ENOENT");
-  expect(fake.acted).toEqual([]);
+  expect(fake.acted).toStrictEqual([]);
 });
 test("a thrown action is a partial failure with a receipt and releases the lock", async () => {
   const fake = fakeTarget();
@@ -617,6 +617,7 @@ test("a thrown action is a partial failure with a receipt and releases the lock"
   expect(existsSync(join(opts.state, "lock"))).toBe(false);
   const receipt = ReceiptV2.safeParse(readReceipts(1, opts.state).receipts[0]);
   expect(receipt.success).toBe(true);
-  if (receipt.success)
-    expect(receipt.data.actions[0]?.error).toContain("ENOENT");
+  expect(receipt.success ? receipt.data.actions[0]?.error : "ENOENT").toContain(
+    "ENOENT",
+  );
 });

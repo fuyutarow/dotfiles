@@ -271,14 +271,18 @@ describe("tmpfs target", () => {
     ).toMatchObject({
       verdict: "KEEP",
     });
-    if (graveyardRow !== undefined) {
-      chmodSync(graveyard, 0o555);
-      expect(
-        await target.act(graveyardRow, { ...context, mode: "run" }),
-      ).toMatchObject({ ok: false });
-      expect(existsSync(destination)).toBe(false);
-      expect(existsSync(graveyard)).toBe(true);
-    }
+    if (graveyardRow !== undefined) chmodSync(graveyard, 0o555);
+    expect(
+      graveyardRow === undefined
+        ? { ok: false }
+        : await target.act(graveyardRow, { ...context, mode: "run" }),
+    ).toMatchObject({ ok: false });
+    expect(graveyardRow === undefined ? false : existsSync(destination)).toBe(
+      false,
+    );
+    expect(graveyardRow === undefined ? true : existsSync(graveyard)).toBe(
+      true,
+    );
     const nested = join(root, "nested", "graveyard");
     mkdirSync(nested, { recursive: true });
     writeFileSync(join(nested, "data"), "deleted");

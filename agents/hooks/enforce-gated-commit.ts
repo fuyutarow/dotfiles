@@ -1,11 +1,11 @@
-// PreToolUse gate (matcher: Bash), Claude and Codex — in a repository whose mise tasks (mise.toml or a file it includes) define `commit`
-// (the gated commit, wiring-mise-tasks scripts/jj-commit.ts), deny a bare `jj commit`, `jj squash` or `jj split`.
+// PreToolUse gate (matcher: Bash), Claude and Codex — in a repository whose mise tasks define `commit`, deny the jj commands
+// that go around it.
 //
-// jj does not run Git hooks, so a bare `jj commit` skips hook:pre-commit entirely. On 2026-11-16..17 a firedancer
-// session committed with bare `jj commit` for days: lint:module-versions never ran (loop_block/14 was rewritten in
-// place, 6238e549 → 41cd3e18) and a failed generation:update was committed unnoticed. A repo `.claude/settings.json`
-// deny rule cannot carry this rule: Claude applies the project's rules to every directory of the session, so it also
-// blocked `jj commit` in retrospectives, whose README prescribes it. This hook binds only where the gate exists.
+// Where the repository checks at the push (it has a `push:check` task), only a bare `jj commit` is denied: `commit` signs what
+// it records, and a push refuses an unsigned commit in a shared checkout. Reworking one's own unpublished commits is free there.
+// Elsewhere the check runs at the commit, so `jj commit`, `jj squash` and `jj split` would all skip it: on 2026-11-16..17 a
+// firedancer session committed for days past a failing lint. A deny rule in .claude/settings.json cannot carry this: Claude
+// applies it to every directory of the session, also to repositories that prescribe a bare `jj commit`.
 //
 // Which repo: each command is judged where it runs — parseShell gives every command its own cwd (the session cwd moved
 // by the `cd`s before it) and treats heredoc bodies and quoted words as data, so `cd ~/rrv2 && jj commit` in a session
@@ -78,15 +78,20 @@ async function isFile(path: string): Promise<boolean> {
   return result.isOk() && result.value.isFile();
 }
 
+/** The repository around `start` that has a commit task, and whether its checks run at the push. */
 async function gatedRoot(
   start: string,
-): Promise<Result<string | null, MiseTasksUnreadable>> {
+): Promise<
+  Result<{ root: string; atPush: boolean } | null, MiseTasksUnreadable>
+> {
   let current = resolve(start);
   for (;;) {
     if (await isFile(join(current, "mise.toml"))) {
       const root = current;
       return (await miseTasks(root)).map((tasks) =>
-        Object.hasOwn(tasks, "commit") ? root : null,
+        Object.hasOwn(tasks, "commit")
+          ? { root, atPush: Object.hasOwn(tasks, "push:check") }
+          : null,
       );
     }
     const parent = dirname(current);
@@ -112,10 +117,16 @@ async function main(): Promise<Outcome> {
   for (const site of commitSites(command, sessionCwd, bashCwd(payload))) {
     const root = await gatedRoot(site.cwd);
     if (root.isErr()) return { kind: "error", message: root.error.message };
-    if (root.value !== null)
+    if (root.value === null) continue;
+    if (!root.value.atPush)
       return {
         kind: "deny",
-        message: `${root.value} has a gated commit task; bare \`jj ${site.verb}\` skips hook:pre-commit`,
+        message: `${root.value.root} checks at the commit; bare \`jj ${site.verb}\` skips that`,
+      };
+    if (site.verb === "commit")
+      return {
+        kind: "deny",
+        message: `bare \`jj commit\` leaves out the writer that ${root.value.root} asks for at the push`,
       };
   }
   return null;
@@ -127,7 +138,7 @@ if (import.meta.main) {
     // SINGLE-AXIS: one question (does this command commit around the repo's gate?)
     decidePre(
       "deny",
-      `gated-commit: ${r.value.message}. Commit through the gate: mise run commit -- -m '<message>' -- <path>...`,
+      `gated-commit: ${r.value.message}. Use the task: mise run commit -- -m '<message>' -- <path>...`,
     );
   } else if (r.isOk() && r.value !== null && r.value.kind === "error") {
     // FATAL: the command could not be judged; fail closed with the cause

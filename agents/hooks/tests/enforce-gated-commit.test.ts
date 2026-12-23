@@ -53,6 +53,17 @@ describe("enforce-gated-commit", () => {
       "deny",
     );
   });
+  test("where the push checks, one's own commits may be reworked but not recorded unsigned", () => {
+    const root = repo(true);
+    expect(bash("jj squash", root)?.permissionDecision).toBe("deny");
+    writeFileSync(
+      join(root, "mise.toml"),
+      '[tasks.commit]\nrun = "bun x.ts"\n[tasks."push:check"]\nrun = "true"\n',
+    );
+    expect(bash("jj squash", root)).toBeNull();
+    expect(bash("jj split a.ts", root)).toBeNull();
+    expect(bash("jj commit -m x", root)?.permissionDecision).toBe("deny");
+  });
   test("the gated commit and read-only jj pass inside a gated repo", () => {
     const root = repo(true);
     expect(bash("mise run commit -- -m x -- a.ts", root)).toBeNull();

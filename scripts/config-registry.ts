@@ -890,7 +890,7 @@ const OTHER: readonly Surface[] = [
     deployed: "the checkout",
     consumer: "agent-resource-run (admission)",
     writer: "human, in the repo",
-    verify: "mise run test:resource-control",
+    verify: "mise run test",
   },
   {
     kind: "in-place",

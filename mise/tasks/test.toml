@@ -3,22 +3,13 @@
 [test]
 alias = "t"
 description = "Run every test of the repo. Bun finds the *.test.ts files and runs them side by side; pass paths to run some: mise run test:ts -- tools/smart-copy"
-depends = ["test:ts", "test:resource-control", "test:zsh", "test:mise-scope"]
+depends = ["test:ts", "test:zsh", "test:mise-scope"]
 
 # 60 s per test, not Bun's 5: many build jj repositories or spawn CLIs, and they share the machine.
 ["test:ts"]
 hide = true
 description = "Every *.test.ts outside archives/, in parallel; pass paths to run some of them"
 run = "bun test --parallel --timeout 60000"
-
-# Launcher, not a bare `bun test`: the receipt integration test must run INSIDE the runner's own
-# admission envelope, and deciding whether this machine can admit is control flow — which the
-# wiring-mise-tasks contract keeps out of TOML bodies. The why and the measurement live in the
-# script's header.
-["test:resource-control"]
-hide = true
-description = "Bounded resource admission and explicit Serena lifecycle tests (wrapped in the runner's own envelope where a user systemd can admit it)"
-run = "bun ~/dotfiles/scripts/test-resource-control.ts"
 
 # What only this machine can answer: its deployed files and its running index. A fresh clone has neither, so these are outside
 # test and check: run it after a deploy, or when search or the doctor behaves oddly.

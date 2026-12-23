@@ -216,7 +216,7 @@
     "standard-presets": {
       "name": "@dotfiles/standard-presets",
       "dependencies": {
-        "cleye": "2.6.0",
+        "cleye": "2.7.0",
       },
     },
     "tools/agent-cpu": {

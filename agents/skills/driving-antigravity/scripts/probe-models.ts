@@ -2,13 +2,6 @@
 
 import { cli } from "cleye";
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 type Outcome<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: string };
@@ -73,7 +66,6 @@ async function main(): Promise<Outcome<number>> {
       name: "probe-models.ts",
       parameters: ["[models...]"],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
     },
     undefined,
     Bun.argv.slice(2),

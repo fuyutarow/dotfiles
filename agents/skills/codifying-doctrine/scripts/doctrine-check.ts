@@ -249,12 +249,6 @@ async function main(): Promise<void> {
     undefined,
     [...args],
   );
-  if (
-    args.some((arg) => arg === "--__proto__" || arg.startsWith("--__proto__="))
-  ) {
-    process.stderr.write("FATAL: unknown option '--__proto__'\n");
-    process.exit(2);
-  }
   const files = parsed._;
   if (files.length === 0) {
     process.stderr.write(

@@ -645,19 +645,12 @@ function report(
   );
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    consola.error(`FATAL: unknown option '--${flag}'`);
-    process.exitCode = 2;
-  }
-}
-
 async function main(): Promise<void> {
   const parsed = cli(
     {
       name: "wsl-audit.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description:

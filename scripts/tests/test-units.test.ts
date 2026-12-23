@@ -276,7 +276,6 @@ test("usage errors exit 2: unmatched selector, bad --jobs, bad --timeout, unknow
     ["--jobs", "1.5", "scripts/tests/pass"],
     ["--timeout", "0", "scripts/tests/pass"],
     ["--definitely-unknown"],
-    ["--__proto__"],
   ]) {
     const run = await cli(...args);
     expect({ args, exit: run.exit }).toEqual({ args, exit: 2 });

@@ -92,16 +92,6 @@ export function buildSerenaManifest(
   } satisfies ResourceManifest;
 }
 
-let prototypeFlagSeen = false;
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    prototypeFlagSeen = true;
-  }
-}
-
 function nonEmptyString(flag: string): (value: string) => string {
   void flag;
   return (value) => value;
@@ -151,7 +141,7 @@ async function main(): Promise<void> {
       name: "serena-foreground",
       version: pkg.version,
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description:
@@ -186,11 +176,6 @@ async function main(): Promise<void> {
     undefined,
     cliArgv(),
   );
-  if (prototypeFlagSeen) {
-    process.stderr.write("USAGE: Unknown option '--__proto__'\n");
-    process.exitCode = 2;
-    return;
-  }
   if (parsed._.length > 0) {
     process.stderr.write(`USAGE: unexpected argument '${parsed._[0]}'\n`);
     process.exitCode = 2;

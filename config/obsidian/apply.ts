@@ -55,16 +55,6 @@ const REGISTRY = join(
 );
 const FETCH_MS = 30_000;
 
-function isPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): boolean {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    return true;
-  }
-  return false;
-}
-
 const RecordSchema = z.record(z.string(), z.unknown());
 const VaultSchema = z.object({ path: z.string() });
 const ReleasePluginSchema = z.object({
@@ -496,18 +486,11 @@ async function applyFixes(fixes: Fix[]): Promise<Result<void, string>> {
 }
 
 async function main(): Promise<Result<void, string>> {
-  let prototypeFlag = false;
-  const rejectPrototypeFlag = (
-    type: "known-flag" | "unknown-flag" | "argument",
-    flag: string,
-  ): void => {
-    prototypeFlag = isPrototypeFlag(type, flag) || prototypeFlag;
-  };
   const parsed = cli(
     {
       name: "apply.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description:
@@ -529,7 +512,6 @@ async function main(): Promise<Result<void, string>> {
     undefined,
     Bun.argv.slice(2),
   );
-  if (prototypeFlag) return Result.err("Unknown option '--__proto__'");
   if (parsed._.length > 0)
     return Result.err(`unexpected argument: ${parsed._.join(" ")}`);
 

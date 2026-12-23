@@ -13,19 +13,12 @@ const Report = z.looseObject({
   number_of_files: z.number().int().nonnegative(),
 });
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("lint-oxlint: unknown option --__proto__\n");
-    process.exit(2);
-  }
-}
-
 async function main(): Promise<number> {
   const argv = cli({
     name: "lint-oxlint",
     parameters: ["[files...]"],
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     flags: { typeAware: { type: Boolean, default: false } },
   });
   const bin = join(process.cwd(), "node_modules", ".bin");

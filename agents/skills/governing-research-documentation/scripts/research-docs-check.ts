@@ -3325,11 +3325,6 @@ export async function inspectResearchDocs(
   return { concepts: concepts.length, findings: sortedFindings, mode, root };
 }
 
-let prototypeFlagSeen = false;
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") prototypeFlagSeen = true;
-}
-
 function nonEmptyString(value: string | undefined): string | undefined {
   return value;
 }
@@ -3351,12 +3346,10 @@ async function main(): Promise<void | UsageError> {
         today: nonEmptyString,
       },
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
     },
     undefined,
     Bun.argv.slice(2),
   );
-  if (prototypeFlagSeen) return new UsageError("unknown option '--__proto__'");
   if (parsed._.length > 0) {
     return new UsageError(`unexpected positional argument: ${parsed._[0]}`);
   }

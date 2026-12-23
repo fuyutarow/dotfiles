@@ -70,8 +70,6 @@ const EMERGENCY_EPISODE_PATH = join(
 const DROP_CACHE_UNIT = "dotfiles-dropcache.service";
 const HARD_PAGE_READS_EMERGENCY_PER_SECOND = 500;
 export const TMPFS_RECLAIM_PERCENT = 80;
-let cliError: string | undefined;
-
 type Policy = {
   path: string;
   denyBytes: number;
@@ -127,15 +125,6 @@ export type ComputeProcess = {
 export type StopTarget =
   | { kind: "unit"; name: string }
   | { kind: "pid"; pid: number; startTicks: string; comm: string };
-
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    cliError = `Unknown option '--${flag}'`;
-  }
-}
 
 export function loadRecoveryPolicy(path = POLICY_PATH): Result<Policy, Error> {
   const loaded = loadStorageHeadroom(path);
@@ -1348,7 +1337,7 @@ async function main(): Promise<void> {
     {
       name: "wsl-capacity-recover.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       flags: {
         dryRun: Boolean,
@@ -1362,10 +1351,6 @@ async function main(): Promise<void> {
     undefined,
     Bun.argv.slice(2),
   );
-  if (cliError !== undefined) {
-    process.stderr.write(`FATAL: ${cliError}\n`);
-    process.exit(2);
-  }
   if (parsed._.length > 0) {
     process.stderr.write(`FATAL: Unexpected argument '${parsed._[0]}'\n`);
     process.exit(2);

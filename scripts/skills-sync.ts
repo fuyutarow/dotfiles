@@ -725,16 +725,6 @@ async function removeStaleClaude(
   return retireCopies(home, ".claude/skills", stale);
 }
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    fail(`unknown flag(s): --${flag}\n${USAGE}`);
-    process.exit(2);
-  }
-}
-
 async function treeDigest(root: string): Promise<string | undefined> {
   const exists = await Result.tryPromise({
     try: () => lstat(root),
@@ -781,7 +771,7 @@ async function main(): Promise<void> {
     {
       name: "skills-sync.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description:

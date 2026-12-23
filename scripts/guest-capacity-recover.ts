@@ -46,16 +46,6 @@ export const STAGE_TIMEOUT_MS: Record<
 const CARGO_CLEAN_TIMEOUT_MS = 5 * 60 * 1000;
 const BUILD_PROCESS_NAMES = new Set(["cargo", "rustc", "clippy-driver"]);
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("FATAL: unknown option '--__proto__'\n");
-    process.exit(2);
-  }
-}
-
 export type RunResult = { code: number; output: string; timedOut?: boolean };
 export type RunCommand = (
   cmd: string[],
@@ -266,7 +256,7 @@ async function main(): Promise<void> {
     {
       name: "guest-capacity-recover.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       flags: {
         dryRun: Boolean,

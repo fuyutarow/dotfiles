@@ -174,16 +174,11 @@ export async function lintShell(root = process.cwd()): Promise<number> {
   return findings === 0 ? 0 : 1;
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") process.exit(2);
-}
-
 if (import.meta.main) {
   const argv = cli({
     name: "lint-no-new-bash",
     strictFlags: true,
     parameters: [],
-    ignoreArgv: rejectPrototypeFlag,
   });
   if (argv._.length > 0) process.exit(2);
   const result = await Result.tryPromise({

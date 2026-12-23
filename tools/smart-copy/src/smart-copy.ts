@@ -30,7 +30,7 @@ const die = (msg: string, code = 2): never => {
 };
 
 // Every unknown option (`--__proto__` included) is a usage error, exit 2, not Cleye's exit 1.
-const rejectPrototypeFlag = (type: string, flag: string): void => {
+const refuseUnknownFlag = (type: string, flag: string): void => {
   if (type === "unknown-flag") die(`unknown option '${flag}'`);
 };
 
@@ -72,7 +72,7 @@ if (import.meta.main) {
       version: pkg.version,
       strictFlags: true,
       parameters: [],
-      ignoreArgv: rejectPrototypeFlag,
+      ignoreArgv: refuseUnknownFlag,
       help: {
         description: [
           "Copy stdin to the clipboard of the screen you are at — by doing both routes, every time.",

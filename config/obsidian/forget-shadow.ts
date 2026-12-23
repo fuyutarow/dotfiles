@@ -141,21 +141,13 @@ export async function forgetShadow(
 
 if (import.meta.main) {
   const outcome = await Promise.try(async () => {
-    let prototype = false;
-    const rejectPrototypeFlag = (
-      type: "known-flag" | "unknown-flag" | "argument",
-      flag: string,
-    ): void => {
-      if (type === "unknown-flag" && flag === "__proto__") prototype = true;
-    };
     const args = cli({
       name: "forget-shadow.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: ["[dir]"],
     });
-    if (prototype || args._.length > 1)
-      return Result.err("usage: forget-shadow.ts [dir]");
+    if (args._.length > 1) return Result.err("usage: forget-shadow.ts [dir]");
     const target = await realpath(args._.dir ?? process.cwd());
     if (!(await stat(target)).isDirectory())
       return Result.err("not a shadow directory");

@@ -340,20 +340,12 @@ export async function exportView(options: Parameters<typeof exportInner>[0]) {
   ).andThen((result) => result);
 }
 
-function rejectPrototypeFlag(type: string, flag: string): boolean {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("Unknown flag: --__proto__\n");
-    process.exit(2);
-  }
-  return false;
-}
-
 async function main() {
   const args = cli({
     name: "research-record-v1",
     parameters: [],
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     help: {
       description:
         "Export a derived Markdown view of a read-only v1 store. Use a dedicated output directory; old files are never deleted.",

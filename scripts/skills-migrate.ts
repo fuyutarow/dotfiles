@@ -46,16 +46,6 @@ function fail(line: string): void {
   process.stderr.write(`${line}\n`);
 }
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    fail(`unknown flag(s): --${flag}\n${USAGE}`);
-    process.exit(2);
-  }
-}
-
 async function migrateLink(
   path: string,
   dotfiles: string,
@@ -202,7 +192,7 @@ async function main(): Promise<void> {
     {
       name: "skills-migrate.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description:

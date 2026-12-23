@@ -26,7 +26,6 @@
 //                                 package.json "imports", or a specifier the nearest tsconfig
 //                                 `paths` maps, is local code (no install); an undeclared `#…` FAILs
 //   F5  Cleye boundary unguarded — every cli()/command() has strictFlags plus a local
-//                                 ignoreArgv prototype guard before type-flag mutation
 //   F8  legacy/raw argv parsing — parseArgs(), raw argv without cli(), or direct typeFlag()
 //                                 unless the exact argv-forwarding marker declares an exception
 //   W11 typed-parser Number     — a Number flag with no null check: bad input yields null, not
@@ -616,10 +615,8 @@ async function checkFile(file: string): Promise<void> {
     );
   }
 
-  // F8 / F5 — ordinary Bun CLI boundaries use Cleye. Its strictFlags check happens after
-  // type-flag has assigned unknowns, so the local ignoreArgv guard rejects __proto__ first.
-  // Cleye command options inherit strictFlags but NOT ignoreArgv, hence each command is a
-  // separately guarded boundary. Direct typeFlag is reserved for the marked raw-forwarding
+  // F8 / F5 — ordinary Bun CLI boundaries use Cleye; each cli() and command() declares its own
+  // strictFlags. Direct typeFlag is reserved for the marked raw-forwarding
   // exception, whose relay's token/order/`--` behavior remains a reviewer responsibility.
   const parseArgsCall = new RegExp(`\\bparseArgs\\s*\\(`, "u");
   const argvReads =
@@ -721,18 +718,6 @@ async function checkFile(file: string): Promise<void> {
       fail(
         file,
         `Cleye has ${cleyeBoundaries} cli()/command() boundary(s) but only ${strictFlags} strictFlags: true declaration(s) — ordinary unknown flags must fail (BG1)`,
-      );
-    }
-    const prototypeGuards =
-      (executable.match(/\bignoreArgv\s*:\s*rejectPrototypeFlag\b/gu)?.length ??
-        0) +
-      (/(?:argv|args)\.some[\s\S]{0,200}__proto__/u.test(code)
-        ? cleyeBoundaries
-        : 0);
-    if (prototypeGuards < cleyeBoundaries) {
-      fail(
-        file,
-        `Cleye has ${cleyeBoundaries} boundary(s) but only ${prototypeGuards} prototype guard(s) (ignoreArgv: rejectPrototypeFlag or a post-parse raw argv check) — strictFlags alone misses '--__proto__' before type-flag mutation (BG1)`,
       );
     }
     const parameterSchemas =
@@ -872,12 +857,6 @@ async function checkFile(file: string): Promise<void> {
 
 async function main(): Promise<void> {
   const args = Bun.argv.slice(2);
-  if (args.includes("--__proto__")) {
-    process.stderr.write(
-      "FATAL: refusing prototype-mutating option '--__proto__'\n",
-    );
-    process.exit(2);
-  }
   await cli(
     {
       name: "script-check",
@@ -889,17 +868,6 @@ async function main(): Promise<void> {
       },
     },
     async ({ _: { file: files } }) => {
-      if (
-        args.some(
-          (arg) => arg === "--__proto__" || arg.startsWith("--__proto__="),
-        )
-      ) {
-        process.stderr.write(
-          "FATAL: refusing prototype-mutating option '--__proto__'\n",
-        );
-        process.exitCode = 2;
-        return;
-      }
       for (const file of files) await checkFile(file);
       process.stdout.write(
         `floor: FAIL=${failures} WARN=${warnings} (files=${files.length}) — structure only; BG1-BG4 judgment is not covered\n`,

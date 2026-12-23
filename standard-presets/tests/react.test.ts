@@ -222,6 +222,6 @@ test("lint runner fails loudly for silent exit 0, invalid reports, and zero file
   expect((await run(repo, "lint-oxlint.ts", "--help")).stdout).toMatch(
     /usage/iu,
   );
-  for (const flag of ["--unknown", "--__proto__"])
+  for (const flag of ["--unknown"])
     expect((await run(repo, "lint-oxlint.ts", flag)).exit).not.toBe(0);
 }, 60_000);

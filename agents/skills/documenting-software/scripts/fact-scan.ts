@@ -1121,12 +1121,6 @@ async function loadInputs(
   return { sources, glossary };
 }
 
-// Cleye is the argv boundary: unknown flags fail, and a prototype flag is rejected before parsing.
-let prototypeFlagSeen = false;
-const rejectPrototypeFlag = (type: string, flag: string): void => {
-  if (type === "unknown-flag" && flag === "__proto__") prototypeFlagSeen = true;
-};
-
 const positiveInt = (n: number): boolean => Number.isInteger(n) && n >= 1;
 
 // Writes the shard plan to stderr and returns the table of the selected shard (or the whole).
@@ -1180,9 +1174,7 @@ async function main(): Promise<number> {
       },
     },
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
   });
-  if (prototypeFlagSeen) return usage("unknown option --__proto__");
   const docdir = parsed._.at(0);
   if (docdir === undefined) return usage("doc directory is required");
   if (parsed._.length > 1)

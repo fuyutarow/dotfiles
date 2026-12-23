@@ -6,16 +6,6 @@
 import { cli } from "cleye";
 import { jsonText, z } from "@dotfiles/hooks/zod.ts";
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 type Outcome<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: string };
@@ -421,7 +411,6 @@ const main = async (): Promise<Outcome<void>> => {
       name: "check-ledger.ts",
       parameters: ["<claimsJsonl>"],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
     },
     undefined,
     Bun.argv.slice(2),

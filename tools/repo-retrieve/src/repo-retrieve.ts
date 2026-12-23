@@ -262,25 +262,12 @@ function missingFlagValue(argv: string[]): Error | undefined {
   return undefined;
 }
 
-let argumentError: Error | undefined;
 let commandResult: Result<number, Error> = Result.ok(0);
 
 async function recordResult(
   result: Promise<Result<number, Error>>,
 ): Promise<void> {
   commandResult = await result;
-}
-
-// Cleye 2.6.0's strictFlags misses --__proto__; reject only that prototype-sensitive name before
-// assignment. Commands do not inherit ignoreArgv, so every command below installs this guard;
-// ordinary unknowns remain Cleye strictFlags' responsibility.
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    argumentError = new Error(`unknown option '--${flag}'`);
-  }
 }
 
 function exactlyOneQuery(
@@ -449,7 +436,7 @@ function rootsCommand() {
       name: "roots",
       parameters: [],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       help: {
         description:
           "List primary registered roots; use --all to include worktrees and caches.",
@@ -1655,7 +1642,6 @@ async function runRouteCommand(
   positionals: readonly string[],
   flags: RawSearchFlags,
 ): Promise<Result<number, Error>> {
-  if (argumentError !== undefined) return Result.err(argumentError);
   const validated = validateSearchFlags(
     withPositionals(route, positionals, flags),
   );
@@ -1702,7 +1688,7 @@ function routeCommand(route: Route) {
         ...aliasOf(route),
         parameters: [],
         strictFlags: true,
-        ignoreArgv: rejectPrototypeFlag,
+
         help: { description: DESCRIBE[route] },
         flags: {
           ...queryFlag(),
@@ -1725,7 +1711,7 @@ function routeCommand(route: Route) {
         ...aliasOf(route),
         parameters: [],
         strictFlags: true,
-        ignoreArgv: rejectPrototypeFlag,
+
         help: { description: DESCRIBE[route] },
         flags: {
           ...queryFlag(),
@@ -1746,7 +1732,7 @@ function routeCommand(route: Route) {
         ...aliasOf(route),
         parameters: [],
         strictFlags: true,
-        ignoreArgv: rejectPrototypeFlag,
+
         help: { description: DESCRIBE[route] },
         flags: {
           ...pathFlag(),
@@ -1766,7 +1752,7 @@ function routeCommand(route: Route) {
         ...aliasOf(route),
         parameters: [],
         strictFlags: true,
-        ignoreArgv: rejectPrototypeFlag,
+
         help: { description: DESCRIBE[route] },
         flags: {
           ...queryFlag(),
@@ -1785,7 +1771,7 @@ function routeCommand(route: Route) {
       ...aliasOf(route),
       parameters: [],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       help: { description: DESCRIBE[route] },
       flags: { ...queryFlag(), ...timeoutFlag() },
     },
@@ -1876,7 +1862,7 @@ function definitionCommand() {
       alias: ["definition"],
       parameters: [],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       help: {
         description:
           "Before writing a function: does one that does this already EXIST? Describe the behaviour " +
@@ -1891,10 +1877,6 @@ function definitionCommand() {
       },
     },
     async (parsed) => {
-      if (argumentError !== undefined) {
-        commandResult = Result.err(argumentError);
-        return;
-      }
       // `rr exists '<what it does>'` = `rr exists --query '<what it does>'`.
       const query = exactlyOneQuery("exists", [
         ...(parsed.flags.query ?? []),
@@ -1938,17 +1920,13 @@ function indexCommand() {
         acceptPlan: Boolean,
       },
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       help: {
         description:
           "Run 'ccc index' and, on success, record the freshness watermark at the resulting HEAD.",
       },
     },
     async (parsed) => {
-      if (argumentError !== undefined) {
-        commandResult = Result.err(argumentError);
-        return;
-      }
       if (parsed._.length > 0) {
         commandResult = Result.err(
           new Error(`unexpected positional arguments: ${parsed._.join(" ")}`),
@@ -2044,7 +2022,6 @@ async function main(): Promise<Result<number, Error>> {
   const dbEnv = await declaredDbEnv();
   if (dbEnv.isErr()) return Result.err(dbEnv.error);
   process.env[MAPPING_ENV] = dbEnv.value[MAPPING_ENV];
-  argumentError = undefined;
   commandResult = Result.ok(0);
   const argv = normalizeNegativeNumericValues(cliArgv());
   if (rejectUnknownIndexFlags(argv) || rejectNestedVersion(argv))
@@ -2057,7 +2034,7 @@ async function main(): Promise<Result<number, Error>> {
       version: pkg.version,
       parameters: ["[route]"],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       help: {
         description:
           "Declare a repository-search shape and route it to ccc, rg, or Serena.",
@@ -2070,9 +2047,7 @@ async function main(): Promise<Result<number, Error>> {
       ],
     },
     (parsed) => {
-      if (argumentError !== undefined) {
-        commandResult = Result.err(argumentError);
-      } else if (parsed._.route === undefined) {
+      if (parsed._.route === undefined) {
         commandResult = Result.err(new Error("missing route"));
       } else {
         commandResult = Result.err(
@@ -2082,7 +2057,6 @@ async function main(): Promise<Result<number, Error>> {
     },
     argv,
   );
-  if (argumentError !== undefined) return Result.err(argumentError);
   if (commandResult.isErr()) return commandResult;
   if (typeof process.exitCode === "number") return Result.ok(process.exitCode);
   return Result.ok(commandResult.value);

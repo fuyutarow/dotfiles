@@ -438,7 +438,7 @@ function usage(message: string): number {
 
 // Every unknown option (`--__proto__` included) is a usage error, exit 2 — not Cleye's exit 1,
 // which here would read as "a unit failed".
-function rejectPrototypeFlag(type: string, flag: string): void {
+function refuseUnknownFlag(type: string, flag: string): void {
   if (type === "unknown-flag") {
     process.stderr.write(`test-units: unknown option '${flag}'\n`);
     process.exit(2);
@@ -468,7 +468,7 @@ async function main(): Promise<number> {
     {
       name: "test-units.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+      ignoreArgv: refuseUnknownFlag,
       parameters: ["[units...]"],
       flags: {
         jobs: {

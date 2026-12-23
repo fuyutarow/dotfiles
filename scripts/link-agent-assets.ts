@@ -18,16 +18,6 @@ function reportFailure(line: string): void {
   consola.error(line);
 }
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    consola.error(`unknown flag(s): --${flag}\n${USAGE}`);
-    process.exit(2);
-  }
-}
-
 async function isSymlink(path: string): Promise<boolean> {
   const info = await lstat(path).catch(() => null);
   return info?.isSymbolicLink() === true;
@@ -122,7 +112,7 @@ async function main(): Promise<void> {
     {
       name: "link-agent-assets.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description: "Link agent commands and Codex guidance into tool homes.",

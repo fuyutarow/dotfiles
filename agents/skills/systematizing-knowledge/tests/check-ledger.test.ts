@@ -356,12 +356,4 @@ describe("check-ledger", () => {
     expect(tooMany.exitCode).toBe(2);
     expect(tooMany.stderr).toContain("accepts exactly one claims JSONL path");
   });
-
-  test("rejects --__proto__ before treating it as a ledger path", async () => {
-    const result = await run("--__proto__");
-
-    expect(result.exitCode).toBe(2);
-    expect(result.stderr).toContain("unknown option '--__proto__'");
-    expect(result.stdout).toBe("");
-  });
 });

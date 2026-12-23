@@ -26,14 +26,6 @@ import { consola } from "consola";
 import { z } from "@dotfiles/hooks/zod.ts";
 import releases from "#root/releases.toml";
 
-let prototypeFlagError: string | undefined;
-
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    prototypeFlagError = "unknown option '--__proto__'";
-  }
-}
-
 function nonEmptyString(_flag: string): (value: string) => string {
   return (value) => {
     return value;
@@ -161,15 +153,12 @@ async function main(): Promise<void> {
       parameters: [],
       flags: { today: nonEmptyString("--today"), quiet: Boolean },
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
     },
     undefined,
     Bun.argv.slice(2),
   );
-  if (prototypeFlagError !== undefined || parsed.flags.today === "") {
-    fail(
-      `check-releases crashed: ${prototypeFlagError ?? "--today requires a value"}`,
-    );
+  if (parsed.flags.today === "") {
+    fail("check-releases crashed: --today requires a value");
     forcedExitCode = 2;
     return;
   }

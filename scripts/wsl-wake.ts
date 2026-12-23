@@ -127,13 +127,6 @@ async function guestReachable(guest: string): Promise<boolean> {
   return !r.timedOut && r.code === 0;
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 export async function wakeManagedDistros(
   distros: ManagedDistro[],
   wake: (distro: ManagedDistro) => Promise<string | Error>,
@@ -211,7 +204,7 @@ async function main(): Promise<number | Error> {
     {
       name: "wsl-wake.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description:

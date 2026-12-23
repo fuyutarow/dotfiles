@@ -264,24 +264,16 @@ export async function openVault(
 }
 
 async function main(): Promise<Result<void, string>> {
-  let prototypeFlag = false;
-  const rejectPrototypeFlag = (
-    type: "known-flag" | "unknown-flag" | "argument",
-    flag: string,
-  ): void => {
-    if (type === "unknown-flag" && flag === "__proto__") prototypeFlag = true;
-  };
   const parsed = cli({
     name: "open-vault.ts",
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     parameters: ["[dir]"],
     help: {
       description:
         "Register a directory as an Obsidian vault and open it; OBS_DRY_RUN=1 writes nothing.",
     },
   });
-  if (prototypeFlag) return Result.err("Unknown option '--__proto__'");
   if (parsed._.length > 1) return Result.err("usage: open-vault.ts [dir]");
   if (
     (process.env["SSH_CONNECTION"] ?? "") !== "" ||

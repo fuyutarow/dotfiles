@@ -297,18 +297,11 @@ export function fileCache(
   };
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 async function main(): Promise<number> {
   const parsed = cli({
     name: "wsl-interop-session.ts",
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     parameters: [],
     help: {
       description:

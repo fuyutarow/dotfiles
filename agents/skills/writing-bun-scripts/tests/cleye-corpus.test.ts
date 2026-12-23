@@ -9,10 +9,9 @@ type CorpusEntry = Readonly<{
   command?: string;
   prefix?: readonly string[];
   helpText?: string;
-  prototypeFlag?: Readonly<{ exit: number; message: string }>;
   // A CLI whose OWN contract differs from Cleye's default for an unknown flag (exit 1, "Unknown
   // flag") declares it here, and the test then holds it to THAT. tex-oracle reserves exit 1 for
-  // "the oracle does not hold", so its usage errors are exit 2 (see rejectPrototypeFlag there).
+  // "the oracle does not hold", so its usage errors are exit 2 (see refuseUnknownFlag there).
   unknownFlag?: Readonly<{ exit: number; message: string }>;
   cli?: boolean;
 }>;
@@ -27,7 +26,6 @@ const CORPUS: CorpusEntry[] = [
   { path: "scripts/lint-oxlint.ts" },
   {
     path: "scripts/lint-no-new-bash.ts",
-    prototypeFlag: { exit: 2, message: "" },
   },
   { path: "scripts/lint-tmp-leaks.ts" },
   { path: "scripts/install-ai-clis.ts" },
@@ -47,7 +45,6 @@ const CORPUS: CorpusEntry[] = [
   {
     path: "tools/coredev/src/coredev.ts",
     // The CLI's local prototype guard rejects the flag before required-command validation.
-    prototypeFlag: { exit: 2, message: "unknown flag(s)" },
   },
   {
     path: "tools/disk-reclaim/src/reclaim.ts",
@@ -256,19 +253,6 @@ describe("production Cleye corpus boundary", () => {
       };
       expect(unknown.exitCode).toBe(expected.exit);
       expect(unknown.stderr).toContain(expected.message);
-
-      const prototype = await run(entry, ["--__proto__"]);
-      const expectedPrototype = entry.prototypeFlag ?? {
-        exit: 2,
-        message: "__proto__",
-      };
-      expect(prototype.exitCode).toBe(expectedPrototype.exit);
-      if (expectedPrototype.message === "")
-        expect(prototype.stdout + prototype.stderr).toBe("");
-      else
-        expect(prototype.stdout + prototype.stderr).toContain(
-          expectedPrototype.message,
-        );
     });
   }
 });

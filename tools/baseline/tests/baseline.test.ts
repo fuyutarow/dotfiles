@@ -273,8 +273,6 @@ test("CLI help, missing separator, extra arguments, unknown flags and unreadable
     ["diff", "base", "head", "extra"],
     ["diff", "missing", "missing"],
     ["--unknown"],
-    ["--__proto__"],
-    ["record", "--__proto__"],
   ])
     expect((await baseline(args)).exit).not.toBe(0);
 });

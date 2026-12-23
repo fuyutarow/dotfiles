@@ -191,7 +191,6 @@ test("candidate bin exposes help and rejects unknown flags and positionals", asy
   for (const [args, expected] of [
     [["--help"], 0],
     [["--unknown"], 1],
-    [["--__proto__"], 2],
     [["unexpected.ts"], 2],
     [["--dir", "../tools"], 2],
     [["--dir", "/tmp"], 2],

@@ -63,7 +63,6 @@ const FOIL_MARKERS =
   " 本来 | 通常 | 一方 | 他方 | に対して | に対し | 他 | だけ | のみ | 残り";
 const FOIL_MARKER =
   /\b(?:expected|predicted|foil|rather than|instead of|unlike|whereas|while|but|only|not|should have|vs\.?|versus)\b|ではなく|でなく|じゃなく|のに|はず|想定|期待|予想|本来|通常|一方|他方|に対して|に対し|他|だけ|のみ|残り/iu;
-let cliError: string | undefined;
 // Structural fallback for A1. The contract asks for `P observed, Q expected` — a PAIR — so a row
 // that IS a pair of substantial clauses passes even carrying none of the listed connectives. Two
 // real contrasts were rejected without this: `the ARM build crashes at link time; the x86 build
@@ -379,18 +378,6 @@ const GOOD_LICENSED = `## HYPOTHESIS G2
 - Handoff: acting-on-hypotheses if one costly bet
 `;
 
-// Argv goes through Cleye rather than being read raw: that is what gives this script `--help`,
-// rejection of a typo'd flag before any file is opened, and the house floor's BG1 boundary.
-// `[files...]` is a SPREAD because extra positionals are the point — each one is another packet.
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    cliError = `unknown option '--${flag}'`;
-  }
-}
-
 // A usage error is not a packet defect, so it exits 2: a caller can tell "you invoked me wrong"
 // from "the packet failed the floor" (exit 1).
 // No try/catch (audited *.ts ban): Promise.try turns cli()'s throw into a rejection this `.then`
@@ -405,7 +392,7 @@ async function parseArgv(): Promise<
       {
         name: "hypothesis-check.ts",
         strictFlags: true,
-        ignoreArgv: rejectPrototypeFlag,
+
         parameters: ["[files...]"],
         flags: {
           selfTest: {
@@ -424,10 +411,7 @@ async function parseArgv(): Promise<
       Bun.argv.slice(2),
     ),
   ).then(
-    (value) =>
-      cliError === undefined
-        ? { ok: true as const, value }
-        : { ok: false as const, error: cliError },
+    (value) => ({ ok: true as const, value }),
     (error: unknown) => ({
       ok: false as const,
       error: error instanceof Error ? error.message : String(error),

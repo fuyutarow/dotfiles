@@ -31,16 +31,6 @@ const WAIT_MS = 20_000;
 const COMMIT_MS = 8_000;
 const LEVELDB = join(SUPPORT, "Local Storage/leveldb");
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): boolean {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    return true;
-  }
-  return false;
-}
-
 // Every value from outside (the vault registry, DevTools JSON) is parsed, never asserted.
 const RegistrySchema = z.object({ vaults: z.record(z.string(), z.unknown()) });
 const PageSchema = z.object({
@@ -192,14 +182,10 @@ async function evaluate(
 }
 
 async function main(): Promise<Result<void, string>> {
-  let prototypeFlag = false;
   const parsed = cli(
     {
       name: "trust.ts",
       strictFlags: true,
-      ignoreArgv: (type, flag) => {
-        prototypeFlag = rejectPrototypeFlag(type, flag) || prototypeFlag;
-      },
       parameters: [],
       help: {
         description:
@@ -209,7 +195,6 @@ async function main(): Promise<Result<void, string>> {
     undefined,
     Bun.argv.slice(2),
   );
-  if (prototypeFlag) return Result.err("Unknown option '--__proto__'");
   if (parsed._.length > 0)
     return Result.err(`unexpected argument: ${parsed._.join(" ")}`);
 

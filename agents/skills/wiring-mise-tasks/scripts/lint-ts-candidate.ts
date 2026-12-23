@@ -16,13 +16,6 @@ import {
 const exportCandidate: (...args: Parameters<typeof jjExport>) => unknown =
   jjExport;
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("lint-ts-candidate: unknown option --__proto__\n");
-    process.exit(2);
-  }
-}
-
 async function main(): Promise<number> {
   const parsed = cli({
     name: "lint-ts-candidate",
@@ -35,7 +28,6 @@ async function main(): Promise<number> {
       },
     },
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
   });
   if (parsed._.length > 0) {
     process.stderr.write("lint-ts-candidate takes no arguments\n");

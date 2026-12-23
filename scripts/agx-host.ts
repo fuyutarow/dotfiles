@@ -66,13 +66,6 @@ export async function checkAgxHost(
   return runHost(home, command, ["check", "--json"]);
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("unknown flag(s): --__proto__\n");
-    process.exit(2);
-  }
-}
-
 export function hostDeclarationProbes(): ProbeSet {
   return {
     isContainer: async () => {
@@ -164,7 +157,7 @@ async function main(): Promise<void> {
     {
       name: "agx-host.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       flags: {
         rented: {

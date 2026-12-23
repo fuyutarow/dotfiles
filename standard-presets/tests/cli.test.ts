@@ -494,7 +494,6 @@ describe("manifest preset CLI", () => {
     ["apply", "demo"],
     ["diff", "demo", "a", "--to", "b"],
     ["apply", "demo", "a", "--to", "b"],
-    ["list", "--__proto__"],
   ]) {
     test(`rejects invalid arguments: ${JSON.stringify(args)}`, async () => {
       expect((await run(...args)).exit).not.toBe(0);

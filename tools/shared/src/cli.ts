@@ -60,10 +60,6 @@ function surface(options: Options, argv: string[], version: string): Options {
       options.help === false ? false : { ...options.help, render: plainHelp },
     ignoreArgv(type, flag, value) {
       const ignored = ignore?.(type, flag, value);
-      if (type === "unknown-flag" && flag === "__proto__") {
-        process.stderr.write("Error: unknown option '--__proto__'\n");
-        process.exit(2);
-      }
       if (
         ignored === true ||
         type !== "unknown-flag" ||

@@ -163,7 +163,6 @@ test("usage failures exit 2, help exits 0", () => {
     ["targets", "--yes"],
     ["plan", "--continue-on-error"],
     ["receipts", "--path", "/tmp"],
-    ["--__proto__"],
     ["wrap", "x", "--"],
     ["headroom", "extra"],
     ["receipts", "--last", "-1"],

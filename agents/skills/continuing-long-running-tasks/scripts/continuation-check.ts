@@ -51,13 +51,6 @@ async function bindSlotHasFindings(
   return true;
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 async function main(): Promise<CheckResult<number>> {
   const parsed = cli(
     {
@@ -65,7 +58,6 @@ async function main(): Promise<CheckResult<number>> {
       parameters: [],
       flags: { path: String, bindSlot: String },
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
     },
     undefined,
     Bun.argv.slice(2),

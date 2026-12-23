@@ -25,11 +25,6 @@ const DenyRulesSchema = z.object({
   permissions: z.object({ deny: z.array(z.unknown()) }),
 });
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  void type;
-  void flag;
-}
-
 type Finding = { readonly tag: string; readonly msg: string };
 
 const findings: Finding[] = [];
@@ -481,12 +476,7 @@ async function main(): Promise<void> {
     },
     parameters: [],
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
   });
-  if (Bun.argv.slice(2).includes("--__proto__")) {
-    process.stderr.write("FATAL: unknown option '--__proto__'\n");
-    process.exit(2);
-  }
   // Cleye leaves excess positionals in `_` rather than refusing them, and this command takes
   // none — a stray argument means the caller expected a different interface (BG1).
   if (argv._.length > 0) {

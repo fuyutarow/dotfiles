@@ -36,24 +36,11 @@ const say = (line: string): void => {
   process.stdout.write(`linux:init: ${line}\n`);
 };
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (
-    type === "unknown-flag" &&
-    (flag === "__proto__" || flag === "constructor")
-  ) {
-    process.stderr.write(`unknown flag(s): --${flag}\n`);
-    process.exit(2);
-  }
-}
-
 const parsed = cli(
   {
     name: "linux-init.ts",
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     parameters: [],
     flags: {
       migrateBrew: {

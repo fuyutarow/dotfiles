@@ -24,20 +24,10 @@ type SecretSpec = { name: string; path?: string };
 type SourceValue = { bytes: Uint8Array; sha256: string; normalized: boolean };
 type RunResult = { code: number; bytes: Uint8Array };
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`unknown flag(s): --${flag}\n`);
-    process.exit(2);
-  }
-}
-
 export const SECRETS_PUSH_CLI_OPTIONS = {
   name: "secrets-push",
   strictFlags: true,
-  ignoreArgv: rejectPrototypeFlag,
+
   parameters: ["[target]"],
   help: {
     description:
@@ -53,7 +43,7 @@ export const SECRETS_PUSH_CLI_OPTIONS = {
 } satisfies {
   name: string;
   strictFlags: true;
-  ignoreArgv: typeof rejectPrototypeFlag;
+
   parameters: ["[target]"];
   help: { description: string };
   flags: {

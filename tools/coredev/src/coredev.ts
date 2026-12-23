@@ -20,24 +20,11 @@ import { Result } from "@dotfiles/shared/src/result.ts";
 const cliArgv = () => process.argv.slice(2);
 const cli = standardCli(cleyeCli, pkg, cliArgv);
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (
-    type === "unknown-flag" &&
-    (flag === "__proto__" || flag === "constructor")
-  ) {
-    process.stderr.write(`unknown flag(s): --${flag}\n`);
-    process.exit(2);
-  }
-}
-
 const parsed = cli({
   name: "coredev",
   version: pkg.version,
   strictFlags: true,
-  ignoreArgv: rejectPrototypeFlag,
+
   parameters: ["<command>", "[arguments...]"],
   help: { description: "Select canonical core dotfiles deployment tasks." },
   flags: {

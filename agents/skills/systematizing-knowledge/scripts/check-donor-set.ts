@@ -29,16 +29,6 @@ const requiredColumns = [
   "Boundary / failure",
 ] satisfies readonly string[];
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 type Outcome<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: string };
@@ -264,7 +254,6 @@ async function input(): Promise<Outcome<string>> {
       name: "check-donor-set.ts",
       parameters: ["[donorSet]"],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
     },
     undefined,
     Bun.argv.slice(2),

@@ -19,17 +19,11 @@ import { findDefinitions } from "#src/definitions.ts";
 const cliArgv = () => process.argv.slice(2);
 const cli = standardCli(cleyeCli, cliPackage, cliArgv);
 
-let prototypeFlag = false;
-const rejectPrototypeFlag = (type: string, flag: string): boolean => {
-  const reject = type === "unknown-flag" && flag === "__proto__";
-  prototypeFlag = prototypeFlag || reject;
-  return reject;
-};
 const argv = cli(
   {
     name: "bench-definitions",
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     parameters: [],
     flags: {
       cases: { type: String, description: "case file (JSON)", default: "" },
@@ -38,10 +32,6 @@ const argv = cli(
   undefined,
   cliArgv(),
 );
-if (prototypeFlag) {
-  consola.error("bench-definitions: unknown option '--__proto__'");
-  process.exit(2);
-}
 if (argv._.length > 0 || argv.flags.cases === "") {
   consola.error("usage: bench-definitions --cases <file.json>");
   process.exit(2);

@@ -25,19 +25,12 @@ function auditCommand(declaration: ToolDeclaration): boolean {
   return !installed;
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("FATAL: unknown option --__proto__\n");
-    process.exit(2);
-  }
-}
-
 async function main(): Promise<void> {
   const parsed = cli(
     {
       name: "tool",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: ["<action>", "[command]"],
       help: {
         description:

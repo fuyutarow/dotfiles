@@ -1129,13 +1129,6 @@ export async function runConsumerGates(
   };
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("consumer-gate: unknown option --__proto__\n");
-    process.exit(2);
-  }
-}
-
 // Direct human/agent entry: check all preset copies by default, or only supplied changed paths.
 // Real consumers stay read-only; each gate operates in its own disposable trunk export.
 async function main(): Promise<void> {
@@ -1144,7 +1137,6 @@ async function main(): Promise<void> {
     parameters: ["[paths...]"],
     flags: { root: { type: String, default: resolve(import.meta.dir, "..") } },
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
   });
   const root = resolve(argv.flags.root);
   const changed =

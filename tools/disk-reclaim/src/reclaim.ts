@@ -59,12 +59,6 @@ import {
 const cliArgv = () => process.argv.slice(2);
 const cli = standardCli(cleyeCli, cliPackage, cliArgv);
 
-const rejectPrototypeFlag = (type: string, flag: string): void => {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("disk-reclaim: unknown flag --__proto__\n");
-    process.exit(2);
-  }
-};
 const flags = {
   on: { type: String, description: "Target host, such as windows" },
   target: {
@@ -146,7 +140,7 @@ const durationMs = (value: string | undefined): number | undefined => {
   };
   return Number(parsed[1]) * (scale[parsed[2] ?? ""] ?? NaN);
 };
-const common = { strictFlags: true, ignoreArgv: rejectPrototypeFlag };
+const common = { strictFlags: true };
 const planFlags = {
   on: flags.on,
   target: flags.target,

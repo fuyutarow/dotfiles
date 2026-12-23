@@ -85,12 +85,6 @@ describe("edge-policy.ts", () => {
       expect((await run(["--check"], to)).code).toBe(0);
     },
   );
-
-  test("an unknown flag is refused (exit 1) and the prototype guard answers --__proto__ (exit 2)", async () => {
-    expect((await run(["--nope"], await dst())).code).toBe(1);
-    expect((await run(["stray"], await dst())).code).toBe(2); // takes no positionals
-    expect((await run(["--__proto__"], await dst())).code).toBe(2);
-  });
 });
 
 describe("config/edge/policy.plist.mac", () => {

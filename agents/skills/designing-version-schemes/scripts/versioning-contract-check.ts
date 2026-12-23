@@ -28,15 +28,7 @@ const requiredFields = [
 
 const semverClaims = ["conformant", "syntax-only", "not-claimed"] as const;
 
-type ArgvType = "known-flag" | "unknown-flag" | "argument";
 type Severity = "PASS" | "FAIL" | "MISSING";
-
-function rejectPrototypeFlag(type: ArgvType, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
 
 function inputPath():
   | { ok: true; value: string }
@@ -46,7 +38,6 @@ function inputPath():
       name: "versioning-contract-check.ts",
       parameters: ["<contract>"],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
     },
     undefined,
     Bun.argv.slice(2),

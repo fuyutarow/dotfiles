@@ -11,19 +11,11 @@ const pathExists = (path: Parameters<typeof accessPath>[0]) =>
     () => false,
   );
 
-const rejectPrototypeFlag = (type: string, flag: string): void => {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("agx-accept: unknown option '--__proto__'\n");
-    process.exit(2);
-  }
-};
-
 const parsed = cli(
   {
     name: "agx-accept",
     parameters: ["<selector>"],
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
   },
   undefined,
 );

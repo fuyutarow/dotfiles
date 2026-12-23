@@ -773,7 +773,6 @@ async function input(): Promise<string | Error> {
       name: "blind-spot-check.ts",
       parameters: ["[path]"],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
     },
     undefined,
     Bun.argv.slice(2),
@@ -786,13 +785,6 @@ async function input(): Promise<string | Error> {
   if (!(await Bun.file(path).exists()))
     return new Error(`blind-spot-check: file not found: ${path}`);
   return Bun.file(path).text();
-}
-
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
 }
 
 async function main(): Promise<void | Error> {

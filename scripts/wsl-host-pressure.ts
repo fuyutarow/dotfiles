@@ -1,12 +1,5 @@
 import { cli } from "cleye";
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 export const PRESSURE_TASK_NAME = "dotfiles-wsl-host-pressure-r99";
 export const PRESSURE_ROOT = "$env:LOCALAPPDATA\\dotfiles-wsl-host-pressure";
 export const PRESSURE_LOG = `${PRESSURE_ROOT}\\pressure.jsonl`;
@@ -120,7 +113,7 @@ async function main(): Promise<number | Error> {
     {
       name: "wsl-host-pressure.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description:

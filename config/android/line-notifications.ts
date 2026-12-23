@@ -14,17 +14,6 @@ const MODE_NAME = "カナモード";
 const EXPECTED_MODEL = "Pixel 9a";
 const EXPECTED_ANDROID = "17";
 
-let cliError: string | undefined;
-
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    cliError = `Unknown option '--${flag}'`;
-  }
-}
-
 type Probe = {
   code: number;
   stdout: string;
@@ -420,7 +409,7 @@ async function main(): Promise<Result<void, Error>> {
     {
       name: "line-notifications.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description:
@@ -434,7 +423,6 @@ async function main(): Promise<Result<void, Error>> {
     undefined,
     process.argv.slice(2),
   );
-  if (cliError !== undefined) return Result.err(new Error(cliError));
   if (parsed._.length > 0)
     return Result.err(new Error("unexpected positional argument"));
   if (Bun.which("adb") === null)

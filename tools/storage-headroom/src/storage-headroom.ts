@@ -13,13 +13,6 @@ const usageExit = (code: number) => {
   if (code === 1) process.exitCode = 2;
 };
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`Error: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 export async function main(
   argv = cliArgv(),
   measure?: (path: string) => StorageMeasurement | null,
@@ -28,7 +21,7 @@ export async function main(
   const parsed = cli(
     {
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       name: "storage-headroom",
       parameters: [],
       flags: {

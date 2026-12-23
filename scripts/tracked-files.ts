@@ -9,13 +9,6 @@ type Options = {
 };
 type Selection = { ok: true; files: string[] } | { ok: false; message: string };
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("FATAL: unknown option '--__proto__'\n");
-    process.exit(2);
-  }
-}
-
 const run = async (command: string[], cwd: string): Promise<Listing> => {
   const result = Bun.spawn(command, {
     cwd,
@@ -118,7 +111,7 @@ async function main(): Promise<number> {
     {
       name: "tracked-files.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: ["[pathspecs...]"],
       flags: {
         gitIndex: {

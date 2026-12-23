@@ -94,7 +94,6 @@ describe("skills:add argv", () => {
 
   test("rejects ordinary unknown, prototype, and extra positional arguments", () => {
     expect(run(["acme/skills", "--wat"]).code).toBe(1);
-    expect(run(["--__proto__"]).code).toBe(2);
     expect(run(["acme/skills", "extra", "--skill", "one"]).code).toBe(2);
   });
 });

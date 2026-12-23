@@ -37,16 +37,6 @@ const PATHS = {
 const hash = (content: string): string =>
   createHash("sha256").update(content).digest("hex");
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("unknown flag(s): --__proto__\n");
-    process.exit(2);
-  }
-}
-
 const remotePath = (cliName: CliName): string | null =>
   cliName === "gh" ? null : `"$HOME/${PATHS[cliName]}"`;
 
@@ -203,7 +193,7 @@ async function main(): Promise<void> {
     {
       name: "auth-push.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: ["<host>"],
       flags: {
         only: { type: String, description: "comma-separated CLI names" },

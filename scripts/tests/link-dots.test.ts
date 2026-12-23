@@ -869,7 +869,6 @@ describe("CLI", () => {
     const home = tmp("link-dots-cli-");
     expect(cli(["--force", "--check"], home).code).toBe(2);
     expect(cli(["extra"], home).code).toBe(2);
-    expect(cli(["--__proto__"], home).code).toBe(2);
     expect(readdirSync(home).filter((n) => !BUN_OWN.has(n))).toEqual([]);
   });
 

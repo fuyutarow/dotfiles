@@ -284,11 +284,6 @@ export async function gateChanged(
   return failed ? 1 : 0;
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__")
-    process.exit(fatal(`unknown option '--${flag}'`));
-}
-
 function fatal(error: unknown): number {
   process.stderr.write(`FATAL: ${errorMessage(error)}\n`);
   return 2;
@@ -299,7 +294,6 @@ async function main(): Promise<number> {
     name: "gate-changed",
     parameters: [],
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
   });
   if (argv._.length > 0) return fatal(`unexpected argument: ${argv._[0]}`);
   return gateChanged();

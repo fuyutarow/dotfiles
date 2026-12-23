@@ -8,16 +8,11 @@ const die = (message: string, code = 1): never => {
   process.exit(code);
 };
 
-const rejectPrototypeFlag = (type: string, flag: string): void => {
-  if (type === "unknown-flag" && flag === "__proto__")
-    die(`unknown option '--${flag}'`, 2);
-};
-
 const parsed = cli(
   {
     name: "jj-push.ts",
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     parameters: [],
     help: { description: "Push the alpha bookmark to origin." },
     flags: {

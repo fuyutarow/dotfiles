@@ -15,11 +15,7 @@ import {
   type GpuState,
 } from "@dotfiles/shared/src/gpu-samples.ts";
 import { waitForRecoveryVerdict } from "#src/lib/recovery-verdict.ts";
-import {
-  rejectPrototypeFlag,
-  statusCommand,
-  statusHasOperands,
-} from "#src/lib/status-command.ts";
+import { statusCommand, statusHasOperands } from "#src/lib/status-command.ts";
 import pkg from "#root/package.json" with { type: "json" };
 
 import {
@@ -1523,7 +1519,7 @@ async function main() {
       name: "agent-resource-run",
       version: pkg.version,
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: ["[command...]"],
       commands: [statusCommand],
       flags: {

@@ -2,22 +2,6 @@ import { $ } from "bun";
 import { cli } from "cleye";
 import { access, mkdir } from "node:fs/promises";
 
-// macOS system defaults — declarative, idempotent (single source of truth).
-// Run via `mise run mac:defaults` (a row of COREDEV_SELECTION.mac). Consumer: human, verdict lines.
-// macOS-only topic dir (like karabiner/); a no-op elsewhere. Migrated from defaults.sh 2026-09-29
-// (NO-NEW-BASH: the .sh could not grow).
-
-let prototypeFlagError: string | undefined;
-
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    prototypeFlagError = `Unknown option '--${flag}'`;
-  }
-}
-
 type Value =
   | ["-bool", boolean]
   | ["-int", number]
@@ -120,7 +104,7 @@ async function main(): Promise<void> {
     {
       name: "defaults.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description: "Apply declarative macOS system defaults (idempotent).",
@@ -129,10 +113,6 @@ async function main(): Promise<void> {
     undefined,
     Bun.argv.slice(2),
   );
-  if (prototypeFlagError !== undefined) {
-    process.stderr.write(`FATAL: ${prototypeFlagError}\n`);
-    process.exit(2);
-  }
   if (parsed._.length > 0) {
     process.stderr.write(`FATAL: unexpected argument: ${parsed._.join(" ")}\n`);
     process.exit(2);

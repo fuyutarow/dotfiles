@@ -17,14 +17,6 @@ import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
 
 type Installer = { label: string; command: string; args: string[] };
 
-let prototypeFlagSeen = false;
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") prototypeFlagSeen = true;
-}
-
 function print(line: string): void {
   process.stdout.write(`${line}\n`);
 }
@@ -77,7 +69,7 @@ async function main(): Promise<number | Error> {
     {
       name: "install-ai-clis.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: { description: "Install the declared native AI CLI providers." },
       flags: {
@@ -88,7 +80,6 @@ async function main(): Promise<number | Error> {
     undefined,
     Bun.argv.slice(2),
   );
-  if (prototypeFlagSeen) return new Error("Unknown option '--__proto__'");
   if (parsed._.length > 0)
     return new Error("This command does not take positional arguments");
   if (parsed.flags.dotfiles === "")

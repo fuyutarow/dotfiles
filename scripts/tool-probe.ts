@@ -9,15 +9,6 @@ import { loadToolDeclarations } from "@dotfiles/shared/src/tool-declaration.ts";
 
 const ROOT = join(import.meta.dir, "..");
 
-let cliError: string | undefined;
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__")
-    cliError = `Unknown option '--${flag}'`;
-}
-
 export async function probeFile(
   root: string,
   tool: string,
@@ -41,15 +32,15 @@ if (import.meta.main) {
   const argv = cli({
     name: "tool-probe",
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     parameters: ["<tool>", "<probe>"],
   });
-  if (argv._.length !== 2 && cliError === undefined)
-    cliError = `expected <tool> <probe>, got ${argv._.length} argument(s)`;
   const resolved =
-    cliError === undefined
+    argv._.length === 2
       ? await probeFile(ROOT, argv._.tool, argv._.probe)
-      : { error: cliError };
+      : {
+          error: `expected <tool> <probe>, got ${argv._.length} argument(s)`,
+        };
   if (resolved.file === undefined) {
     consola.error(`tool-probe: ${resolved.error}`);
     process.exitCode = 2;

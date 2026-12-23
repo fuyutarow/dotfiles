@@ -51,12 +51,6 @@ async function makeRoot(miseToml: string): Promise<string> {
 }
 
 describe("mise-contract floor", () => {
-  test("rejects --__proto__ before resolving or launching mise", async () => {
-    const { out, code } = await run("--__proto__");
-    expect(out).toContain("unknown option '--__proto__'");
-    expect(code).toBe(2);
-  });
-
   test("this repo's mise.toml satisfies verbs, runtime declaration, and body size", async () => {
     const { out, code } = await run(REPO_ROOT);
     expect(code).toBe(0);

@@ -67,13 +67,6 @@ export function changesetDiagnostic(path: string, reason: string): string {
   return `${path}: ${reason}; create a correct changeset with mise run changeset -- <tool> <patch|minor|major> "<entry>"`;
 }
 
-const rejectPrototypeFlag = (type: string, flag: string): void => {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("FATAL: unknown option --__proto__\n");
-    process.exit(2);
-  }
-};
-
 function slugOf(entry: string): string {
   const slug = entry
     .normalize("NFKD")
@@ -142,7 +135,6 @@ if (import.meta.main) {
     name: "changeset",
     parameters: ["<tool>", "<bump>", "<entry>"],
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
   });
   if (parsed._.length !== 3) {
     process.stderr.write(

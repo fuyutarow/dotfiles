@@ -126,20 +126,6 @@ export function logged(
 const hasTask = (task: string): string =>
   `mise tasks info ${task} > /dev/null 2>&1`;
 
-// Cleye 2.6.0's strictFlags misses prototype-sensitive names before assignment (BG1).
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (
-    type === "unknown-flag" &&
-    (flag === "__proto__" || flag === "constructor")
-  ) {
-    process.stderr.write(`unknown flag(s): --${flag}\n`);
-    process.exit(2);
-  }
-}
-
 /** The ordered steps for `opts` — pure, no ssh: the unit under test. */
 export function buildPlan(o: Opts): Step[] {
   const { alias } = o;
@@ -332,7 +318,7 @@ export function parseOpts(argv: string[]): Opts | { error: string } {
     {
       name: "box-init.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: ["[alias]"],
       flags: {
         rootHost: {

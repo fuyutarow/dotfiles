@@ -80,17 +80,11 @@ const consola = createConsola({ level: 4 });
 const cliArgv = () => process.argv.slice(2);
 const cli = standardCli(cleyeCli, cliPackage, cliArgv);
 
-const rejectPrototypeFlag = (type: string, flag: string): void => {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    consola.error(`receive: unknown option '--${flag}'`);
-    process.exit(2);
-  }
-};
 const argv = cli(
   {
     name: "receive",
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     parameters: [],
     help: {
       description:

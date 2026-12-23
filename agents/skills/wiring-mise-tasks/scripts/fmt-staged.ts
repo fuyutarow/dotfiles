@@ -69,13 +69,6 @@ async function jj(
 
 const nul = (s: string) => s.split("\0").filter((p) => p !== "");
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 async function checkSnapshot(
   context: JjPrecommit,
   tools: Tool[],
@@ -191,7 +184,6 @@ async function main(): Promise<number> {
         },
       },
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
     },
     undefined,
     Bun.argv.slice(2),

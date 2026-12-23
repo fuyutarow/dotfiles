@@ -63,13 +63,6 @@ function validSkillMd(name: string, extra = ""): string {
 }
 
 describe("skill-check floor", () => {
-  test("rejects --__proto__ before treating it as a skill directory", async () => {
-    const { out, err, code } = await runCheck("--__proto__");
-    expect(out).toBe("");
-    expect(err).toContain("unknown option '--__proto__'");
-    expect(code).toBe(2);
-  });
-
   test("missing SKILL.md: FAIL + exit 1", async () => {
     const dir = await makeSkillDir("missing-skill-md");
     const { out, err, code } = await runCheck(dir);

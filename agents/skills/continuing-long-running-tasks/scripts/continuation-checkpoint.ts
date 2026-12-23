@@ -532,13 +532,6 @@ function optionalSha256(
   return value === undefined ? Result.ok(undefined) : sha256Value(value);
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 async function main(): Promise<TransactionResult<void>> {
   const parsed = cli(
     {
@@ -553,7 +546,6 @@ async function main(): Promise<TransactionResult<void>> {
         writerSlot: String,
       },
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
     },
     undefined,
     Bun.argv.slice(2),

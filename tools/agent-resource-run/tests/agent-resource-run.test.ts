@@ -783,7 +783,6 @@ test("CLI retains version, help, unknown flag and malformed manifest exits", asy
   for (const flag of ["--manifest", "--check-only", "--job-id", "--slot"])
     expect(help.stdout).toContain(flag);
   expect((await invoke(["-Z"])).exit).toBe(1);
-  expect((await invoke(["--__proto__"])).exit).toBe(2);
   expect((await invoke([])).exit).toBe(2);
   const f = await fixture();
   await Bun.write(f.path, "{}");

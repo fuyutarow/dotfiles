@@ -46,15 +46,6 @@ async function runProbe(
 }
 
 describe("probe-models.ts — no-args mode (version + roster)", () => {
-  test("rejects --__proto__ before resolving or launching Grok", async () => {
-    const run = await runProbe(["--__proto__"], {
-      GROK: "grok-does-not-exist-xyz",
-    });
-    expect(run.stderr).toContain("unknown option '--__proto__'");
-    expect(run.stdout).toBe("");
-    expect(run.exitCode).toBe(2);
-  });
-
   // receipts: probe-models.ts:60-69 (no-args branch), :61 (--version, 30_000ms),
   // :62 (models, 60_000ms), :64-66 (fixed roster banner line), :68 (exit rule).
   test("(a) prints version output, the fixed banner, then roster output; exit 0 when both succeed", async () => {

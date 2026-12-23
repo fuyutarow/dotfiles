@@ -89,22 +89,10 @@ type Gate = Readonly<{
   warn?: (value: string) => string | undefined;
 }>;
 
-type ArgvType = "known-flag" | "unknown-flag" | "argument";
-
-let argvError: string | undefined;
 let fatalError: string | undefined;
 function currentFatalError(): string {
   return fatalError ?? "";
 }
-function rejectPrototypeFlag(
-  type: ArgvType,
-  flag: string,
-  _flagValue?: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__")
-    argvError = `unknown option '--${flag}'`;
-}
-
 const legacyV1Flag = "legacy-v1";
 const legacyV1FlagError =
   "legacy v1 compatibility requires exactly one bare --legacy-v1 token";
@@ -1354,15 +1342,10 @@ async function input(): Promise<Input> {
       parameters: ["[candidate]"],
       flags: { donorSet: nonEmptyString, legacyV1: Boolean },
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
     },
     undefined,
     args,
   );
-  if (argvError !== undefined) {
-    fatalError = argvError;
-    return { legacyV1: false, text: "" };
-  }
   if (parsed.flags.donorSet === "") {
     fatalError = "option requires a non-empty value";
     return { legacyV1: false, text: "" };

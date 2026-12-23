@@ -40,16 +40,6 @@ const IMPORT_MS = 3_600_000; // import INSTALLS; an hour is a bound, not an esti
 
 class UsageError extends Error {}
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    consola.error(`FATAL: unknown option '--${flag}'`);
-    process.exit(2);
-  }
-}
-
 async function exists(path: string): Promise<boolean> {
   return (
     await Result.tryPromise({ try: () => stat(path), catch: (e: unknown) => e })
@@ -301,7 +291,7 @@ async function main(): Promise<Result<void, Error>> {
     {
       name: "wsl-winget.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: ["<verb>"],
       help: {
         description:

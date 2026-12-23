@@ -38,16 +38,6 @@ import { cli } from "cleye";
 const HOST_DEFAULT = "r99";
 const HOST_MS = 90_000; // a CIM process walk over ssh; 90 s is a hang bound, not an estimate
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 export type SshdProc = {
   name: string;
   pid: number;
@@ -208,7 +198,7 @@ async function main(): Promise<number | { error: string }> {
     {
       name: "wsl-reap.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description:

@@ -149,16 +149,6 @@ const ORDER: readonly Kind[] = [
 
 class UsageError extends Error {}
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    consola.error(`FATAL: unknown option '--${flag}'`);
-    process.exit(2);
-  }
-}
-
 const covers = (source: string, path: string): boolean =>
   path === source || path.startsWith(`${source}/`);
 
@@ -285,7 +275,7 @@ async function main(): Promise<Result<number, Error>> {
     {
       name: "config-map.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description:

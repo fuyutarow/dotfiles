@@ -89,18 +89,6 @@ export async function installCccEntry(
 
 class UsageError extends Error {}
 
-// Cleye 2.6.0's strictFlags misses --__proto__; reject that prototype-sensitive name at the
-// pre-assignment boundary. Every ordinary unknown remains Cleye strictFlags' responsibility.
-let prototypeFlagSeen = false;
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    prototypeFlagSeen = true;
-  }
-}
-
 function nonEmptyString(flag: string): (value: string) => string {
   void flag;
   return (value) => value;
@@ -454,7 +442,7 @@ async function main(): Promise<AbortError | UsageError | undefined> {
     {
       name: "install-mcp.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description:
@@ -473,8 +461,6 @@ async function main(): Promise<AbortError | UsageError | undefined> {
     undefined,
     Bun.argv.slice(2),
   );
-  if (prototypeFlagSeen) return new UsageError("Unknown option '--__proto__'");
-
   // Cleye owns generated help/strict ordinary flags. The explicit [] positional schema does not
   // consume arguments, so reject any excess operand before side effects begin.
   if (parsed._.length > 0) {

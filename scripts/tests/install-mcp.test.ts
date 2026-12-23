@@ -118,14 +118,6 @@ describe("install-mcp: argv contract", () => {
     expect(out).not.toContain("applied ");
   });
 
-  test("rejects --__proto__ before running any command", async () => {
-    const { out, code } = await run(["--__proto__"]);
-
-    expect(code).toBe(2);
-    expect(out).toContain("Unknown option '--__proto__'");
-    expect(out).not.toContain("applied ");
-  });
-
   test("rejects every String flag with no value", async () => {
     for (const flag of [
       "--dotfiles",

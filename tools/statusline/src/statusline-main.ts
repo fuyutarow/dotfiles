@@ -243,12 +243,6 @@ async function codexSessionFromFlags(flags: unknown): Promise<SessionStatus> {
   }
   return selected.session;
 }
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`Error: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
 function parseArguments(argv: string[]) {
   const cli = standardCli(cleyeCli, cliPackage, cliArgv);
   return cli(
@@ -256,7 +250,7 @@ function parseArguments(argv: string[]) {
       name: "statusline",
       parameters: ["[command]", "[session]"],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       flags: {
         codex: {
           type: Boolean,

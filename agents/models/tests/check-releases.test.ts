@@ -91,13 +91,6 @@ describe("check-releases floor", () => {
     expect(r.out).toContain("Error: Unknown flag: --wat.");
   });
 
-  test("rejects --__proto__ before checking the release corpus", async () => {
-    const r = await run(["--__proto__"]);
-    expect(r.code).toBe(2);
-    expect(r.out).toContain("unknown option '--__proto__'");
-    expect(r.out).not.toContain("checked ");
-  });
-
   test("rejects a stray positional", async () => {
     const r = await run(["stray"]);
     expect(r.code).toBe(1);

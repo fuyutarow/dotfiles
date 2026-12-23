@@ -119,12 +119,6 @@ describe("CLI boundary exits 2", () => {
       (await run("lint", clean, "--contract", contract, "--bogus")).code,
     ).toBe(2);
   });
-  test("--__proto__", async () => {
-    expect(
-      (await run("lint", clean, "--contract", contract, "--__proto__", "x"))
-        .code,
-    ).toBe(2);
-  });
   test("contract file missing", async () => {
     expect(
       (await run("lint", clean, "--contract", join(scratch, "nope.md"))).code,

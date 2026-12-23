@@ -391,7 +391,7 @@ const requiredPath = (value: string): string => {
 // strictFlags alone lets --__proto__ reach type-flag before the unknown-flag check (BG1), and its
 // own unknown-flag exit is 1, which this CLI reserves for "the oracle does not hold". Every unknown
 // flag, --__proto__ included, stops here with the usage exit 2.
-const rejectPrototypeFlag = (type: string, flag: string): void => {
+const refuseUnknownFlag = (type: string, flag: string): void => {
   if (type === "unknown-flag") {
     writeError(`tex-oracle: unknown option '--${flag}'`);
     process.exit(2);
@@ -401,7 +401,7 @@ const rejectPrototypeFlag = (type: string, flag: string): void => {
 const argv = cli({
   name: "tex-oracle",
   strictFlags: true,
-  ignoreArgv: rejectPrototypeFlag,
+  ignoreArgv: refuseUnknownFlag,
   parameters: [],
   help: {
     description:
@@ -411,35 +411,35 @@ const argv = cli({
     command({
       name: "census",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+      ignoreArgv: refuseUnknownFlag,
       parameters: ["<files...>"],
       help: { description: "macro definitions vs body uses" },
     }),
     command({
       name: "boxes",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+      ignoreArgv: refuseUnknownFlag,
       parameters: ["<a>", "<b>"],
       help: { description: "word boxes identical (same engine)" },
     }),
     command({
       name: "words",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+      ignoreArgv: refuseUnknownFlag,
       parameters: ["<a>", "<b>"],
       help: { description: "prose word multiset diff" },
     }),
     command({
       name: "paras",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+      ignoreArgv: refuseUnknownFlag,
       parameters: ["<a>", "<b>"],
       help: { description: "paragraph count and order" },
     }),
     command({
       name: "lint",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+      ignoreArgv: refuseUnknownFlag,
       parameters: ["<main>"],
       flags: {
         contract: {

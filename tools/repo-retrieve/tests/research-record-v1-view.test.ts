@@ -173,7 +173,6 @@ test("CLI works from another cwd and refuses bad arguments", async () => {
   expect((await run(["--store", f.store, "--out", f.out])).exit).toBe(0);
   expect((await run(["--help"])).exit).toBe(0);
   expect((await run(["--no-such-flag"])).exit).toBe(1);
-  expect((await run(["--__proto__"])).exit).toBe(2);
   expect((await run(["extra", "--store", f.store, "--out", f.out])).exit).toBe(
     2,
   );

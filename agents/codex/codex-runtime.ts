@@ -31,13 +31,6 @@ const MANAGED_LAUNCHER =
   "# Managed by codex-runtime.ts; no shell alias is required.";
 const MissingPathError = z.looseObject({ code: z.literal("ENOENT") });
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("codex-runtime: unknown option '--__proto__'\n");
-    process.exit(2);
-  }
-}
-
 function timestamp(): string {
   return Temporal.Now.instant().toString().replaceAll(/[:.]/gu, "-");
 }
@@ -326,7 +319,7 @@ async function main(): Promise<number> {
     {
       name: "codex-runtime.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: ["[mode]"],
       flags: { check: { type: Boolean, default: false } },
       help: {

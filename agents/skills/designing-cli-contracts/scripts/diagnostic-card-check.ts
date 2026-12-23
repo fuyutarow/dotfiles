@@ -32,13 +32,6 @@ const REQUIRED_FIELDS = [
   "Receipt",
 ] as const;
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 function fields(text: string): Map<string, string> {
   const cardFields = new Map<string, string>();
   for (const line of text.split("\n")) {
@@ -121,7 +114,6 @@ async function main(): Promise<void> {
       name: "diagnostic-card-check.ts",
       parameters: ["<card>"],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
     },
     undefined,
     Bun.argv.slice(2),

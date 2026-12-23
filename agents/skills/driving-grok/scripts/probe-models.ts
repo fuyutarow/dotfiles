@@ -6,13 +6,6 @@ import { jsonText, z } from "@dotfiles/hooks/zod.ts";
 
 const RecordSchema = z.record(z.string(), z.unknown());
 
-let prototypeFlagError: string | undefined;
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    prototypeFlagError = `unknown option '--${flag}'`;
-  }
-}
-
 type CommandResult = Readonly<{
   exitCode: number;
   output: string;
@@ -131,16 +124,10 @@ async function main(): Promise<void> {
       name: "probe-models.ts",
       parameters: ["[models...]"],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
     },
     undefined,
     Bun.argv.slice(2),
   );
-  if (prototypeFlagError !== undefined) {
-    process.stderr.write(`FATAL: ${prototypeFlagError}\n`);
-    process.exitCode = 2;
-    return;
-  }
   const models = parsed._;
 
   const grok = Bun.which(process.env["GROK"] ?? "grok");

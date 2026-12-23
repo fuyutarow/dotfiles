@@ -64,7 +64,7 @@ function harness(
 }
 
 describe("auth:push transfer core", () => {
-  test("Cleye owns help and rejects invalid CLI selections and prototype flags", async () => {
+  test("Cleye owns help and rejects invalid CLI selections", async () => {
     const help = await cli(["--help"]);
     expect(help.exitCode).toBe(0);
     expect(help.stdout.toString()).toContain("--only");
@@ -72,9 +72,6 @@ describe("auth:push transfer core", () => {
     const invalid = await cli(["box", "--only", "codex,invalid"]);
     expect(invalid.exitCode).toBe(2);
     expect(invalid.stderr.toString()).toContain("--only accepts");
-    const prototype = await cli(["--__proto__"]);
-    expect(prototype.exitCode).toBe(2);
-    expect(prototype.stderr.toString()).toContain("__proto__");
   });
 
   test("missing local source skips without contacting ssh", async () => {

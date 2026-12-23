@@ -14,13 +14,6 @@ function fatal(message: string): void {
   process.exitCode = 2;
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    fatal("unknown option --__proto__");
-    process.exit(2);
-  }
-}
-
 async function main(): Promise<void> {
   await cli(
     {
@@ -28,7 +21,7 @@ async function main(): Promise<void> {
       version: packageJson.version,
       parameters: [],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       help: {
         description:
           "Record Bun test failures as sorted lines; diff reports only new failures.",
@@ -39,7 +32,7 @@ async function main(): Promise<void> {
             name: "record",
             parameters: ["<rev>"],
             strictFlags: true,
-            ignoreArgv: rejectPrototypeFlag,
+
             help: {
               description:
                 "record <rev> -- <test command>: run in a temporary clean jj workspace, then remove it.",
@@ -64,7 +57,7 @@ async function main(): Promise<void> {
             name: "diff",
             parameters: ["<base>", "<head>"],
             strictFlags: true,
-            ignoreArgv: rejectPrototypeFlag,
+
             help: {
               description:
                 "Print head minus base; exit 1 for new failures, 0 otherwise.",

@@ -769,14 +769,11 @@ describe("Cleye command boundary", () => {
     };
   };
 
-  test("framework help, strict flags, and the prototype guard keep distinct exits", async () => {
+  test("framework help and strict flags keep distinct exits", async () => {
     expect((await run(["--help"])).code).toBe(0);
     const unknown = await run(["status", "--unknown"]);
     expect(unknown.code).toBe(1);
     expect(unknown.stderr).toContain("Unknown flag");
-    const prototype = await run(["status", "--__proto__"]);
-    expect(prototype.code).toBe(2);
-    expect(prototype.stderr).toContain("FATAL: unknown option '--__proto__'");
   });
 
   test("activate is non-interactive, machine-legible, and rejects excess positionals", async () => {

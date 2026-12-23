@@ -28,13 +28,6 @@ import { join, resolve } from "node:path";
 import { $ } from "bun";
 import { cli } from "cleye";
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 const fatal = (msg: string): never => {
   process.stdout.write(`FATAL ${msg}\n`);
   process.exit(2);
@@ -370,7 +363,7 @@ async function main(): Promise<number> {
   const argv = cli(
     {
       name: "git-check",
-      ignoreArgv: rejectPrototypeFlag,
+
       strictFlags: true,
       parameters: ["<subcommand>", "[args...]"],
       flags: {

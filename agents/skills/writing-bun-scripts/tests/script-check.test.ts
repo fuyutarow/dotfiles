@@ -8,7 +8,6 @@ import { describe, expect, test } from "bun:test";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cli } from "cleye";
 import { typeFlag } from "type-flag";
 
 const FLOOR = new URL("../scripts/script-check.ts", import.meta.url).pathname;
@@ -264,15 +263,11 @@ describe("script-check floor", () => {
     expect(proc.exitCode).toBe(0);
   });
 
-  test("the floor rejects ordinary unknown flags and __proto__ before mutation", async () => {
-    // bounded: both one-shot argument-error paths return before the floor walks a file
+  test("the floor rejects unknown flags", async () => {
+    // bounded: the argument error returns before the floor walks a file
     const unknown = await runBounded(["bun", FLOOR, "--unknown", FLOOR]);
     expect(unknown.stderr).toContain("Unknown flag: --unknown");
     expect(unknown.exitCode).toBe(1);
-
-    const prototype = await runBounded(["bun", FLOOR, "--__proto__", FLOOR]);
-    expect(prototype.stderr).toContain("prototype-mutating option");
-    expect(prototype.exitCode).toBe(2);
   });
 });
 
@@ -346,7 +341,7 @@ describe("script-check floor — Cleye argv boundary (F5/F8, BG1)", () => {
     expect(code).toBe(1);
   });
 
-  test("ordinary Cleye cli with a post-parse prototype guard and deliberate spread PASSes", async () => {
+  test("ordinary Cleye cli with a deliberate spread PASSes", async () => {
     const { out, code } = await runFloor(
       `
       import { cli } from "cleye";
@@ -356,7 +351,6 @@ describe("script-check floor — Cleye argv boundary (F5/F8, BG1)", () => {
         parameters: ["<file...>"],
         strictFlags: true,
       }, undefined, [...args]);
-      if (args.some((arg) => arg === "--__proto__")) process.exitCode = 2;
       process.stdout.write(parsed._.file.join("\\n"));
     `,
       "fixture.ts",
@@ -370,8 +364,7 @@ describe("script-check floor — Cleye argv boundary (F5/F8, BG1)", () => {
     const { out, code } = await runFloor(
       `
       import { cli } from "cleye";
-      function rejectPrototypeFlag() {}
-      cli({ name: "fixture", parameters: ["<file...>"], ignoreArgv: rejectPrototypeFlag }, undefined, Bun.argv.slice(2));
+      cli({ name: "fixture", parameters: ["<file...>"] }, undefined, Bun.argv.slice(2));
     `,
       "fixture.ts",
       { cleye: "2.6.0" },
@@ -380,25 +373,11 @@ describe("script-check floor — Cleye argv boundary (F5/F8, BG1)", () => {
     expect(code).toBe(1);
   });
 
-  test("Cleye boundary without the prototype guard FAILs", async () => {
-    const { out, code } = await runFloor(
-      `
-      import { cli } from "cleye";
-      cli({ name: "fixture", parameters: ["<file...>"], strictFlags: true }, undefined, Bun.argv.slice(2));
-    `,
-      "fixture.ts",
-      { cleye: "2.6.0" },
-    );
-    expect(out).toContain("ignoreArgv: rejectPrototypeFlag");
-    expect(code).toBe(1);
-  });
-
   test("Cleye requires an explicit parameters schema", async () => {
     const { out, code } = await runFloor(
       `
       import { cli } from "cleye";
-      function rejectPrototypeFlag() {}
-      cli({ name: "fixture", strictFlags: true, ignoreArgv: rejectPrototypeFlag }, undefined, Bun.argv.slice(2));
+      cli({ name: "fixture", strictFlags: true }, undefined, Bun.argv.slice(2));
     `,
       "fixture.ts",
       { cleye: "2.6.0" },
@@ -411,8 +390,7 @@ describe("script-check floor — Cleye argv boundary (F5/F8, BG1)", () => {
     const { out, code } = await runFloor(
       `
       import { cli } from "cleye";
-      function rejectPrototypeFlag() {}
-      const parsed = cli({ name: "fixture", parameters: [], strictFlags: true, ignoreArgv: rejectPrototypeFlag }, undefined, Bun.argv.slice(2));
+      const parsed = cli({ name: "fixture", parameters: [], strictFlags: true }, undefined, Bun.argv.slice(2));
       if (parsed._.length > 0) process.exitCode = 2;
     `,
       "fixture.ts",
@@ -426,11 +404,10 @@ describe("script-check floor — Cleye argv boundary (F5/F8, BG1)", () => {
     const { out, code } = await runFloor(
       `
       import { cli } from "cleye";
-      function rejectPrototypeFlag() {}
       function rejectUnexpectedArguments(unknownFlags: object, positionals: readonly string[]) {
         if (Object.keys(unknownFlags).length > 0 || positionals.length > 0) return { ok: false, error: "unexpected" };
       }
-      const parsed = cli({ name: "fixture", parameters: [], strictFlags: true, ignoreArgv: rejectPrototypeFlag }, undefined, Bun.argv.slice(2));
+      const parsed = cli({ name: "fixture", parameters: [], strictFlags: true }, undefined, Bun.argv.slice(2));
       rejectUnexpectedArguments(parsed.unknownFlags, parsed._);
     `,
       "fixture.ts",
@@ -440,23 +417,20 @@ describe("script-check floor — Cleye argv boundary (F5/F8, BG1)", () => {
     expect(code).toBe(0);
   });
 
-  test("Cleye commands each require strict/prototype guard and a schema", async () => {
+  test("Cleye commands each require strictFlags and a schema", async () => {
     const { out, code } = await runFloor(
       `
       import { cli, command } from "cleye";
-      function rejectPrototypeFlag() {}
       const run = command({
         name: "run",
         parameters: [],
         strictFlags: true,
-        ignoreArgv: rejectPrototypeFlag,
       });
       const parsed = cli({
         name: "fixture",
         commands: [run],
         parameters: [],
         strictFlags: true,
-        ignoreArgv: rejectPrototypeFlag,
       }, undefined, Bun.argv.slice(2));
       if (parsed._.length > 0) process.exitCode = 2;
     `,
@@ -467,29 +441,12 @@ describe("script-check floor — Cleye argv boundary (F5/F8, BG1)", () => {
     expect(code).toBe(0);
   });
 
-  test("an unguarded Cleye command FAILs even when its parent is guarded", async () => {
-    const { out, code } = await runFloor(
-      `
-      import { cli, command } from "cleye";
-      function rejectPrototypeFlag() {}
-      const run = command({ name: "run", parameters: [], strictFlags: true });
-      const parsed = cli({ name: "fixture", commands: [run], parameters: [], strictFlags: true, ignoreArgv: rejectPrototypeFlag }, undefined, Bun.argv.slice(2));
-      if (parsed._.length > 0) process.exitCode = 2;
-    `,
-      "fixture.ts",
-      { cleye: "2.6.0" },
-    );
-    expect(out).toContain("ignoreArgv: rejectPrototypeFlag");
-    expect(code).toBe(1);
-  });
-
   test("an unrelated command helper is not counted as a Cleye command boundary", async () => {
     const { out, code } = await runFloor(
       `
       import { cli } from "cleye";
       import { command } from "./lib.ts";
-      function rejectPrototypeFlag() {}
-      const parsed = cli({ name: "fixture", parameters: [], strictFlags: true, ignoreArgv: rejectPrototypeFlag }, undefined, Bun.argv.slice(2));
+      const parsed = cli({ name: "fixture", parameters: [], strictFlags: true }, undefined, Bun.argv.slice(2));
       command("persist", parsed);
       if (parsed._.length > 0) process.exitCode = 2;
     `,
@@ -577,32 +534,6 @@ describe("script-check floor — Cleye argv boundary (F5/F8, BG1)", () => {
     expect(benignExpression.code).toBe(0);
   });
 
-  test("a preserved raw argv copy supports post-parse __proto__ validation", () => {
-    const parsed = cli(
-      {
-        name: "fixture",
-        parameters: ["<file...>"],
-        strictFlags: true,
-        help: false,
-      },
-      undefined,
-      ["first.ts", "second.ts"],
-    );
-    expect(parsed._.file).toEqual(["first.ts", "second.ts"]);
-
-    const prototypeArgv = ["--__proto__"];
-    const rawArgv = [...prototypeArgv];
-    const prototypeParsed = cli(
-      { name: "fixture", parameters: [], strictFlags: false, help: false },
-      undefined,
-      [...prototypeArgv],
-    );
-    expect(Object.hasOwn(prototypeParsed.unknownFlags, "__proto__")).toBe(
-      false,
-    );
-    expect(rawArgv).toEqual(["--__proto__"]);
-  });
-
   test("the forwarding recipe leaves downstream token order and -- untouched", () => {
     const downstreamArgv = [
       "--textlint-rule",
@@ -683,26 +614,18 @@ describe("script-check floor — .sh shim marker (F7, BG0)", () => {
   });
 });
 
-test("the standard Cleye adapter retains strict and prototype floor checks", async () => {
+test("the standard Cleye adapter retains the strictFlags floor check", async () => {
   const source = `
     import { cli as cleyeCli } from "cleye";
     import { standardCli } from "../../shared/src/cli.ts";
     const cliArgv = () => Bun.argv.slice(2);
     const cli = standardCli(cleyeCli, { version: "1.0.0" }, cliArgv);
-    function rejectPrototypeFlag() {}
-    const parsed = cli({ name: "fixture", parameters: [], strictFlags: true, ignoreArgv: rejectPrototypeFlag }, undefined, cliArgv());
+    const parsed = cli({ name: "fixture", parameters: [], strictFlags: true }, undefined, cliArgv());
     if (parsed._.length > 0) process.exitCode = 2;
   `;
   expect((await runFloor(source, "fixture.ts", { cleye: "2.6.0" })).code).toBe(
     0,
   );
-  const missingGuard = await runFloor(
-    source.replace("ignoreArgv: rejectPrototypeFlag", ""),
-    "fixture.ts",
-    { cleye: "2.6.0" },
-  );
-  expect(missingGuard.code).toBe(1);
-  expect(missingGuard.out).toContain("prototype guard");
   const missingStrict = await runFloor(
     source.replace("strictFlags: true", ""),
     "fixture.ts",

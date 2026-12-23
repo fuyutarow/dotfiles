@@ -346,13 +346,6 @@ async function unresolvedConflictPaths(
 }
 
 const reject = (reason: string) => Result.err(new Error(reason));
-const rejectPrototypeFlag = (type: string, flag: string): void => {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("FATAL: unknown option --__proto__\n");
-    process.exit(2);
-  }
-};
-
 function run(
   cwd: string,
   argv: string[],
@@ -934,7 +927,7 @@ async function main(
     {
       name: "land",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: ["[workspace-name]"],
       flags: {
         enqueue: {

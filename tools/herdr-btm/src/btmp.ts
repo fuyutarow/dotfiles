@@ -25,7 +25,7 @@ if (
     name: "btmp",
     parameters: ["[btm-args...]"],
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     help: {
       description:
         "Run btm with Herdr metadata, or btmp ensure to install it. Other arguments are forwarded to btm.",
@@ -277,11 +277,4 @@ if (import.meta.main) {
     return 1;
   });
   process.exitCode = status;
-}
-
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("Error: unknown flag --__proto__\n");
-    process.exit(2);
-  }
 }

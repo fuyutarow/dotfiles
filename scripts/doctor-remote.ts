@@ -35,18 +35,6 @@ const SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"] as const;
 // Markers are assembled by the remote shell (`@@""X`), so the echo of the typed line never matches.
 const MARK = (k: string): string => `@@""${k}`;
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(
-      `unknown flag(s): --${flag}\nUsage: bun scripts/doctor-remote.ts <host>\n`,
-    );
-    process.exit(2);
-  }
-}
-
 type Ran = { code: number; out: string; err: string; timedOut: boolean };
 
 // Bounded child, both pipes drained in one Promise.all, timeout read off the signal (BG2).
@@ -583,7 +571,7 @@ async function main(): Promise<void> {
     {
       name: "doctor-remote.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: ["<host>"],
       help: {
         description:

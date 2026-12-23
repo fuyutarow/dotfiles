@@ -431,18 +431,11 @@ export async function cleanSamplerLeftovers(root: string): Promise<void> {
   );
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`Error: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
 if (import.meta.main) {
   const args = cli({
     name: "statusline-sampler",
     parameters: [],
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
   });
   if (args._.length > 0) {
     process.stderr.write("FATAL: statusline-sampler accepts no arguments\n");

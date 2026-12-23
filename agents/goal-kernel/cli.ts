@@ -23,13 +23,6 @@ const RecordedDecisionSchema = z.object({ decision_id: z.unknown() });
 
 let commandError: Error | undefined;
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 const commonFlags = {
   root: String,
   json: Boolean,
@@ -144,7 +137,7 @@ async function main(): Promise<Result<void, Error>> {
           name: "goal-kernel",
           parameters: ["[verb]"],
           strictFlags: true,
-          ignoreArgv: rejectPrototypeFlag,
+
           help: {
             description:
               "Bind immutable Goal authority to Claude/Codex runs and reconstruct postmortem evidence.",
@@ -156,7 +149,7 @@ async function main(): Promise<Result<void, Error>> {
                 parameters: ["<contract>"],
                 flags: commonFlags,
                 strictFlags: true,
-                ignoreArgv: rejectPrototypeFlag,
+
                 help: {
                   description:
                     "Validate, snapshot, and activate one Goal contract for future runs.",
@@ -200,7 +193,7 @@ async function main(): Promise<Result<void, Error>> {
                 parameters: [],
                 flags: commonFlags,
                 strictFlags: true,
-                ignoreArgv: rejectPrototypeFlag,
+
                 help: {
                   description:
                     "Show active Goal authority and recent bound runs.",
@@ -239,7 +232,7 @@ async function main(): Promise<Result<void, Error>> {
                 parameters: ["<runId>", "<decision>"],
                 flags: commonFlags,
                 strictFlags: true,
-                ignoreArgv: rejectPrototypeFlag,
+
                 help: {
                   description:
                     "Append an authority-bearing decision with parent and evidence references.",
@@ -293,7 +286,7 @@ async function main(): Promise<Result<void, Error>> {
                 parameters: ["<runId>"],
                 flags: { ...commonFlags, includeTranscript: Boolean },
                 strictFlags: true,
-                ignoreArgv: rejectPrototypeFlag,
+
                 help: {
                   description:
                     "Join Goal, decision, prompt-hash, tool-outcome, and optional native transcript evidence.",

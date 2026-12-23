@@ -44,13 +44,6 @@ function validUser(value: string): boolean {
   return /^[a-z_][a-z0-9_-]{0,31}$/u.test(value);
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 type BlockSpec = {
   id: string;
   distro: string;
@@ -705,7 +698,7 @@ async function main(): Promise<number | Error> {
     {
       name: "wsl-distro.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: ["[action]"],
       help: {
         description:

@@ -42,16 +42,11 @@ function fatal(message: string): never {
   process.exit(2);
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__")
-    fatal(`unknown option '--${flag}'`);
-}
-
 const argv = cli(
   {
     name: "preset",
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     parameters: ["<action>", "[name]", "[dir]"],
     help: {
       description: "Copy a dotfiles preset or show target drift.",

@@ -3,17 +3,10 @@ import { LAND_HOSTS } from "#root/config-registry.ts";
 import { doctorReport, doctorStep } from "#root/land-doctor.ts";
 import { foreignWip } from "#root/land-verdict.ts";
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("FATAL: unknown option --__proto__\n");
-    process.exit(2);
-  }
-}
-
 const parsed = cli({
   name: "deploy",
   strictFlags: true,
-  ignoreArgv: rejectPrototypeFlag,
+
   parameters: [],
   flags: {
     since: {

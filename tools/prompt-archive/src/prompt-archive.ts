@@ -7,18 +7,11 @@ import { archiveHistories } from "#src/archive.ts";
 const cliArgv = () => process.argv.slice(2);
 const cli = standardCli(cleyeCli, cliPackage, cliArgv);
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`Error: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 export async function main(argv = cliArgv()): Promise<number> {
   const parsed = cli(
     {
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       name: "prompt-archive",
       parameters: [],
       flags: {},

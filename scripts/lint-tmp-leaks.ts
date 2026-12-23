@@ -217,19 +217,12 @@ async function runAround(command: string[]): Promise<number> {
   return code === 0 ? leakCode : code;
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("FATAL: unknown option '--__proto__'\n");
-    process.exit(2);
-  }
-}
-
 if (import.meta.main) {
   const argv = cli(
     {
       name: "lint-tmp-leaks",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       help: {
         description:
           "Fail when tests leak temp entries. No arguments: static scan + private TMPDIR preload probe. After `--`: run that command and fail on any new /tmp top-level entry.",

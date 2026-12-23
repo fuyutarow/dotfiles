@@ -469,12 +469,6 @@ async function preloadCited(
   };
 }
 
-// Cleye is the argv boundary: unknown flags fail, and a prototype flag is rejected before parsing.
-let prototypeFlagSeen = false;
-const rejectPrototypeFlag = (type: string, flag: string): void => {
-  if (type === "unknown-flag" && flag === "__proto__") prototypeFlagSeen = true;
-};
-
 async function main(): Promise<number> {
   const parsed = cli({
     name: "fact-judgments",
@@ -500,9 +494,7 @@ async function main(): Promise<number> {
       },
     },
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
   });
-  if (prototypeFlagSeen) return usage("unknown option --__proto__");
   const { scan, docs, glossary, closed } = parsed.flags;
   if (scan === undefined) return usage("--scan is required");
   if (docs === undefined) return usage("--docs is required");

@@ -145,7 +145,6 @@ test("invalid injected paths fail closed", async () => {
 test.each([
   { args: ["--help"], exit: 0 },
   { args: ["--unknown"], exit: 1 },
-  { args: ["--__proto__"], exit: 2 },
   { args: ["unexpected"], exit: 2 },
 ])("CLI validates $args before scanning", async ({ args, exit }) => {
   const child = Bun.spawn(["bun", SCRIPT, ...args], {

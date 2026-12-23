@@ -1174,21 +1174,12 @@ export async function deployStatuslineOwners(
   return undefined;
 }
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(
-      `Unknown option '--${flag}'\nUsage: bun scripts/link-dots.ts\n`,
-    );
-    process.exit(2);
-  }
-}
-
 async function main(): Promise<Error | void> {
   const parsed = cli(
     {
       name: "link-dots.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description:

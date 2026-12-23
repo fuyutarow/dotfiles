@@ -48,16 +48,6 @@ type Roots = { repo: string; home: string; os: Os };
 const REPAIR =
   "restore the file or remove the reference in the same commit; after landing declarations, run `mise run deps && mise run link:dots` to refresh deployed files";
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("unknown flag(s): --__proto__\n");
-    process.exit(2);
-  }
-}
-
 function applies(when: When, os: Os): boolean {
   return (
     when === "all" ||
@@ -690,7 +680,7 @@ async function main(): Promise<void> {
     {
       name: "live-refs.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
     },
     undefined,

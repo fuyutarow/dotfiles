@@ -4,31 +4,16 @@ import { cli } from "cleye";
 import { jsonText } from "@dotfiles/hooks/zod.ts";
 import { checkTrace } from "#root/trace.ts";
 
-let argvError: string | undefined;
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__")
-    argvError = `unknown option '--${flag}'`;
-}
 async function main(): Promise<void> {
-  if (Bun.argv.slice(2).includes("--__proto__")) {
-    process.stderr.write("FATAL: unknown option '--__proto__'\n");
-    process.exit(2);
-  }
   const parsed = cli(
     {
       name: "research-section-trace",
       parameters: ["<trace>"],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
     },
     undefined,
     Bun.argv.slice(2),
   );
-  if (argvError !== undefined) {
-    process.stderr.write(`FATAL: ${argvError}\n`);
-    process.exitCode = 2;
-    return;
-  }
   if (parsed._.length !== 1) {
     process.stderr.write(
       "FATAL: research-section-trace accepts exactly one trace path\n",

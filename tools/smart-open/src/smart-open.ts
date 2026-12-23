@@ -80,17 +80,12 @@ const die = (msg: string, code = 2): never => {
   consola.error(`smart-open: ${msg}`);
   process.exit(code);
 };
-const rejectPrototypeFlag = (type: string, flag: string): void => {
-  if (type === "unknown-flag" && flag === "__proto__")
-    die(`unknown option '--${flag}'`);
-};
-
 const argv = cli(
   {
     name: "smart-open",
     version: pkg.version,
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     parameters: ["[targets...]"],
     help: {
       description:

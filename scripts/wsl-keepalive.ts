@@ -7,13 +7,6 @@ import { pressureInstallPowerShell } from "#root/wsl-host-pressure.ts";
 
 export type ManagedDistro = { alias: string; distro: string; wake: boolean };
 
-function rejectPrototypeFlag(type: string, flag: string): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`FATAL: unknown option '--${flag}'\n`);
-    process.exit(2);
-  }
-}
-
 export function parseManagedDistros(contents: string): ManagedDistro[] | Error {
   const records: ManagedDistro[] = [];
   const lines = contents.replaceAll("\r", "").split("\n");
@@ -144,7 +137,7 @@ async function main(): Promise<number | Error> {
     {
       name: "wsl-keepalive.ts",
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+
       parameters: [],
       help: {
         description:

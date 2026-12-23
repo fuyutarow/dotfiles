@@ -8,23 +8,10 @@ import {
 } from "#root/config-registry.ts";
 import { z } from "@dotfiles/hooks/zod.ts";
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (
-    type === "unknown-flag" &&
-    (flag === "__proto__" || flag === "constructor")
-  ) {
-    process.stderr.write(`unknown flag(s): --${flag}\n`);
-    process.exit(2);
-  }
-}
-
 const parsed = cli({
   name: "deployment-selection",
   strictFlags: true,
-  ignoreArgv: rejectPrototypeFlag,
+
   parameters: [],
   flags: {
     kind: { type: String, description: "target host kind" },

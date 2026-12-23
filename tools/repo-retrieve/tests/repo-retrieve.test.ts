@@ -2791,19 +2791,6 @@ describe("repo-retrieve route contract", () => {
     expect(result.stderr).toContain("Error: Unknown flag: --wat.");
   });
 
-  test("the __proto__ unknown-flag edge cannot bypass rejection", () => {
-    const result = run(registerProject(), [
-      "literal",
-      "--query",
-      "needle",
-      "--__proto__",
-    ]);
-
-    expect(result.code).toBe(2);
-    expect(result.stderr).toContain("unknown option '--__proto__'");
-    expect(result.log).toBe("");
-  });
-
   test("root help declares the complete route surface, and no longer lists the deleted stamp command", () => {
     const result = run(registerProject(), ["--help"]);
 

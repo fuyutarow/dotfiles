@@ -386,12 +386,8 @@ type ProcFinding = {
 
 let hasUnknownFlag = false;
 const unknownFlags: string[] = [];
-function rejectPrototypeFlag(type: string, flag: string): boolean {
+function collectUnknownFlag(type: string, flag: string): boolean {
   if (type !== "unknown-flag") return false;
-  if (flag === "__proto__") {
-    process.stderr.write("Error: unknown option '--__proto__'\n");
-    process.exit(2);
-  }
   hasUnknownFlag = true;
   unknownFlags.push(flag);
   return true;
@@ -747,7 +743,7 @@ async function main(): Promise<void> {
       },
       parameters: [],
       strictFlags: true,
-      ignoreArgv: rejectPrototypeFlag,
+      ignoreArgv: collectUnknownFlag,
     },
     undefined,
     argv,

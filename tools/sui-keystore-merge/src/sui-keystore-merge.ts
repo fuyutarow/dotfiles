@@ -39,20 +39,10 @@ type MergeResult = {
   conflicts: string[];
 };
 
-function rejectPrototypeFlag(
-  type: "known-flag" | "unknown-flag" | "argument",
-  flag: string,
-): void {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write(`unknown flag(s): --${flag}\n`);
-    process.exit(2);
-  }
-}
-
 export const SUI_KEYSTORE_MERGE_CLI_OPTIONS = {
   name: "sui-keystore-merge",
   strictFlags: true,
-  ignoreArgv: rejectPrototypeFlag,
+
   parameters: [],
   help: {
     description:
@@ -83,7 +73,7 @@ export const SUI_KEYSTORE_MERGE_CLI_OPTIONS = {
 } satisfies {
   name: string;
   strictFlags: true;
-  ignoreArgv: typeof rejectPrototypeFlag;
+
   parameters: [];
   help: { description: string };
   flags: {

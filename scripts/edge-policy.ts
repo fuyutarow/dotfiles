@@ -18,16 +18,11 @@ const die = (msg: string, code = 2): never => {
   consola.error(`edge-policy: ${msg}`);
   process.exit(code);
 };
-const rejectPrototypeFlag = (type: string, flag: string): void => {
-  if (type === "unknown-flag" && flag === "__proto__")
-    die(`unknown option '--${flag}'`);
-};
-
 const argv = cli(
   {
     name: "edge-policy",
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     parameters: [],
     help: {
       description:

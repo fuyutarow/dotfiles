@@ -38,17 +38,11 @@ const die = (m: string, code = 2): never => {
 
 const envBookmark = process.env["BOOKMARK"];
 
-// strictFlags alone lets --__proto__ reach type-flag before the unknown-flag check (BG1).
-const rejectPrototypeFlag = (type: string, flag: string): void => {
-  if (type === "unknown-flag" && flag === "__proto__")
-    die(`unknown option '--${flag}'`);
-};
-
 const parsed = cli(
   {
     name: "jj-commit.ts",
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     parameters: ["[paths...]", "--", "[rest...]"],
     help: {
       description:

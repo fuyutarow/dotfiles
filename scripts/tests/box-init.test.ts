@@ -42,14 +42,6 @@ describe("argv", () => {
     expect(r.err).toContain("alias");
   });
 
-  test("prototype-sensitive flags exit 2", () => {
-    for (const flag of ["--__proto__", "--constructor"]) {
-      const r = spawn([flag]);
-      expect(r.code).toBe(2);
-      expect(r.err).toContain(`--${flag.slice(2)}`);
-    }
-  });
-
   test("--root-host without --root-port exits 2", () => {
     expect(spawn(["box", "--root-host", "h"]).code).toBe(2);
   });

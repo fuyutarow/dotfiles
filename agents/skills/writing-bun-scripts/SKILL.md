@@ -42,8 +42,7 @@ zod or ts-pattern, until graduation. See `writing-typescript` for TS idiom.
 
 For ordinary argv boundaries use Cleye `cli` and `command`, with the exact Cleye version in the
 root manifest and lockfile. Use framework help and `parameters`; do not hand-parse argv or use
-`parseArgs`. Each `cli` and `command` declares `strictFlags: true`, `parameters`, and
-`ignoreArgv: rejectPrototypeFlag`; the latter is not inherited by commands. A direct `typeFlag`
+`parseArgs`. Each `cli` and `command` declares `strictFlags: true` and `parameters`. A direct `typeFlag`
 call is only for `// argv-forwarding: <consumer>`: parse a copy, preserve its `unknownFlags`
 invariant, and relay the original tokens in order including `--`.
 

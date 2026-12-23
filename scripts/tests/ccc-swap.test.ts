@@ -462,22 +462,6 @@ describe("CLI: flag handling", () => {
     },
   );
 
-  testWithTimeout(
-    "command parser rejects --__proto__ before discover can inspect a home",
-    async () => {
-      const home = await makeHome();
-      const { code, err, out } = await runScript([
-        "discover",
-        "--home",
-        home,
-        "--__proto__",
-      ]);
-      expect(code).toBe(2);
-      expect(err).toContain("Unknown option '--__proto__'");
-      expect(out).toBe("");
-    },
-  );
-
   testWithTimeout("missing/unknown verb exits non-zero", async () => {
     const { code, err } = await runScript(["not-a-verb"]);
     expect(code).toBe(2);

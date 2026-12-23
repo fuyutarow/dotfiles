@@ -59,17 +59,11 @@ function fail(message: string): never {
   process.exit(2);
 }
 
-const rejectPrototypeFlag = (type: string, flag: string): void => {
-  if (type === "unknown-flag" && flag === "__proto__") {
-    process.stderr.write("FATAL: unknown option '--__proto__'\n");
-    process.exit(2);
-  }
-};
 const parsedArgs = cli(
   {
     name: "codex-quote",
     strictFlags: true,
-    ignoreArgv: rejectPrototypeFlag,
+
     parameters: [],
     help: {
       description:

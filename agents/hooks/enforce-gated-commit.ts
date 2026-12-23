@@ -127,7 +127,7 @@ if (import.meta.main) {
     // SINGLE-AXIS: one question (does this command commit around the repo's gate?)
     decidePre(
       "deny",
-      `gated-commit: ${r.value.message}. Commit through the gate: mise run commit -- -m '<message>' [--push] -- <path>...`,
+      `gated-commit: ${r.value.message}. Commit through the gate: mise run commit -- -m '<message>' -- <path>...`,
     );
   } else if (r.isOk() && r.value !== null && r.value.kind === "error") {
     // FATAL: the command could not be judged; fail closed with the cause

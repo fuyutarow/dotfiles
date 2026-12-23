@@ -138,7 +138,7 @@ test("completed session judgments, accepted unlanded runs and remedy findings sh
       const scan = await readCoreRuns(ownerEnv(root), "here", root);
       expect(scan.actions).toEqual({ judge: 1, land: 1 });
       expect(output(scan).split("\n").at(-1)).toBe(
-        "judge 1 (agx worker judge) · land 1 (mise run land) · ⚠ agx ticket gc --apply 14",
+        "judge 1 (agx worker judge) · land 1 (mise run push there) · ⚠ agx ticket gc --apply 14",
       );
       expect(spawned).not.toHaveBeenCalled();
     })
@@ -367,7 +367,7 @@ test("owner workspace projection with no unlanded runs renders no land", async (
   });
   const scan = await readCoreRuns(ownerEnv(root), "here", root);
   expect(scan.actions?.land).toBe(0);
-  expect(output(scan)).not.toContain("(mise run land)");
+  expect(output(scan)).not.toContain("(mise run push there)");
 });
 
 test("standalone scopes recent judgments to repository including published external workspaces", async () => {

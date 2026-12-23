@@ -10,7 +10,7 @@ const ACTIONS: Record<string, string> = {
   "legacy-layout": "agx ws gc --legacy --apply",
   empty: "agx ws gc --include-unrecorded --apply",
   collectable: "agx ws gc --include-unrecorded --apply",
-  "unlanded-72h": "mise run land",
+  "unlanded-72h": "mise run push there",
   "accepted-landed-present": "agx ticket gc --apply",
 };
 
@@ -36,7 +36,7 @@ export function fleetLine(
   if ((scan?.actions?.judge ?? 0) > 0)
     parts.push(`judge ${scan?.actions?.judge} (agx worker judge)`);
   if ((scan?.actions?.land ?? 0) > 0)
-    parts.push(`land ${scan?.actions?.land} (mise run land)`);
+    parts.push(`land ${scan?.actions?.land} (mise run push there)`);
   if ((scan?.late ?? 0) > 0) parts.push(`late ${scan?.late} (agx worker ls)`);
   const commands = new Map<string, number>();
   for (const [kind, count] of Object.entries(

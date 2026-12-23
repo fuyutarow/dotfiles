@@ -21,7 +21,7 @@ description = "Bounded resource admission and explicit Serena lifecycle tests (w
 run = "bun ~/dotfiles/scripts/test-resource-control.ts"
 
 # Explicit invocation admits the live audit; directory discovery stays repository-only.
-# Deliberately outside test/check/gate:land.
+# Deliberately outside test and check.
 ["test:doctor"]
 hide = true
 description = "Doctor-only integration tests against deployed machine state"

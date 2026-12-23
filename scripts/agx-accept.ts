@@ -199,7 +199,7 @@ const main = async (): Promise<void> => {
   }
 
   process.stdout.write(
-    `NEXT\nagx worker judge ${run.id} accept --note "<note>"\nmise run land -- <workspace-name> -m "<message>"\n`,
+    `NEXT\nagx worker judge ${run.id} accept --note "<note>"\ncd <workspace> && mise run commit -- -m "<message>" -- . && mise run push\n`,
   );
 };
 

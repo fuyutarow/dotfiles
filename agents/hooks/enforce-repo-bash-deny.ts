@@ -117,7 +117,7 @@ async function jjAdvice(root: string, rules: Rule[]): Promise<string> {
     return "";
   return (
     ". This is a colocated jj repo: read with `jj st`, `jj diff`, `jj log`; record with " +
-    '`mise run commit -- -m "<msg>" [--push] -- <path>...`; sync with `mise run pull` ' +
+    '`mise run commit -- -m "<msg>" -- <path>...`, publish with `mise run push`; sync with `mise run pull` ' +
     "(driving-jujutsu skill). mise tasks may use git internally; agents do not."
   );
 }

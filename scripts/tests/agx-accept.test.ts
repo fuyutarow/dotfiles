@@ -95,7 +95,9 @@ process.stdout.write(JSON.stringify(process.env.AGX_FAKE_LEGACY === "1" ? rows :
   expect(output).toContain(
     'agx worker judge run-latest accept --note "<note>"',
   );
-  expect(output).toContain('mise run land -- <workspace-name> -m "<message>"');
+  expect(output).toContain(
+    'mise run commit -- -m "<message>" -- . && mise run push',
+  );
   expect(output).not.toContain("agx worker judge run-earlier");
 
   await rm(workspace, { recursive: true, force: true });

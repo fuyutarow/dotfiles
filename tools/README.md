@@ -2,7 +2,7 @@
 
 Each directory here is one tool. A tool may **opt in** to a declaration, `tools/<name>/tool.toml`;
 every hand-written list about it elsewhere is then compared with that file by
-`mise run lint:tool-declarations` (part of `lint`, so `gate:land`). Only `smart-copy` is migrated;
+`mise run lint:tool-declarations` (part of `lint`, so of `push`). Only `smart-copy` is migrated;
 the other tools keep working unchanged and are counted by a ratchet.
 
 ## `tool.toml` fields

@@ -50,13 +50,6 @@ hide = true
 description = "Check TS formatting without writing (CI gate; lists drifted files + non-zero on drift)"
 run = "bun fmt --check '**/*.ts'"
 
-# Umbrella format-check for the auto-formatted languages (Markdown check = lint:md via
-# rumdl, kept there since rumdl check is a structural lint not a format-verify).
-["fmt:staged"]
-hide = true
-description = "Verify selected jj snapshot formatting; Git migration fallback formats staged files and refuses partial hunks (wiring-mise-tasks fmt:staged)"
-run = "bun agents/skills/wiring-mise-tasks/scripts/fmt-staged.ts --tool 'ts=bun fmt' --tool 'sh=shfmt -w -ln bash -i 2 -ci -sr -bn -s' --tool 'md=rumdl fmt' --exclude 'agents/skills/**/*.ts' --exclude 'archives/**'"
-
 ["fmt:check"]
 description = "整形チェック (CI用・非破壊): bash (shfmt) + TypeScript (bun fmt)"
 depends = ["fmt:sh:check", "fmt:ts:check"]

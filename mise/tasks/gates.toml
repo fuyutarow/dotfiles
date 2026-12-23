@@ -18,28 +18,10 @@ alias = "c"
 description = "全gate集約 (CI): fmt:check + lint + test"
 depends = ["fmt:check", "lint", "test"]
 
-# Single whole-tree, non-mutating check list used by tickets and hook:pre-commit.
-["gate:land"]
-hide = true
-description = "Whole-tree land gate: non-mutating formatting checks + lint"
-depends = ["fmt:check", "lint", "lint:changesets", "lint:no-project-names"]
-
-["gate:changed"]
-description = "Check changed files against trunk: TS format, type-aware lint, and project types (about 10 s; an empty change set passes)"
-run = "bun scripts/gate-changed.ts"
-
 # ── git hooks ────────────────────────────────────────────────────────────────────────────────
 # 規律: .githooks/<event> は `mise run hook:<event>` を呼ぶだけの薄い殻。git の各 hook で
 # 何が走るかは、この mise.toml だけ見れば分かる(一元管理)。
-# gate の hook(pre-commit / pre-push)の task は depends のみ・契約 verb のみで、run 本体を持たない —
-# 本体は verb から乖離する(2026-09-22: 旧 hook:pre-commit は run に独自 script を持ち、整形だけで
-# lint せず、1 日で lint 違反 5 件が入った。整形後の whole-file `git add` は部分 stage の hunk も
-# 巻き込んでいた)。event の hook(post-commit / post-merge)は対応する verb が無いので run を持つ。
-["hook:pre-commit"]
-hide = true
-description = "Commit gate: staged snapshot formatting plus the shared gate:land check list."
-depends = ["fmt:staged", "gate:land"]
-
+# pre-push は、人が lazygit から push するときに push:check を通す。commit は検査しない(誰にも渡らない)。event の hook(post-commit / post-merge)は対応する verb が無いので run を持つ。
 # 配線は tracked な core.hooksPath = .githooks(`git config core.hooksPath .githooks`)。
 ["hook:post-commit"]
 hide = true

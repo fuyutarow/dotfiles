@@ -5,7 +5,6 @@ alias = "l"
 description = "Lint the repo: Markdown + shell/zsh + Bun script contract + TS (bun lint + bun check) + skills index"
 depends = [
   "lint:md",
-  "lint:tool-changesets",
   "lint:sh",
   "lint:bash",
   "lint:zsh",
@@ -35,11 +34,6 @@ depends = [
 hide = true
 description = "Reject private deny-listed words in tracked file contents and paths; absent private list is unconfigured"
 run = "bun scripts/lint-no-project-names.ts"
-
-["lint:tool-changesets"]
-hide = true
-description = "Reject worker-edited tool versions/changelogs and invalid workspace changesets"
-run = "bun scripts/lint-tool-changesets.ts"
 
 ["lint:hook-slug"]
 hide = true

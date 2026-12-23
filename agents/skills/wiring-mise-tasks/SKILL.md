@@ -102,13 +102,12 @@ jj runs no git hooks, so these provide the commit gate, post-merge step, and gua
 
 | Token | Tier | Meaning |
 |---|---|---|
-| `commit` | HARD in a jj repo | validate named paths, snapshot `@`, run `hook:pre-commit` with the J1 interface below, `jj commit` exactly those paths, move the bookmark (`--bookmark`, else `BOOKMARK`, default `alpha`) to `@-`, `--push` pushes and checks the remote; then the `post-commit` shim. No Git binary or index is needed to commit. The consumer owns a copied `tools/jj-commit.ts`. |
+| `commit` | HARD in a jj repo | record exactly the named files, both names of a rename, on this workspace's line of work; move no bookmark, check nothing. `.` only in a workspace with one writer. dotfiles: `scripts/commit.ts` |
 | `pull` | HARD in a jj repo | `jj git fetch`, then `jj rebase -b @ -d 'trunk()'`; a repo with `hook:post-merge` runs it last |
-| `push` | HARD in a jj repo | show `alpha@origin..alpha`, refuse divergence or conflicts, then `jj git push -b alpha`; `--dry-run` prints the list without pushing. The consumer owns a copied `tools/jj-push.ts`. |
+| `push` | HARD in a jj repo | rebase this workspace's commits on the newest `alpha@origin`, apply pending releases, run `push:check` in a checkout that holds only the tree that leaves, then move alpha and push in one step; up to three times when someone came first. Refuse a conflict (taking the rebase back) and another session's unpushed commits (naming them). dotfiles: `scripts/push.ts` |
 
-Dotfiles landing: `mise run land -- <workspace>... -m '<message>' [--dry-run]` rebases each workspace on alpha, refuses a conflict or a path that is also changed in this checkout or in another named workspace, applies pending tool releases, and runs `mise run commit --push` on the paths, so the checks are those of `commit`. A refused commit leaves the checkout as it was. Accept the run first (`agx worker judge`) and remove the workspace after (`agx ws rm`). Deployment is separate: `mise run deploy`.
-
-In an agx-created workspace, `mise run commit` requires an explicit target via `--bookmark <name>` or `BOOKMARK`. It refuses targets that name the trunk (`alpha`, `main`, `trunk`, or a bookmark attached to the repository's configured `trunk()` revision), directing those changes through `mise run land`; non-trunk bookmarks such as `diag/x` and `mod/x` remain publishable by workers. Outside agx workspaces, the default remains `alpha`.
+A worker's result leaves from its own workspace: read it, `agx worker judge <run> accept`, then in that workspace
+`mise run commit -- -m '<message>' -- .` and `mise run push`, and `agx ws rm <slug>`. Deployment is separate.
 Defaults live in `scripts/config-registry.ts` (`LAND_HOSTS`); deployment runs pull then deps per host only after push succeeds, and dry-run previews in disposable copies without changing the original checkouts.
 
 - **Resolution** = the token is a LOCAL task name or alias (`mise tasks ls --json`, source under
@@ -127,10 +126,13 @@ Defaults live in `scripts/config-registry.ts` (`LAND_HOSTS`); deployment runs pu
   a verb waives its standard alias (one decision per family). Silent absence is the failure mode;
   a waiver is a recorded decision.
 
-## J1 pre-commit interface — repository-owned copies
+## J1 pre-commit interface — the earlier form
+
+Repositories that still run `scripts/jj-commit.ts` of this skill check at the commit, through this interface. A repository that
+adopts the guarantees above drops it: a commit reaches nobody, and `push:check` reads the whole tree that leaves.
 
 Invoke `mise run commit -- -m '<message>' [--push] -- <repo-relative-path>...`.
-The wrapper snapshots the working copy before running `mise run hook:pre-commit`.
+The wrapper snapshots the working copy before running the task `hook:pre-commit`.
 The hook receives:
 
 | Variable | Value |

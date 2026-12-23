@@ -1,7 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname } from "node:path";
-import { applyToolChangesets } from "#root/land-changesets.ts";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { changesetDiagnostic, parseChangeset } from "#root/changeset.ts";
@@ -80,7 +77,7 @@ export function toolChangesetProblems(
     if (changelogMatch !== null) {
       add(
         changelogMatch[1] ?? "",
-        `${path}: CHANGELOG.md is written by land, not by the worker`,
+        `${path}: CHANGELOG.md is written by push, from the changesets`,
       );
       continue;
     }
@@ -197,14 +194,6 @@ export async function lintToolChangesets(
   const currentFiles = new Map<string, string>();
   for (const path of currentPaths)
     currentFiles.set(path, await readFile(join(root, path), "utf8"));
-  const contextPath = join(root, ".jj", "land-release.json");
-  if (await Bun.file(contextPath).exists()) {
-    const context = jsonOf(LandReleaseContext).safeParse(
-      await readFile(contextPath, "utf8"),
-    );
-    if (!context.success || context.data.base !== base) return undefined;
-    return releaseProblems(root, context.data, baseFiles, currentFiles);
-  }
   return problemsForMaps(baseFiles, currentFiles);
 }
 
@@ -252,25 +241,6 @@ async function revisionToolFiles(
   return baseFiles;
 }
 
-const LandReleaseContext = z.strictObject({
-  base: z.string().regex(/^[0-9a-f]{40,64}$/u),
-  candidate: z.string().regex(/^[0-9a-f]{40,64}$/u),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u),
-});
-
-/** A locator for immutable inputs, never an exemption from validation. */
-export async function recordLandReleaseCandidate(
-  root: string,
-  base: string,
-  candidate: string,
-  date: string,
-): Promise<void> {
-  await writeFile(
-    join(root, ".jj", "land-release.json"),
-    JSON.stringify({ base, candidate, date }),
-  );
-}
-
 function problemsForMaps(
   base: ReadonlyMap<string, string>,
   current: ReadonlyMap<string, string>,
@@ -279,72 +249,4 @@ function problemsForMaps(
     base: (path) => base.get(path),
     current: (path) => current.get(path),
   });
-}
-
-async function releaseProblems(
-  root: string,
-  context: z.infer<typeof LandReleaseContext>,
-  base: ReadonlyMap<string, string>,
-  current: ReadonlyMap<string, string>,
-): Promise<string[] | undefined> {
-  // The candidate must descend from this workspace's actual fork point.
-  const descendant = await jjText(root, [
-    "--ignore-working-copy",
-    "log",
-    "--no-graph",
-    "-r",
-    context.base + "::" + context.candidate,
-    "-T",
-    "commit_id",
-  ]);
-  if (descendant === undefined || !descendant.includes(context.candidate))
-    return undefined;
-  const candidate = await revisionToolFiles(root, context.candidate);
-  if (candidate === undefined) return undefined;
-  const workerProblems = problemsForMaps(base, candidate);
-  if (workerProblems.length > 0) return workerProblems;
-  const replay = await mkdtemp(join(tmpdir(), "versionguard-release-"));
-  const checked = await Result.tryPromise({
-    try: async () => {
-      for (const [path, content] of candidate) {
-        await mkdir(dirname(join(replay, path)), { recursive: true });
-        await writeFile(join(replay, path), content);
-      }
-      const applied = await applyToolChangesets(replay, context.date);
-      if (applied.isErr()) return [applied.error.message];
-      const expected = new Map(candidate);
-      for (const path of applied.value.consumedChangesets)
-        expected.delete(path);
-      for (const path of applied.value.releaseFiles)
-        expected.set(path, await readFile(join(replay, path), "utf8"));
-      return toolDiffEntries(expected, current).map(
-        ({ path }) =>
-          path +
-          ": differs from the release reproduced from land's pre-release candidate",
-      );
-    },
-    catch: (e: unknown) => e,
-  });
-  await rm(replay, { recursive: true, force: true });
-  return checked.isOk() ? checked.value : undefined;
-}
-
-const root = import.meta.dir.replace(/\/scripts$/u, "");
-if (import.meta.main) {
-  const result = await Result.tryPromise({
-    try: () => lintToolChangesets(root),
-    catch: (e: unknown) => e,
-  });
-  const problems = result.isOk() ? result.value : undefined;
-  if (problems === undefined) {
-    process.stderr.write(
-      "tool changesets: FATAL: could not compare workspace tool files with the unique fork point of @ and alpha\n",
-    );
-    process.exitCode = 2;
-  } else if (problems.length === 0) {
-    process.stdout.write("tool changesets: PASS\n");
-  } else {
-    process.stderr.write(`tool changesets: FAIL\n${problems.join("\n")}\n`);
-    process.exitCode = 1;
-  }
 }

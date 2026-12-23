@@ -2,7 +2,7 @@
 // (tools/<name>/tool.toml) is compared with that declaration; the tools that did not opt in are
 // counted against a ratchet. Contract: tools/README.md.
 //
-// Consumer: gate:land through `lint`. Output: one line per finding. Exit 0 clean, 1 findings,
+// Consumer: push:check through `lint`. Output: one line per finding. Exit 0 clean, 1 findings,
 // 2 the check itself could not run.
 //
 // Checked, per declared tool:

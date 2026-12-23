@@ -1,12 +1,9 @@
-import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { applyToolChangesets } from "#root/land-changesets.ts";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   lintToolChangesets,
-  recordLandReleaseCandidate,
   toolDiffEntries,
   toolChangesetProblems,
   type ToolDiffEntry,
@@ -89,7 +86,7 @@ test("alpha releases after the fork do not count as worker edits", async () => {
     `${originalChangelog}\n- Hand edit\n`,
   );
   expect((await lintToolChangesets(worker))?.join("\n")).toContain(
-    "CHANGELOG.md is written by land",
+    "CHANGELOG.md is written by push",
   );
 }, 30_000);
 
@@ -150,7 +147,7 @@ test("a hand-edited changelog fails and points to a changeset", () => {
     [changelogPath]: "# Changelog\n",
   });
 
-  expect(problems.join("\n")).toContain("CHANGELOG.md is written by land");
+  expect(problems.join("\n")).toContain("CHANGELOG.md is written by push");
   expect(problems.join("\n")).toContain("mise run changeset -- agx patch");
 });
 
@@ -208,19 +205,6 @@ test("the alpha-to-workspace fixture diff identifies adds, edits, and deletes", 
   ]);
 });
 
-test("the old release environment flag cannot skip the guard", async () => {
-  const result = await runProcess(["bun", "scripts/lint-tool-changesets.ts"], {
-    cwd: `${import.meta.dir}/../..`,
-    env: { ...process.env, LAND_RELEASE_COMMIT: "1" },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-  expect([0, 1, 2]).toContain(result.exitCode);
-  expect(result.stdout + result.stderr).toContain("tool changesets:");
-});
-
 async function runProcess(
   argv: string[],
   options: {
@@ -270,97 +254,3 @@ test("missing alpha fails closed instead of passing", async () => {
   await jj(root, ["git", "init", "--colocate", "."]);
   expect(await lintToolChangesets(root)).toBeUndefined();
 });
-
-test("repo guidance delegates tool release outputs to land", async () => {
-  const [readme, skill] = await Promise.all([
-    readFile(join(REPO_ROOT, "README.md"), "utf8"),
-    readFile(
-      join(REPO_ROOT, "agents/skills/writing-bun-scripts/SKILL.md"),
-      "utf8",
-    ),
-  ]);
-  expect(readme).toContain(
-    'mise run changeset -- <tool> <patch|minor|major> "<entry>"',
-  );
-  expect(readme).toContain("Tickets do not edit");
-  expect(readme).toContain("At land,");
-  expect(skill).toContain(
-    "Repo tool release intent belongs to the changeset task in the repository instructions.",
-  );
-});
-
-async function releaseFixture(workerChangelog = false) {
-  const root = await mkdtemp(join(tmpdir(), "versionguard-release-sequence-"));
-  temporary.push(root);
-  await jj(root, ["git", "init", "--colocate", "."]);
-  await mkdir(join(root, "tools/agx/.changes"), { recursive: true });
-  await writeFile(join(root, packagePath), packageAt("4.7.0"));
-  await writeFile(
-    join(root, changelogPath),
-    "# Changelog\n\n- Original release\n",
-  );
-  await jj(root, ["commit", "-m", "seed release inputs"]);
-  await jj(root, ["bookmark", "set", "alpha", "-r", "@-"]);
-  const base = await jj(root, [
-    "log",
-    "--no-graph",
-    "-r",
-    "alpha",
-    "-T",
-    "commit_id",
-  ]);
-  await writeFile(join(root, changePath), validChange);
-  if (workerChangelog)
-    await writeFile(
-      join(root, changelogPath),
-      "# Changelog\n\n- Worker edit\n",
-    );
-  const candidate = await jj(root, [
-    "log",
-    "--no-graph",
-    "-r",
-    "@",
-    "-T",
-    "commit_id",
-  ]);
-  return { root, base, candidate, date: "2026-10-17" };
-}
-
-test("release followed by the commit gate accepts only reproducible land outputs", async () => {
-  const { root, base, candidate, date } = await releaseFixture();
-  const released = await applyToolChangesets(root, date);
-  expect(released.isOk()).toBe(true);
-  expect((await lintToolChangesets(root))?.join("\n")).toContain(
-    "CHANGELOG.md is written by land",
-  );
-  await recordLandReleaseCandidate(root, base, candidate, date);
-  // The commit wrapper snapshots the released tree before invoking its gates.
-  await jj(root, ["status"]);
-  expect(await lintToolChangesets(root)).toEqual([]);
-  expect(await readFile(join(root, packagePath), "utf8")).toContain(
-    '"version": "4.7.1"',
-  );
-  await writeFile(
-    join(root, changelogPath),
-    "# Changelog\n\n- Tampered after release\n",
-  );
-  expect((await lintToolChangesets(root))?.join("\n")).toContain(
-    "differs from the release reproduced",
-  );
-}, 30_000);
-
-test("a worker changelog edit still fails after release even with a candidate record", async () => {
-  const { root, base, candidate, date } = await releaseFixture(true);
-  await recordLandReleaseCandidate(root, base, candidate, date);
-  expect((await applyToolChangesets(root, date)).isOk()).toBe(true);
-  await jj(root, ["status"]);
-  expect((await lintToolChangesets(root))?.join("\n")).toContain(
-    "CHANGELOG.md is written by land",
-  );
-}, 30_000);
-
-test("a forged release record cannot change the fork point", async () => {
-  const { root, candidate, date } = await releaseFixture();
-  await recordLandReleaseCandidate(root, candidate, candidate, date);
-  expect(await lintToolChangesets(root)).toBeUndefined();
-}, 30_000);

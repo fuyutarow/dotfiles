@@ -219,7 +219,7 @@ file with a descriptive slug, never a version number. `lint:tool-changesets` rej
 to tool versions and changelogs against the workspace fork point with alpha. Run `mise run changeset -- <tool> <patch|minor|major> "<entry>"`; do not hand-write the file. Tickets do not edit
 `package.json` versions or `CHANGELOG.md`. At land, `scripts/land.ts` applies the highest pending
 bump per tool, prepends all entries under one new SemVer heading, and removes the changeset files
-in the same landed commit. `gate:land` and land validate the file through the same zod schema.
+in the same commit. `push` validates it, writes the version and changelog, and publishes them as a commit of their own.
 Landing with no changesets leaves tool versions and changelogs alone.
 
 On Linux, `mise run link:dots` also links and enables `gpu-sampler.timer`. It starts
@@ -426,7 +426,7 @@ herdr --remote <alias>
 
 All repo tasks are defined in `mise/tasks/<domain>.toml` (single task runner — no justfile here):
 
-verify should include `mise run gate:land` for a change that will land in dotfiles.
+verify should include `mise run push:check` for a change to dotfiles.
 
 ```bash
 mise tasks            # list the tasks a person types; parts (fmt:ts, lint:*, test:*) are hidden but still run by name and as dependencies

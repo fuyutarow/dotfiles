@@ -1,0 +1,8 @@
+#!/bin/sh
+# shim: hook-entry
+# A person pushing from lazygit passes the same checks as `mise run push` (jj runs no Git hooks).
+command -v mise > /dev/null 2>&1 || {
+  echo "pre-push: mise not on PATH; nothing was checked, so nothing is pushed" >&2
+  exit 1
+}
+exec mise run push:check

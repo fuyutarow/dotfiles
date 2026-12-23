@@ -140,7 +140,7 @@ their executable details.
 ## Publication, safety and verification
 
 - Agents do not run Git in this colocated jj repo. Record
-  through `mise run commit -- -m "<msg>" [--push] -- <path>...` and sync through
+  through `mise run commit -- -m "<msg>" -- <path>...`, publish through `mise run push`, and sync through
   `mise run pull`. These tasks supply checks/hooks jj itself does not run. The default
   bookmark is `alpha`; mise tasks may call Git internally. Human lazygit remains supported.
 - Shared jj policy belongs in `config/jj/config.toml`; repo-specific overrides use
@@ -153,5 +153,5 @@ their executable details.
 - Use the narrowest relevant declared verification and report the exact command/result.
   `mise run doctor` compares deployment with declarations; do not deploy or repair runtime
   merely to inspect it. Consult `mise/tasks/` for applicable checks. Include
-  `mise run gate:land` when preparing a change for landing, subject to the worker brief's
+  `mise run push:check` when preparing a change, subject to the worker brief's
   permitted verification scope. Do not broaden a documentation-only task into runtime work.

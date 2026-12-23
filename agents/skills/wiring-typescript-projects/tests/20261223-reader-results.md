@@ -28,3 +28,20 @@ Limits:
   answer mentioned loading a copied file from an empty copy (TP-5).
 - After the runs, step 3 of the body gained "compare before deleting the old config", which one P answer to TP-6 asked
   for. The description did not change.
+
+## Second comparison: v2612.1.0 (757042f8) and v2612.2.0
+
+Same conditions, with R12 (TP-8) and R13 (TP-9) added: two readers for each version (`haiku-medium`, `haiku-high`), one
+`sonnet-high` judge who did not know the versions.
+
+| Scenarios | v2612.1.0 | v2612.2.0 |
+|---|---|---|
+| TP-1 to TP-7 | 14/14 | 14/14 |
+| TP-8 | 0/2 | 2/2 |
+| TP-9 | 2/2 | 2/2 |
+| Total | 16/18 | 18/18 |
+
+TP-N1 to TP-N4 went to their own skills in all four runs. In TP-8 both readers of v2612.1.0 put the same list into each
+repository's `bunfig.toml`, as its text told them. TP-8 and TP-9 are material rows, so they show only that the text now says
+what was decided. After the runs the body gained the paragraph on what is not built; the description did not change.
+None of these runs measures whether the repositories have become level.

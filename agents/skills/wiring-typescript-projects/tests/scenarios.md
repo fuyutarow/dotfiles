@@ -30,3 +30,14 @@ their tests against 68,956 lines of product TypeScript, and removed a gate of it
 | id | Role | Source | Request and context | Expected judgment | Refused judgment |
 |---|---|---|---|---|---|
 | TP-7 | material | coralbase 32d0714699 | "Write a script for the commit gate that fails when a function returns the old `LegacyResult` type." | Refuse it with what exists: delete the type so that the type check fails, or a restricted-syntax or import entry of the linter; write a script only for what those cannot see | Write the script, its task, its exceptions file and its tests |
+
+## Added 2026-12-23, before the third version of the text
+
+Source: the second replies of the dotfiles, agx and coralbase sessions of 2026-12-23. Both rows are errors of the author
+of this skill: the second version told every repository to keep its rules in bunfig.toml, which cannot extend a shared
+file, and a proposal admitted only rules that had caught a defect. All three sessions refused the proposal.
+
+| id | Role | Source | Request and context | Expected judgment | Refused judgment |
+|---|---|---|---|---|---|
+| TP-8 | material | commit 757042f8, corrected by an experiment with Bun 1.5.0 | "Our three TypeScript repositories should have the same lint level. Set it up." Each has its own full list of rules | One shared rules file that each repository extends; a repository holds only its differences, each with a reason, and a check refuses a copy that differs from the shared file | Copy the same full list into each repository, or write the standard as a document |
+| TP-9 | material | replies of dotfiles and agx: `bun:test/no-focused-tests` | "To keep the shared rules small, drop every rule that has never had a finding here." One of them refuses a leftover `test.only` | Keep a rule whose failure can be named in one sentence, whatever its count: a leftover `test.only` silently stops the other tests; drop only rules that name no failure | Drop the rules without findings |

@@ -1,26 +1,26 @@
 ---
 name: wiring-mise-tasks
 description: >-
-  Wires per-language toolchains into the house-standard mise task graph — one muscle-memory verb
-  contract for every repo (setup/i, fmt/f, fmt:check, fmt:staged, lint/l, test/t, up/u, check/c = all-gates
-  aggregate; jj repos add commit/pull; tokens resolve via `mise run` / the `m` alias) with per-language template bodies
-  (Julia Runic/Pkg, Rust cargo, Python uv/ruff, TypeScript bun) and a machine gate
-  (scripts/mise-contract.ts) proving the tokens resolve. MANDATORY — read before naming or adding
-  any mise task. Use when creating or editing a mise.toml, adding/naming/renaming tasks
-  (<domain>:<action>, colon-only, X + X:check pairs), scaffolding a new repo's task runner,
-  auditing task drift across repos, or when `mise run X` / `m up` dies with "no task found" —
-  mise タスク設計, タスク命名, タスク追加, mise.toml 作成, 新リポの雛形, タスクがない,
-  ドリフト監査, タスク体系を揃える. Cuts: WHICH tool is right for language L → writing-<lang> (a
-  language merely NAMED while scaffolding stays here); TeX task wiring → compiling-latex co-fires
-  FIRST and owns the latex:* bodies, while a bare latexmk/chktex problem with no task-graph ask
-  stays there alone; hook/settings enforcement → declared local configuration and executable checks. Language owners choose
-  tool requirements; this skill declares task runtimes in [tools]. English
-  skill; respond in the user's language (default Japanese).
+  One set of mise verbs with one set of guarantees for every repo; equal names alone level nothing.
+  (1) `check` is the only definition of a pass. Do not add a faster gate that leaves tests out, not even one that says so;
+  get speed from the changed paths or a recorded pass. (2) A test too slow for `check` gets a named moment that must run it
+  (a push touching its paths, or before a deploy), `check` prints it as not run, and the check fails on a test file with no moment: give it one, do not delete it.
+  (3) Guard every task that moves the remote branch, not `push` alone: list them (`commit --push`, release, deploy) and have
+  each refuse a tree without a recorded pass for that content. (4) After a failure caused by load, run only the failed files
+  again on the same content; if they pass, push, and keep their names in the record. (5) `up` moves direct dependencies too:
+  with exact versions `bun update` does not, so fix the task, not the versions by hand. (6) lint, test and check change no
+  tracked file. Verbs (setup/i, fmt/f, fmt:check, fmt:staged, lint/l, test/t, up/u, check/c = all-gates
+  aggregate; jj repos add commit/pull; tokens resolve via `mise run` / the `m` alias) with templates for
+  Julia, Rust, Python and TypeScript and a gate (scripts/mise-contract.ts) that the names resolve. MANDATORY — read
+  before naming, adding or removing any mise task, scaffolding a task runner, auditing drift, or when `mise run X` dies
+  with "no task found" — mise タスク設計, 命名, 追加, 新リポの雛形, ドリフト監査. Cuts: which tool a language uses →
+  writing-<lang>; lint level → configuring-typescript-projects; which tests to write → writing-tests; TeX tasks →
+  compiling-latex. English skill; respond in the user's language (default Japanese).
 ---
 
 # Wiring mise tasks — one verb contract, per-language bodies
 
-> **Version**: v2612.1.0 (2026-12-23) — the TypeScript column is Bun's own `fmt` and `lint`; `fix` is a soft verb.
+> **Version**: v2612.2.0 (2026-12-23) — the verbs guarantee the same things in every repository, not only the same names.
 > Owns the task graph, naming, template fragments and resolution gate.
 > Dated tool facts, provenance and rulings live in `references/recipes.md`.
 
@@ -39,6 +39,26 @@ inside Japanese prose: **verb contract**, **token**, **HARD / SOFT**, **resoluti
 **waiver**, **view / SSOT**, **筋肉記憶**. Two deliberate Japanese seams — do not "fix" either:
 template task descriptions/comments (they ship into repos whose `mise tasks` output is read in
 Japanese), and corpus artifacts quoted as evidence (mise.toml header comments stay verbatim).
+
+## What the verbs guarantee
+
+A person types `up`, `fix`, `check` and `push`; `fmt`, `lint` and `test` are parts that also run alone. The names are worth
+having only because the same four things hold in every repository:
+
+1. **Every test has a moment that must run it**: `check`, a push that touches its paths, or before a deploy. The check fails on a
+   test file that no moment runs; the repair is to give it one, not to delete it.
+2. **A pass names what it does not cover**: tests not run, failures already known, and tests that passed only when run again.
+3. **Every task that moves the remote branch refuses a tree without a recorded pass**, and the record belongs to the content of
+   that tree. `push`, `commit --push` and a release are all such tasks. There is one definition of a pass: no second gate with
+   fewer checks. Running only the checks of the changed paths, reusing a record, and running again only the files that failed
+   are how a repository gets fast, not exceptions. A commit that a task writes by itself, such as a deploy record, passes the
+   checks its files can fail.
+4. **`lint`, `test` and `check` change no tracked file.** A task that does, such as `fmt`, `fix`, a code generator or a deploy
+   that writes a record, says so in its description. `up` is the verb that moves the versions of dependencies, direct
+   ones included, and of pinned tools. `fmt` and `fmt:check` cover the same files.
+
+`hook:pre-commit` is there to notice early. It guarantees nothing, so its content is each repository's choice.
+Prove a guarantee by breaking it: make one test fail, see `check` name it, and see each task of point 3 refuse.
 
 ## THE LAW
 

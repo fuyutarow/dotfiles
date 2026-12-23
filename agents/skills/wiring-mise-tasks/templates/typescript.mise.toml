@@ -37,12 +37,11 @@ alias = "t"
 description = "bun test (bun 内蔵 runner・別フレームワーク不要)"
 run = "bun test"
 
-# 素の bun update は package.json の semver 範囲内 (bun.lock 書換)。
-# 範囲を跨ぐなら --latest。事前調査は bun outdated (読み取り専用)。
+# --latest が無いと、版を固定して書いた直接の依存は上がらない。上がる物は bun outdated で先に見る (読み取り専用)。
 [tasks.up]
 alias = "u"
-description = "依存を semver 範囲内で一括更新 (bun update → bun.lock 書換)。実行後は bun lint --rules の差を見て mise run check"
-run = "bun update"
+description = "直接の依存まで一括更新 (package.json と bun.lock を書換)。実行後は bun lint --rules の差を見て mise run check"
+run = "bun update --latest"
 
 [tasks.check]
 alias = "c"

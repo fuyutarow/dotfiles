@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.17.0 — 2026-12-23
+
+- rr index --plan charges the included files whose content the last completed build did not hold, read from a manifest that build writes beside the watermark; the git diff, dirty-path list and .gitignore rules are gone, so the first plan after upgrading is one full charge. Failures are tagged errors, and a refusal ends through the exit code instead of process.exit
+
 ## 1.16.0 — 2026-12-23
 
 - A legacy watermark with an untracked settings.yml recovers the hashed file by removing up to 3 appended exclude lines until the digest matches, so an exclude-only change is charged incrementally

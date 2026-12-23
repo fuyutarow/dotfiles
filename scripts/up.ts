@@ -26,20 +26,25 @@ const say = (line: string): void => {
   process.stderr.write(`up: ${line}\n`);
 };
 
-if (Bun.which("topgrade") === null) {
-  say(
-    "topgrade is not installed (Brewfile.core: mise run linux:init, or install:tools)",
-  );
-  process.exit(1);
+async function main(): Promise<number> {
+  if (Bun.which("topgrade") === null) {
+    say(
+      "topgrade is not installed (Brewfile.core: mise run linux:init, or install:tools)",
+    );
+    return 1;
+  }
+
+  const canSudo = await sudoIsOurs();
+  const skip: readonly string[] = canSudo ? [] : ROOT_STEPS;
+  if (!canSudo)
+    say(
+      `no sudo here (${userInfo().username} is in none of ${[...SUDO_GROUPS].join("/")}), so sudo is never tried — skipping ${skip.join(", ")}`,
+    );
+
+  const r = await $`topgrade --disable containers ${skip}`.nothrow();
+  if (r.exitCode !== 0)
+    say("topgrade finished with failed steps (listed above)");
+  return r.exitCode;
 }
 
-const canSudo = await sudoIsOurs();
-const skip: readonly string[] = canSudo ? [] : ROOT_STEPS;
-if (!canSudo)
-  say(
-    `no sudo here (${userInfo().username} is in none of ${[...SUDO_GROUPS].join("/")}), so sudo is never tried — skipping ${skip.join(", ")}`,
-  );
-
-const r = await $`topgrade --disable containers ${skip}`.nothrow();
-if (r.exitCode !== 0) say("topgrade finished with failed steps (listed above)");
-process.exitCode = r.exitCode;
+process.exitCode = await main();

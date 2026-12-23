@@ -484,9 +484,11 @@ export function replaceEmbeddingModel(
   newModel: string,
 ): Result<string, EmbeddingModelNotReplaced> {
   let inEmbeddingBlock = false;
-  let replaced = false;
+  // A holder object: the map callback sets it, and TypeScript narrows a bare `let` that is only
+  // assigned inside a callback to its initial `false`.
+  const edit = { replaced: false };
   const out = yamlText.split("\n").map((line) => {
-    if (replaced) return line;
+    if (edit.replaced) return line;
     const topKey = isTopLevelKeyLine(line);
     if (topKey !== null) {
       inEmbeddingBlock = topKey === "embedding";
@@ -495,12 +497,12 @@ export function replaceEmbeddingModel(
     if (!inEmbeddingBlock) return line;
     const modelMatch = line.match(/^(\s*model:\s*)(.*)$/u);
     if (modelMatch?.[1] !== undefined) {
-      replaced = true;
+      edit.replaced = true;
       return `${modelMatch[1]}${newModel}`;
     }
     return line;
   });
-  if (!replaced) {
+  if (!edit.replaced) {
     return Result.err(
       new EmbeddingModelNotReplaced({
         message:

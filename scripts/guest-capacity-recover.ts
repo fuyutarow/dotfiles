@@ -249,7 +249,7 @@ export async function recover(
   return outcome;
 }
 
-async function main(): Promise<void> {
+async function main(): Promise<number> {
   const parsed = cli(
     {
       name: "guest-capacity-recover.ts",
@@ -270,14 +270,14 @@ async function main(): Promise<void> {
   );
   if (parsed._.length > 0) {
     process.stderr.write(`FATAL: Unexpected argument '${parsed._[0]}'\n`);
-    process.exit(2);
+    return 2;
   }
   const guest = loadGuestDrive(parsed.flags.config);
   if (guest === null) {
     process.stderr.write(
       `FATAL: no valid [drive.guest] in ${parsed.flags.config}\n`,
     );
-    process.exit(2);
+    return 2;
   }
   const outcome = await recover(
     guest,
@@ -291,12 +291,12 @@ async function main(): Promise<void> {
     },
     parsed.flags.dryRun === true,
   );
-  if (parsed.flags.dryRun === true) return;
+  if (parsed.flags.dryRun === true) return 0;
   // A quiet drive ends the episode so the next pressure queues the unit again.
   if (outcome.level === "ok") await writeEpisode(guestRecoveryStateDir(), null);
   // Non-zero (1) when a stage failed or timed out, or the drive is still under pressure: systemd
   // records it (recover-health turns that into a signal). FATAL (2) is a controller failure.
-  process.exitCode = exitCode(outcome);
+  return exitCode(outcome);
 }
 
-if (import.meta.main) await main();
+if (import.meta.main) process.exitCode = await main();

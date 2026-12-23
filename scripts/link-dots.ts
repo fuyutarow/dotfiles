@@ -1241,9 +1241,14 @@ async function main(): Promise<Error | void> {
     if (refused !== undefined) return refused;
   }
   const triggers = await captureDeclaredTriggers(ctx);
-  if (ctx.failures?.[0] !== undefined) return ctx.failures[0];
+  // Each check reads ctx.failures again: a step can add a failure, and TypeScript keeps a
+  // narrowing of a property across no call, so the second read goes through a function.
+  const firstFailure = (): Error | undefined => ctx.failures?.[0];
+  const beforeLink = firstFailure();
+  if (beforeLink !== undefined) return beforeLink;
   await linkAll(ctx, await sshVersion());
-  if (ctx.failures?.[0] !== undefined) return ctx.failures[0];
+  const afterLink = firstFailure();
+  if (afterLink !== undefined) return afterLink;
   if (ctx.mode === "check") {
     say(`check: ${ctx.drift.length} drift(s)`);
     process.exitCode = ctx.drift.length > 0 ? 1 : 0;

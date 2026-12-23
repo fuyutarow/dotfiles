@@ -14,12 +14,17 @@ import { homedir } from "node:os";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { cli } from "cleye";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { LINKS, type When } from "#root/config-registry.ts";
 
 type Os = "mac" | "wsl" | "linux";
 type Roots = { repo: string; home: string; os: Os };
+
+// A declaration or config file this check cannot read. `message` is printed after "FATAL: ".
+class LiveRefsFatal extends TaggedError("LiveRefsFatal")<{
+  message: string;
+}> {}
 
 const REPAIR =
   "restore the file or remove the reference in the same commit; after landing declarations, run `mise run deps && mise run link:dots` to refresh deployed files";
@@ -222,13 +227,14 @@ function referenceLine(source: string | undefined, value: string): number {
     : (source?.slice(0, offset).replaceAll(/[^\n]/gu, "").length ?? 0) + 1;
 }
 
-async function readJson(path: string): Promise<unknown> {
+async function readJson(path: string): Promise<Result<unknown, LiveRefsFatal>> {
   const parsed = jsonOf(z.unknown()).safeParse(await readFile(path, "utf8"));
-  if (parsed.success) return parsed.data;
-  process.stderr.write(
-    `FATAL: ${path}: cannot read JSON: ${parsed.error.message}\n`,
+  if (parsed.success) return Result.ok(parsed.data);
+  return Result.err(
+    new LiveRefsFatal({
+      message: `${path}: cannot read JSON: ${parsed.error.message}`,
+    }),
   );
-  return process.exit(2);
 }
 
 async function checkLinks(roots: Roots, out: string[]): Promise<void> {
@@ -276,7 +282,10 @@ async function checkLinks(roots: Roots, out: string[]): Promise<void> {
   }
 }
 
-async function checkHookRegistry(roots: Roots, out: string[]): Promise<void> {
+async function checkHookRegistry(
+  roots: Roots,
+  out: string[],
+): Promise<Result<void, LiveRefsFatal>> {
   const raw = await readFile(
     join(roots.repo, "agents/hooks/hooks.toml"),
     "utf8",
@@ -285,12 +294,12 @@ async function checkHookRegistry(roots: Roots, out: string[]): Promise<void> {
     try: () => Bun.TOML.parse(raw),
     catch: (e: unknown) => e,
   });
-  if (decoded.isErr()) {
-    process.stderr.write(
-      `FATAL: agents/hooks/hooks.toml: cannot parse registry: ${decoded.error instanceof Error ? decoded.error.message : String(decoded.error)}\n`,
+  if (decoded.isErr())
+    return Result.err(
+      new LiveRefsFatal({
+        message: `agents/hooks/hooks.toml: cannot parse registry: ${decoded.error instanceof Error ? decoded.error.message : String(decoded.error)}`,
+      }),
     );
-    process.exit(2);
-  }
   const parsed = z
     .object({
       hook: z
@@ -303,12 +312,12 @@ async function checkHookRegistry(roots: Roots, out: string[]): Promise<void> {
         .optional(),
     })
     .safeParse(decoded.value);
-  if (!parsed.success) {
-    process.stderr.write(
-      `FATAL: agents/hooks/hooks.toml: cannot validate registry: ${parsed.error.message}\n`,
+  if (!parsed.success)
+    return Result.err(
+      new LiveRefsFatal({
+        message: `agents/hooks/hooks.toml: cannot validate registry: ${parsed.error.message}`,
+      }),
     );
-    process.exit(2);
-  }
   for (const [index, hook] of (parsed.data.hook ?? []).entries()) {
     if (typeof hook.script !== "string") continue;
     const script = join(roots.repo, "agents/hooks", hook.script);
@@ -321,9 +330,12 @@ async function checkHookRegistry(roots: Roots, out: string[]): Promise<void> {
       );
     }
   }
+  return Result.ok(undefined);
 }
 
-export async function findings(roots: Roots): Promise<string[]> {
+async function findingsResult(
+  roots: Roots,
+): Promise<Result<string[], LiveRefsFatal>> {
   const out: string[] = [];
   await checkLinks(roots, out);
 
@@ -335,11 +347,13 @@ export async function findings(roots: Roots): Promise<string[]> {
     ["deployed ~/.codex/hooks.json", join(roots.home, ".codex/hooks.json")],
   ] as const) {
     const content = await attempt(() => readFile(path, "utf8"));
-    if (content.isOk())
-      await commandsIn(await readJson(path), surface, roots, out, {
-        text: content.value,
-        offset: 0,
-      });
+    if (content.isErr()) continue;
+    const json = await readJson(path);
+    if (json.isErr()) return Result.err(json.error);
+    await commandsIn(json.value, surface, roots, out, {
+      text: content.value,
+      offset: 0,
+    });
   }
   for (const [surface, path] of [
     [
@@ -352,20 +366,25 @@ export async function findings(roots: Roots): Promise<string[]> {
     ],
   ] as const) {
     const content = await attempt(() => readFile(path, "utf8"));
-    if (content.isOk())
-      await commandsIn(await readJson(path), surface, roots, out, {
-        text: content.value,
-        offset: 0,
-      });
+    if (content.isErr()) continue;
+    const json = await readJson(path);
+    if (json.isErr()) return Result.err(json.error);
+    await commandsIn(json.value, surface, roots, out, {
+      text: content.value,
+      offset: 0,
+    });
   }
-  await checkHookRegistry(roots, out);
+  const registry = await checkHookRegistry(roots, out);
+  if (registry.isErr()) return Result.err(registry.error);
 
   const packagePath = join(roots.repo, "package.json");
   const packageText = await readFile(packagePath, "utf8");
 
+  const pkgJson = await readJson(packagePath);
+  if (pkgJson.isErr()) return Result.err(pkgJson.error);
   const parsedPkg = z
     .object({ bin: z.record(z.string(), z.unknown()).optional() })
-    .safeParse(await readJson(packagePath));
+    .safeParse(pkgJson.value);
   const pkg = parsedPkg.success ? parsedPkg.data : {};
   for (const [name, target] of Object.entries(pkg.bin ?? {})) {
     if (typeof target === "string") {
@@ -377,7 +396,11 @@ export async function findings(roots: Roots): Promise<string[]> {
       );
     }
   }
-  return out;
+  return Result.ok(out);
+}
+
+export async function findings(roots: Roots): Promise<string[]> {
+  return (await findingsResult(roots)).unwrap();
 }
 
 function systemOs(): Os | undefined {
@@ -410,9 +433,14 @@ async function main(): Promise<void> {
     process.exitCode = 2;
     return;
   }
-  const result = await findings({ home, repo, os });
-  if (result.length > 0) {
-    result.forEach((line) => {
+  const result = await findingsResult({ home, repo, os });
+  if (result.isErr()) {
+    process.stderr.write(`FATAL: ${result.error.message}\n`);
+    process.exitCode = 2;
+    return;
+  }
+  if (result.value.length > 0) {
+    result.value.forEach((line) => {
       process.stderr.write(`${line}\n`);
     });
     process.exitCode = 1;

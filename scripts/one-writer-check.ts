@@ -27,90 +27,97 @@ import {
   thirdPartySkillFiles,
 } from "#root/skills-declaration.ts";
 
-const root = process.env["DOTFILES"] ?? REPO_ROOT;
-const home = process.env["HOME"] ?? homedir();
-const violations: string[] = [];
-
-const declaration = await readDeclaration(root);
-if (declaration.isErr()) {
-  violations.push(
-    `agents/skills.thirdparty.toml: ${declaration.error.message}`,
-  );
-} else {
-  violations.push(
-    ...thirdPartySkillFiles(
-      await skillFiles(join(root, "agents/skills")),
-      declaration.value,
-    ).map(
-      ({ path, skill }) =>
-        `${path}: third-party skill "${skill}" reappeared under agents/skills`,
-    ),
-  );
-}
-
 const VendorFile = z.looseObject({
   hooks: HooksConfigSchema.optional(),
 });
 
-for (const rel of ["agents/claude/settings.json", "agents/codex/hooks.json"]) {
-  const read = await Result.tryPromise({
-    try: () => readFile(join(root, rel), "utf8"),
-    catch: (e: unknown) => e,
-  });
-  const config = read.isOk()
-    ? jsonOf(VendorFile).safeParse(read.value)
-    : undefined;
-  if (config?.success !== true) {
-    process.stderr.write(
-      `FATAL: ${rel}: ${read.isOk() ? (config?.error.message ?? "") : errorMessage(read.error)}\n`,
+async function main(): Promise<number> {
+  const root = process.env["DOTFILES"] ?? REPO_ROOT;
+  const home = process.env["HOME"] ?? homedir();
+  const violations: string[] = [];
+
+  const declaration = await readDeclaration(root);
+  if (declaration.isErr()) {
+    violations.push(
+      `agents/skills.thirdparty.toml: ${declaration.error.message}`,
     );
-    process.exit(2);
+  } else {
+    violations.push(
+      ...thirdPartySkillFiles(
+        await skillFiles(join(root, "agents/skills")),
+        declaration.value,
+      ).map(
+        ({ path, skill }) =>
+          `${path}: third-party skill "${skill}" reappeared under agents/skills`,
+      ),
+    );
   }
-  violations.push(
-    ...Object.entries(config.data.hooks ?? {}).flatMap(([event, groups]) =>
-      groups
-        .flatMap((g) => g.hooks)
-        .filter((h) => owned(h))
-        .map(
-          (h) =>
-            `${rel}: ${event} runs ${JSON.stringify(h["command"])} — agents/hooks/hooks.toml owns it; delete it here`,
-        ),
-    ),
-  );
-}
 
-const BEGIN = "<!-- roster:begin -->";
-const END = "<!-- roster:end -->";
-const md = await readFile(join(root, "agents/claude/CLAUDE.md"), "utf8");
-const b = md.indexOf(BEGIN);
-const e = md.indexOf(END);
-if (b < 0 || e < b) {
-  violations.push(
-    `agents/claude/CLAUDE.md: markers ${BEGIN} … ${END} missing — render-home.ts has nowhere to put the roster`,
-  );
-} else {
-  const inside = md
-    .slice(b + BEGIN.length, e)
-    .split("\n")
-    .filter((l) => l.trim() !== "" && !/^<!--.*-->$/u.test(l.trim()));
-  if (inside.length > 0)
+  for (const rel of [
+    "agents/claude/settings.json",
+    "agents/codex/hooks.json",
+  ]) {
+    const read = await Result.tryPromise({
+      try: () => readFile(join(root, rel), "utf8"),
+      catch: (e: unknown) => e,
+    });
+    const config = read.isOk()
+      ? jsonOf(VendorFile).safeParse(read.value)
+      : undefined;
+    if (config?.success !== true) {
+      process.stderr.write(
+        `FATAL: ${rel}: ${read.isOk() ? (config?.error.message ?? "") : errorMessage(read.error)}\n`,
+      );
+      return 2;
+    }
     violations.push(
-      `agents/claude/CLAUDE.md: ${inside.length} line(s) inside the roster block — render-home.ts projects the agx roster; leave only the markers`,
+      ...Object.entries(config.data.hooks ?? {}).flatMap(([event, groups]) =>
+        groups
+          .flatMap((g) => g.hooks)
+          .filter((h) => owned(h))
+          .map(
+            (h) =>
+              `${rel}: ${event} runs ${JSON.stringify(h["command"])} — agents/hooks/hooks.toml owns it; delete it here`,
+          ),
+      ),
     );
-}
+  }
 
-for (const rel of RENDERED.map((r) => r.dest)) {
-  const p = join(home, rel);
-  const isLink = await lstat(p)
-    .then((info) => info.isSymbolicLink())
-    .catch(() => false);
-  if (isLink)
+  const BEGIN = "<!-- roster:begin -->";
+  const END = "<!-- roster:end -->";
+  const md = await readFile(join(root, "agents/claude/CLAUDE.md"), "utf8");
+  const b = md.indexOf(BEGIN);
+  const e = md.indexOf(END);
+  if (b < 0 || e < b) {
     violations.push(
-      `~/${rel}: a symlink — render-home.ts writes this file; run mise run link:dots`,
+      `agents/claude/CLAUDE.md: markers ${BEGIN} … ${END} missing — render-home.ts has nowhere to put the roster`,
     );
+  } else {
+    const inside = md
+      .slice(b + BEGIN.length, e)
+      .split("\n")
+      .filter((l) => l.trim() !== "" && !/^<!--.*-->$/u.test(l.trim()));
+    if (inside.length > 0)
+      violations.push(
+        `agents/claude/CLAUDE.md: ${inside.length} line(s) inside the roster block — render-home.ts projects the agx roster; leave only the markers`,
+      );
+  }
+
+  for (const rel of RENDERED.map((r) => r.dest)) {
+    const p = join(home, rel);
+    const isLink = await lstat(p)
+      .then((info) => info.isSymbolicLink())
+      .catch(() => false);
+    if (isLink)
+      violations.push(
+        `~/${rel}: a symlink — render-home.ts writes this file; run mise run link:dots`,
+      );
+  }
+
+  for (const v of violations) process.stdout.write(`two writers: ${v}\n`);
+  if (violations.length === 0)
+    process.stdout.write("one writer: every checked file has exactly one\n");
+  return violations.length > 0 ? 1 : 0;
 }
 
-for (const v of violations) process.stdout.write(`two writers: ${v}\n`);
-if (violations.length === 0)
-  process.stdout.write("one writer: every checked file has exactly one\n");
-process.exitCode = violations.length > 0 ? 1 : 0;
+process.exitCode = await main();

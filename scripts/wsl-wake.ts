@@ -1,5 +1,6 @@
 import { cli } from "cleye";
 import { consola } from "consola";
+import { leave } from "@dotfiles/shared/src/leave.ts";
 import {
   managedDistrosFromConfig,
   type ManagedDistro,
@@ -247,7 +248,8 @@ if (import.meta.main) {
   );
   if (result instanceof Error) {
     consola.error(`FATAL: ${result.message}`);
-    process.exit(result instanceof UsageError ? 2 : 1);
+    await leave(result instanceof UsageError ? 2 : 1);
+  } else {
+    await leave(result);
   }
-  process.exit(result);
 }

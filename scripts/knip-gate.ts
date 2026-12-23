@@ -1,10 +1,16 @@
 // Production roots are derived from the declarations that expose files to users.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { miseTaskFiles, miseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "@dotfiles/shared/src/zod.ts";
+
+// A declaration this gate cannot read. `message` is printed after "FATAL knip gate: ".
+class KnipGateFatal extends TaggedError("KnipGateFatal")<{
+  message: string;
+}> {}
 
 const finding = z.object({
   file: z.string().min(1),
@@ -29,41 +35,57 @@ function skillReference(skill: string, reference: string): string {
   if (reference.startsWith("agents/")) return reference;
   return `${dirname(skill)}/${reference}`;
 }
-function fatal(message: string): never {
-  process.stderr.write(`FATAL knip gate: ${message}\n`);
-  return process.exit(1);
-}
-function readSchema<T>(schema: z.ZodType<T>, value: unknown): T {
+function readSchema<T>(
+  schema: z.ZodType<T>,
+  value: unknown,
+): Result<T, KnipGateFatal> {
   const result = schema.safeParse(value);
-  return result.success ? result.data : fatal(result.error.message);
+  return result.success
+    ? Result.ok(result.data)
+    : Result.err(new KnipGateFatal({ message: result.error.message }));
 }
 
-export function evaluateKnipOutput(reportText: string, exceptionText: string) {
+// The findings of one Knip issue row: its file, and one finding per named item of every other kind.
+function issueFindings(
+  issue: Record<string, unknown>,
+): Result<Finding[], KnipGateFatal> {
+  const file = readSchema(z.string().min(1), issue["file"]);
+  if (file.isErr()) return Result.err(file.error);
+  const found: Finding[] = [];
+  for (const [kind, value] of Object.entries(issue)) {
+    if (kind === "file") continue;
+    const names = readSchema(items, value);
+    if (names.isErr()) return Result.err(names.error);
+    for (const item of names.value)
+      found.push({ file: file.value, kind, name: item.name });
+  }
+  return Result.ok(found);
+}
+
+export function evaluateKnipOutput(
+  reportText: string,
+  exceptionText: string,
+): Result<{ findings: Finding[]; messages: string[] }, KnipGateFatal> {
   const parsed = report.safeParse(Bun.JSONC.parse(reportText));
   const ledger = exceptions.safeParse(Bun.TOML.parse(exceptionText));
   if (!parsed.success || !ledger.success)
-    return {
+    return Result.ok({
       findings: [],
       messages: ["FATAL invalid Knip report or exception ledger"],
-    };
+    });
   const findings: Finding[] = [];
   for (const issue of parsed.data.issues) {
-    const file = readSchema(z.string().min(1), issue["file"]);
-    const rows = Object.entries(issue).filter(([kind]) => kind !== "file");
-    findings.push(
-      ...rows.flatMap(([kind, value]) =>
-        readSchema(items, value).map((item) => ({
-          file,
-          kind,
-          name: item.name,
-        })),
-      ),
-    );
+    const issueRows = issueFindings(issue);
+    if (issueRows.isErr()) return Result.err(issueRows.error);
+    findings.push(...issueRows.value);
   }
   const found = new Set(findings.map((f) => key(f)));
   const allowed = new Set(ledger.data.exception.map((f) => key(f)));
   if (allowed.size !== ledger.data.exception.length)
-    return { findings, messages: ["FATAL duplicate Knip exceptions"] };
+    return Result.ok({
+      findings,
+      messages: ["FATAL duplicate Knip exceptions"],
+    });
   const messages = [
     ...findings
       .filter((f) => !allowed.has(key(f)))
@@ -72,7 +94,7 @@ export function evaluateKnipOutput(reportText: string, exceptionText: string) {
       .filter((f) => !found.has(key(f)))
       .map((f) => `STALE ${f.file} ${f.kind} ${f.name}`),
   ];
-  return { findings, messages };
+  return Result.ok({ findings, messages });
 }
 
 // Only operating-system supplied commands and bootstrap installers are listed here;
@@ -90,6 +112,8 @@ const osBinaries = [
   "lsattr", // Linux (lsattr: e2fsprogs)
 ];
 
+// Called as a plain list by the tests: a malformed mise.toml is a broken declaration, and
+// `unwrap` makes it fail the run loudly rather than return a partial list.
 export function declaredBinaries(
   brewfiles: string[],
   commandMap: string,
@@ -118,7 +142,7 @@ export function declaredBinaries(
   const mise = readSchema(
     z.object({ tools: z.record(z.string(), z.unknown()) }).loose(),
     Bun.TOML.parse(miseText),
-  );
+  ).unwrap();
   for (const name of Object.keys(mise.tools))
     binaries.add(name.split("/").at(-1) ?? name);
   // install-mcp.ts declares both the uv package and its configurable command.
@@ -135,7 +159,9 @@ export function declaredBinaries(
   return [...binaries].toSorted();
 }
 
-export async function roots(root: string): Promise<string[]> {
+export async function rootsResult(
+  root: string,
+): Promise<Result<string[], KnipGateFatal>> {
   const paths = new Set<string>();
   const add = async (path: string) => {
     const normalized = path.replace(/^\.\//u, "");
@@ -153,16 +179,19 @@ export async function roots(root: string): Promise<string[]> {
     z.object({ bin: z.record(z.string(), z.string()) }),
     Bun.JSONC.parse(await Bun.file(join(root, "package.json")).text()),
   );
-  for (const path of Object.values(pkg.bin)) await add(path);
+  if (pkg.isErr()) return Result.err(pkg.error);
+  for (const path of Object.values(pkg.value.bin)) await add(path);
   const lint = readSchema(
     z.object({ jsPlugins: z.array(z.object({ specifier: z.string() })) }),
     Bun.JSONC.parse(await Bun.file(join(root, ".oxlintrc.json")).text()),
   );
-  for (const plugin of lint.jsPlugins) await add(plugin.specifier);
+  if (lint.isErr()) return Result.err(lint.error);
+  for (const plugin of lint.value.jsPlugins) await add(plugin.specifier);
   // Goal Kernel is a documented operator CLI even though it is not published as a package bin.
   await add("agents/goal-kernel/cli.ts");
   const tasks = await miseTasks(root);
-  if (tasks.isErr()) return fatal(tasks.error.message);
+  if (tasks.isErr())
+    return Result.err(new KnipGateFatal({ message: tasks.error.message }));
   for (const task of Object.values(tasks.value)) {
     const commands = [task.run]
       .flat()
@@ -199,16 +228,19 @@ export async function roots(root: string): Promise<string[]> {
     z.object({ hook: z.unknown(), vendor_hook: z.unknown() }),
     hooks,
   );
-  for (const row of readSchema(
+  if (hookData.isErr()) return Result.err(hookData.error);
+  const hookRows = readSchema(
     z.array(z.object({ script: z.string() })),
-    hookData.hook,
-  ))
-    await add(`agents/hooks/${row.script}`);
-  for (const row of readSchema(
+    hookData.value.hook,
+  );
+  if (hookRows.isErr()) return Result.err(hookRows.error);
+  for (const row of hookRows.value) await add(`agents/hooks/${row.script}`);
+  const vendorRows = readSchema(
     z.array(z.object({ script: z.string() })),
-    hookData.vendor_hook,
-  ))
-    await add(`agents/${row.script}`);
+    hookData.value.vendor_hook,
+  );
+  if (vendorRows.isErr()) return Result.err(vendorRows.error);
+  for (const row of vendorRows.value) await add(`agents/${row.script}`);
   for await (const skill of new Bun.Glob("agents/skills/*/SKILL.md").scan({
     cwd: root,
   })) {
@@ -304,18 +336,33 @@ export async function roots(root: string): Promise<string[]> {
     cwd: root,
   })) {
     const data = Bun.TOML.parse(await Bun.file(join(root, manifest)).text());
-    for (const row of readSchema(
+    const presetFiles = readSchema(z.object({ files: z.unknown() }), data);
+    if (presetFiles.isErr()) return Result.err(presetFiles.error);
+    const rows = readSchema(
       z.array(z.object({ source: z.string() })),
-      readSchema(z.object({ files: z.unknown() }), data).files,
-    ))
+      presetFiles.value.files,
+    );
+    if (rows.isErr()) return Result.err(rows.error);
+    for (const row of rows.value)
       await add(`${dirname(manifest)}/${row.source}`);
   }
-  return [...paths].toSorted();
+  return Result.ok([...paths].toSorted());
 }
 
-async function main() {
+// The tests call this as a plain list; a declaration that cannot be read fails loudly through `unwrap`.
+export async function roots(root: string): Promise<string[]> {
+  return (await rootsResult(root)).unwrap();
+}
+
+// The gate's one exit for a failure: the message on stderr, exit code 1.
+function failed(message: string): number {
+  process.stderr.write(`FATAL knip gate: ${message}\n`);
+  return 1;
+}
+
+async function main(): Promise<number> {
   const workspaceSchema = z.object({ entry: z.array(z.string()) }).loose();
-  const config = readSchema(
+  const parsedConfig = readSchema(
     z
       .object({
         workspaces: z.record(z.string(), workspaceSchema),
@@ -324,12 +371,14 @@ async function main() {
       .loose(),
     Bun.JSONC.parse(await Bun.file(join(REPO_ROOT, "knip.jsonc")).text()),
   );
+  if (parsedConfig.isErr()) return failed(parsedConfig.error.message);
+  const config = parsedConfig.value;
   const rootConfig = config.workspaces["."];
   const toolsConfig = config.workspaces["tools/*"];
   if (rootConfig === undefined || toolsConfig === undefined)
-    return fatal("missing workspace configuration");
+    return failed("missing workspace configuration");
   const taskFiles = await miseTaskFiles(REPO_ROOT);
-  if (taskFiles.isErr()) return fatal(taskFiles.error.message);
+  if (taskFiles.isErr()) return failed(taskFiles.error.message);
   config.ignoreBinaries = declaredBinaries(
     await Promise.all(
       ["Brewfile.core", "Brewfile.ondemand"].map((path) =>
@@ -344,10 +393,12 @@ async function main() {
     ).join("\n"),
     await Bun.file(join(REPO_ROOT, "scripts/install-mcp.ts")).text(),
   );
-  const manifest = readSchema(
+  const parsedManifest = readSchema(
     z.object({ workspaces: z.array(z.string()) }),
     Bun.JSONC.parse(await Bun.file(join(REPO_ROOT, "package.json")).text()),
   );
+  if (parsedManifest.isErr()) return failed(parsedManifest.error.message);
+  const manifest = parsedManifest.value;
   const workspaces = new Set<string>();
   for (const pattern of manifest.workspaces) {
     for await (const path of new Bun.Glob(`${pattern}/package.json`).scan({
@@ -355,7 +406,9 @@ async function main() {
     }))
       workspaces.add(dirname(path));
   }
-  const entries = await roots(REPO_ROOT);
+  const declared = await rootsResult(REPO_ROOT);
+  if (declared.isErr()) return failed(declared.error.message);
+  const entries = declared.value;
   rootConfig.entry = entries
     .filter(
       (p) =>
@@ -408,17 +461,18 @@ async function main() {
     child.exited,
   ]);
   if (exit > 1 || stdout.trim() === "")
-    return fatal(`knip exited ${exit}: ${stderr}`);
+    return failed(`knip exited ${exit}: ${stderr}`);
   const result = evaluateKnipOutput(
     stdout,
     await Bun.file(join(REPO_ROOT, "scripts/lint/knip-exceptions.toml")).text(),
   );
-  for (const line of result.messages) process.stdout.write(`${line}\n`);
-  if (result.messages.length === 0)
+  if (result.isErr()) return failed(result.error.message);
+  for (const line of result.value.messages) process.stdout.write(`${line}\n`);
+  if (result.value.messages.length === 0)
     process.stdout.write(
-      `PASS knip gate: ${result.findings.length} findings match exceptions; ${entries.length} declared roots\n`,
+      `PASS knip gate: ${result.value.findings.length} findings match exceptions; ${entries.length} declared roots\n`,
     );
-  return result.messages.length === 0 ? 0 : 1;
+  return result.value.messages.length === 0 ? 0 : 1;
 }
 if (import.meta.main)
   process.exitCode = await main().catch((error: unknown) => {

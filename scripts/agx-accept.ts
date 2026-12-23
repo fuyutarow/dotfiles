@@ -20,13 +20,6 @@ const parsed = cli(
   undefined,
 );
 
-if (parsed._.length > 1) {
-  process.stderr.write(
-    `agx-accept: unexpected positional argument '${parsed._[1] ?? ""}'\n`,
-  );
-  process.exit(2);
-}
-
 const VerifySchema = z.object({
   cmd: z.string(),
   exit: z.number(),
@@ -134,6 +127,13 @@ const printDiff = async (
 };
 
 const main = async (): Promise<void> => {
+  if (parsed._.length > 1) {
+    process.stderr.write(
+      `agx-accept: unexpected positional argument '${parsed._[1] ?? ""}'\n`,
+    );
+    process.exitCode = 2;
+    return;
+  }
   const selector = parsed._[0];
   if (selector === undefined) {
     process.stderr.write("agx-accept: SELECTOR is required\n");

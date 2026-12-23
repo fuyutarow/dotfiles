@@ -31,6 +31,7 @@ import {
 } from "node:path";
 import { cli } from "cleye";
 import { consola } from "consola";
+import { leave } from "@dotfiles/shared/src/leave.ts";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
@@ -574,14 +575,16 @@ async function recordInHouseState(
     : `could not record in-house skill state: ${writeError}`;
 }
 
+// Other lookups run beside this one (Promise.all), so a failed inspection ends the program with
+// `leave`: it delivers what was written, then exits with the same status 1.
 async function pathPresent(path: string): Promise<boolean> {
   return Promise.try(() => lstat(path)).then(
     () => true,
-    (error: unknown) => {
+    async (error: unknown): Promise<boolean> => {
       const parsed = z.object({ code: z.string() }).safeParse(error);
       if (parsed.success && parsed.data.code === "ENOENT") return false;
       fail(`FATAL: cannot inspect ${path}: ${errorText(error)}`);
-      return process.exit(1);
+      return leave(1);
     },
   );
 }

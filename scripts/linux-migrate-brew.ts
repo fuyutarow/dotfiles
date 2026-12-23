@@ -1,5 +1,6 @@
 // Consumer: owner/agent. Dry-run is read-only; failure stops before retiring any legacy links.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { $ } from "bun";
 import {
   coreCommands,
@@ -15,6 +16,11 @@ import {
   removeLegacyLinks,
 } from "#root/linux-brew.ts";
 
+// A step that refuses to go on. The reason was already printed; `exitCode` is what the caller exits with.
+class MigrationRefused extends TaggedError("MigrationRefused")<{
+  exitCode: 1 | 2;
+}> {}
+
 const say = (line: string): void => {
   process.stdout.write(`linux:migrate-brew: ${line}\n`);
 };
@@ -23,8 +29,9 @@ export async function migrateLinuxbrew(
   home: string,
   dryRun: boolean,
   relink = true,
-): Promise<void> {
-  if (!dryRun && process.platform !== "linux") process.exit(2);
+): Promise<Result<void, MigrationRefused>> {
+  if (!dryRun && process.platform !== "linux")
+    return Result.err(new MigrationRefused({ exitCode: 2 }));
   const root = REPO_ROOT;
   const prefix = brewPrefix(home);
   say(`declared prefix: ${prefix}`);
@@ -34,7 +41,7 @@ export async function migrateLinuxbrew(
   say(
     "bun/uv: Homebrew; ~/.bun/bin: agent packages and repo bins; mise installs: retained for experiments and existing jobs",
   );
-  if (dryRun) return;
+  if (dryRun) return Result.ok(undefined);
   const started = performance.now();
   await installLinuxbrew(prefix, say);
   const env = {
@@ -42,7 +49,8 @@ export async function migrateLinuxbrew(
     HOMEBREW_MAKE_JOBS: "2",
   };
   $.env(env);
-  if ((await bundleCore(prefix, root, env, say)) !== 0) process.exit(1);
+  if ((await bundleCore(prefix, root, env, say)) !== 0)
+    return Result.err(new MigrationRefused({ exitCode: 1 }));
   say(
     `Homebrew install/build elapsed: ${((performance.now() - started) / 1000).toFixed(1)} seconds`,
   );
@@ -69,7 +77,7 @@ export async function migrateLinuxbrew(
       problems.forEach((problem) => {
         say(`${mode}: FAIL ${problem}`);
       });
-      process.exit(1);
+      return Result.err(new MigrationRefused({ exitCode: 1 }));
     }
     say(
       `${mode}: all ${commands.length} core commands resolve under ${prefix}`,
@@ -91,4 +99,5 @@ export async function migrateLinuxbrew(
   say(
     "done; new shells use Homebrew. Existing processes were not signalled or restarted.",
   );
+  return Result.ok(undefined);
 }

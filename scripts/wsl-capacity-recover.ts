@@ -1374,7 +1374,8 @@ async function earlyCacheDrop(memory: HostMemory): Promise<MemoryRecovery> {
   });
 }
 
-async function main(): Promise<void> {
+async function main(): Promise<number> {
+  let exitCode = 0;
   const parsed = cli(
     {
       name: "wsl-capacity-recover.ts",
@@ -1395,28 +1396,28 @@ async function main(): Promise<void> {
   );
   if (parsed._.length > 0) {
     process.stderr.write(`FATAL: Unexpected argument '${parsed._[0]}'\n`);
-    process.exit(2);
+    return 2;
   }
   if (parsed.flags.config !== POLICY_PATH && parsed.flags.dryRun !== true) {
     process.stderr.write(
       "FATAL: --config override is permitted only with --dry-run\n",
     );
-    process.exit(2);
+    return 2;
   }
   const policyResult = loadRecoveryPolicy(parsed.flags.config);
   if (policyResult.isErr()) {
     consola.error(`FATAL: ${policyResult.error.message}`);
-    process.exit(2);
+    return 2;
   }
   const policy = policyResult.value;
   if (!process.platform.includes("linux") || !policy.path.startsWith("/mnt/")) {
     process.stderr.write("FATAL: WSL host path required\n");
-    process.exit(2);
+    return 2;
   }
   const thresholdResult = tmpfsThreshold(process.env["TMPFS_RECLAIM_PERCENT"]);
   if (thresholdResult.isErr()) {
     process.stderr.write(`FATAL: ${thresholdResult.error.message}\n`);
-    process.exit(2);
+    return 2;
   }
   const expiry = await Result.tryPromise({
     try: () =>
@@ -1433,15 +1434,15 @@ async function main(): Promise<void> {
   });
   if (expiry.isErr()) {
     process.stderr.write(`GRAVEYARD failed: ${String(expiry.error)}\n`);
-    process.exitCode = 1;
+    exitCode = 1;
   } else {
     process.stdout.write(
       `GRAVEYARD ${parsed.flags.dryRun === true ? "PLAN" : "EXPIRE"} exit=${expiry.value.code} timeout=${expiry.value.timedOut} detail=${JSON.stringify(expiry.value.output)}\n`,
     );
-    if (expiry.value.code !== 0 || expiry.value.timedOut) process.exitCode = 1;
+    if (expiry.value.code !== 0 || expiry.value.timedOut) exitCode = 1;
   }
   // A dry run previews only: no recovery verdict, tmpfs action, or cache-drop stamp.
-  if (parsed.flags.dryRun === true) return;
+  if (parsed.flags.dryRun === true) return exitCode;
   await recoverTmpfsCapacity({
     thresholdPercent: thresholdResult.value,
     measure: measureTmpfs,
@@ -1456,7 +1457,7 @@ async function main(): Promise<void> {
   const initialFree = await freeBytes(policy.path);
   if (initialFree.isErr()) {
     consola.error(`FATAL: ${initialFree.error.message}`);
-    process.exit(2);
+    return 2;
   }
   let free = initialFree.value;
   const memoryBefore = await probeHostMemory();
@@ -1492,7 +1493,7 @@ async function main(): Promise<void> {
     process.stdout.write(
       `${memoryBefore === null ? "DISK_CLEAR_MEMORY_UNKNOWN" : "CLEAR"} host_free=${gib(free)}\n`,
     );
-    return;
+    return exitCode;
   }
   await writeRecoveryVerdict(
     recoveryVerdictRecord(
@@ -1511,7 +1512,9 @@ async function main(): Promise<void> {
   const diskEmergency = free < policy.stopBytes;
   let memoryStillLow = memoryAvailableLow;
   let memoryLatest = memoryBefore;
-  let memoryStopPerformed = false;
+  // A holder object, not a bare `let`: the stop callback sets it, and TypeScript narrows a bare
+  // `let` that is only assigned inside a callback to its initial `false`.
+  const memoryStop = { performed: false };
   let recovery: MemoryRecovery | null = null;
   const decisionContext = (
     reason: CapacityDecisionContext["reason"],
@@ -1541,7 +1544,7 @@ async function main(): Promise<void> {
       stopCompute: async (result) => {
         recovery = result;
         memoryLatest = result.memoryAfter;
-        memoryStopPerformed = true;
+        memoryStop.performed = true;
         await stopCompute(
           await liveTargets(),
           decisionContext("memory-emergency"),
@@ -1592,13 +1595,12 @@ async function main(): Promise<void> {
   if (diskEmergency) {
     // Stop the known writers before a potentially slow cache walk. Once C: is at this floor,
     // spending minutes scanning while they keep writing can exhaust Windows first.
-    if (!memoryStopPerformed)
+    if (!memoryStop.performed)
       await stopCompute(await liveTargets(), decisionContext("disk-emergency"));
     const measured = await freeBytes(policy.path);
     if (measured.isErr()) {
       process.stderr.write(`FATAL: ${measured.error.message}\n`);
-      process.exitCode = 2;
-      return;
+      return 2;
     }
     free = measured.value;
   }
@@ -1606,15 +1608,14 @@ async function main(): Promise<void> {
     const reclaimed = await reclaim(policy);
     if (reclaimed.isErr()) {
       process.stderr.write(`FATAL: ${reclaimed.error.message}\n`);
-      process.exitCode = 2;
-      return;
+      return 2;
     }
     free = reclaimed.value.free;
     if (reclaimed.value.failures.length > 0) {
       process.stderr.write(
         `FAILED_STAGES ${reclaimed.value.failures.join("; ")}\n`,
       );
-      process.exitCode = 1;
+      exitCode = 1;
     }
   }
   if (!diskEmergency && free < policy.stopBytes) {
@@ -1622,8 +1623,7 @@ async function main(): Promise<void> {
     const measured = await freeBytes(policy.path);
     if (measured.isErr()) {
       process.stderr.write(`FATAL: ${measured.error.message}\n`);
-      process.exitCode = 2;
-      return;
+      return 2;
     }
     free = measured.value;
   }
@@ -1631,8 +1631,7 @@ async function main(): Promise<void> {
     const reclaimed = await emergencyBuildReclaim(policy);
     if (reclaimed.isErr()) {
       process.stderr.write(`FATAL: ${reclaimed.error.message}\n`);
-      process.exitCode = 2;
-      return;
+      return 2;
     }
     free = reclaimed.value;
   }
@@ -1642,8 +1641,7 @@ async function main(): Promise<void> {
     const measured = await freeBytes(policy.path);
     if (measured.isErr()) {
       process.stderr.write(`FATAL: ${measured.error.message}\n`);
-      process.exitCode = 2;
-      return;
+      return 2;
     }
     free = measured.value;
   }
@@ -1665,8 +1663,7 @@ async function main(): Promise<void> {
         `stop_below=${gib(policy.stopBytes)} memory_emergency=${memoryStillLow}; ` +
         `new compute must remain denied record=${recordPath}\n`,
     );
-    process.exitCode = 1;
-    return;
+    return 1;
   }
   await writeRecoveryVerdict(
     recoveryVerdictRecord(
@@ -1677,15 +1674,11 @@ async function main(): Promise<void> {
     ),
   );
   process.stdout.write(`RECOVERED host_free=${gib(free)}\n`);
+  return exitCode;
 }
 
-if (import.meta.main) {
-  const result = await Result.tryPromise({
-    try: main,
-    catch: (e: unknown) => e,
+if (import.meta.main)
+  process.exitCode = await main().catch((error: unknown) => {
+    process.stderr.write(`FATAL: ${String(error)}\n`);
+    return 2;
   });
-  if (result.isErr()) {
-    process.stderr.write(`FATAL: ${String(result.error)}\n`);
-    process.exitCode = 2;
-  }
-}

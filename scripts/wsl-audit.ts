@@ -741,11 +741,10 @@ async function main(): Promise<void> {
 
   // A leg that returned nothing is reported as a leg failure, never as healthy zeros. The whole
   // point of this script is that a half-blind reading is what produced the wrong calls before.
+  // The guest leg's timeout and non-zero exit already returned above, so only an empty reading is left.
   const dead: string[] = [];
-  if (gRan.timedOut || g.size === 0) {
-    dead.push(
-      `guest leg (${parsed.flags.guest}): ${gRan.timedOut ? `timed out after ${GUEST_MS / 1000}s` : "no parsable output"}`,
-    );
+  if (g.size === 0) {
+    dead.push(`guest leg (${parsed.flags.guest}): no parsable output`);
   }
   if (hRan.timedOut || h.size === 0) {
     dead.push(
@@ -760,7 +759,7 @@ async function main(): Promise<void> {
   const base = h.get("host_vhdx_base");
   const mnt = base === undefined ? null : toMntPath(base);
   const vhdxPath = mnt === null ? null : `${mnt}/ext4.vhdx`;
-  if (vhdxPath !== null && !(gRan.timedOut || g.size === 0)) {
+  if (vhdxPath !== null && g.size > 0) {
     const vRan = await sh(
       guestLeg,
       `f=${shellQuote(vhdxPath)}; [ -f "$f" ] && { echo "alloc=$(du -B1 -s "$f" | awk '{print $1}')"; echo "apparent=$(du -B1 -s --apparent-size "$f" | awk '{print $1}')"; }`,

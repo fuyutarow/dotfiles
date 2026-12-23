@@ -82,10 +82,15 @@ async function linkPath(
   print(`linked: ${destination} -> ${source}`);
 }
 
+// JSON.stringify returns undefined for a value with no JSON form (undefined, a function, a symbol).
+function jsonForm(value: unknown): string | undefined {
+  return JSON.stringify(value);
+}
+
 function errorText(error: unknown): string {
   return error instanceof Error
     ? error.message
-    : (JSON.stringify(error) ?? "unknown error");
+    : (jsonForm(error) ?? "unknown error");
 }
 
 async function activatePostMergeHook(

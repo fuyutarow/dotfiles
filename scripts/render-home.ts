@@ -62,12 +62,15 @@ import {
   mkdir,
   readFile,
   rename,
-  rm,
   unlink,
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import { obj } from "@dotfiles/hooks/narrow.ts";
 import { jsonText, z } from "@dotfiles/hooks/zod.ts";
 import { loadSlugs } from "@dotfiles/hooks/slugs.ts";
@@ -87,8 +90,18 @@ import {
   commandFor,
 } from "#root/hook-registry.ts";
 
+// A render that must write nothing. `lines` are printed to stderr in order; the exit code is 1.
+class RenderRefused extends TaggedError("RenderRefused")<{
+  lines: string[];
+}> {}
+
 function print(line: string): void {
   process.stdout.write(`${line}\n`);
+}
+
+function refuse(...lines: string[]): number {
+  for (const line of lines) process.stderr.write(`${line}\n`);
+  return 1;
 }
 
 const exists = (path: string): Promise<boolean> =>
@@ -97,60 +110,9 @@ const exists = (path: string): Promise<boolean> =>
     () => false,
   );
 
-let cleanupSource = async (): Promise<void> => {};
-
-function fatal(line: string, ...more: string[]): never {
-  for (const l of [line, ...more]) process.stderr.write(`${l}\n`);
-  void cleanupSource();
-  return process.exit(1);
-}
-
 const home = process.env["HOME"] ?? homedir();
 const commandTargetHome = process.env["COMMAND_TARGET_HOME"] ?? home;
 const liveDotfiles = process.env["DOTFILES"] ?? REPO_ROOT;
-const prepared = await Result.tryPromise({
-  try: () =>
-    prepareRenderSource(
-      liveDotfiles,
-      process.env["DOTFILES_RENDER_FROM_WORKING_COPY"] === "1",
-      process.env["DOTFILES_RENDER_REV"],
-    ),
-  catch: (e: unknown) => e,
-});
-if (!prepared.isOk())
-  fatal(`FATAL: render inputs: ${errorMessage(prepared.error)}`);
-if (prepared.value instanceof Error) fatal(`warn: ${prepared.value.message}`);
-const source = prepared.value;
-cleanupSource = async () => {
-  if (source.root !== liveDotfiles)
-    await rm(source.root, { recursive: true, force: true });
-};
-await using _source = { [Symbol.asyncDispose]: source.release };
-const dotfiles = source.root;
-print(`render source: ${source.description}`);
-const committedRenderer = join(dotfiles, "scripts/render-home.ts");
-if (dotfiles !== liveDotfiles && (await exists(committedRenderer))) {
-  // Execute the landed renderer too: a later clean alpha may have changed the presentation/wire.
-  // The exported tree has no jj metadata, so the child reads only these already pinned bytes.
-  const rendered = Bun.spawn([process.execPath, committedRenderer], {
-    stdout: "inherit",
-    stderr: "inherit",
-    timeout: 60_000,
-    env: {
-      ...process.env,
-      DOTFILES: dotfiles,
-      DOTFILES_RENDER_REV: undefined,
-      DOTFILES_RENDER_FROM_WORKING_COPY: "0",
-    },
-  });
-  const renderExitCode = await rendered.exited;
-  await source.release();
-  process.exit(renderExitCode);
-}
-const basePath = `${dotfiles}/agents/claude/settings.json`;
-const overlayPath =
-  process.env["CLAUDE_SETTINGS_PRIVATE"] ??
-  `${home}/.claude/settings.private.json`;
 
 async function readJson(
   path: string,
@@ -164,23 +126,31 @@ async function readJson(
   return parsed;
 }
 
-/** `config` with its `hooks` wired from the registry for `vendor`; FATAL (nothing written yet)
+/** `config` with its `hooks` wired from the registry for `vendor`; a refusal (nothing written yet)
  * when its `hooks` is not a hook config. */
 function withHooks(
   config: Record<string, unknown>,
   specs: HookSpec[],
   vendor: Vendor,
   from: string,
-): Record<string, unknown> {
+  dotfiles: string,
+): Result<Record<string, unknown>, RenderRefused> {
   const hooks = HooksConfigSchema.safeParse(config["hooks"] ?? {});
-  if (!hooks.success) {
-    fatal(
-      `FATAL: ${from}: \`hooks\` is not a hook config — ${hooks.error.message}`,
+  if (!hooks.success)
+    return Result.err(
+      new RenderRefused({
+        lines: [
+          `FATAL: ${from}: \`hooks\` is not a hook config — ${hooks.error.message}`,
+        ],
+      }),
     );
-  }
   const identities = loadSlugs(`${dotfiles}/agents/hooks/hooks.toml`);
   if (identities instanceof Error)
-    fatal(`FATAL: hook slug registry: ${identities.message}`);
+    return Result.err(
+      new RenderRefused({
+        lines: [`FATAL: hook slug registry: ${identities.message}`],
+      }),
+    );
   const wired = wire(hooks.data, specs, vendor);
   for (const hook of Object.values(wired).flatMap((groups) =>
     groups.flatMap((group) => group.hooks),
@@ -201,7 +171,7 @@ function withHooks(
       hook["command"] =
         `HOOK_SLUG=dotfiles:${identity.slug} ${command.replace(/^HOOK_SLUG=dotfiles:[\w:-]+ /u, "")}`;
   }
-  return { ...config, hooks: wired };
+  return Result.ok({ ...config, hooks: wired });
 }
 
 const json = (v: unknown): string => `${JSON.stringify(v, null, 2)}\n`;
@@ -266,7 +236,7 @@ function commandTargets(value: unknown): string[] {
 async function validateCommandTargets(
   settings: Record<string, unknown>,
   codex: Record<string, unknown>,
-): Promise<void> {
+): Promise<Result<void, RenderRefused>> {
   const statusLine = obj(settings["statusLine"]);
   const commands: string[] = [];
   if (typeof statusLine?.["command"] === "string")
@@ -285,11 +255,16 @@ async function validateCommandTargets(
     } else {
       repair = `install or restore the executable at ${missing}`;
     }
-    fatal(
-      `FATAL: command target is missing: ${JSON.stringify(command)} -> ${missing}`,
-      `  repair: ${repair}`,
+    return Result.err(
+      new RenderRefused({
+        lines: [
+          `FATAL: command target is missing: ${JSON.stringify(command)} -> ${missing}`,
+          `  repair: ${repair}`,
+        ],
+      }),
     );
   }
+  return Result.ok(undefined);
 }
 
 // Reason Network's Codex hooks are tracked with this token in place of the executable, because the
@@ -349,254 +324,321 @@ async function withReasonNetwork(
   return { ...config, hooks: Object.fromEntries(resolved) };
 }
 
-// ── inputs ───────────────────────────────────────────────────────────────────────────────────
-const baseRead = await Result.tryPromise({
-  try: () => readJson(basePath),
-  catch: (e: unknown) => e,
-});
-if (!baseRead.isOk() || baseRead.value instanceof Error) {
-  const error = baseRead.isOk() ? baseRead.value : baseRead.error;
-  fatal(
-    `FATAL: cannot read base settings ${basePath} — ${errorMessage(error)}`,
-  );
-}
-
-let overlay: Record<string, unknown> = {};
-let overlayKeys: string[] = [];
-if (await exists(overlayPath)) {
-  const overlayRead = await Result.tryPromise({
-    try: () => readJson(overlayPath),
-    catch: (e: unknown) => e,
-  });
-  // Hard failure, not a skip: a malformed overlay means the private rules (which include
-  // soft_deny entries protecting a court-of-record file) would vanish without a word.
-  if (!overlayRead.isOk() || overlayRead.value instanceof Error) {
-    const error = overlayRead.isOk() ? overlayRead.value : overlayRead.error;
-    fatal(
-      `FATAL: private overlay ${overlayPath} is not readable JSON — ${errorMessage(error)}`,
-      "  refusing to render settings that would silently drop the private rules",
-    );
-  }
-  overlay = overlayRead.value;
-  overlayKeys = Object.keys(overlay).toSorted();
-}
-
-const registry = await Result.tryPromise({
-  try: () => loadRegistry(`${dotfiles}/agents/hooks`),
-  catch: (e: unknown) => e,
-});
-if (!registry.isOk()) {
-  fatal(
-    `FATAL: cannot read ${dotfiles}/agents/hooks/hooks.toml — ${errorMessage(registry.error)}`,
-  );
-}
-if (registry.value.errors.length > 0) {
-  fatal(
-    "FATAL: agents/hooks/hooks.toml is invalid; refusing to render hook configs without its gates",
-    ...registry.value.errors.map((e) => `  invalid: ${e}`),
-  );
-}
-const { specs } = registry.value;
-
-// ── ~/.claude/settings.json ──────────────────────────────────────────────────────────────────
-const settings: Record<string, unknown> = { ...baseRead.value, ...overlay };
-// Claude Code writes these keys through its UI; retain their deployed values across renders.
-const claudeWrittenKeys = ["modelSettings"];
-const deployedSettingsPath = `${home}/.claude/settings.json`;
-if (await exists(deployedSettingsPath)) {
-  // A malformed deployed file was previously overwritten; preserve that behavior.
-  const deployed = await readJson(deployedSettingsPath);
-  if (!(deployed instanceof Error))
-    Object.assign(
-      settings,
-      Object.fromEntries(
-        claudeWrittenKeys
-          .filter((key) => Object.hasOwn(deployed, key))
-          .map((key) => [key, deployed[key]]),
+async function main(): Promise<number> {
+  const prepared = await Result.tryPromise({
+    try: () =>
+      prepareRenderSource(
+        liveDotfiles,
+        process.env["DOTFILES_RENDER_FROM_WORKING_COPY"] === "1",
+        process.env["DOTFILES_RENDER_REV"],
       ),
-    );
-}
-const marketplaces = obj(settings["extraKnownMarketplaces"]);
-if (marketplaces !== undefined && Object.hasOwn(marketplaces, "dotfiles")) {
-  const remaining = { ...marketplaces };
-  delete remaining["dotfiles"];
-  if (Object.keys(remaining).length === 0)
-    delete settings["extraKnownMarketplaces"];
-  else settings["extraKnownMarketplaces"] = remaining;
-}
-const enabledPlugins = obj(settings["enabledPlugins"]);
-if (
-  enabledPlugins !== undefined &&
-  Object.hasOwn(enabledPlugins, "dotfiles@dotfiles")
-) {
-  const remaining = { ...enabledPlugins };
-  delete remaining["dotfiles@dotfiles"];
-  if (Object.keys(remaining).length === 0) delete settings["enabledPlugins"];
-  else settings["enabledPlugins"] = remaining;
-}
-const tzPath = `${dotfiles}/config/zsh/timezone`;
-let tzNote = "";
-if (await exists(tzPath)) {
-  const zone = (await readFile(tzPath, "utf8")).trim();
-  const known = Result.try({
-    try: () => Temporal.Now.zonedDateTimeISO(zone),
     catch: (e: unknown) => e,
   });
-  if (zone === "" || zone.includes("\n") || !known.isOk()) {
-    fatal(
-      `FATAL: ${tzPath} must hold one IANA zone name, got ${JSON.stringify(zone)}`,
+  if (!prepared.isOk())
+    return refuse(`FATAL: render inputs: ${errorMessage(prepared.error)}`);
+  if (prepared.value instanceof Error)
+    return refuse(`warn: ${prepared.value.message}`);
+  const source = prepared.value;
+  // `source.release` removes the scratch copy on every return path, as the disposer below.
+  await using _source = { [Symbol.asyncDispose]: source.release };
+  const dotfiles = source.root;
+  print(`render source: ${source.description}`);
+  const committedRenderer = join(dotfiles, "scripts/render-home.ts");
+  if (dotfiles !== liveDotfiles && (await exists(committedRenderer))) {
+    // Execute the landed renderer too: a later clean alpha may have changed the presentation/wire.
+    // The exported tree has no jj metadata, so the child reads only these already pinned bytes.
+    const rendered = Bun.spawn([process.execPath, committedRenderer], {
+      stdout: "inherit",
+      stderr: "inherit",
+      timeout: 60_000,
+      env: {
+        ...process.env,
+        DOTFILES: dotfiles,
+        DOTFILES_RENDER_REV: undefined,
+        DOTFILES_RENDER_FROM_WORKING_COPY: "0",
+      },
+    });
+    return await rendered.exited;
+  }
+  const basePath = `${dotfiles}/agents/claude/settings.json`;
+  const overlayPath =
+    process.env["CLAUDE_SETTINGS_PRIVATE"] ??
+    `${home}/.claude/settings.private.json`;
+
+  // ── inputs ─────────────────────────────────────────────────────────────────────────────────
+  const baseRead = await Result.tryPromise({
+    try: () => readJson(basePath),
+    catch: (e: unknown) => e,
+  });
+  if (!baseRead.isOk() || baseRead.value instanceof Error) {
+    const error = baseRead.isOk() ? baseRead.value : baseRead.error;
+    return refuse(
+      `FATAL: cannot read base settings ${basePath} — ${errorMessage(error)}`,
     );
   }
-  const env = obj(settings["env"]) ?? {};
-  if (env["TZ"] !== undefined)
-    tzNote = ` (env.TZ kept: ${JSON.stringify(env["TZ"])})`;
-  else if (await exists(`/usr/share/zoneinfo/${zone}`)) {
-    settings["env"] = { ...env, TZ: zone };
-    tzNote = ` (env.TZ=${zone})`;
-  } else tzNote = ` (no /usr/share/zoneinfo/${zone}: env.TZ not set)`;
-}
 
-const rolePath = join(dotfiles, "config/roles/roles.toml");
-const roleInput = await Result.tryPromise({
-  try: async () => Bun.TOML.parse(await Bun.file(rolePath).text()),
-  catch: (e: unknown) => e,
-});
-const roleSchema = z.strictObject({
-  workstation: z.strictObject({
-    tokio_worker_threads: z.union([z.literal(""), z.number().int().positive()]),
-    rustc_wrapper: z.enum(["sccache", "none"]),
-  }),
-  "shared-light": z.strictObject({
-    tokio_worker_threads: z.union([z.literal(""), z.number().int().positive()]),
-    rustc_wrapper: z.enum(["sccache", "none"]),
-  }),
-});
-if (!roleInput.isOk())
-  fatal(`FATAL: cannot read ${rolePath} — ${errorMessage(roleInput.error)}`);
-const roles = roleSchema.safeParse(roleInput.value);
-if (!roles.success)
-  fatal(`FATAL: invalid ${rolePath} — ${roles.error.message}`);
-for (const host of LAND_HOSTS) {
-  if (!Object.hasOwn(roles.data, host.role))
-    fatal(`FATAL: unknown role for ${host.alias}: ${host.role}`);
-}
-const role = machineRole(home).role;
-const defaults = roles.data[role];
-const outputs: Output[] = [
-  {
-    dest: `${home}/.config/dotfiles/role.env`,
-    text: `DOTFILES_ROLE=${role}\nDOTFILES_ROLE_TOKIO_WORKER_THREADS=${defaults.tokio_worker_threads}\nDOTFILES_ROLE_RUSTC_WRAPPER=${defaults.rustc_wrapper}\n`,
-    from: `${rolePath} + LAND_HOSTS`,
-  },
-  {
-    dest: `${home}/.config/dotfiles/brew-prefix`,
-    text: `${brewPrefix(commandTargetHome)}\n`,
-    from: "scripts/config-registry.ts LAND_HOSTS + machine OS/hostname",
-  },
-  {
-    dest: `${home}/.claude/settings.json`,
-    text: json(withHooks(settings, specs, "claude", basePath)),
-    from: `${basePath}${overlayKeys.length > 0 ? ` + ${overlayPath} [${overlayKeys.join(", ")}]` : " (no private overlay)"}${tzNote}`,
-  },
-];
-if (process.platform === "linux") {
-  const directory = `${home}/.config/environment.d`;
-  if ((await lstat(directory).catch(() => null))?.isSymbolicLink() === true)
-    fatal(`FATAL: ${directory} is a symlink; refusing to render through it`);
-  const cpuProbe = await Result.tryPromise({
-    try: async () => {
-      const proc = Bun.spawn(["/usr/bin/getconf", "_NPROCESSORS_ONLN"], {
-        timeout: 5_000,
-        stdout: "pipe",
-        stderr: "ignore",
-      });
-      const [output, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        proc.exited,
-      ]);
-      return code === 0 ? output.trim() : "";
+  let overlay: Record<string, unknown> = {};
+  let overlayKeys: string[] = [];
+  if (await exists(overlayPath)) {
+    const overlayRead = await Result.tryPromise({
+      try: () => readJson(overlayPath),
+      catch: (e: unknown) => e,
+    });
+    // Hard failure, not a skip: a malformed overlay means the private rules (which include
+    // soft_deny entries protecting a court-of-record file) would vanish without a word.
+    if (!overlayRead.isOk() || overlayRead.value instanceof Error) {
+      const error = overlayRead.isOk() ? overlayRead.value : overlayRead.error;
+      return refuse(
+        `FATAL: private overlay ${overlayPath} is not readable JSON — ${errorMessage(error)}`,
+        "  refusing to render settings that would silently drop the private rules",
+      );
+    }
+    overlay = overlayRead.value;
+    overlayKeys = Object.keys(overlay).toSorted();
+  }
+
+  const registry = await Result.tryPromise({
+    try: () => loadRegistry(`${dotfiles}/agents/hooks`),
+    catch: (e: unknown) => e,
+  });
+  if (!registry.isOk()) {
+    return refuse(
+      `FATAL: cannot read ${dotfiles}/agents/hooks/hooks.toml — ${errorMessage(registry.error)}`,
+    );
+  }
+  if (registry.value.errors.length > 0) {
+    return refuse(
+      "FATAL: agents/hooks/hooks.toml is invalid; refusing to render hook configs without its gates",
+      ...registry.value.errors.map((e) => `  invalid: ${e}`),
+    );
+  }
+  const { specs } = registry.value;
+
+  // ── ~/.claude/settings.json ────────────────────────────────────────────────────────────────
+  const settings: Record<string, unknown> = { ...baseRead.value, ...overlay };
+  // Claude Code writes these keys through its UI; retain their deployed values across renders.
+  const claudeWrittenKeys = ["modelSettings"];
+  const deployedSettingsPath = `${home}/.claude/settings.json`;
+  if (await exists(deployedSettingsPath)) {
+    // A malformed deployed file was previously overwritten; preserve that behavior.
+    const deployed = await readJson(deployedSettingsPath);
+    if (!(deployed instanceof Error))
+      Object.assign(
+        settings,
+        Object.fromEntries(
+          claudeWrittenKeys
+            .filter((key) => Object.hasOwn(deployed, key))
+            .map((key) => [key, deployed[key]]),
+        ),
+      );
+  }
+  const marketplaces = obj(settings["extraKnownMarketplaces"]);
+  if (marketplaces !== undefined && Object.hasOwn(marketplaces, "dotfiles")) {
+    const remaining = { ...marketplaces };
+    delete remaining["dotfiles"];
+    if (Object.keys(remaining).length === 0)
+      delete settings["extraKnownMarketplaces"];
+    else settings["extraKnownMarketplaces"] = remaining;
+  }
+  const enabledPlugins = obj(settings["enabledPlugins"]);
+  if (
+    enabledPlugins !== undefined &&
+    Object.hasOwn(enabledPlugins, "dotfiles@dotfiles")
+  ) {
+    const remaining = { ...enabledPlugins };
+    delete remaining["dotfiles@dotfiles"];
+    if (Object.keys(remaining).length === 0) delete settings["enabledPlugins"];
+    else settings["enabledPlugins"] = remaining;
+  }
+  const tzPath = `${dotfiles}/config/zsh/timezone`;
+  let tzNote = "";
+  if (await exists(tzPath)) {
+    const zone = (await readFile(tzPath, "utf8")).trim();
+    const known = Result.try({
+      try: () => Temporal.Now.zonedDateTimeISO(zone),
+      catch: (e: unknown) => e,
+    });
+    if (zone === "" || zone.includes("\n") || !known.isOk()) {
+      return refuse(
+        `FATAL: ${tzPath} must hold one IANA zone name, got ${JSON.stringify(zone)}`,
+      );
+    }
+    const env = obj(settings["env"]) ?? {};
+    if (env["TZ"] !== undefined)
+      tzNote = ` (env.TZ kept: ${JSON.stringify(env["TZ"])})`;
+    else if (await exists(`/usr/share/zoneinfo/${zone}`)) {
+      settings["env"] = { ...env, TZ: zone };
+      tzNote = ` (env.TZ=${zone})`;
+    } else tzNote = ` (no /usr/share/zoneinfo/${zone}: env.TZ not set)`;
+  }
+
+  const rolePath = join(dotfiles, "config/roles/roles.toml");
+  const roleInput = await Result.tryPromise({
+    try: async () => Bun.TOML.parse(await Bun.file(rolePath).text()),
+    catch: (e: unknown) => e,
+  });
+  const roleSchema = z.strictObject({
+    workstation: z.strictObject({
+      tokio_worker_threads: z.union([
+        z.literal(""),
+        z.number().int().positive(),
+      ]),
+      rustc_wrapper: z.enum(["sccache", "none"]),
+    }),
+    "shared-light": z.strictObject({
+      tokio_worker_threads: z.union([
+        z.literal(""),
+        z.number().int().positive(),
+      ]),
+      rustc_wrapper: z.enum(["sccache", "none"]),
+    }),
+  });
+  if (!roleInput.isOk())
+    return refuse(
+      `FATAL: cannot read ${rolePath} — ${errorMessage(roleInput.error)}`,
+    );
+  const roles = roleSchema.safeParse(roleInput.value);
+  if (!roles.success)
+    return refuse(`FATAL: invalid ${rolePath} — ${roles.error.message}`);
+  for (const host of LAND_HOSTS) {
+    if (!Object.hasOwn(roles.data, host.role))
+      return refuse(`FATAL: unknown role for ${host.alias}: ${host.role}`);
+  }
+  const role = machineRole(home).role;
+  const defaults = roles.data[role];
+  const claudeWired = withHooks(settings, specs, "claude", basePath, dotfiles);
+  if (claudeWired.isErr()) return refuse(...claudeWired.error.lines);
+  const outputs: Output[] = [
+    {
+      dest: `${home}/.config/dotfiles/role.env`,
+      text: `DOTFILES_ROLE=${role}\nDOTFILES_ROLE_TOKIO_WORKER_THREADS=${defaults.tokio_worker_threads}\nDOTFILES_ROLE_RUSTC_WRAPPER=${defaults.rustc_wrapper}\n`,
+      from: `${rolePath} + LAND_HOSTS`,
     },
+    {
+      dest: `${home}/.config/dotfiles/brew-prefix`,
+      text: `${brewPrefix(commandTargetHome)}\n`,
+      from: "scripts/config-registry.ts LAND_HOSTS + machine OS/hostname",
+    },
+    {
+      dest: `${home}/.claude/settings.json`,
+      text: json(claudeWired.value),
+      from: `${basePath}${overlayKeys.length > 0 ? ` + ${overlayPath} [${overlayKeys.join(", ")}]` : " (no private overlay)"}${tzNote}`,
+    },
+  ];
+  if (process.platform === "linux") {
+    const directory = `${home}/.config/environment.d`;
+    if ((await lstat(directory).catch(() => null))?.isSymbolicLink() === true)
+      return refuse(
+        `FATAL: ${directory} is a symlink; refusing to render through it`,
+      );
+    const cpuProbe = await Result.tryPromise({
+      try: async () => {
+        const proc = Bun.spawn(["/usr/bin/getconf", "_NPROCESSORS_ONLN"], {
+          timeout: 5_000,
+          stdout: "pipe",
+          stderr: "ignore",
+        });
+        const [output, code] = await Promise.all([
+          new Response(proc.stdout).text(),
+          proc.exited,
+        ]);
+        return code === 0 ? output.trim() : "";
+      },
+      catch: (e: unknown) => e,
+    });
+    // Like the shell reader, retain the role value if the CPU count is unavailable.
+    const cpuText = cpuProbe.isOk() ? cpuProbe.value : "";
+    const cpus = /^[0-9]+$/u.test(cpuText) ? Number(cpuText) : 0;
+    const threads = defaults.tokio_worker_threads;
+    const capped =
+      threads !== "" && cpus > 0 ? Math.min(threads, cpus) : threads;
+    outputs.push({
+      dest: `${directory}/60-dotfiles-role.conf`,
+      text:
+        roleSystemdEnvironment(capped) +
+        (defaults.rustc_wrapper === "sccache" ? "RUSTC_WRAPPER=sccache\n" : ""),
+      from: `${rolePath} + LAND_HOSTS`,
+    });
+  }
+
+  // ── ~/.codex/hooks.json ────────────────────────────────────────────────────────────────────
+  const codexPath = `${dotfiles}/agents/codex/hooks.json`;
+  const codex = await Result.tryPromise({
+    try: () => readJson(codexPath),
     catch: (e: unknown) => e,
   });
-  // Like the shell reader, retain the role value if the CPU count is unavailable.
-  const cpuText = cpuProbe.isOk() ? cpuProbe.value : "";
-  const cpus = /^[0-9]+$/u.test(cpuText) ? Number(cpuText) : 0;
-  const threads = defaults.tokio_worker_threads;
-  const capped = threads !== "" && cpus > 0 ? Math.min(threads, cpus) : threads;
-  outputs.push({
-    dest: `${directory}/60-dotfiles-role.conf`,
-    text:
-      roleSystemdEnvironment(capped) +
-      (defaults.rustc_wrapper === "sccache" ? "RUSTC_WRAPPER=sccache\n" : ""),
-    from: `${rolePath} + LAND_HOSTS`,
-  });
-}
-
-// ── ~/.codex/hooks.json ──────────────────────────────────────────────────────────────────────
-const codexPath = `${dotfiles}/agents/codex/hooks.json`;
-const codex = await Result.tryPromise({
-  try: () => readJson(codexPath),
-  catch: (e: unknown) => e,
-});
-if (!codex.isOk() || codex.value instanceof Error) {
-  const error = codex.isOk() ? codex.value : codex.error;
-  fatal(`FATAL: cannot read ${codexPath} — ${errorMessage(error)}`);
-}
-const codexConfig = await withReasonNetwork(codex.value);
-outputs.push({
-  dest: `${home}/.codex/hooks.json`,
-  text: json(withHooks(codexConfig, specs, "codex", codexPath)),
-  from: `${codexPath} + agents/hooks/hooks.toml`,
-});
-
-await validateCommandTargets(settings, codexConfig);
-
-// ── ~/.claude/CLAUDE.md ──────────────────────────────────────────────────────────────────────
-const mdPath = `${dotfiles}/agents/claude/CLAUDE.md`;
-const md = await Result.tryPromise({
-  try: () => readFile(mdPath, "utf8"),
-  catch: (e: unknown) => e,
-});
-if (!md.isOk())
-  fatal(`FATAL: cannot read ${mdPath} — ${errorMessage(md.error)}`);
-outputs.push({
-  dest: `${home}/.claude/CLAUDE.md`,
-  text: md.value,
-  from: mdPath,
-});
-
-// ── write ────────────────────────────────────────────────────────────────────────────────────
-// The registry (scripts/config-registry.ts RENDERED) is what doctor and lint:one-writer check; a
-// render that writes a path it does not list, or skips one it lists, is a bug caught here.
-const declared = renderedForPlatform(process.platform === "linux")
-  .map((r) => `${home}/${r.dest}`)
-  .toSorted();
-const produced = outputs.map((o) => o.dest).toSorted();
-if (!Bun.deepEquals(declared, produced)) {
-  fatal(
-    "FATAL: render-home's outputs differ from scripts/config-registry.ts RENDERED",
-    `  declared: ${declared.join(", ")}`,
-    `  produced: ${produced.join(", ")}`,
+  if (!codex.isOk() || codex.value instanceof Error) {
+    const error = codex.isOk() ? codex.value : codex.error;
+    return refuse(`FATAL: cannot read ${codexPath} — ${errorMessage(error)}`);
+  }
+  const codexConfig = await withReasonNetwork(codex.value);
+  const codexWired = withHooks(
+    codexConfig,
+    specs,
+    "codex",
+    codexPath,
+    dotfiles,
   );
-}
-for (const { dest, text, from } of outputs) {
-  // One lstat per destination: undefined = absent; a symlink is the older layout (below).
-  const st = await lstat(dest).catch(() => null);
-  // Already current → no write, no churn (this runs on every pull via the post-merge hook).
-  if (st?.isFile() === true && (await readFile(dest, "utf8")) === text) {
-    print(`current: ${dest} <- ${from}`);
-    continue;
+  if (codexWired.isErr()) return refuse(...codexWired.error.lines);
+  outputs.push({
+    dest: `${home}/.codex/hooks.json`,
+    text: json(codexWired.value),
+    from: `${codexPath} + agents/hooks/hooks.toml`,
+  });
+
+  const targets = await validateCommandTargets(settings, codexConfig);
+  if (targets.isErr()) return refuse(...targets.error.lines);
+
+  // ── ~/.claude/CLAUDE.md ────────────────────────────────────────────────────────────────────
+  const mdPath = `${dotfiles}/agents/claude/CLAUDE.md`;
+  const md = await Result.tryPromise({
+    try: () => readFile(mdPath, "utf8"),
+    catch: (e: unknown) => e,
+  });
+  if (!md.isOk())
+    return refuse(`FATAL: cannot read ${mdPath} — ${errorMessage(md.error)}`);
+  outputs.push({
+    dest: `${home}/.claude/CLAUDE.md`,
+    text: md.value,
+    from: mdPath,
+  });
+
+  // ── write ──────────────────────────────────────────────────────────────────────────────────
+  // The registry (scripts/config-registry.ts RENDERED) is what doctor and lint:one-writer check; a
+  // render that writes a path it does not list, or skips one it lists, is a bug caught here.
+  const declared = renderedForPlatform(process.platform === "linux")
+    .map((r) => `${home}/${r.dest}`)
+    .toSorted();
+  const produced = outputs.map((o) => o.dest).toSorted();
+  if (!Bun.deepEquals(declared, produced)) {
+    return refuse(
+      "FATAL: render-home's outputs differ from scripts/config-registry.ts RENDERED",
+      `  declared: ${declared.join(", ")}`,
+      `  produced: ${produced.join(", ")}`,
+    );
   }
-  await mkdir(dirname(dest), { recursive: true });
-  const tmpPath = `${dest}.rendering`;
-  await Bun.write(tmpPath, text);
-  // The older layout had a SYMLINK here pointing into the repo. rename() would replace the link
-  // itself, but unlink first so the transition is explicit and reported.
-  let replaced = "";
-  if (st?.isSymbolicLink() === true) {
-    replaced = " (replaced the old symlink into the repo)";
-    await unlink(dest);
+  for (const { dest, text, from } of outputs) {
+    // One lstat per destination: undefined = absent; a symlink is the older layout (below).
+    const st = await lstat(dest).catch(() => null);
+    // Already current → no write, no churn (this runs on every pull via the post-merge hook).
+    if (st?.isFile() === true && (await readFile(dest, "utf8")) === text) {
+      print(`current: ${dest} <- ${from}`);
+      continue;
+    }
+    await mkdir(dirname(dest), { recursive: true });
+    const tmpPath = `${dest}.rendering`;
+    await Bun.write(tmpPath, text);
+    // The older layout had a SYMLINK here pointing into the repo. rename() would replace the link
+    // itself, but unlink first so the transition is explicit and reported.
+    let replaced = "";
+    if (st?.isSymbolicLink() === true) {
+      replaced = " (replaced the old symlink into the repo)";
+      await unlink(dest);
+    }
+    await rename(tmpPath, dest);
+    print(`rendered: ${dest} <- ${from}${replaced}`);
   }
-  await rename(tmpPath, dest);
-  print(`rendered: ${dest} <- ${from}${replaced}`);
+  return 0;
 }
+
+process.exitCode = await main();

@@ -1,4 +1,5 @@
 import { cli } from "cleye";
+import { leave } from "@dotfiles/shared/src/leave.ts";
 
 // Reap ORPHANED sshd processes on the Windows host under WSL2. Consumer: human/agent running
 // `mise run wsl:reap`; output is verdict lines. READ-ONLY plan by default; --execute stops them.
@@ -283,7 +284,9 @@ if (import.meta.main) {
       return 2;
     },
   );
-  if (typeof result === "number") process.exit(result);
-  process.stderr.write(`${result.error}\n`);
-  process.exit(2);
+  if (typeof result === "number") await leave(result);
+  else {
+    process.stderr.write(`${result.error}\n`);
+    await leave(2);
+  }
 }

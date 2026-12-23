@@ -122,7 +122,7 @@ async function fixture(): Promise<{ home: string; repo: string }> {
 describe("live repo references", () => {
   test("passes when links, deployed and declared commands, hook registry, and bin targets exist", async () => {
     const { home, repo } = await fixture();
-    expect(await findings({ home, repo, os: "linux" })).toEqual([]);
+    expect(await findings({ home, repo, os: "linux" })).toStrictEqual([]);
   });
 
   test("reports a removed command target with its surface, dangling path, and repair", async () => {

@@ -34,10 +34,13 @@ test("external literal operands and globs retain project boundaries", () => {
       expect({
         command,
         decision: decide(command)?.permissionDecision,
-      }).toEqual({ command, decision: expected });
+      }).toStrictEqual({ command, decision: expected });
     }
     const command = `f=${dir}/instrument.md; wc -c $f; grep -n -e '^ANSWER' -e '^#' $f | cut -c1-200 | head -20; sed -n "$(grep -n -m1 -e 'ANSWER mixed' $f | cut -d: -f1),+14p" $f | cut -c1-400`;
-    expect({ command, decision: decide(command)?.permissionDecision }).toEqual({
+    expect({
+      command,
+      decision: decide(command)?.permissionDecision,
+    }).toStrictEqual({
       command,
       decision: expected,
     });
@@ -54,7 +57,10 @@ test("external literal operands and globs retain project boundaries", () => {
     `d=${outside}; grep -e needle $d/*.md`,
     `d=${outside}; d=$(printf %s ${project}); grep -e needle $d/file`,
   ]) {
-    expect({ command, decision: decide(command)?.permissionDecision }).toEqual({
+    expect({
+      command,
+      decision: decide(command)?.permissionDecision,
+    }).toStrictEqual({
       command,
       decision: "deny",
     });

@@ -65,7 +65,7 @@ describe("a real search through this workspace's entry in the indexed root", () 
     });
     const languages = resultLanguages(result.stdout ?? "");
     expect(languages.length).toBeGreaterThan(0);
-    expect(new Set(languages)).toEqual(new Set(["markdown"]));
+    expect(new Set(languages)).toStrictEqual(new Set(["markdown"]));
     expect(result.stdout).toContain("RESULT: PASS route=concept engine=ccc");
   });
 });

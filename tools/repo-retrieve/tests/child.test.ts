@@ -29,7 +29,7 @@ describe("runChildCaptured deadline", () => {
       5_000,
       false,
     );
-    expect(result).toEqual({
+    expect(result).toStrictEqual({
       exitCode: 0,
       stdout: "hit\n",
       stderr: "",

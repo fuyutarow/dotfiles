@@ -905,7 +905,7 @@ function searchOperands(c: ShellCommand, pipedInput = false): string[] {
   const eff = effective(c);
   if (eff === undefined) return [];
   const { name } = eff;
-  let args = eff.args;
+  const args = eff.args;
   if (name === "git") {
     return [c.cwd]; // git grep searches the worktree when no pathspec is given
   }

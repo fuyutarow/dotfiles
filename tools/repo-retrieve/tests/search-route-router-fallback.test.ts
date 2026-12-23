@@ -80,6 +80,6 @@ test("router degradation allows lexical search with context and keeps other gate
       expect({
         command,
         decision: decisionOf(run(command).stdout)?.permissionDecision,
-      }).toEqual({ command, decision: "deny" });
+      }).toStrictEqual({ command, decision: "deny" });
   }
 });

@@ -1,5 +1,5 @@
 // A read-only admission gate. The Python bridge owns enumeration; all policy is here.
-import { type RrFailure } from "#src/failures.ts";
+import type { RrFailure } from "#src/failures.ts";
 import { join, posix } from "node:path";
 import {
   errorMessage,

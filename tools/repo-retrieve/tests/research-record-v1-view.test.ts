@@ -46,7 +46,7 @@ test("verbatim text, all fields, stable bytes and untouched source", async () =>
   const first = await exportView(f);
   expect(first.isOk()).toBe(true);
   if (first.isErr()) return;
-  expect(first.value.counts).toEqual({
+  expect(first.value.counts).toStrictEqual({
     statement: 1,
     citation: 1,
     run: 1,
@@ -69,7 +69,10 @@ test("verbatim text, all fields, stable bytes and untouched source", async () =>
   if (second.isOk()) expect(second.value.unchanged).toBe(1);
   expect(await Bun.file(path).text()).toBe(bytes);
   expect(await Bun.file(join(f.dir, "MANIFEST")).text()).toBe(before);
-  expect((await readdir(f.store)).toSorted()).toEqual(["FORMAT", "fragments"]);
+  expect((await readdir(f.store)).toSorted()).toStrictEqual([
+    "FORMAT",
+    "fragments",
+  ]);
 });
 
 test("kind selection counts top-level objects, not nested input kinds", async () => {

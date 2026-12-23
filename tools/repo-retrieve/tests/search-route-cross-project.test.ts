@@ -24,7 +24,7 @@ test("recorded filters and project file producers", async () => {
       payload: { tool_name: "Bash", tool_input: { command }, cwd: project },
     });
   for (const command of commands)
-    expect({ command, decision: await decide(command) }).toEqual({
+    expect({ command, decision: await decide(command) }).toStrictEqual({
       command,
       decision: undefined,
     });
@@ -37,7 +37,7 @@ test("recorded filters and project file producers", async () => {
       expect({
         command,
         denied: (await decide(command)) !== undefined,
-      }).toEqual({
+      }).toStrictEqual({
         command,
         denied: true,
       });
@@ -86,7 +86,7 @@ test("grep over one named file is a read of that file; more files, a directory o
     `grep -n COMMON ${join(root, "schema.ts")} | head -5`,
     "grep -n COMMON schema.ts",
   ])
-    expect({ command, reason: await decide(command) }).toEqual({
+    expect({ command, reason: await decide(command) }).toStrictEqual({
       command,
       reason: undefined,
     });
@@ -96,7 +96,10 @@ test("grep over one named file is a read of that file; more files, a directory o
     `grep -rn x ${join(root, "schema.ts")}`,
     `grep -n x ${join(root, "*.ts")}`,
   ])
-    expect({ command, denied: (await decide(command)) !== undefined }).toEqual({
+    expect({
+      command,
+      denied: (await decide(command)) !== undefined,
+    }).toStrictEqual({
       command,
       denied: true,
     });

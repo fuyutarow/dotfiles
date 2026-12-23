@@ -48,7 +48,7 @@ describe("index progress waiting", () => {
       sleep: () => Promise.resolve(),
       sample: () => Promise.resolve("idle"),
     });
-    expect(result).toEqual({ exitCode: 125, origin: "ccc" });
+    expect(result).toStrictEqual({ exitCode: 125, origin: "ccc" });
   });
 
   test("a fake daemon advancing for 360 seconds does not hit the stall timeout", async () => {
@@ -70,7 +70,7 @@ describe("index progress waiting", () => {
         Promise.resolve(`Indexing in progress: ${samples} files listed`),
     });
     expect(now).toBe(360_000);
-    expect(result).toEqual({ exitCode: 0, origin: "ccc" });
+    expect(result).toStrictEqual({ exitCode: 0, origin: "ccc" });
   });
 
   test("an indexing state with no counter or output advance reaches the stall timeout", async () => {
@@ -88,7 +88,7 @@ describe("index progress waiting", () => {
       },
     );
     expect(now).toBe(3_000);
-    expect(result).toEqual({ exitCode: 124, origin: "stall" });
+    expect(result).toStrictEqual({ exitCode: 124, origin: "stall" });
   });
 });
 
@@ -493,7 +493,7 @@ test("catalog indexing follows root admission and retries a failed unchanged cat
   const calls = readFileSync(trace, "utf8").trim().split("\n");
   expect(calls).toHaveLength(4);
   expect(calls.every((call) => call.includes("/ccc-backend "))).toBe(true);
-  expect(calls.map((call) => call.endsWith(catalog))).toEqual([
+  expect(calls.map((call) => call.endsWith(catalog))).toStrictEqual([
     false,
     true,
     false,
@@ -1029,7 +1029,7 @@ describe("repo-retrieve route contract", () => {
         exists: z.boolean(),
       }),
     );
-    expect(decodedJson(rootSchema, json.stdout)).toEqual([
+    expect(decodedJson(rootSchema, json.stdout)).toStrictEqual([
       { path: primary, kind: "primary", exists: true },
       { path: worktree, kind: "worktree", exists: true },
       { path: cache, kind: "cache", exists: true },
@@ -1037,7 +1037,7 @@ describe("repo-retrieve route contract", () => {
       { path: staleWorktree, kind: "worktree", exists: false },
     ]);
     const filtered = run(primary, ["roots", "--json"], env);
-    expect(decodedJson(rootSchema, filtered.stdout)).toEqual([
+    expect(decodedJson(rootSchema, filtered.stdout)).toStrictEqual([
       { path: primary, kind: "primary", exists: true },
       { path: stale, kind: "primary", exists: false },
     ]);
@@ -1405,7 +1405,7 @@ describe("repo-retrieve route contract", () => {
         const files = [...result.stdout.matchAll(/^File: (.+):1-1 \[/gmu)].map(
           (m) => m[1],
         );
-        expect(files).toEqual(c.expected);
+        expect(files).toStrictEqual(c.expected);
         // Every call was the path-less KNN; no --path reached ccc, nothing was broadened.
         expect(result.log).not.toContain("--path");
         expect(result.log).toContain("--json");
@@ -2056,7 +2056,7 @@ describe("repo-retrieve route contract", () => {
           }),
           readFileSync(path, "utf8"),
         ),
-      ).toEqual(replacement);
+      ).toStrictEqual(replacement);
       const status = run(dir, ["index", "--status"]);
       expect(status.stdout).toContain("state=pending");
       expect(status.stdout).toContain("gap=0 reindex=not-running");
@@ -2087,7 +2087,7 @@ describe("repo-retrieve route contract", () => {
           }),
           readFileSync(path, "utf8"),
         ),
-      ).toEqual(request);
+      ).toStrictEqual(request);
       const status = run(dir, ["index", "--status"]);
       expect(status.stdout).not.toContain("state=complete");
       expect(status.stdout).toContain("reindex=not-running");
@@ -3334,7 +3334,7 @@ describe("cccSearchPath converts --path to the glob SQLite GLOB sees", () => {
     test(`${JSON.stringify(c.input)} -> ${JSON.stringify(c.emitted)}`, async () => {
       const emitted = await cccSearchPath(project, c.input);
       expect(emitted).toBe(c.emitted);
-      expect(globRows(emitted)).toEqual(c.matches);
+      expect(globRows(emitted)).toStrictEqual(c.matches);
     });
   }
 

@@ -106,7 +106,7 @@ describe.skipIf(ccc === null)(
         "rec/runs/r1.md": "x",
         "data.json": "{}",
       });
-      expect(await inScopeChanges(dir, ccc, a, b)).toEqual({
+      expect(await inScopeChanges(dir, ccc, a, b)).toStrictEqual({
         changed: 3,
         inScope: [],
       });
@@ -117,7 +117,7 @@ describe.skipIf(ccc === null)(
       const dir = project();
       const a = commit(dir, { "README.md": "a" });
       const b = commit(dir, { "notes.md": "n", "archive/x.md": "x" });
-      expect(await inScopeChanges(dir, ccc, a, b)).toEqual({
+      expect(await inScopeChanges(dir, ccc, a, b)).toStrictEqual({
         changed: 2,
         inScope: ["notes.md"],
       });
@@ -128,7 +128,7 @@ describe.skipIf(ccc === null)(
       const dir = project();
       const a = commit(dir, { "README.md": "a" });
       const b = commit(dir, { ".gitignore": "x\n" });
-      expect((await inScopeChanges(dir, ccc, a, b))?.inScope).toEqual([
+      expect((await inScopeChanges(dir, ccc, a, b))?.inScope).toStrictEqual([
         ".gitignore",
       ]);
     });
@@ -177,7 +177,7 @@ test("the installed Bun entry resolves scope checks through its uv backend", asy
   writeFileSync(entry, "#!/usr/bin/env bun\n// dotfiles:ccc-index-entry\n");
   chmodSync(entry, 0o755);
 
-  expect(await inScopeChanges(dir, entry, a, b)).toEqual({
+  expect(await inScopeChanges(dir, entry, a, b)).toStrictEqual({
     changed: 2,
     inScope: ["notes.md"],
   });

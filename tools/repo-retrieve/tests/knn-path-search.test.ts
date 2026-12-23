@@ -146,7 +146,7 @@ function expectMatchesOracle(
   expect(got.length).toBe(page.length);
   // (b) non-decreasing distance.
   const distances = got.map((r) => distanceOf(r));
-  expect(distances).toEqual(distances.toSorted((x, y) => x - y));
+  expect(distances).toStrictEqual(distances.toSorted((x, y) => x - y));
   // Every returned row is eligible.
   for (const r of got)
     expect(sqliteGlobMatches(pattern, r.filePath)).toBe(true);
@@ -162,7 +162,7 @@ function expectMatchesOracle(
       expect(returned.has(r.content)).toBe(true);
   }
   // Rows tied at the boundary are interchangeable: compare distance multisets of the page.
-  expect(got.map((r) => r.score.toFixed(12))).toEqual(
+  expect(got.map((r) => r.score.toFixed(12))).toStrictEqual(
     page.map((r) => r.score.toFixed(12)),
   );
 }
@@ -185,7 +185,7 @@ describe("P1 against the full-scan oracle", () => {
     expect(result.kind).toBe("rows");
     if (result.kind !== "rows") return;
     expectMatchesOracle(result.rows, rows, "src/**", 0, 8);
-    expect(h.knnCalls).toEqual([startingK(8)]);
+    expect(h.knnCalls).toStrictEqual([startingK(8)]);
     expect(h.fullScans).toBe(0);
   });
 
@@ -203,7 +203,7 @@ describe("P1 against the full-scan oracle", () => {
     expectMatchesOracle(result.rows, rows, "narrow/**", 0, 5);
     expect(result.rows).toHaveLength(5);
     // Doubling, each round a fresh global top-k from the start, ending at the first k >= 1505.
-    expect(h.knnCalls).toEqual([256, 512, 1024, 2048]);
+    expect(h.knnCalls).toStrictEqual([256, 512, 1024, 2048]);
     expect(h.fullScans).toBe(0);
   });
 
@@ -227,7 +227,7 @@ describe("P1 against the full-scan oracle", () => {
     const result = await adaptivePathSearch(h.plan);
     // Short at k=4096 with 5000 rows indexed: the full scan decides; it is not "absence".
     expect(result.kind).toBe("full-scan");
-    expect(h.knnCalls).toEqual([256, 512, 1024, 2048, 4096]);
+    expect(h.knnCalls).toStrictEqual([256, 512, 1024, 2048, 4096]);
     expect(h.fullScans).toBe(1);
   });
 
@@ -241,7 +241,7 @@ describe("P1 against the full-scan oracle", () => {
     if (result.kind !== "rows") return;
     expectMatchesOracle(result.rows, rows, "want/**", 0, 8);
     expect(result.rows).toHaveLength(3);
-    expect(h.knnCalls).toEqual([256]);
+    expect(h.knnCalls).toStrictEqual([256]);
     expect(h.fullScans).toBe(0);
   });
 
@@ -257,7 +257,7 @@ describe("P1 against the full-scan oracle", () => {
     if (result.kind !== "rows") return;
     expectMatchesOracle(result.rows, rows, "want/**", 0, 8);
     expect(result.rows).toHaveLength(2);
-    expect(h.knnCalls).toEqual([256, 512, 1024, 2048, 4096]);
+    expect(h.knnCalls).toStrictEqual([256, 512, 1024, 2048, 4096]);
   });
 
   test("offset: the page is the oracle's page, and k covers offset + limit", async () => {
@@ -275,7 +275,7 @@ describe("P1 against the full-scan oracle", () => {
     const h = harness(rows, "src/**", 4090, 100);
     const result = await adaptivePathSearch(h.plan);
     expect(result.kind).toBe("full-scan");
-    expect(h.knnCalls).toEqual([]);
+    expect(h.knnCalls).toStrictEqual([]);
     expect(h.fullScans).toBe(1);
     // The scan is asked for the user's own limit and offset.
     expect(
@@ -305,7 +305,7 @@ describe("P1 against the full-scan oracle", () => {
     if (result.kind !== "rows") return;
     expectMatchesOracle(result.rows, rows, "src/**", 0, 8);
     // Ties cause no extra fetch or fallback.
-    expect(h.knnCalls).toEqual([256]);
+    expect(h.knnCalls).toStrictEqual([256]);
     expect(h.fullScans).toBe(0);
   });
 
@@ -362,7 +362,7 @@ describe("P1 against the full-scan oracle", () => {
       const result = await adaptivePathSearch(h.plan);
       expect(result.kind).toBe("rows");
       if (result.kind !== "rows") return;
-      expect(result.rows.map((r) => r.filePath)).toEqual(
+      expect(result.rows.map((r) => r.filePath)).toStrictEqual(
         oracle(rows, pattern, 0, 8).page.map((r) => r.filePath),
       );
       expect(result.rows).toHaveLength(1);
@@ -377,9 +377,9 @@ describe("P1 against the full-scan oracle", () => {
     const result = await adaptivePathSearch(h.plan);
     // The match sits at rank 4401 > cap: only the full scan can find it.
     expect(result.kind).toBe("full-scan");
-    expect(paths(result.kind === "full-scan" ? result.value : "[]")).toEqual([
-      "want/x.ts",
-    ]);
+    expect(
+      paths(result.kind === "full-scan" ? result.value : "[]"),
+    ).toStrictEqual(["want/x.ts"]);
   });
 });
 
@@ -399,7 +399,7 @@ describe("one total deadline across rounds and the fallback", () => {
       return knn(k, remaining);
     };
     await adaptivePathSearch(h.plan);
-    expect(seen).toEqual([100_000, 99_900, 99_800, 99_700, 99_600]);
+    expect(seen).toStrictEqual([100_000, 99_900, 99_800, 99_700, 99_600]);
   });
 
   test("running out of time between rounds is a timeout, not a short result", async () => {
@@ -529,7 +529,7 @@ describe("the SQLite GLOB matcher equals SQLite", () => {
         ({ pattern, text }) =>
           sqliteGlobMatches(pattern, text) !== glob(pattern, text),
       );
-    expect(mismatches).toEqual([]);
+    expect(mismatches).toStrictEqual([]);
   });
 });
 
@@ -720,7 +720,7 @@ describe("rr about --path through a stub ccc", () => {
   test("a broad path is answered by path-less KNN rounds and rr's own filter", () => {
     const result = runAbout(big, ["--path", "src", "--limit", "5"]);
     expect(result.code).toBe(0);
-    expect(hits(result.stdout)).toEqual([
+    expect(hits(result.stdout)).toStrictEqual([
       "src/f0.ts",
       "src/f50.ts",
       "src/f100.ts",

@@ -146,7 +146,7 @@ async function expectOneBtmAfterRestarts(activeTab: number) {
       new Response(child.stderr).text(),
       child.exited,
     ]);
-    expect({ code, error }).toEqual({ code: 0, error: "" });
+    expect({ code, error }).toStrictEqual({ code: 0, error: "" });
     return out;
   };
   const observe = async () => {
@@ -211,7 +211,7 @@ async function expectOneBtmAfterRestarts(activeTab: number) {
     const stderr = new Response(server.stderr).text();
     const { tail, stable, timeline } = await settle(server, stderr);
     // P1: restart #N converges to exactly one btm tab with one btm agent and stays.
-    expect({ restart, tail, stable }, timeline.join("\n")).toEqual({
+    expect({ restart, tail, stable }, timeline.join("\n")).toStrictEqual({
       restart,
       tail: Array.from({ length: 3 }, () => "tabs=1 agents=1 work=1"),
       stable: 8,

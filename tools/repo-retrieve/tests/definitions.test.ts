@@ -68,7 +68,7 @@ describe("definition cards", () => {
       ],
       err: (error) => [`ERROR: ${error.message}`],
     });
-    expect(strengths).toEqual([
+    expect(strengths).toStrictEqual([
       "unranked",
       "strong",
       "likely",
@@ -123,7 +123,7 @@ describe("retrieval.toml", () => {
           jev: loaded.value.thresholds.jev,
         }
       : `ERROR: ${loaded.error.message}`;
-    expect(values).toEqual({
+    expect(values).toStrictEqual({
       recall: 40,
       pool: 25,
       priors: { public: 1, documented: 0.5, private: -1.5, test: -1.5 },
@@ -134,7 +134,7 @@ describe("retrieval.toml", () => {
     const officialEndpoint = official.isOk()
       ? official.value.jevEndpoint
       : `ERROR: ${official.error.message}`;
-    expect(officialEndpoint).toEqual({
+    expect(officialEndpoint).toStrictEqual({
       url: "https://api.typesafe.ai/v1/systemone",
       model: "jev-latest",
     });

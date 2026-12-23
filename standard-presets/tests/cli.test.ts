@@ -36,7 +36,7 @@ const level = (repo: string) =>
 test("an empty repository with the preset passes its own checks", async () => {
   const repo = await applied();
   await Bun.write(join(repo, "src/a.ts"), "export const a = 1;\n");
-  expect(await level(repo)).toEqual({ text: "", exit: 0 });
+  expect(await level(repo)).toStrictEqual({ text: "", exit: 0 });
   const lint = await run(repo, process.execPath, "lint", "--deny-warnings");
   expect(lint.exit, lint.text).toBe(0);
   const types = await run(repo, process.execPath, "check");
@@ -129,7 +129,7 @@ test("a symlink on the way is refused before anything is written", async () => {
   expect(result.text).toContain("symlink");
   expect(
     await Array.fromAsync(new Bun.Glob("**/*").scan({ cwd: outside })),
-  ).toEqual([]);
+  ).toStrictEqual([]);
   expect(await Bun.file(join(repo, "tsconfig.json")).exists()).toBe(false);
 });
 
@@ -150,7 +150,7 @@ test("every language preset is listed and can be applied", async () => {
     .trim()
     .split("\n")
     .map((line) => line.split("\t")[0]);
-  expect(names).toEqual([
+  expect(names).toStrictEqual([
     "julia",
     "latex",
     "publishing",

@@ -99,7 +99,7 @@ test("watermark and every ccc child use the declared mapping", async () => {
     if (mode === "different") {
       expect(code).toBe(2);
       expect(stderr).toContain("differently");
-      expect(calls).toEqual([]);
+      expect(calls).toStrictEqual([]);
     } else {
       expect({ code, stdout, stderr }).toMatchObject({ code: 0 });
       expect(calls.length).toBeGreaterThan(0);

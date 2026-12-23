@@ -74,7 +74,7 @@ test("alpha releases after the fork do not count as worker edits", async () => {
 
   await mkdir(join(worker, `tools/${tool}/.changes`), { recursive: true });
   await writeFile(join(worker, changePath), validChange);
-  expect(await lintToolChangesets(worker)).toEqual([]);
+  expect(await lintToolChangesets(worker)).toStrictEqual([]);
 
   await writeFile(join(worker, packagePath), packageAt("4.7.1"));
   expect((await lintToolChangesets(worker))?.join("\n")).toContain(
@@ -104,7 +104,7 @@ function lint(
 test("a correctly shaped slug changeset passes", () => {
   expect(
     lint([{ path: changePath, status: "A" }], { [changePath]: validChange }),
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 
 test("a manually changed tool version fails with the generator command", () => {
@@ -126,7 +126,7 @@ test("a new tool's first package.json is not a version change", () => {
     lint([{ path: packagePath, status: "A" }], {
       [packagePath]: packageAt("0.0.0"),
     }),
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 
 test("deleting a tool needs no release", () => {
@@ -139,7 +139,7 @@ test("deleting a tool needs no release", () => {
       {},
       { [packagePath]: packageAt("4.7.0") },
     ),
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 
 test("a hand-edited changelog fails and points to a changeset", () => {
@@ -183,7 +183,7 @@ test("unrelated manifest edits and deleted changesets pass", () => {
       },
       { [packagePath]: packageAt("4.7.0") },
     ),
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 
 test("the alpha-to-workspace fixture diff identifies adds, edits, and deletes", () => {
@@ -198,7 +198,7 @@ test("the alpha-to-workspace fixture diff identifies adds, edits, and deletes", 
         [`tools/${tool}/.changes/new-entry.md`, validChange],
       ]),
     ),
-  ).toEqual([
+  ).toStrictEqual([
     { status: "A", path: `tools/${tool}/.changes/new-entry.md` },
     { status: "D", path: `tools/${tool}/.changes/old-entry.md` },
     { status: "M", path: packagePath },
@@ -238,7 +238,7 @@ test("guard accepts the same layout variants as alpha's changeset parser", () =>
   ])
     expect(
       lint([{ path: changePath, status: "A" }], { [changePath]: content }),
-    ).toEqual([]);
+    ).toStrictEqual([]);
 });
 
 test("invalid descriptive slugs are rejected", () => {

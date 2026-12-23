@@ -192,7 +192,7 @@ describe("--lang reaches ccc search on about and absent", () => {
     expect(result.code).toBe(0);
     const [call] = queryCalls(result.calls, "search");
     expect(call).toContain("--lang markdown");
-    expect(resultLanguages(result.stdout)).toEqual(["markdown"]);
+    expect(resultLanguages(result.stdout)).toStrictEqual(["markdown"]);
   });
 
   test("absent passes --lang to every ccc search of the battery", () => {
@@ -212,7 +212,7 @@ describe("--lang reaches ccc search on about and absent", () => {
     const calls = queryCalls(result.calls, "search");
     expect(calls).toHaveLength(3);
     for (const call of calls) expect(call).toContain("--lang python");
-    expect(resultLanguages(result.stdout)).toEqual([
+    expect(resultLanguages(result.stdout)).toStrictEqual([
       "python",
       "python",
       "python",
@@ -232,7 +232,10 @@ describe("--lang reaches ccc search on about and absent", () => {
     expect(result.code).toBe(0);
     const [call] = queryCalls(result.calls, "search");
     expect(call).toContain("--lang markdown --lang python");
-    expect(resultLanguages(result.stdout)).toEqual(["markdown", "python"]);
+    expect(resultLanguages(result.stdout)).toStrictEqual([
+      "markdown",
+      "python",
+    ]);
   });
 
   test("a language name is passed to ccc unchanged, not normalised or checked", () => {
@@ -260,7 +263,7 @@ describe("--lang reaches ccc search on about and absent", () => {
     expect(calls[0]).toContain("--lang typescript");
     expect(calls[0]).toContain("--json");
     expect(calls[0]).not.toContain("--path");
-    expect(resultLanguages(result.stdout)).toEqual(["typescript"]);
+    expect(resultLanguages(result.stdout)).toStrictEqual(["typescript"]);
     expect(result.stdout).toContain("File: src/a.ts:1-1");
   });
 
@@ -323,14 +326,17 @@ describe("--lang reaches ccc search on about and absent", () => {
     // README.md is markdown but not under src/: rr's path filter removes it.
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("RESULT: NO_MATCH route=concept");
-    expect(resultLanguages(result.stdout)).toEqual([]);
+    expect(resultLanguages(result.stdout)).toStrictEqual([]);
   });
 
   test("with --path and without --lang every language under the path is returned", () => {
     const result = route(["about", "retry policy", "--path", "src/**"]);
 
     expect(result.code).toBe(0);
-    expect(resultLanguages(result.stdout)).toEqual(["typescript", "python"]);
+    expect(resultLanguages(result.stdout)).toStrictEqual([
+      "typescript",
+      "python",
+    ]);
   });
 });
 
@@ -378,7 +384,7 @@ describe("a route without --lang behaves as before", () => {
     expect(result.code).toBe(0);
     const [call] = queryCalls(result.calls, "search");
     expect(call).not.toContain("--lang");
-    expect(resultLanguages(result.stdout)).toEqual([
+    expect(resultLanguages(result.stdout)).toStrictEqual([
       "markdown",
       "typescript",
       "python",
@@ -403,7 +409,7 @@ describe("--lang input is validated", () => {
 
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain("--lang requires a value");
-    expect(queryCalls(result.calls, "search")).toEqual([]);
+    expect(queryCalls(result.calls, "search")).toStrictEqual([]);
   });
 
   test("a missing --lang value is refused rather than eating the next flag", () => {
@@ -411,7 +417,7 @@ describe("--lang input is validated", () => {
 
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain("--lang requires a value");
-    expect(queryCalls(result.calls, "search")).toEqual([]);
+    expect(queryCalls(result.calls, "search")).toStrictEqual([]);
   });
 
   test("the lexical routes do not accept --lang", () => {

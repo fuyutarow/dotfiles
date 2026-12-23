@@ -216,7 +216,7 @@ test("timer expires nested eligible rip payloads by ctime record order until bou
     expireGraveyard(
       dryRun,
       async (stage) => {
-        expect(stage.argv.slice(1, 4)).toEqual(["exec", "--", "bun"]);
+        expect(stage.argv.slice(1, 4)).toStrictEqual(["exec", "--", "bun"]);
         // Exercise the timer's CLI/flags with the current runtime, without
         // provisioning unrelated mise tools inside the isolated fixture HOME.
         const child = Bun.spawn([process.execPath, ...stage.argv.slice(4)], {
@@ -244,7 +244,7 @@ test("timer expires nested eligible rip payloads by ctime record order until bou
     plan.data.targets[0]?.candidates
       .filter((row) => row.verdict === "RECLAIM")
       .map((row) => row.path),
-  ).toEqual(names.slice(0, 2).map((name) => join(parent, name)));
+  ).toStrictEqual(names.slice(0, 2).map((name) => join(parent, name)));
   expect(plan.data.totals.reclaim_bytes).toBeGreaterThanOrEqual(
     before - RIP_GRAVEYARD_MAX_BYTES,
   );
@@ -258,7 +258,7 @@ test("timer expires nested eligible rip payloads by ctime record order until bou
     result.data.targets[0]?.candidates
       .filter((row) => row.result?.ok === true)
       .map((row) => row.path),
-  ).toEqual(names.slice(0, 2).map((name) => join(parent, name)));
+  ).toStrictEqual(names.slice(0, 2).map((name) => join(parent, name)));
   expect(await stat(join(parent, "b-newest")).then(() => true)).toBe(true);
   expect(
     (await inspectRipGraveyard(env.RIP_GRAVEYARD)).bytes,
@@ -311,7 +311,7 @@ test("capacity expiry ignores process evidence and preserves restore metadata", 
   // Metadata consumes bytes too, so expire the first two 5 GiB entries.
   expect(
     rows.filter((row) => row.verdict === "RECLAIM").map((row) => row.path),
-  ).toEqual([join(graveyard, "locked"), join(graveyard, "oldest")]);
+  ).toStrictEqual([join(graveyard, "locked"), join(graveyard, "oldest")]);
   expect(
     rows.find((row) => row.path === join(graveyard, "newest")),
   ).toMatchObject({ verdict: "KEEP" });
@@ -433,7 +433,7 @@ test("timer work budgets retain progress and converge over two fresh runs", asyn
     firstPlan.data.targets[0]?.candidates
       .filter((row) => row.result?.ok === true)
       .map((row) => row.path),
-  ).toEqual([join(env.RIP_GRAVEYARD, names[0] ?? "")]);
+  ).toStrictEqual([join(env.RIP_GRAVEYARD, names[0] ?? "")]);
   expect(firstPlan.data.totals.freed_bytes).toBeGreaterThan(0);
   expect((await inspectRipGraveyard(env.RIP_GRAVEYARD)).bytes).toBeGreaterThan(
     RIP_GRAVEYARD_MAX_BYTES,
@@ -447,7 +447,7 @@ test("timer work budgets retain progress and converge over two fresh runs", asyn
     secondPlan.data.targets[0]?.candidates
       .filter((row) => row.result?.ok === true)
       .map((row) => row.path),
-  ).toEqual([join(env.RIP_GRAVEYARD, names[1] ?? "")]);
+  ).toStrictEqual([join(env.RIP_GRAVEYARD, names[1] ?? "")]);
   expect(
     (await inspectRipGraveyard(env.RIP_GRAVEYARD)).bytes,
   ).toBeLessThanOrEqual(RIP_GRAVEYARD_MAX_BYTES);

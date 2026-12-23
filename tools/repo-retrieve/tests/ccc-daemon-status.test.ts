@@ -7,8 +7,10 @@ describe("parseDaemonStatus", () => {
       parseDaemonStatus(
         "Daemon version: 0.2.42\nUptime: 3610.4s\nIdle: 0.0s (timeout: 180m)\nNo projects loaded.\n",
       ),
-    ).toEqual({ kind: "empty" });
-    expect(parseDaemonStatus("Daemon version: 0.2.42\nProjects:\n")).toEqual({
+    ).toStrictEqual({ kind: "empty" });
+    expect(
+      parseDaemonStatus("Daemon version: 0.2.42\nProjects:\n"),
+    ).toStrictEqual({
       kind: "empty",
     });
   });
@@ -17,7 +19,7 @@ describe("parseDaemonStatus", () => {
       parseDaemonStatus(
         "Daemon version: 0.2.42\nIdle: 0.0s (timeout: 180m)\nProjects:\n  /home/fuyu/Workspace/soks [idle]\n/work tree [indexing]\n",
       ),
-    ).toEqual({
+    ).toStrictEqual({
       kind: "projects",
       projects: [
         { path: "/home/fuyu/Workspace/soks", state: "idle" },
@@ -32,7 +34,10 @@ describe("parseDaemonStatus", () => {
       "Projects:\n  /foo indexing\n",
       "No projects loaded.\nProjects:\n",
     ]) {
-      expect(parseDaemonStatus(text)).toEqual({ kind: "unrecognized", text });
+      expect(parseDaemonStatus(text)).toStrictEqual({
+        kind: "unrecognized",
+        text,
+      });
     }
   });
 });

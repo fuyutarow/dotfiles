@@ -7,7 +7,7 @@
 //   {"project": "~/Workspace/x", "cases": [{"need": 1, "truth": ["fn!"], "en": "...", "ja": "..."}]}
 // A case with "truth": [] is a NEGATIVE: nothing in the repo does it, so the right answer is
 // NO_DEFINITION (strength "none"); it is counted under "absent".
-import { type RrFailure } from "#src/failures.ts";
+import type { RrFailure } from "#src/failures.ts";
 import { homedir } from "node:os";
 import { consola } from "consola";
 import { cli as cleyeCli } from "cleye";

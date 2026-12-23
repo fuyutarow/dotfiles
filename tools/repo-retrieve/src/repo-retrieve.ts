@@ -1283,7 +1283,8 @@ function isOutsideProjectPath(project: string, path: string): boolean {
   const candidate = resolve(root, path);
   const fromRoot = relative(root, candidate);
   return (
-    fromRoot === ".." || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot)
+    (fromRoot === ".." || fromRoot.startsWith(`..${sep}`)) ??
+    isAbsolute(fromRoot)
   );
 }
 

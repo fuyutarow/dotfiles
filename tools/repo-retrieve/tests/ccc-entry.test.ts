@@ -117,7 +117,7 @@ test("deployed raw index refuses before any backend call; non-index argv and exi
     const result = await f.run([f.entry, ...args]);
     expect(result.code).toBe(4);
     expect(result.stderr).toContain("rr index");
-    expect(await f.log()).toEqual([]);
+    expect(await f.log()).toStrictEqual([]);
   }
   const forwarded = await f.run([
     f.entry,
@@ -127,7 +127,7 @@ test("deployed raw index refuses before any backend call; non-index argv and exi
     "--literal",
   ]);
   expect(forwarded.code).toBe(7);
-  expect(await f.log()).toEqual([["search", "index", "--", "--literal"]]);
+  expect(await f.log()).toStrictEqual([["search", "index", "--", "--literal"]]);
   expect(await readFile(f.backend, "utf8")).toBe(original);
 });
 
@@ -137,7 +137,7 @@ test("rr admitted index reaches backend index exactly once and writes watermark"
   const result = await f.run([process.execPath, router, "index"]);
   expect(result.stderr).not.toContain("PLAN REFUSED");
   expect(result.code, result.stderr).toBe(0);
-  expect((await f.log()).filter((args) => args[0] === "index")).toEqual([
+  expect((await f.log()).filter((args) => args[0] === "index")).toStrictEqual([
     ["index"],
   ]);
   expect(
@@ -164,7 +164,7 @@ test("content violations refuse even with --accept-plan and --detach, before any
     const result = await f.run([process.execPath, router, "index", ...flags]);
     expect(result.code).toBe(4);
     expect(result.stderr).toContain("PLAN REFUSED");
-    expect(await f.log()).toEqual([]);
+    expect(await f.log()).toStrictEqual([]);
   }
   for (const name of [
     "INDEXED_AT",
@@ -191,7 +191,7 @@ test("invalid admission configuration refuses before backend startup with overri
   ]);
   expect(result.code).toBe(2);
   expect(result.stderr).toContain("invalid rr.toml");
-  expect(await f.log()).toEqual([]);
+  expect(await f.log()).toStrictEqual([]);
 });
 
 test("fresh installer deploys the same wrapper after uv, and reinstallation repairs a vendor upgrade", async () => {
@@ -222,11 +222,11 @@ test("fresh installer deploys the same wrapper after uv, and reinstallation repa
   expect(await Bun.file(f.entry).exists()).toBe(false);
   expect((await f.run(args)).code).toBe(0);
   expect((await f.run([f.entry, "index"])).code).toBe(4);
-  expect(await f.log()).toEqual([]);
+  expect(await f.log()).toStrictEqual([]);
   expect((await f.run(args)).code).toBe(0);
   await rm(f.entry);
   await symlink(f.backend, f.entry);
   expect((await f.run(args)).code).toBe(0);
   expect((await f.run([f.entry, "index"])).code).toBe(4);
-  expect(await f.log()).toEqual([]);
+  expect(await f.log()).toStrictEqual([]);
 });

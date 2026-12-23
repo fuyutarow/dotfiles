@@ -1,7 +1,7 @@
 // Bounded child-process helpers shared by the router (repo-retrieve.ts) and its ccc index
 // adapter (ccc-index.ts). Moved verbatim out of repo-retrieve.ts on 2026-09-22; the timeout
 // contract (exit 124 on abort) is part of repo-retrieve's documented exit codes.
-import { type RrFailure } from "#src/failures.ts";
+import type { RrFailure } from "#src/failures.ts";
 import { basename } from "node:path";
 import { readonlyCommand } from "@dotfiles/shared/src/readonly-command.ts";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";

@@ -22,7 +22,7 @@
 // L2 distance), strictly decreasing in d for float32 distances, so ordering by score descending
 // is ordering by distance ascending.
 
-import { type RrFailure } from "#src/failures.ts";
+import type { RrFailure } from "#src/failures.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 

@@ -147,12 +147,16 @@ for (const refused of [false, true]) {
     // Exactly the enumeration and exclusion-safety matcher reads; no ccc verb,
     // extractor, catalog build, watermark or persistent rate/request writes.
     const calls = f.calls();
-    expect(calls.filter((call) => !call.includes("ccc_plan.py"))).toEqual([]);
+    expect(calls.filter((call) => !call.includes("ccc_plan.py"))).toStrictEqual(
+      [],
+    );
     expect(calls).toHaveLength(2);
     expect(result.stderr).not.toContain("catalog");
     // Bun itself may create ~/.bun (its runtime cache); repo-retrieve writes nothing to HOME.
-    expect(readdirSync(f.home).filter((name) => name !== ".bun")).toEqual([]);
-    expect(readdirSync(join(f.root, ".cocoindex_code"))).toEqual(
+    expect(readdirSync(f.home).filter((name) => name !== ".bun")).toStrictEqual(
+      [],
+    );
+    expect(readdirSync(join(f.root, ".cocoindex_code"))).toStrictEqual(
       settingsBefore,
     );
   });
@@ -230,7 +234,7 @@ describe.skipIf(ccc === null)(
       const result = await computeIndexPlan(root, ccc);
       expect(result.isOk()).toBe(true);
       if (result.isErr()) return;
-      expect(result.value.violations).toEqual([]);
+      expect(result.value.violations).toStrictEqual([]);
       expect(
         result.value.files.find((file) => file.path === "memo-shaped.md"),
       ).toMatchObject({
@@ -409,7 +413,7 @@ describe.skipIf(ccc === null)(
       const fixed = await computeIndexPlan(root, ccc);
       expect(fixed.isOk()).toBe(true);
       if (fixed.isErr()) return;
-      expect(fixed.value.violations).toEqual([]);
+      expect(fixed.value.violations).toStrictEqual([]);
       expect(fixed.value.files.map((file) => file.path)).toContain(
         "runs/keep.txt",
       );
@@ -445,7 +449,7 @@ describe.skipIf(ccc === null)(
       const fixed = await computeIndexPlan(root, ccc);
       expect(fixed.isOk()).toBe(true);
       if (fixed.isErr()) return;
-      expect(fixed.value.violations).toEqual([]);
+      expect(fixed.value.violations).toStrictEqual([]);
       expect(
         fixed.value.files.some((file) =>
           ["dump.txt", "blob.ts"].includes(file.path),
@@ -458,7 +462,7 @@ describe.skipIf(ccc === null)(
       );
       const allowed = await computeIndexPlan(normal, ccc);
       expect(allowed.isOk()).toBe(true);
-      if (allowed.isOk()) expect(allowed.value.violations).toEqual([]);
+      if (allowed.isOk()) expect(allowed.value.violations).toStrictEqual([]);
     }, 30_000);
 
     test("bulk JSON is refused before any ccc command; its suggested exclude fixes the plan and retains text", async () => {
@@ -519,7 +523,7 @@ describe.skipIf(ccc === null)(
       const fixed = await computeIndexPlan(root, ccc);
       expect(fixed.isOk()).toBe(true);
       if (fixed.isErr()) return;
-      expect(fixed.value.violations).toEqual([]);
+      expect(fixed.value.violations).toStrictEqual([]);
       expect(
         fixed.value.files.some((file) => file.path === "bulk/payload.json"),
       ).toBe(false);
@@ -602,7 +606,7 @@ describe.skipIf(ccc === null)(
       const fixed = await computeIndexPlan(root, ccc);
       expect(fixed.isOk()).toBe(true);
       if (fixed.isErr()) return;
-      expect(fixed.value.violations).toEqual([]);
+      expect(fixed.value.violations).toStrictEqual([]);
       expect(
         fixed.value.files.some(
           (file) => file.path === "bulk/saved.json/paper.txt",
@@ -762,7 +766,7 @@ test("incremental share uses the corpus while cost and byte limits use the delta
   expect(plan.charge.corpus.files).toBe(3798);
   expect(plan.charge.corpus.est_chunks).toBe(28_432);
   expect(plan.data_share).toBe(853 / 28_432);
-  expect(plan.violations).toEqual([]);
+  expect(plan.violations).toStrictEqual([]);
   expect(planReport(plan)).toContain("corpus data 3.0%");
   const over = [
     ...changed,
@@ -808,7 +812,7 @@ test("content byte boundaries include equality and enforce aggregate bytes indep
     est_chunks: 1,
     kind: "data" as const,
   };
-  expect(summarize([source, data], budget).violations).toEqual([]);
+  expect(summarize([source, data], budget).violations).toStrictEqual([]);
   expect(
     summarize([{ ...source, bytes: source.bytes + 1 }], budget).violations.join(
       "\n",
@@ -816,7 +820,7 @@ test("content byte boundaries include equality and enforce aggregate bytes indep
   ).toContain("per-file limit 1048576");
   // One data file over the per-file limit warns; the aggregate data limits still refuse a dump.
   const largeData = summarize([{ ...data, bytes: data.bytes + 1 }], budget);
-  expect(largeData.violations).toEqual([]);
+  expect(largeData.violations).toStrictEqual([]);
   expect(largeData.warnings.join("\n")).toContain("data-file limit 65536");
   const dataBudget = { ...budget, max_data_share: 0.2 };
   const sources = Array.from({ length: 40 }, (_, i) => ({
@@ -824,7 +828,7 @@ test("content byte boundaries include equality and enforce aggregate bytes indep
     path: `src/${i}.ts`,
     bytes: 1_000_000,
   }));
-  expect(summarize(sources, budget).violations).toEqual([]);
+  expect(summarize(sources, budget).violations).toStrictEqual([]);
   expect(
     summarize([...sources, { ...source, bytes: 1 }], budget).violations.join(
       "\n",
@@ -842,9 +846,9 @@ test("content byte boundaries include equality and enforce aggregate bytes indep
     path: "src/reference.ts",
     est_chunks: 500,
   };
-  expect(summarize([...rows, dataShareSource], dataBudget).violations).toEqual(
-    [],
-  );
+  expect(
+    summarize([...rows, dataShareSource], dataBudget).violations,
+  ).toStrictEqual([]);
   expect(
     summarize(
       [...rows, { ...data, bytes: 1, est_chunks: 0 }, dataShareSource],
@@ -899,7 +903,7 @@ test("code-only plans pass and never suggest excluding code or prose", () => {
     ],
     budget,
   );
-  expect(codePlan.violations).toEqual([]);
+  expect(codePlan.violations).toStrictEqual([]);
   expect(codePlan.contributors.every((item) => item.exclude === null)).toBe(
     true,
   );
@@ -946,7 +950,7 @@ test("a plan states that chunks are bounded and time is not", () => {
     { max_est_chunks: 50_000, max_data_share: 0.2 },
   );
   const report = planReport(plan);
-  expect(plan.violations).toEqual([]);
+  expect(plan.violations).toStrictEqual([]);
   expect(report).toContain(
     "BOUND: est_chunks only; build time is not bounded (ccc builds cannot be cancelled)",
   );
@@ -1019,7 +1023,7 @@ test("exact file allowance admits a bounded large specification with normal acco
   expect(result.isOk()).toBe(true);
   expect(result.isErr()).toBe(false);
   if (result.isErr()) return;
-  expect(result.value.violations).toEqual([]);
+  expect(result.value.violations).toStrictEqual([]);
   expect(result.value.total).toMatchObject({
     files: 1,
     bytes: content.length,
@@ -1044,7 +1048,7 @@ test("exact allowance admits an oversized data file while retaining the data-sha
   expect(
     admitted.value.files.find((file) => file.path === "data/rows.json")?.kind,
   ).toBe("data");
-  expect(admitted.value.violations).toEqual([]);
+  expect(admitted.value.violations).toStrictEqual([]);
 
   const overShare = allowanceFixture(
     allowanceConfig("data/rows.json", rows.length),
@@ -1165,7 +1169,9 @@ test("allowances reject directory and symlink aliases and never add excluded can
   const result = await f.plan();
   expect(result.isErr()).toBe(false);
   if (result.isErr()) return;
-  expect(result.value.files.map((file) => file.path)).toEqual(["source.ts"]);
+  expect(result.value.files.map((file) => file.path)).toStrictEqual([
+    "source.ts",
+  ]);
 });
 
 // The last build's file list grows with the root; one argv string tops out at 128 KiB on Linux.
@@ -1212,10 +1218,10 @@ test.skipIf(ccc === null)(
     });
     expect(result.isOk()).toBe(true);
     if (result.isErr()) return;
-    expect(result.value.violations).toEqual([]);
+    expect(result.value.violations).toStrictEqual([]);
     expect(result.value.charge.mode).toBe("incremental");
     // Unchanged fixture files are not billed, so the incremental plan lists none of them.
-    expect(result.value.files).toEqual([]);
+    expect(result.value.files).toStrictEqual([]);
   },
   60_000,
 );

@@ -161,7 +161,7 @@ function expectCharged(
 ) {
   expect(result.code).toBe(0);
   expect(result.summary.charge.mode).toBe("incremental");
-  expect(result.charged).toEqual(paths);
+  expect(result.charged).toStrictEqual(paths);
 }
 
 const manifestPath = (f: Fixture) =>

@@ -4,7 +4,7 @@ description: >-
   Wires per-language toolchains into the house-standard mise task graph — one muscle-memory verb
   contract for every repo (setup/i, fmt/f, fmt:check, fmt:staged, lint/l, test/t, up/u, check/c = all-gates
   aggregate; jj repos add commit/pull; tokens resolve via `mise run` / the `m` alias) with per-language template bodies
-  (Julia Runic/Pkg, Rust cargo, Python uv/ruff, TypeScript bun/biome) and a machine gate
+  (Julia Runic/Pkg, Rust cargo, Python uv/ruff, TypeScript bun) and a machine gate
   (scripts/mise-contract.ts) proving the tokens resolve. MANDATORY — read before naming or adding
   any mise task. Use when creating or editing a mise.toml, adding/naming/renaming tasks
   (<domain>:<action>, colon-only, X + X:check pairs), scaffolding a new repo's task runner,
@@ -20,7 +20,7 @@ description: >-
 
 # Wiring mise tasks — one verb contract, per-language bodies
 
-> **Version**: v2611.1.0 (2026-11-06) — grammar rule 4 admits a standalone read-only report as a bare word (`loc`).
+> **Version**: v2612.1.0 (2026-12-23) — the TypeScript column is Bun's own `fmt` and `lint`; `fix` is a soft verb.
 > Owns the task graph, naming, template fragments and resolution gate.
 > Dated tool facts, provenance and rulings live in `references/recipes.md`.
 
@@ -60,7 +60,8 @@ skill now closes.
 | `fmt` / `f` | HARD / HARD | format in place; >1 language → depends-only aggregate over `fmt:<lang>` |
 | `fmt:check` | HARD | non-mutating format verification (the CI form of fmt) |
 | `fmt:staged` | SOFT | in jj mode, verify selected snapshot files in a temporary candidate copy and refuse files needing formatting; in Git migration mode, format staged files and re-stage exactly them, refusing partial hunks. The consumer owns a copied `tools/fmt-staged.ts`. |
-| `lint` / `l` | HARD / SOFT | static analysis, report-only (fixes belong to fmt) |
+| `lint` / `l` | HARD / SOFT | static analysis, report-only (fixes belong to `fix`) |
+| `fix` | SOFT | apply the linter's safe fixes, then format; a finding without a safe fix is printed and fails |
 | `test` / `t` | HARD / SOFT | the test surface; blocked-with-pointer is legal (body may `exit 2` naming focused `test:*` — the TOKEN must still resolve) |
 | `up` / `u` | HARD / SOFT | dependency update — the lockfile-moving verb |
 | `check` / `c` | HARD / SOFT | ALL-GATES AGGREGATE: depends-only, never a body; CI = `mise run check` |
@@ -181,10 +182,10 @@ deviating from a cell; the matrix here is the working summary.
 | Verb | Julia | Rust | Python (uv) | TS (bun) |
 |---|---|---|---|---|
 | setup | `Pkg.instantiate(); Pkg.precompile()` | *(waived)* | `uv sync` | `bun install --frozen-lockfile` |
-| fmt | `-m Runic --inplace .` | `cargo fmt --all` | `uv run ruff format` | `bunx biome format --write .` |
-| fmt:check | `-m Runic --check .` | `cargo fmt --all -- --check` | `uv run ruff format --check` | `bunx biome format .` |
-| fmt:staged `--tool` | `jl=julia --project=. -m Runic --inplace` | `rs=rustfmt --edition <Cargo.toml edition>` | `py,pyi=uv run ruff format` | `ts,tsx,js,…=bunx biome format --write --no-errors-on-unmatched` |
-| lint | tiered: fmt:check reuse → Aqua+ExplicitImports+JET | `cargo clippy --workspace --all-targets -- -D warnings` | `uv run ruff check` | `bunx biome lint .` |
+| fmt | `-m Runic --inplace .` | `cargo fmt --all` | `uv run ruff format` | `bun fmt` |
+| fmt:check | `-m Runic --check .` | `cargo fmt --all -- --check` | `uv run ruff format --check` | `bun fmt --check` |
+| fmt:staged `--tool` | `jl=julia --project=. -m Runic --inplace` | `rs=rustfmt --edition <Cargo.toml edition>` | `py,pyi=uv run ruff format` | `ts,tsx,js,json=bun fmt --no-error-on-unmatched-pattern` |
+| lint | tiered: fmt:check reuse → Aqua+ExplicitImports+JET | `cargo clippy --workspace --all-targets -- -D warnings` | `uv run ruff check` | `bun lint` (rules and type check; level → `configuring-typescript-projects`) |
 | test | `Pkg.test()` | `cargo test --workspace` | `uv run pytest` | `bun test` |
 | up | `Pkg.update()` | cargo-edit: `cargo upgrade --incompatible allow` + `cargo update` | `uv lock --upgrade && uv sync` | `bun update` |
 

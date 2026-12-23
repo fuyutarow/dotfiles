@@ -113,17 +113,15 @@ repo is on in the task description.
 | Verb | Body | Grade |
 |---|---|---|
 | setup | `bun install --frozen-lockfile` | corpus-observed (consumer repository) + probe-verified |
-| fmt | `bunx biome format --write .` | corpus-observed (consumer repository shape) |
-| fmt:check | `bunx biome format .` | probe-verified (no `--write` = report-only, dotfiles shape) |
-| lint | `bunx biome lint .` | corpus-observed (consumer repository lint:json) |
+| fmt | `bun fmt` | corpus-observed 2026-12-23 (three repositories; Bun >= 1.5.0) |
+| fmt:check | `bun fmt --check` | corpus-observed 2026-12-23 |
+| lint | `bun lint` | corpus-observed 2026-12-23; rules, levels and type check are settings (`configuring-typescript-projects`) |
 | test | `bun test` | corpus-observed (dotfiles test:hooks) + probe-verified |
 | up | `bun update` | **synthesized** — zero corpus precedent; probe: respects package.json semver ranges, rewrites bun.lock; `--latest` jumps ranges; `bun outdated` is the read-only companion. Re-grade on first real use |
 
-**RULING — fmt/lint separation.** `biome check` (formatter+linter+import-sort in one) is
-deliberately NOT the house shape — fmt and lint stay separate tasks, same split as ruff and rumdl
-(consumer repository lint:json description states this). **RULING — config home.** Committed `biome.json` is the
-preferred home (consumer repository); CLI-flag pinning (`--indent-style=space --indent-width=2`, dotfiles) is the
-fallback for config-averse repos. One repo picks ONE — both at once guarantees drift.
+**RULING — fmt/lint separation.** fmt and lint stay separate tasks, same split as ruff and rumdl. `fix` applies the
+linter's safe fixes and then formats. **RULING — config home.** Rules live in the shared file that `.oxlintrc.json` extends,
+never in task flags. Biome was the tool of this section until 2026-12-23; no repository of the three uses it any more.
 
 ## §4b Markdown — the cross-cutting cell (every repo)
 

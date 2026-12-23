@@ -50,8 +50,9 @@ take as reference the sibling that enables the most rules that apply here.
 - **A ready-made rule** is in the level when the failure it prevents fits in one sentence. A repository that has findings
   writes the difference, with the number left, and works it down; the linter's suppressions file holds that number, and fails
   when it rises or when the file is out of date. A rule that only counts lines or items names no failure.
-- **Completeness** is judged against the linter's own list (`bun lint --rules`), not against the other repositories: each rule
-  that can apply is on, or off with its reason. Look again after an upgrade, which adds rules.
+- **Completeness** is judged against the linter's own list (`bun lint --rules`), not against the other repositories. Look at
+  each rule once; turn on those that prevent a failure, and write at a category's `off` the version and date of that look. Do
+  not copy the list into the config. After an upgrade, look only at the difference between the two lists.
 - **A rule or gate of your own** costs maintenance: first show that no type and no ready-made rule refuses the case.
   Read [adding a lint rule](references/adding-a-lint-rule.md) before writing one.
 - **House policy** such as the bans on `try` and `throw` is not a TypeScript norm. Do not carry it into someone else's

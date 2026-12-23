@@ -1,7 +1,7 @@
 # <repo> — mise task runner。TEMPLATE (view) — 文法と動詞契約の正本は
 # wiring-mise-tasks/SKILL.md。bun 管理プロジェクト前提 (package.json + bun.lock)。
-# biome は fmt と lint を別タスクに保ち (check 合流は不使用)、設定は committed
-# biome.json に置く — 両裁定とも wiring-mise-tasks/references/recipes.md §4。
+# bun fmt と bun lint は Bun 1.5.0 以上。規則・水準・型検査は .oxlintrc.json が共通の file を extends して持つ
+# (configuring-typescript-projects)。fmt と lint は別タスクに保つ (recipes.md §4)。
 # Repository-owned helpers: copy the contract tools under tools/ and pin bun in [tools].
 # 検査: bun tools/mise-contract.ts
 
@@ -12,21 +12,25 @@ run = "bun install --frozen-lockfile"
 
 [tasks.fmt]
 alias = "f"
-description = "TS/JS/JSON を biome で整形 (config = biome.json)"
-run = "bunx biome format --write ."
+description = "TS/JS/JSON を bun fmt で整形"
+run = "bun fmt"
 
 [tasks."fmt:staged"]
 description = "commit 用: staged の file だけを in-place 整形して再 stage。unstaged hunk を持つ file は拒否"
-run = "bun tools/fmt-staged.ts --tool 'ts,tsx,js,jsx,mjs,cjs,json=bunx biome format --write --no-errors-on-unmatched'"
+run = "bun tools/fmt-staged.ts --tool 'ts,tsx,js,jsx,mjs,cjs,json=bun fmt --no-error-on-unmatched-pattern'"
 
 [tasks."fmt:check"]
-description = "整形チェック (CI用・非破壊): --write を渡さない biome format は報告のみ"
-run = "bunx biome format ."
+description = "整形チェック (CI用・非破壊): bun fmt --check は書かない"
+run = "bun fmt --check"
 
 [tasks.lint]
 alias = "l"
-description = "biome lint (報告のみ・整形は fmt)"
-run = "bunx biome lint ."
+description = "bun lint (規則と型検査。報告のみ・整形は fmt)"
+run = "bun lint"
+
+[tasks.fix]
+description = "bun lint の安全な修正を当ててから整形。直せない指摘は出して失敗する"
+run = ["bun lint --fix", "bun fmt"]
 
 [tasks.test]
 alias = "t"
@@ -37,7 +41,7 @@ run = "bun test"
 # 範囲を跨ぐなら --latest。事前調査は bun outdated (読み取り専用)。
 [tasks.up]
 alias = "u"
-description = "依存を semver 範囲内で一括更新 (bun update → bun.lock 書換)。実行後は mise run check"
+description = "依存を semver 範囲内で一括更新 (bun update → bun.lock 書換)。実行後は bun lint --rules の差を見て mise run check"
 run = "bun update"
 
 [tasks.check]

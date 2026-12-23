@@ -12,7 +12,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { writeFile, access, mkdir, readdir, utimes } from "node:fs/promises";
+import {
+  writeFile,
+  access,
+  mkdir,
+  mkdtemp,
+  readdir,
+  utimes,
+} from "node:fs/promises";
 import {
   RUN_DIR_ENV,
   RUN_PREFIX,
@@ -303,4 +310,18 @@ test("createTestTmp exports TMPDIR and the run parent into the given env", () =>
   expect(tmp.ownsParent).toBe(true);
   tmp.cleanup();
   expect(readdirSync(root)).toStrictEqual([]);
+});
+
+// Two tests at once: the one that ends first must not take the other's folder with it.
+const both = Promise.withResolvers<void>();
+test.concurrent("a test that ends first", async () => {
+  const own = await mkdtemp(join(tmpdir(), "first-"));
+  await both.promise;
+  expect(existsSync(own)).toBe(true);
+});
+test.concurrent("leaves the folder of one that is still running", async () => {
+  const own = await mkdtemp(join(tmpdir(), "second-"));
+  both.resolve();
+  await Bun.sleep(300);
+  expect(existsSync(own)).toBe(true);
 });

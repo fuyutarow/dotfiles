@@ -9,7 +9,8 @@ depends = ["test:ts", "test:zsh", "test:mise-scope"]
 ["test:ts"]
 hide = true
 description = "Every *.test.ts outside archives/, in parallel; pass paths to run some of them"
-run = "bun test --parallel --timeout 60000"
+# Only check retries, once, and records what needed it.
+run = 'bun test --parallel --timeout 60000 ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"}'
 
 # What only this machine can answer: its deployed files and its running index. A fresh clone has neither, so these are outside
 # test and check: run it after a deploy, or when search or the doctor behaves oddly.

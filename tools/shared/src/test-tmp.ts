@@ -16,7 +16,7 @@
 // (pid numbers repeat across pid namespaces). Only entries with this prefix, owned by this user,
 // are ever removed — nothing else in the temp directory is touched.
 
-import { afterAll, afterEach, beforeEach, setDefaultTimeout } from "bun:test";
+import { afterAll, beforeEach, setDefaultTimeout } from "bun:test";
 import { mkdir, mkdtemp, readlink } from "node:fs/promises";
 import {
   chmodSync,
@@ -197,9 +197,6 @@ Result.try({
   catch: (e: unknown) => e,
 });
 
-const originalEnv = new Map<string, string | undefined>();
-let testRoot: string | undefined;
-
 /** Paths are isolated before module evaluation too: several collectors capture HOME on import. */
 async function isolatedPaths(root: string) {
   const home = join(root, "home");
@@ -226,32 +223,16 @@ async function isolatedPaths(root: string) {
 
 Object.assign(process.env, await isolatedPaths(processTmp.dir));
 
-/** Give each test and every process it starts an isolated home and temp tree. */
+/**
+ * Give each test and every process it starts an isolated home and temp tree. They go at the end of the file, not of the
+ * test: with test.concurrent another test may still be working in the newest one, and one that finished first used to
+ * delete it (found 2026-12-23 behind a restart test that failed now and then for weeks).
+ */
 Result.try({
   try: () => {
     beforeEach(async () => {
       const root = await mkdtemp(join(processTmp.dir, "dotfiles-test-"));
-      testRoot = root;
-      const paths = await isolatedPaths(root);
-      for (const key of Object.keys(paths))
-        originalEnv.set(key, process.env[key]);
-      Object.assign(process.env, paths);
-    });
-  },
-  catch: (e: unknown) => e,
-});
-
-Result.try({
-  try: () => {
-    afterEach(() => {
-      for (const [key, value] of originalEnv) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-      originalEnv.clear();
-      const root = testRoot;
-      testRoot = undefined;
-      if (root !== undefined) removeTree(root);
+      Object.assign(process.env, await isolatedPaths(root));
     });
   },
   catch: (e: unknown) => e,

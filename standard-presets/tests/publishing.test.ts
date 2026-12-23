@@ -367,6 +367,43 @@ test.concurrent("check records the content it passed: an edit loses the record, 
   expect(moved.text).toContain("files changed while it ran");
 });
 
+test.concurrent("a test that passes only on its second try is named in the record", async () => {
+  const origin = await remoteWith({
+    "mise.toml": `[tasks]
+"check:parts" = '${process.execPath} test \${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"} ./a.test.ts'
+`,
+    ".gitignore": "ran\n",
+    "a.test.ts": `import { expect, test } from "bun:test";
+test("needs two tries", async () => {
+  const mark = Bun.file("ran");
+  const again = await mark.exists();
+  await Bun.write(mark, "x");
+  expect(again).toBe(true);
+});
+test("steady", () => { expect(1).toBe(1); });
+`,
+  });
+  const at = await origin.clone("one");
+  const file = join(REPO_ROOT, "standard-presets/publishing/publish.ts");
+  const env = {
+    ...process.env,
+    MISE_TRUSTED_CONFIG_PATHS: at,
+    XDG_STATE_HOME: `${at}-state`,
+  };
+  const checked = await $`${process.execPath} ${file} check`
+    .cwd(at)
+    .env(env)
+    .nothrow()
+    .quiet();
+  expect(checked.exitCode, checked.stderr.toString()).toBe(0);
+  const record = await $`${process.execPath} ${file} require @`
+    .cwd(at)
+    .env(env)
+    .text();
+  expect(record).toContain("only on a second try: a.test.ts: needs two tries");
+  expect(record).not.toContain("steady");
+});
+
 test.concurrent("nothing to push is no failure", async () => {
   const origin = await remoteWith({ "a.txt": "a\n" });
   const result = await push(await origin.clone("one"), passes);

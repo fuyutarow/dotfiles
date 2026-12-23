@@ -10,7 +10,9 @@
 //   publish.ts require <revision>                   print where that content passed, or exit 1; a deploy asks
 //
 // What differs between repositories is in their tasks. In the checkout itself:
-//   check:parts    everything, tests included.
+//   check:parts    everything, tests included. A test runner that retries writes a JUnit file to $CHECK_REPORT, and what
+//                  passed only on a second try is named in the record: for Bun,
+//                  ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"}
 // In the tree that leaves:
 //   push:check     required; what must hold. Installs what it needs, since the checkout is new.
 //   push:release   optional; changes files, such as versions, and prints the title of the commit that will hold them.
@@ -421,10 +423,28 @@ const recordOf = (content: string): string =>
     content,
   );
 
+/** The tests of a JUnit report that failed and then passed. */
+export const retriedIn = (report: string): string[] =>
+  [...report.matchAll(/<testcase ([^>]*)>\s*<flakyFailure\b/gu)].map(
+    ([, attributes = ""]) => {
+      const of = (name: string): string =>
+        attributes.match(new RegExp(`\\b${name}="([^"]*)"`, "u"))?.[1] ?? "";
+      return `${of("file")}: ${of("name")}`;
+    },
+  );
+
 /** Runs everything on this checkout and records its content when that passed and is still the same. */
 async function check(root: string): Promise<number> {
   const before = await contentOf(root, "@");
-  const run = await $`mise run check:parts`.cwd(root).nothrow();
+  const scratch = await mkdtemp(join(tmpdir(), "check-"));
+  const report = join(scratch, "report.xml");
+  await using _report = {
+    [Symbol.asyncDispose]: () => rm(scratch, { recursive: true, force: true }),
+  };
+  const run = await $`mise run check:parts`
+    .cwd(root)
+    .env({ ...process.env, CHECK_REPORT: report })
+    .nothrow();
   if (run.exitCode !== 0) return 1;
   if ((await contentOf(root, "@")) !== before) {
     process.stderr.write(
@@ -435,11 +455,18 @@ async function check(root: string): Promise<number> {
   // Content alone does not say it passes elsewhere: another machine has other versions of the tools.
   const jjVersion = (await jj(root, ["--version"])).trim();
   const where = `${hostname()} (${process.platform} ${process.arch}, Bun ${Bun.version}, ${jjVersion})`;
+  const written = Bun.file(report);
+  const retried = (await written.exists())
+    ? retriedIn(await written.text())
+    : [];
+  const again = retried.map((name) => `  only on a second try: ${name}\n`);
   await Bun.write(
     recordOf(before),
-    `passed on ${where} at ${Temporal.Now.instant().toString({ smallestUnit: "second" })}\n`,
+    `passed on ${where} at ${Temporal.Now.instant().toString({ smallestUnit: "second" })}\n${again.join("")}`,
   );
-  process.stdout.write(`check: content ${before.slice(0, 12)} passed\n`);
+  process.stdout.write(
+    `check: content ${before.slice(0, 12)} passed\n${again.join("")}`,
+  );
   return 0;
 }
 

@@ -32,12 +32,14 @@ push = "bun .publishing/publish.ts push"
 check = "bun .publishing/publish.ts check"
 "push:check" = ["bun install --frozen-lockfile", { tasks = ["fmt:check", "lint"] }]   # seconds; the checkout is new
 "check:parts" = { depends = ["fmt:check", "lint", "test"] }
+test = 'bun test --parallel ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"}'
 "lint:publishing" = "shasum -a 256 --check --quiet .publishing/SHA256SUMS"            # a dependency of lint
 ```
 
 - Keep the copy out of the repository's formatter and linter (`ignorePatterns` in `.oxlintrc.json`, `.prettierignore`):
   `bun fmt` would rewrite it, and the checksum would no longer match.
 - `push:release`, if there is one, changes files such as versions in the tree that leaves and prints the title of their commit.
+- A test that failed and passed on its second try does not stop a check; the record names it, and `require` prints it.
 - A deploy starts with `bun .publishing/publish.ts require <revision>`, which refuses a content that `check` has not passed.
 
 ## TypeScript

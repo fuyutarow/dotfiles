@@ -227,14 +227,14 @@ describe("discoverProjects", () => {
     const found = await discoverProjects(home, {
       excludeAbsolutePaths: [shadowRoot],
     });
-    expect(found).toEqual([projectRoot]);
+    expect(found).toStrictEqual([projectRoot]);
   });
 
   test("does not miss a project nested several levels deep (no bounded search)", async () => {
     const home = await makeHome();
     const deep = join(home, "a", "b", "c", "d", "deep-project");
     await makeProject(deep);
-    expect(await discoverProjects(home)).toEqual([deep]);
+    expect(await discoverProjects(home)).toStrictEqual([deep]);
   });
 
   // Regression: `--exclude <path>` was routed into excludeDirNames, which only ever compares
@@ -247,7 +247,7 @@ describe("discoverProjects", () => {
     const byName = join(home, "vendor", "prune-by-name");
     for (const p of [keep, byPath, byName]) await makeProject(p);
 
-    expect(await discoverProjects(home)).toEqual(
+    expect(await discoverProjects(home)).toStrictEqual(
       [keep, byPath, byName].toSorted(),
     );
 
@@ -255,7 +255,7 @@ describe("discoverProjects", () => {
       excludeDirNames: ["vendor"],
       excludeAbsolutePaths: [join(home, "Workspace")],
     });
-    expect(found).toEqual([keep]);
+    expect(found).toStrictEqual([keep]);
   });
 });
 
@@ -311,7 +311,9 @@ describe("readEmbeddingModel / replaceEmbeddingModel", () => {
     expect(replaced).toContain("# header comment");
     expect(replaced).toContain("provider: sentence-transformers");
     expect(replaced).toContain("prompt_name: query");
-    expect(replaced.split("\n").length).toBe(yaml.split("\n").length);
+    expect(replaced.replaceAll(/[^\n]/gu, "").length).toBe(
+      yaml.replaceAll(/[^\n]/gu, "").length,
+    );
   });
 
   test("returns an error when there is no embedding/model block to replace", () => {
@@ -319,16 +321,16 @@ describe("readEmbeddingModel / replaceEmbeddingModel", () => {
       "daemon:\n  idle_timeout_minutes: 5\n",
       "x/y",
     );
-    expect(result.isErr()).toBe(true);
-    if (result.isErr())
-      expect(result.error.message).toContain("refusing to guess its shape");
+    expect(result.isOk() ? "ok" : result.error.message).toContain(
+      "refusing to guess its shape",
+    );
   });
 });
 
 describe("parseChunksAndFiles", () => {
   test("parses ccc's own print_index_stats shape", () => {
     const stdout = "Project: /p\n\nIndex stats:\n  Chunks: 42\n  Files:  9\n";
-    expect(parseChunksAndFiles(stdout)).toEqual({ chunks: 42, files: 9 });
+    expect(parseChunksAndFiles(stdout)).toStrictEqual({ chunks: 42, files: 9 });
   });
 });
 
@@ -355,9 +357,11 @@ describe("snapshotDir / diffSnapshots", () => {
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, "a.txt"), "hello");
     const before = await snapshotDir(dir);
-    expect(diffSnapshots(before, await snapshotDir(dir))).toEqual([]);
+    expect(diffSnapshots(before, await snapshotDir(dir))).toStrictEqual([]);
     await writeFile(join(dir, "a.txt"), "hello world");
-    expect(diffSnapshots(before, await snapshotDir(dir))).toEqual(["a.txt"]);
+    expect(diffSnapshots(before, await snapshotDir(dir))).toStrictEqual([
+      "a.txt",
+    ]);
   });
 });
 
@@ -387,7 +391,7 @@ describe("listPrevGenerations", () => {
     // siblings sit directly under `root` — same fixture shape as before the signature change
     // from projectRoot to liveDbDir (mapped mode parks a generation far outside the project).
     const gens = await listPrevGenerations(join(root, ".cocoindex_code"));
-    expect(gens.map((g) => g.timestamp)).toEqual([200, 100]);
+    expect(gens.map((g) => g.timestamp)).toStrictEqual([200, 100]);
   });
 
   test("mapped: siblings of a DB dir that lives outside the project root entirely", async () => {
@@ -398,7 +402,7 @@ describe("listPrevGenerations", () => {
     await mkdir(join(mapTarget, "p.prev-300"), { recursive: true });
     await mkdir(mappedDbDir, { recursive: true });
     const gens = await listPrevGenerations(mappedDbDir);
-    expect(gens.map((g) => g.timestamp)).toEqual([300]);
+    expect(gens.map((g) => g.timestamp)).toStrictEqual([300]);
   });
 });
 
@@ -555,7 +559,7 @@ describe("CLI: full build -> cutover -> rollback -> gc lifecycle (fake-ccc)", ()
       settingsHash: await sha256(liveSettings),
       settingsMtime: (await stat(liveSettings)).mtimeMs,
     };
-    expect(after).toEqual(before);
+    expect(after).toStrictEqual(before);
 
     // and the shadow copy is a REAL, different build (fake-ccc's fixture model dim vs ours)
     const shadowDb = join(
@@ -978,7 +982,7 @@ describe("CLI: relocate", () => {
     expect(await sha256(join(to, "target_sqlite.db"))).toBe(preHash);
     expect(await pathExists(join(from, "target_sqlite.db"))).toBe(false);
     expect(await pathExists(join(from, "settings.yml"))).toBe(true);
-    expect(await readdir(from)).toEqual(["settings.yml"]);
+    expect(await readdir(from)).toStrictEqual(["settings.yml"]);
   });
 
   test("conflict: refuses when an artifact exists at both ends, touches neither", async () => {

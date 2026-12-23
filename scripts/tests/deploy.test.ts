@@ -59,7 +59,10 @@ test("deploy reports host failures independently and continues later hosts", () 
   expect(out).toContain("[deploy] r99-u27: ok; doctor PASS 1 / FAIL 0");
   expect(out).toContain('"r99-u24":"skipped (damaged)"');
   const rows = readFileSync(events, "utf8").trim().split("\n");
-  expect(rows.map((row) => row.split("\t")[0])).toEqual(["sol", "r99-u27"]);
+  expect(rows.map((row) => row.split("\t")[0])).toStrictEqual([
+    "sol",
+    "r99-u27",
+  ]);
   expect(rows[0]).toContain("DOTFILES_RENDER_REV=");
   // A host that pulled something newer than what passed stops before it installs.
   expect(rows[0]).toMatch(

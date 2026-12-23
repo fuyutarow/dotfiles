@@ -98,7 +98,7 @@ describe("WSL capacity recovery names only commands that exist", () => {
   test("every task, script, and disk-reclaim target the controller names resolves", () => {
     const tasks = declaredTasks();
     const calls = controllerCalls(MISE);
-    expect(calls.map((call) => call.name)).toEqual([
+    expect(calls.map((call) => call.name)).toStrictEqual([
       "tmpfs",
       "rip-expire",
       "host",
@@ -107,7 +107,7 @@ describe("WSL capacity recovery names only commands that exist", () => {
       "cargo-clean",
     ]);
     const missing = calls.flatMap((call) => unresolved(call, tasks, targets));
-    expect(missing).toEqual([]);
+    expect(missing).toStrictEqual([]);
   });
 
   test("the resolver rejects a stage naming an undeclared mise task or target", () => {
@@ -151,7 +151,7 @@ describe("WSL capacity recovery names only commands that exist", () => {
       warn: () => {},
     });
     expect(result.isOk()).toBe(true);
-    expect(result.unwrap().failures).toEqual([]);
+    expect(result.unwrap().failures).toStrictEqual([]);
     expect(executed).toHaveLength(3);
     expect(executed[0]).toContain("reclaim.ts run host --yes");
     expect(executed[1]).toContain("reclaim.ts run builds --yes");
@@ -174,7 +174,7 @@ describe("WSL capacity recovery names only commands that exist", () => {
       log: () => {},
       warn: () => {},
     });
-    expect(executed).toEqual(["host"]);
+    expect(executed).toStrictEqual(["host"]);
     expect(result.unwrap().free).toBe(70 * GiB);
   });
 

@@ -9,9 +9,9 @@ if (to === null) {
   consola.error(
     "[FAIL] timeout(1) is required to bound the terminal-hygiene regression suite",
   );
-  process.exit(1);
+  process.exitCode = 1;
+} else {
+  const res =
+    await $`${to} 120 zsh config/zsh/tests/terminal-hygiene.test.zsh`.nothrow();
+  process.exitCode = res.exitCode;
 }
-
-const res =
-  await $`${to} 120 zsh config/zsh/tests/terminal-hygiene.test.zsh`.nothrow();
-process.exit(res.exitCode ?? 1);

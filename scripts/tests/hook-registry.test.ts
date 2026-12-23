@@ -15,11 +15,11 @@ import {
 
 test("Codex metadata bridge is canonical, Codex-only and wired once without replacing external Herdr ownership", async () => {
   const { specs, errors } = await loadRegistry(join(REPO_ROOT, "agents/hooks"));
-  expect(errors).toEqual([]);
+  expect(errors).toStrictEqual([]);
   const metadata = specs.filter(
     (spec) => spec.script === "report-codex-herdr-metadata.ts",
   );
-  expect(metadata).toEqual([
+  expect(metadata).toStrictEqual([
     {
       script: "report-codex-herdr-metadata.ts",
       event: "PostToolUse",
@@ -40,7 +40,7 @@ test("Codex metadata bridge is canonical, Codex-only and wired once without repl
   );
   const once = wire(vendor.data.hooks, specs, "codex");
   const twice = wire(once, specs, "codex");
-  expect(twice).toEqual(once);
+  expect(twice).toStrictEqual(once);
   expect(
     once["PostToolUse"]
       ?.flatMap((group) => group.hooks)
@@ -129,7 +129,7 @@ describe("wire", () => {
   test("the storage gate is wired into BOTH Claude and Codex", () => {
     for (const vendor of ["claude", "codex"] as const) {
       const out = wire({}, [storage], vendor);
-      expect(out["PreToolUse"]?.[0]).toEqual({
+      expect(out["PreToolUse"]?.[0]).toStrictEqual({
         matcher: "Bash",
         hooks: [
           {
@@ -145,7 +145,7 @@ describe("wire", () => {
   test("owned entries are replaced, vendor-specific ones kept, emptied groups dropped", () => {
     const out = wire(vendorOnly, [storage], "codex");
     expect(out["Stop"]).toBeUndefined();
-    expect(out["PreToolUse"]).toEqual([
+    expect(out["PreToolUse"]).toStrictEqual([
       {
         matcher: "Bash",
         hooks: [
@@ -164,17 +164,19 @@ describe("wire", () => {
 
   test("idempotent", () => {
     const once = wire(vendorOnly, [storage], "claude");
-    expect(wire(once, [storage], "claude")).toEqual(once);
+    expect(wire(once, [storage], "claude")).toStrictEqual(once);
   });
 
   test("a hook listed for one vendor never reaches the other", () => {
     const claudeOnly = { ...storage, vendors: ["claude" as const] };
-    expect(wire({}, [claudeOnly], "codex")).toEqual({});
+    expect(wire({}, [claudeOnly], "codex")).toStrictEqual({});
   });
 
   test("fail_closed=false omits the flag; timeout is carried", () => {
     const soft = { ...storage, fail_closed: false, timeout: 15 };
-    expect(wire({}, [soft], "claude")["PreToolUse"]?.[0]?.hooks[0]).toEqual({
+    expect(
+      wire({}, [soft], "claude")["PreToolUse"]?.[0]?.hooks[0],
+    ).toStrictEqual({
       type: "command",
       command: "sh ~/.agents/hooks/run.sh enforce-storage-headroom.ts",
       timeout: 15,
@@ -203,8 +205,8 @@ describe("parseRegistry", () => {
       },
       () => false,
     );
-    expect(specs).toEqual([]);
-    expect(errors).toEqual([
+    expect(specs).toStrictEqual([]);
+    expect(errors).toStrictEqual([
       "hook[0].script must be a bare <name>.ts",
       "hook[0].event must be a non-empty string",
       "hook[0].fail_closed must be true or false",
@@ -223,6 +225,6 @@ describe("parseRegistry", () => {
       raw,
       (n) => Bun.file(join(REPO_ROOT, "agents/hooks", n)).size > 0,
     );
-    expect(errors).toEqual([]);
+    expect(errors).toStrictEqual([]);
   });
 });

@@ -61,7 +61,7 @@ describe("early cache drop above the emergency floor", () => {
       emergencyOverride: false,
       stopped: false,
     });
-    expect(events).toEqual(["drop"]);
+    expect(events).toStrictEqual(["drop"]);
   });
 
   test("3000 MB within the cooldown does not drop and never stops compute", async () => {
@@ -78,7 +78,7 @@ describe("early cache drop above the emergency floor", () => {
       emergencyOverride: false,
       stopped: false,
     });
-    expect(events).toEqual([]);
+    expect(events).toStrictEqual([]);
   });
 
   test("early drop never takes the emergency override or sets a STOP", async () => {
@@ -98,7 +98,7 @@ describe("early cache drop above the emergency floor", () => {
     });
     // The early band must not consume the episode's one emergency override.
     expect(await claimEmergencyCacheDrop(episode)).toBe(true);
-    expect(events).toEqual([]);
+    expect(events).toStrictEqual([]);
   });
 
   test("5000 MB is above the early band and triggers nothing", () => {
@@ -140,7 +140,7 @@ describe("early cache drop above the emergency floor", () => {
       dropAttempted: true,
       stopped: true,
     });
-    expect(events).toEqual(["drop", "stop"]);
+    expect(events).toStrictEqual(["drop", "stop"]);
     expect(memoryDropPlan({ availableMb: 1500, pageReadsPerSecond: 500 })).toBe(
       "low",
     );

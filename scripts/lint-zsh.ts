@@ -39,4 +39,4 @@ for (const f of files) {
     rc = 1;
   }
 }
-process.exit(rc);
+process.exitCode = rc;

@@ -7,6 +7,6 @@ const files = (
 ).trim();
 if (files === "") {
   consola.info("no shell files");
-  process.exit(0);
+} else {
+  await $`echo ${files} | xargs shellcheck -x`;
 }
-await $`echo ${files} | xargs shellcheck -x`;

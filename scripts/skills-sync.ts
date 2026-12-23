@@ -1240,7 +1240,6 @@ if (import.meta.main) {
   );
   if (!result.ok) {
     fail(`FATAL: ${errorText(result.error)}`);
-    process.exit(1);
+    process.exitCode = 1;
   }
-  process.exit(process.exitCode ?? 0);
 }

@@ -226,7 +226,7 @@ async function main(): Promise<number | Error> {
   if (parsed._.length > 0) {
     return new UsageError(`Unexpected argument '${parsed._[0]}'`);
   }
-  if (Bun.which("ssh") === undefined) {
+  if (Bun.which("ssh") === null) {
     return new Error("ssh must be on PATH");
   }
   const distros = await managedDistrosFromConfig();

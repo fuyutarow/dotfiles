@@ -120,17 +120,23 @@ function writeOtherInputs(dir: string, productionCli = false): void {
 }
 
 test("role bindings resolve exact hosts and unknown hosts safely", () => {
-  expect(resolveRole("sol.cc.uec.ac.jp")).toEqual({
+  expect(resolveRole("sol.cc.uec.ac.jp")).toStrictEqual({
     role: "shared-light",
     bound: true,
   });
-  expect(resolveRole("sol")).toEqual({ role: "shared-light", bound: true });
-  expect(resolveRole("R99")).toEqual({ role: "workstation", bound: true });
-  expect(resolveRole("unknown.example")).toEqual({
+  expect(resolveRole("sol")).toStrictEqual({
+    role: "shared-light",
+    bound: true,
+  });
+  expect(resolveRole("R99")).toStrictEqual({
+    role: "workstation",
+    bound: true,
+  });
+  expect(resolveRole("unknown.example")).toStrictEqual({
     role: "workstation",
     bound: false,
   });
-  expect(resolveRole("sol.other.example")).toEqual({
+  expect(resolveRole("sol.other.example")).toStrictEqual({
     role: "workstation",
     bound: false,
   });
@@ -322,7 +328,7 @@ describe("render-home: base only", () => {
     );
     const result = run({ HOME: home, DOTFILES: dotfiles });
     expect(result.code, result.out).toBe(0);
-    expect(readDest(home)).toEqual({
+    expect(readDest(home)).toStrictEqual({
       model: "opus",
       declared: true,
       modelSettings,
@@ -341,7 +347,7 @@ describe("render-home: base only", () => {
     writeFileSync(dest(home), "{ malformed");
     const result = run({ HOME: home, DOTFILES: dotfiles });
     expect(result.code, result.out).toBe(0);
-    expect(readDest(home)).toEqual({
+    expect(readDest(home)).toStrictEqual({
       model: "opus",
       hooks: { PreToolUse: [GATE] },
     });
@@ -415,7 +421,7 @@ describe("render-home: base only", () => {
     const home = makeHome();
     const { code } = run({ HOME: home, DOTFILES: dotfiles });
     expect(code).toBe(0);
-    expect(readDest(home)).toEqual({
+    expect(readDest(home)).toStrictEqual({
       extraKnownMarketplaces: {
         retained: { source: { source: "github", repo: "example/marketplace" } },
       },
@@ -463,7 +469,7 @@ describe("render-home: base only", () => {
       COMMAND_TARGET_HOME: live,
     });
     expect(r.code).toBe(0);
-    expect(readDest(scratch)["statusLine"]).toEqual({
+    expect(readDest(scratch)["statusLine"]).toStrictEqual({
       type: "command",
       command: "~/.bun/bin/statusline",
     });
@@ -484,7 +490,7 @@ describe("render-home: base only", () => {
     expect(code).toBe(0);
     expect(out).toContain("(no private overlay)");
     // The registry's gate is wired into the rendered copy, never into the base.
-    expect(readDest(home)).toEqual({
+    expect(readDest(home)).toStrictEqual({
       model: "opus",
       hooks: { PreToolUse: [GATE] },
     });
@@ -527,7 +533,7 @@ describe("render-home: private overlay", () => {
     });
     expect(code).toBe(0);
     expect(out).toContain("[autoMode]");
-    expect(readDest(home)).toEqual({
+    expect(readDest(home)).toStrictEqual({
       model: "opus",
       autoMode: { allow: ["$defaults"] },
       hooks: { PreToolUse: [GATE] },
@@ -551,7 +557,7 @@ describe("render-home: private overlay", () => {
       CLAUDE_SETTINGS_PRIVATE: overlay,
     });
     expect(code).toBe(0);
-    expect(readDest(home)).toEqual({
+    expect(readDest(home)).toStrictEqual({
       permissions: { allow: ["z"] },
       hooks: { PreToolUse: [GATE] },
     });
@@ -576,7 +582,7 @@ describe("render-home: the legacy symlink", () => {
     // The repo-side base must be untouched — writing THROUGH the old link would have edited it.
     expect(
       readObject(join(dotfiles, "agents", "claude", "settings.json")),
-    ).toEqual({ model: "opus" });
+    ).toStrictEqual({ model: "opus" });
     cleanup(dotfiles, home);
   });
 });
@@ -590,7 +596,7 @@ describe("render-home: failure modes", () => {
 
     const { code } = run({ HOME: home, DOTFILES: dotfiles });
     expect(code).toBe(0);
-    expect(readDest(home)["statusLine"]).toEqual({
+    expect(readDest(home)["statusLine"]).toStrictEqual({
       type: "command",
       command: "~/.bun/bin/statusline",
     });
@@ -710,7 +716,7 @@ describe("render-home: the time zone from config/zsh/timezone", () => {
     const { out, code } = run({ HOME: home, DOTFILES: dotfiles });
     expect(code).toBe(0);
     expect(out).toContain("env.TZ=UTC");
-    expect(readDest(home)).toEqual({
+    expect(readDest(home)).toStrictEqual({
       env: { FOO: "1", TZ: "UTC" },
       hooks: { PreToolUse: [GATE] },
     });
@@ -729,7 +735,7 @@ describe("render-home: the time zone from config/zsh/timezone", () => {
     });
     expect(code).toBe(0);
     expect(out).toContain('env.TZ kept: "Europe/Paris"');
-    expect(readDest(home)).toEqual({
+    expect(readDest(home)).toStrictEqual({
       model: "opus",
       env: { TZ: "Europe/Paris" },
       hooks: { PreToolUse: [GATE] },
@@ -760,7 +766,7 @@ describe("render-home: the rest of the rendered half", () => {
     const home = makeHome();
     const { code } = run({ HOME: home, DOTFILES: dotfiles });
     expect(code).toBe(0);
-    expect(readObject(join(home, ".codex", "hooks.json"))).toEqual({
+    expect(readObject(join(home, ".codex", "hooks.json"))).toStrictEqual({
       hooks: { PreToolUse: [GATE] },
     });
     cleanup(dotfiles, home);
@@ -773,7 +779,7 @@ describe("render-home: the rest of the rendered half", () => {
     const mine = { hooks: [{ type: "command", command: "sh -c mine" }] };
     writeFileSync(overlay, JSON.stringify({ hooks: { Stop: [mine] } }));
     run({ HOME: home, DOTFILES: dotfiles, CLAUDE_SETTINGS_PRIVATE: overlay });
-    expect(readDest(home)["hooks"]).toEqual({
+    expect(readDest(home)["hooks"]).toStrictEqual({
       Stop: [mine],
       PreToolUse: [GATE],
     });
@@ -881,7 +887,7 @@ describe("render-home: committed jj inputs", () => {
     f.jj(["bookmark", "set", "alpha", "-r", "@-"]);
     const result = run({ ...f.env, DOTFILES_RENDER_REV: f.commit });
     expect(result.code, result.out).toBe(0);
-    expect(readFileSync(join(f.home, ".claude/CLAUDE.md"))).toEqual(
+    expect(readFileSync(join(f.home, ".claude/CLAUDE.md"))).toStrictEqual(
       originalPolicy,
     );
     expect(result.out).toContain(`render source: commit ${f.commit}`);
@@ -929,7 +935,7 @@ describe("render-home: committed jj inputs", () => {
     const failed = run(f.env);
     expect(failed.code, failed.out).toBe(0);
     for (const { path, bytes } of before) {
-      expect(readFileSync(path)).toEqual(bytes);
+      expect(readFileSync(path)).toStrictEqual(bytes);
     }
   }, 30_000);
 
@@ -1003,7 +1009,7 @@ describe("render-home: agx guidance", () => {
     expect(result.code, result.out).toBe(0);
     const md = readFileSync(join(home, ".claude/CLAUDE.md"), "utf8");
     const source = readFileSync(join(ROOT, "agents/claude/CLAUDE.md"), "utf8");
-    expect(Buffer.from(md)).toEqual(Buffer.from(source));
+    expect(Buffer.from(md)).toStrictEqual(Buffer.from(source));
   });
 
   test("rendering never calls agx even when it would fail", () => {
@@ -1089,7 +1095,7 @@ describe("Reason Network Codex hooks", () => {
     expect(found).toHaveLength(EVENTS.length);
     for (const [event, name, matcher, timeout] of EVENTS) {
       const entry = found.find((candidate) => candidate.event === event);
-      expect(entry?.hook).toEqual({
+      expect(entry?.hook).toStrictEqual({
         type: "command",
         command: `'${exe}' hook codex ${name}`,
         timeout,
@@ -1112,7 +1118,7 @@ describe("Reason Network Codex hooks", () => {
     const r = renderReal(home);
     expect(r.code).toBe(0);
     expect(r.out).toContain("5 Reason Network Codex hook(s) omitted");
-    expect(reasonNetworkHooks(home)).toEqual([]);
+    expect(reasonNetworkHooks(home)).toStrictEqual([]);
     expect(readFileSync(join(home, ".codex/hooks.json"), "utf8")).toContain(
       "codex-goal-kernel",
     );
@@ -1180,8 +1186,12 @@ describe("render-home: Codex PreToolUse indices are declared, not listed", () =>
 
   test("the base order renders at the static-group offset", async () => {
     const before = await registry(base, baseSlots);
-    expect(before.errors).toEqual([]);
-    expect(indices(before.specs)).toEqual({ "a.ts": 2, "b.ts": 3, "c.ts": 4 });
+    expect(before.errors).toStrictEqual([]);
+    expect(indices(before.specs)).toStrictEqual({
+      "a.ts": 2,
+      "b.ts": 3,
+      "c.ts": 4,
+    });
   });
 
   test("inserting a hook at a new tail position keeps every existing index", async () => {
@@ -1190,7 +1200,7 @@ describe("render-home: Codex PreToolUse indices are declared, not listed", () =>
       [...base, ["d.ts", 3]],
       `${baseSlots}${slotEntry("d.ts", 3)}`,
     );
-    expect(after.errors).toEqual([]);
+    expect(after.errors).toStrictEqual([]);
     const now = indices(after.specs);
     for (const script of Object.keys(before))
       expect(now[script]).toBe(before[script]);
@@ -1221,9 +1231,9 @@ describe("render-home: Codex PreToolUse indices are declared, not listed", () =>
       ],
       baseSlots.replace(slotEntry("c.ts", 2), slotEntry("c.ts", 2, true)),
     );
-    expect(after.errors).toEqual([]);
-    expect(indices(after.specs)).toEqual({ "a.ts": 2, "b.ts": 3 });
-    expect(indices(after.specs)).toEqual(
+    expect(after.errors).toStrictEqual([]);
+    expect(indices(after.specs)).toStrictEqual({ "a.ts": 2, "b.ts": 3 });
+    expect(indices(after.specs)).toStrictEqual(
       Object.fromEntries(Object.entries(before).filter(([s]) => s !== "c.ts")),
     );
   });
@@ -1249,8 +1259,8 @@ describe("render-home: Codex PreToolUse indices are declared, not listed", () =>
       ],
       baseSlots,
     );
-    expect(shuffled.errors).toEqual([]);
-    expect(indices(shuffled.specs)).toEqual({
+    expect(shuffled.errors).toStrictEqual([]);
+    expect(indices(shuffled.specs)).toStrictEqual({
       "a.ts": 2,
       "b.ts": 3,
       "c.ts": 4,
@@ -1260,7 +1270,7 @@ describe("render-home: Codex PreToolUse indices are declared, not listed", () =>
   test("the live declarations keep today's Codex PreToolUse indices", async () => {
     const root = REPO_ROOT;
     const live = await loadRegistry(join(root, "agents", "hooks"));
-    expect(live.errors).toEqual([]);
+    expect(live.errors).toStrictEqual([]);
     const codexFile = jsonOf(z.object({ hooks: HooksConfigSchema })).safeParse(
       readFileSync(join(root, "agents", "codex", "hooks.json"), "utf8"),
     );
@@ -1298,6 +1308,6 @@ describe("render-home: Codex PreToolUse indices are declared, not listed", () =>
       .toSorted((a, b) => a.position - b.position)
       .map((hook) => hook.script);
     expect(groups).toHaveLength(2 + codexPreToolUse.length);
-    expect(registryScripts).toEqual(codexPreToolUse);
+    expect(registryScripts).toStrictEqual(codexPreToolUse);
   });
 });

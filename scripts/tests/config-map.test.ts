@@ -15,6 +15,16 @@ import { join } from "node:path";
 import { surfaces, type Surface } from "#root/config-registry.ts";
 import { findings, workingTreeConfigFiles } from "#root/config-map.ts";
 
+const row = (sources: string[]): Surface => ({
+  kind: "in-place",
+  when: "all",
+  sources,
+  deployed: "the checkout",
+  consumer: "test",
+  writer: "test",
+  verify: "none",
+});
+
 const scratch: string[] = [];
 afterEach(() => {
   for (const path of scratch.splice(0))
@@ -33,14 +43,14 @@ test("working-tree inventory follows moves and new files without any VCS metadat
   const listing = await workingTreeConfigFiles(root);
   expect(listing.isOk()).toBe(true);
   const files = listing.unwrapOr([]);
-  expect(files).toEqual(["new.toml", "tools/new/package.json"]);
+  expect(files).toStrictEqual(["new.toml", "tools/new/package.json"]);
   expect(
     await findings(
       [row(["tools/new", "new.toml"])],
       files,
       (source) => source === "tools/new" || source === "new.toml",
     ),
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 
 test("ignored cache files and deleted configuration files are not reported in a temp checkout", async () => {
@@ -69,21 +79,11 @@ test("ignored cache files and deleted configuration files are not reported in a 
   const listing = await workingTreeConfigFiles(root);
   expect(listing.isOk()).toBe(true);
   const files: string[] = listing.unwrapOr([]);
-  expect(files).toEqual(["cache/keep.json", "nested/keep.json"]);
+  expect(files).toStrictEqual(["cache/keep.json", "nested/keep.json"]);
   expect(
     await findings([row(files)], files, (source) => files.includes(source)),
-  ).toEqual([]);
+  ).toStrictEqual([]);
   expect(await findings([], files)).toHaveLength(2);
-});
-
-const row = (sources: string[]): Surface => ({
-  kind: "in-place",
-  when: "all",
-  sources,
-  deployed: "the checkout",
-  consumer: "test",
-  writer: "test",
-  verify: "none",
 });
 
 describe("config-map findings", () => {
@@ -93,7 +93,7 @@ describe("config-map findings", () => {
         [row(["mise.toml", "config/karabiner"])],
         ["mise.toml", "config/karabiner/karabiner.json"],
       ),
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   test("an unregistered config file is reported", async () => {
@@ -126,7 +126,7 @@ describe("config-map findings", () => {
           "goal.example.json",
         ],
       ),
-    ).toEqual([]);
+    ).toStrictEqual([]);
     expect(
       await findings([row(["mise.toml"])], ["a/testsuite/x.json"]),
     ).toHaveLength(1);
@@ -142,7 +142,7 @@ describe("config-map findings", () => {
           "tools/shared/evidence/runtime-settings.json",
         ],
       ),
-    ).toEqual([
+    ).toStrictEqual([
       "unregistered: tools/shared/evidence/runtime-settings.json — add a row to scripts/config-registry.ts (or an EXCLUDED reason in scripts/config-map.ts)",
     ]);
   });
@@ -153,7 +153,7 @@ describe("config-map findings", () => {
       f
         .map((l) => l.split(":")[0])
         .toSorted((x, y) => (x ?? "").localeCompare(y ?? "")),
-    ).toEqual(["missing", "unregistered"]);
+    ).toStrictEqual(["missing", "unregistered"]);
   });
 });
 
@@ -161,11 +161,11 @@ describe("the live registry", () => {
   test("every source a row names exists in this checkout", async () => {
     expect(
       (await findings(surfaces(), [])).filter((l) => l.startsWith("missing:")),
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   test("every row states a verifier, or the explicit gap `none`", () => {
-    expect(surfaces().filter((s) => s.verify.trim() === "")).toEqual([]);
+    expect(surfaces().filter((s) => s.verify.trim() === "")).toStrictEqual([]);
   });
 
   test("the gate passes on this checkout (mise run lint:config-map)", () => {

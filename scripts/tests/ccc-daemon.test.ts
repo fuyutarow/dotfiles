@@ -212,7 +212,7 @@ test("macOS, check mode and hosts without systemd skip without writes or command
     expect(
       await deploy({ ...f.ctx, ...variant }, f.run, variant.available),
     ).toBeUndefined();
-    expect(f.calls).toEqual([]);
+    expect(f.calls).toStrictEqual([]);
     expect(await f.pathExists(join(f.home, ".config"))).toBe(false);
   }
 });

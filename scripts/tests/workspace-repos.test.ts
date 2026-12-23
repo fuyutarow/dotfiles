@@ -9,7 +9,7 @@ test("discovers dotfiles and workspace repositories, including git files", async
   await using _cleanup = {
     [Symbol.asyncDispose]: () => rm(home, { recursive: true, force: true }),
   };
-  expect(await registeredRepos(home)).toEqual([]);
+  expect(await registeredRepos(home)).toStrictEqual([]);
   await mkdir(join(home, "dotfiles", ".git"), { recursive: true });
   await mkdir(join(home, "Workspace", "repo"), { recursive: true });
   await mkdir(join(home, "Workspace", "other"), { recursive: true });
@@ -17,7 +17,7 @@ test("discovers dotfiles and workspace repositories, including git files", async
     join(home, "Workspace", "repo", ".git"),
     "gitdir: elsewhere\n",
   );
-  expect(await registeredRepos(home)).toEqual([
+  expect(await registeredRepos(home)).toStrictEqual([
     join(home, "dotfiles"),
     join(home, "Workspace", "repo"),
   ]);

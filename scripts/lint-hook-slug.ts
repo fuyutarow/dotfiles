@@ -34,7 +34,7 @@ export function lintHookSource(source: string): string[] {
   for (const call of text.matchAll(
     /\b(?:process\.stdout\.write|console\.log)\s*\(/gu,
   )) {
-    const start = (call.index ?? 0) + call[0].length;
+    const start = call.index + call[0].length;
     // Emission statements in hooks end in a semicolon. Inspect the entire statement so
     // shorthand/variable reasons and template-string JSON cannot bypass the check.
     const end = text.indexOf(";", start);

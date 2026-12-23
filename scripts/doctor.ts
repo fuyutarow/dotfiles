@@ -1280,10 +1280,7 @@ export async function checkCccDaemon(
   probe: typeof run = run,
 ): Promise<Finding> {
   if (ctx.isMac) return skip("ccc-daemon", "macOS uses lazy ccc startup");
-  if (
-    probe === run &&
-    (Bun.which("systemctl") === null || Bun.which("systemctl") === undefined)
-  )
+  if (probe === run && Bun.which("systemctl") === null)
     return skip("ccc-daemon", "no systemctl on this host");
   const r = await probe(
     ["systemctl", "--user", "is-active", "ccc-daemon.service"],
@@ -1793,7 +1790,7 @@ export async function checkCccDbMap(
   probe: typeof run = run,
   rawMapping = process.env[MAPPING_ENV],
 ): Promise<Finding> {
-  if (probe === run && Bun.which("ccc") === undefined)
+  if (probe === run && Bun.which("ccc") === null)
     return skip("ccc-db-map", "ccc is not installed");
   const parsed = (await parseMapping(rawMapping)).map((mappings) =>
     mappings.map((m) => `${m.source}=${m.target}`),
@@ -1996,7 +1993,8 @@ async function trackedOldPin(
       if (typeof pin !== "string" || !/^\d+\.\d+(?:\.\d+)?$/u.test(pin))
         return null;
       // A minor-line pin resolves to its newest patch; only a line below the minimum is stale.
-      const version = pin.split(".").length === 2 ? `${pin}.999999` : pin;
+      const version =
+        pin.replaceAll(/[^.]/gu, "").length === 1 ? `${pin}.999999` : pin;
       return Bun.semver.satisfies(version, required)
         ? null
         : `pinned: ${file} (bun = "${pin}")`;

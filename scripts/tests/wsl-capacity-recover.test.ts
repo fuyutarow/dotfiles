@@ -144,7 +144,7 @@ describe("WSL capacity recovery decisions", () => {
       dropAttempted: false,
       stopped: false,
     });
-    expect(events).toEqual(["drop", "stop"]);
+    expect(events).toStrictEqual(["drop", "stop"]);
     await resetEmergencyCacheDrop(episode);
     availableMb = 3000;
     expect(await recoverMemoryEmergency(options)).toMatchObject({
@@ -152,7 +152,7 @@ describe("WSL capacity recovery decisions", () => {
       outcome: "restored",
       stopped: false,
     });
-    expect(events).toEqual(["drop", "stop", "drop"]);
+    expect(events).toStrictEqual(["drop", "stop", "drop"]);
   });
 
   test("non-emergency HOLD keeps the ten-minute rate limit", async () => {
@@ -183,7 +183,7 @@ describe("WSL capacity recovery decisions", () => {
       emergencyOverride: false,
       stopped: false,
     });
-    expect(events).toEqual([]);
+    expect(events).toStrictEqual([]);
   });
 
   test.each(["stamp-fault", "lever-fault", "unknown-measurement"])(
@@ -259,7 +259,7 @@ describe("WSL capacity recovery decisions", () => {
     );
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
-    expect(parsed.data).toEqual({
+    expect(parsed.data).toStrictEqual({
       schema: 1,
       verdict: "HOLD",
       memory_emergency: true,
@@ -302,7 +302,7 @@ describe("WSL capacity recovery decisions", () => {
       outcome: "restored",
       stopped: false,
     });
-    expect(events).toEqual(["stamp", "drop"]);
+    expect(events).toStrictEqual(["stamp", "drop"]);
   });
 
   test("HOLD remains and compute is not terminated when cache drop misses the threshold", async () => {
@@ -332,7 +332,7 @@ describe("WSL capacity recovery decisions", () => {
       stopped: false,
       afterMb: 1200,
     });
-    expect(events).toEqual(["drop"]);
+    expect(events).toStrictEqual(["drop"]);
   });
 
   test("page-cache lever is rate-limited to one attempt per ten minutes", () => {
@@ -372,7 +372,7 @@ describe("WSL capacity recovery decisions", () => {
       outcome: "restored",
       stopped: false,
     });
-    expect(events).toEqual(["start", "wait", "measure"]);
+    expect(events).toStrictEqual(["start", "wait", "measure"]);
   });
 
   test("installed drop-cache lever with no effect is followed by TERM", async () => {
@@ -396,7 +396,7 @@ describe("WSL capacity recovery decisions", () => {
       outcome: "no-effect",
       stopped: true,
     });
-    expect(events).toEqual(["stop"]);
+    expect(events).toStrictEqual(["stop"]);
   });
 
   test("unavailable lever retains fallback cache drop and then stops if still low", async () => {
@@ -423,14 +423,14 @@ describe("WSL capacity recovery decisions", () => {
       outcome: "unavailable-fallback",
       stopped: true,
     });
-    expect(events).toEqual(["fallback", "stop"]);
+    expect(events).toStrictEqual(["fallback", "stop"]);
   });
 
   test("loads the host thresholds from the canonical TOML path without WSL", () => {
     const loaded = loadRecoveryPolicy();
     expect(loaded.isOk()).toBe(true);
     if (loaded.isErr()) return;
-    expect(loaded.value).toEqual({
+    expect(loaded.value).toStrictEqual({
       path: "/mnt/c",
       denyBytes: 6 * GiB,
       stopBytes: 4 * GiB,
@@ -438,7 +438,9 @@ describe("WSL capacity recovery decisions", () => {
   });
 
   test("Windows memory needs both low availability and sustained hard reads", () => {
-    expect(parseHostMemory("available_mb=700\npage_reads_s=1923\n")).toEqual({
+    expect(
+      parseHostMemory("available_mb=700\npage_reads_s=1923\n"),
+    ).toStrictEqual({
       availableMb: 700,
       pageReadsPerSecond: 1923,
     });
@@ -626,7 +628,7 @@ describe("WSL capacity recovery decisions", () => {
       ],
       1002,
     );
-    expect(targets).toEqual([
+    expect(targets).toStrictEqual([
       { kind: "unit", name: "sb-slb1-pins-verify.service" },
       { kind: "unit", name: "agent-resource-123.scope" },
       { kind: "pid", pid: 14, startTicks: "140", comm: "rustc" },
@@ -760,7 +762,7 @@ describe("WSL capacity recovery decisions", () => {
           },
         },
       ]);
-      expect(records.map((record) => record.signal)).toEqual(
+      expect(records.map((record) => record.signal)).toStrictEqual(
         signal === "KILL" ? ["TERM", "KILL"] : ["TERM"],
       );
       expect(records.at(-1)?.target.pid).toBe(proc.pid);

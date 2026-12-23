@@ -130,7 +130,7 @@ const printDiff = async (
   else process.stdout.write(`${diffText}\n`);
   if (diff.exitCode === 0) return undefined;
   process.stderr.write(`agx-accept: jj diff failed (exit ${diff.exitCode})\n`);
-  return diff.exitCode ?? 2;
+  return diff.exitCode;
 };
 
 const main = async (): Promise<void> => {
@@ -153,7 +153,7 @@ const main = async (): Promise<void> => {
     process.stderr.write(
       errorText === "" ? "agx-accept: agx worker ls failed\n" : errorText,
     );
-    process.exitCode = listing.exitCode ?? 2;
+    process.exitCode = listing.exitCode;
     return;
   }
   const decoded = jsonOf(z.array(RunSchema)).safeParse(

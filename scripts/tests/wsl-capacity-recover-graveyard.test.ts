@@ -80,7 +80,7 @@ test("timer expiry bounds a fresh graveyard oldest-first, then preserves its res
     planned.data.targets[0]?.candidates
       .filter((row) => row.verdict === "RECLAIM")
       .map((row) => row.path),
-  ).toEqual([
+  ).toStrictEqual([
     join(env.RIP_GRAVEYARD, "oldest"),
     join(env.RIP_GRAVEYARD, "middle"),
   ]);
@@ -94,7 +94,7 @@ test("timer expiry bounds a fresh graveyard oldest-first, then preserves its res
     result.data.targets[0]?.candidates
       .filter((row) => row.result?.ok === true)
       .map((row) => row.path),
-  ).toEqual([
+  ).toStrictEqual([
     join(env.RIP_GRAVEYARD, "oldest"),
     join(env.RIP_GRAVEYARD, "middle"),
   ]);

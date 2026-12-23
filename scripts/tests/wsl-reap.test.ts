@@ -35,15 +35,19 @@ const pids = (ps: SshdProc[]) => ps.map((p) => p.pid);
 
 describe("classifyOrphans — structural, never by CPU time", () => {
   test("the measured orphan: service child, -R, no child, no socket -> reaped", () => {
-    expect(pids(classifyOrphans([proc({})], services))).toEqual([22976]);
+    expect(pids(classifyOrphans([proc({})], services))).toStrictEqual([22976]);
   });
 
   test("a live session has a -z child -> kept", () => {
-    expect(classifyOrphans([proc({ hasChild: true })], services)).toEqual([]);
+    expect(classifyOrphans([proc({ hasChild: true })], services)).toStrictEqual(
+      [],
+    );
   });
 
   test("a live session owns a socket -> kept", () => {
-    expect(classifyOrphans([proc({ hasSocket: true })], services)).toEqual([]);
+    expect(
+      classifyOrphans([proc({ hasSocket: true })], services),
+    ).toStrictEqual([]);
   });
 
   test("a days-long live session with huge CPU is still kept", () => {
@@ -52,7 +56,7 @@ describe("classifyOrphans — structural, never by CPU time", () => {
       hasChild: true,
       hasSocket: true,
     });
-    expect(classifyOrphans([herdr], services)).toEqual([]);
+    expect(classifyOrphans([herdr], services)).toStrictEqual([]);
   });
 
   test("the service listener itself (no -R, parent services.exe) -> kept", () => {
@@ -62,24 +66,24 @@ describe("classifyOrphans — structural, never by CPU time", () => {
       isR: false,
       hasSocket: true,
     });
-    expect(classifyOrphans([listener], services)).toEqual([]);
+    expect(classifyOrphans([listener], services)).toStrictEqual([]);
   });
 
   test("a `sshd -z` child (parent is the -R, not the service) -> kept", () => {
     const z = proc({ pid: 13816, ppid: 22960, isR: false });
-    expect(classifyOrphans([z], services)).toEqual([]);
+    expect(classifyOrphans([z], services)).toStrictEqual([]);
   });
 
   test("an -R whose parent is NOT an sshd service -> kept", () => {
-    expect(classifyOrphans([proc({ ppid: 9999 })], services)).toEqual([]);
+    expect(classifyOrphans([proc({ ppid: 9999 })], services)).toStrictEqual([]);
   });
 
   test("the service was renamed (sshd -> sshd10): its pid still counts as a parent", () => {
     const sshd10 = 7123;
     const orphan = proc({ ppid: sshd10 });
-    expect(pids(classifyOrphans([orphan], new Set([SVC, sshd10])))).toEqual([
-      22976,
-    ]);
+    expect(
+      pids(classifyOrphans([orphan], new Set([SVC, sshd10]))),
+    ).toStrictEqual([22976]);
   });
 
   test("mixed set: only the orphans come back", () => {
@@ -89,7 +93,7 @@ describe("classifyOrphans — structural, never by CPU time", () => {
       proc({ pid: 3, hasSocket: true }),
       proc({ pid: 4 }),
     ];
-    expect(pids(classifyOrphans(set, services))).toEqual([1, 4]);
+    expect(pids(classifyOrphans(set, services))).toStrictEqual([1, 4]);
   });
 });
 
@@ -104,9 +108,9 @@ describe("parseProbe — errors lean safe", () => {
 
   test("reads services, processes and flags (CRLF tolerated)", () => {
     const { procs, servicePids } = parseProbe(sample);
-    expect([...servicePids]).toEqual([4416]);
+    expect([...servicePids]).toStrictEqual([4416]);
     expect(procs).toHaveLength(3);
-    expect(procs[1]).toEqual({
+    expect(procs[1]).toStrictEqual({
       name: "sshd.exe",
       pid: 22976,
       ppid: 4416,
@@ -120,7 +124,7 @@ describe("parseProbe — errors lean safe", () => {
 
   test("end to end: only the socketless childless -R is an orphan", () => {
     const { procs, servicePids } = parseProbe(sample);
-    expect(pids(classifyOrphans(procs, servicePids))).toEqual([22976]);
+    expect(pids(classifyOrphans(procs, servicePids))).toStrictEqual([22976]);
   });
 
   test("an unreadable socket table keeps EVERYTHING (cannot prove socketless)", () => {
@@ -128,21 +132,21 @@ describe("parseProbe — errors lean safe", () => {
       sample.replace("sock_ok=1", "sock_ok=0"),
     );
     expect(procs.every((p) => p.hasSocket)).toBe(true);
-    expect(classifyOrphans(procs, servicePids)).toEqual([]);
+    expect(classifyOrphans(procs, servicePids)).toStrictEqual([]);
   });
 
   test("a missing sock_ok line is treated as unreadable, too", () => {
     const { procs, servicePids } = parseProbe(
       sample.replace("sock_ok=1\r\n", ""),
     );
-    expect(classifyOrphans(procs, servicePids)).toEqual([]);
+    expect(classifyOrphans(procs, servicePids)).toStrictEqual([]);
   });
 
   test("malformed and noise lines are ignored", () => {
     const { procs } = parseProbe(
       "#< CLIXML\nproc=sshd.exe|abc|1|1|0|0|1|1\nproc=sshd.exe|5|4416|1|0|0|1\nproc=ssh.exe|5|4416|1|0|0|1|1\n",
     );
-    expect(procs).toEqual([]);
+    expect(procs).toStrictEqual([]);
   });
 });
 
@@ -160,19 +164,19 @@ describe("OpenSSH 10.0 layout — sshd-session.exe", () => {
 
   test("the live 10.0 session is parsed and kept", () => {
     const { procs, servicePids } = parseProbe(live10);
-    expect(procs.map((p) => p.name)).toEqual([
+    expect(procs.map((p) => p.name)).toStrictEqual([
       "sshd.exe",
       "sshd-session.exe",
       "sshd-session.exe",
     ]);
-    expect(classifyOrphans(procs, servicePids)).toEqual([]);
+    expect(classifyOrphans(procs, servicePids)).toStrictEqual([]);
   });
 
   test("an orphaned `sshd-session -R` (no child, no socket) is reaped", () => {
     const withOrphan = `${live10}\nproc=sshd-session.exe|31000|20868|1|0|0|40000|1758500000000`;
     const { procs, servicePids } = parseProbe(withOrphan);
     const orphans = classifyOrphans(procs, servicePids);
-    expect(orphans.map((o) => `${o.name}:${o.pid}`)).toEqual([
+    expect(orphans.map((o) => `${o.name}:${o.pid}`)).toStrictEqual([
       "sshd-session.exe:31000",
     ]);
   });

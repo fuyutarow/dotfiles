@@ -148,25 +148,29 @@ describe("install-mcp: pure helpers", () => {
   });
 
   test("shellWords collapses IFS whitespace and drops empty tokens", () => {
-    expect(shellWords("-y @upstash/context7-mcp")).toEqual([
+    expect(shellWords("-y @upstash/context7-mcp")).toStrictEqual([
       "-y",
       "@upstash/context7-mcp",
     ]);
-    expect(shellWords("")).toEqual([]);
-    expect(shellWords("  a   b  ")).toEqual(["a", "b"]);
+    expect(shellWords("")).toStrictEqual([]);
+    expect(shellWords("  a   b  ")).toStrictEqual(["a", "b"]);
   });
 
   test("commOnlyInSecond mirrors `comm -13` on two pre-sorted arrays, duplicates included", () => {
-    expect(commOnlyInSecond(["a", "b"], ["a", "b", "c"])).toEqual(["c"]);
-    expect(commOnlyInSecond([], ["a", "a", "b"])).toEqual(["a", "a", "b"]);
-    expect(commOnlyInSecond(["a"], ["a", "a"])).toEqual(["a"]); // one match consumes one dup
+    expect(commOnlyInSecond(["a", "b"], ["a", "b", "c"])).toStrictEqual(["c"]);
+    expect(commOnlyInSecond([], ["a", "a", "b"])).toStrictEqual([
+      "a",
+      "a",
+      "b",
+    ]);
+    expect(commOnlyInSecond(["a"], ["a", "a"])).toStrictEqual(["a"]); // one match consumes one dup
   });
 
   test("loadMcpServers returns {} (not a throw) for a missing or malformed .mcp.json", async () => {
-    expect(await loadMcpServers("/nonexistent/.mcp.json")).toEqual({});
+    expect(await loadMcpServers("/nonexistent/.mcp.json")).toStrictEqual({});
     const dir = await mkdtemp(join(tmpdir(), "install-mcp-bad-"));
     await writeFile(join(dir, ".mcp.json"), "{ not json");
-    expect(await loadMcpServers(join(dir, ".mcp.json"))).toEqual({});
+    expect(await loadMcpServers(join(dir, ".mcp.json"))).toStrictEqual({});
     await cleanup(dir);
   });
 
@@ -177,7 +181,11 @@ describe("install-mcp: pure helpers", () => {
       args: ["-y", "@upstash/context7-mcp"],
     });
     expect(plan.display).toBe("bunx -y @upstash/context7-mcp");
-    expect(plan.execTokens).toEqual(["bunx", "-y", "@upstash/context7-mcp"]);
+    expect(plan.execTokens).toStrictEqual([
+      "bunx",
+      "-y",
+      "@upstash/context7-mcp",
+    ]);
     expect(plan.url).toBe("");
   });
 
@@ -204,11 +212,11 @@ describe("install-mcp: pure helpers", () => {
       },
     );
 
-    expect(lookup).toEqual(["uv", "bun"]);
-    expect(result.skipped).toEqual([
+    expect(lookup).toStrictEqual(["uv", "bun"]);
+    expect(result.skipped).toStrictEqual([
       { name: "fetch", command: "uvx", missingTool: "uv" },
     ]);
-    expect(Object.keys(result.available).toSorted()).toEqual([
+    expect(Object.keys(result.available).toSorted()).toStrictEqual([
       "context7",
       "exa",
     ]);
@@ -497,7 +505,7 @@ describe("install-mcp: drift report", () => {
         (l) =>
           l.startsWith("  ") && !l.includes("NOTE") && !l.includes("declare"),
       );
-    expect(driftNameLines).toEqual(["  "]); // "  " + empty-string name, not dropped
+    expect(driftNameLines).toStrictEqual(["  "]); // "  " + empty-string name, not dropped
     await cleanup(dotfiles);
   });
 

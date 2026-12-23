@@ -35,11 +35,9 @@ test("copy refuses an agents symlink before creating the deployment target", asy
   mkdirSync(metadata);
   symlinkSync(metadata, join(source, "agents"));
   const result = await prepareSkillCopy(source, target);
-  expect(result.isErr()).toBe(true);
-  if (result.isErr())
-    expect(result.error.message).toContain(
-      "nested agents/ entries are forbidden",
-    );
+  expect(result.isOk() ? "ok" : result.error.message).toContain(
+    "nested agents/ entries are forbidden",
+  );
   expect(existsSync(target)).toBe(false);
 });
 
@@ -63,7 +61,7 @@ test("every bundled skill entry resolves in isolated Claude and Codex homes", as
       const target = join(home, base, basename(source));
       cpSync(prepared, target, { recursive: true });
       expect(lstatSync(target).isSymbolicLink()).toBe(false);
-      expect(await unresolvedSkillImports(target)).toEqual([]);
+      expect(await unresolvedSkillImports(target)).toStrictEqual([]);
       count += (await skillEntries(target)).length;
     }
   }

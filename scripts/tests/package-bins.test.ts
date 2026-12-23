@@ -21,7 +21,7 @@ test("package bin targets must be executable and start with a shebang", async ()
   const target = join(root, "src/main.ts");
   await writeFile(target, "#!/usr/bin/env bun\nprocess.exit(0);\n");
   await chmod(target, 0o755);
-  expect(await packageBinProblems(root)).toEqual([]);
+  expect(await packageBinProblems(root)).toStrictEqual([]);
   await chmod(target, 0o644);
   expect(await packageBinProblems(root)).toContain(
     "src/main.ts: target is not executable",

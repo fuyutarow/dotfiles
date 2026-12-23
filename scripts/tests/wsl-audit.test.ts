@@ -93,7 +93,7 @@ describe("wsl-audit — host CPU throttling", () => {
       `host_cpu_perf_pct=${perf}\nhost_cpu_pct=${cpu}\nhost_cpu_n=3`,
     );
     const findings = judge(healthyGuest(), h);
-    expect(findings.map((f) => f.key)).toEqual(
+    expect(findings.map((f) => f.key)).toStrictEqual(
       warns ? ["host-cpu-throttle"] : [],
     );
     if (warns) {
@@ -194,7 +194,7 @@ process.stdout.write(host ? ${JSON.stringify(host)} : ${JSON.stringify(guest)});
 
 describe("judge — baseline", () => {
   test("a healthy pair produces no findings at all", () => {
-    expect(judge(healthyGuest(), healthyHost())).toEqual([]);
+    expect(judge(healthyGuest(), healthyHost())).toStrictEqual([]);
   });
 });
 
@@ -205,7 +205,7 @@ describe("judge — memory PSI raises nothing on WSL2 (it is a diagnostic)", () 
   // decision so a fourth attempt has to argue with a test rather than with a comment.
   test("sustained memory PSI alone raises nothing", () => {
     const g = healthyGuest({ mem_psi: "73.7", mem_psi300: "66.15" });
-    expect(keys(g, healthyHost())).toEqual([]);
+    expect(keys(g, healthyHost())).toStrictEqual([]);
   });
 
   test("memory PSI with active reclaim STILL raises nothing when memory is plentiful", () => {
@@ -216,7 +216,7 @@ describe("judge — memory PSI raises nothing on WSL2 (it is a diagnostic)", () 
       pgscan_rate: "12000",
       mem_avail: String(41.5 * GB),
     });
-    expect(keys(g, healthyHost())).toEqual([]);
+    expect(keys(g, healthyHost())).toStrictEqual([]);
   });
 
   test("a huge cumulative pgscan raises nothing — the counter never decreases", () => {
@@ -225,13 +225,13 @@ describe("judge — memory PSI raises nothing on WSL2 (it is a diagnostic)", () 
       pgscan: "8358408",
       pgscan_rate: "0",
     });
-    expect(keys(g, healthyHost())).toEqual([]);
+    expect(keys(g, healthyHost())).toStrictEqual([]);
   });
 
   // What a REAL guest shortage does, and these rows are the ones that carry it.
   test("exhausted MemAvailable warns on its own merits", () => {
     const g = healthyGuest({ mem_psi300: "66.15", mem_avail: String(2 * GB) });
-    expect(keys(g, healthyHost())).toEqual(["mem-avail"]);
+    expect(keys(g, healthyHost())).toStrictEqual(["mem-avail"]);
   });
 
   test("real swap use warns on its own merits", () => {
@@ -239,28 +239,28 @@ describe("judge — memory PSI raises nothing on WSL2 (it is a diagnostic)", () 
       mem_psi300: "66.15",
       swap_free: String(14 * GB), // 2 GB used
     });
-    expect(keys(g, healthyHost())).toEqual(["swap-used"]);
+    expect(keys(g, healthyHost())).toStrictEqual(["swap-used"]);
   });
 
   test("CPU and IO PSI DO still alarm — the artifact is specific to memory", () => {
-    expect(keys(healthyGuest({ cpu_psi300: "55" }), healthyHost())).toEqual([
-      "psi-cpu",
-    ]);
-    expect(keys(healthyGuest({ io_psi300: "75" }), healthyHost())).toEqual([
-      "psi-io",
-    ]);
+    expect(
+      keys(healthyGuest({ cpu_psi300: "55" }), healthyHost()),
+    ).toStrictEqual(["psi-cpu"]);
+    expect(
+      keys(healthyGuest({ io_psi300: "75" }), healthyHost()),
+    ).toStrictEqual(["psi-io"]);
   });
 
   // The floors are separate because the two metrics have different normal ranges here. The
   // observed IO maximum under wanted work (ccc indexing) was 23.57, so a value in that band must
   // stay silent while the same number on the CPU side is far outside its 0.08-0.62 range.
   test("IO PSI inside its observed-normal band is silent; the same value on CPU is not", () => {
-    expect(keys(healthyGuest({ io_psi300: "23.57" }), healthyHost())).toEqual(
-      [],
-    );
-    expect(keys(healthyGuest({ cpu_psi300: "23.57" }), healthyHost())).toEqual([
-      "psi-cpu",
-    ]);
+    expect(
+      keys(healthyGuest({ io_psi300: "23.57" }), healthyHost()),
+    ).toStrictEqual([]);
+    expect(
+      keys(healthyGuest({ cpu_psi300: "23.57" }), healthyHost()),
+    ).toStrictEqual(["psi-cpu"]);
   });
 
   test("a 10-second PSI spike with a calm 5-minute window is SILENT", () => {
@@ -270,12 +270,12 @@ describe("judge — memory PSI raises nothing on WSL2 (it is a diagnostic)", () 
       cpu_psi: "48",
       cpu_psi300: "0.08",
     });
-    expect(keys(g, healthyHost())).toEqual([]);
+    expect(keys(g, healthyHost())).toStrictEqual([]);
   });
 
   test("a sustained 5-minute window warns even when the 10-second one has calmed", () => {
     const g = healthyGuest({ io_psi: "0.4", io_psi300: "82.5" });
-    expect(keys(g, healthyHost())).toEqual(["psi-io"]);
+    expect(keys(g, healthyHost())).toStrictEqual(["psi-io"]);
   });
 });
 
@@ -283,7 +283,7 @@ describe("judge — C: is the drive that actually runs out", () => {
   test("12.4% free warns but is not critical", () => {
     const h = healthyHost({ host_c_free: String(115 * GB) });
     const f = judge(healthyGuest(), h);
-    expect(f.map((x) => x.key)).toEqual(["c-free"]);
+    expect(f.map((x) => x.key)).toStrictEqual(["c-free"]);
     expect(f[0]?.level).toBe("WARN");
   });
 
@@ -295,7 +295,7 @@ describe("judge — C: is the drive that actually runs out", () => {
   });
 
   test("a healthy C: is silent", () => {
-    expect(keys(healthyGuest(), healthyHost())).toEqual([]);
+    expect(keys(healthyGuest(), healthyHost())).toStrictEqual([]);
   });
 });
 
@@ -306,22 +306,22 @@ describe("judge — the host-side failures the guest cannot see", () => {
       host_spin_names: "sshd:254000s pwsh:251000s",
     });
     const f = judge(healthyGuest(), h);
-    expect(f.map((x) => x.key)).toEqual(["host-spin"]);
+    expect(f.map((x) => x.key)).toStrictEqual(["host-spin"]);
     expect(f[0]?.text).toContain("sshd:254000s");
     // CPU time flags long-lived live sessions too; the finding must point at the structural reaper.
     expect(f[0]?.text).toContain("mise run wsl:reap");
   });
 
   test("a single service crash in the last hour is already a finding", () => {
-    expect(keys(healthyGuest(), healthyHost({ host_crashes_1h: "1" }))).toEqual(
-      ["host-crashes"],
-    );
+    expect(
+      keys(healthyGuest(), healthyHost({ host_crashes_1h: "1" })),
+    ).toStrictEqual(["host-crashes"]);
   });
 
   test("host CPU saturation is reported even when the guest looks idle", () => {
-    expect(keys(healthyGuest(), healthyHost({ host_cpu_pct: "95" }))).toEqual([
-      "host-cpu",
-    ]);
+    expect(
+      keys(healthyGuest(), healthyHost({ host_cpu_pct: "95" })),
+    ).toStrictEqual(["host-cpu"]);
   });
 });
 
@@ -331,7 +331,7 @@ describe("judge — host memory starvation (available, corroborated by hard read
       host_ram_avail: String(1.65 * GB),
       host_pagereads: "0",
     });
-    expect(keys(healthyGuest(), h)).toEqual([]);
+    expect(keys(healthyGuest(), h)).toStrictEqual([]);
   });
 
   // The recovering host measured on 2026-09-14: available climbing back, pages/sec still spiking
@@ -341,7 +341,7 @@ describe("judge — host memory starvation (available, corroborated by hard read
       host_ram_avail: String(2.28 * GB),
       host_pagereads: "15",
     });
-    expect(keys(healthyGuest(), h)).toEqual([]);
+    expect(keys(healthyGuest(), h)).toStrictEqual([]);
   });
 
   test("low available AND sustained hard reads DOES warn", () => {
@@ -350,7 +350,7 @@ describe("judge — host memory starvation (available, corroborated by hard read
       host_pagereads: "2861",
     });
     const f = judge(healthyGuest(), h);
-    expect(f.map((x) => x.key)).toEqual(["host-mem"]);
+    expect(f.map((x) => x.key)).toStrictEqual(["host-mem"]);
     expect(f[0]?.text).toContain("2861 hard page reads/s");
   });
 
@@ -359,17 +359,17 @@ describe("judge — host memory starvation (available, corroborated by hard read
       host_ram_avail: String(20 * GB),
       host_pagereads: "2861",
     });
-    expect(keys(healthyGuest(), h)).toEqual([]);
+    expect(keys(healthyGuest(), h)).toStrictEqual([]);
   });
 });
 
 describe("judge — a missing reading is never read as a healthy zero", () => {
   test("an empty host map produces no host findings rather than false CRITs", () => {
-    expect(judge(healthyGuest(), new Map())).toEqual([]);
+    expect(judge(healthyGuest(), new Map())).toStrictEqual([]);
   });
 
   test("an empty guest map produces no guest findings", () => {
-    expect(judge(new Map(), healthyHost())).toEqual([]);
+    expect(judge(new Map(), healthyHost())).toStrictEqual([]);
   });
 
   test("'na' from a kernel without PSI is not treated as 0 or as a breach", () => {
@@ -381,7 +381,7 @@ describe("judge — a missing reading is never read as a healthy zero", () => {
       io_psi: "na",
       io_psi300: "na",
     });
-    expect(keys(g, healthyHost())).toEqual([]);
+    expect(keys(g, healthyHost())).toStrictEqual([]);
   });
 });
 
@@ -396,7 +396,7 @@ describe("parseKv — the transport is not the contract", () => {
       "not a pair",
       "Host key verification banner: hello",
     ].join("\n");
-    expect(Object.fromEntries(parseKv(out))).toEqual({
+    expect(Object.fromEntries(parseKv(out))).toStrictEqual({
       host_c_free: "123",
       host_spin: "0",
     });

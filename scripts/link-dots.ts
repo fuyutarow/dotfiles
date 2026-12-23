@@ -828,7 +828,6 @@ export async function deployDeclaredTriggers(
   const systemd =
     available ??
     (Bun.which("systemctl") !== null &&
-      Bun.which("systemctl") !== undefined &&
       (await access("/run/systemd/system").then(
         () => true,
         () => false,

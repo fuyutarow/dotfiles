@@ -112,7 +112,7 @@ test("reason-network declaration gate rejects both override names", async () => 
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), "# no override\n");
   }
-  expect(await reasonNetworkHomeViolations(root)).toEqual([]);
+  expect(await reasonNetworkHomeViolations(root)).toStrictEqual([]);
   writeFileSync(join(root, ".mcp.json"), '{"REASON_NETWORK_HOME": "x"}');
   writeFileSync(join(root, "config/zsh/aliases.zsh"), 'export TINCAN_HOME="x"');
   expect(await reasonNetworkHomeViolations(root)).toHaveLength(2);
@@ -133,7 +133,7 @@ test("reason-network orphan detection follows ancestors and ignores argument loo
     "19 1 Z codex [codex] <defunct>",
     "20 19 S reason-network /usr/bin/reason-network mcp",
   ].join("\n");
-  expect(orphanedReasonNetworkProcesses(snapshot)).toEqual([13, 16, 20]);
+  expect(orphanedReasonNetworkProcesses(snapshot)).toStrictEqual([13, 16, 20]);
 });
 
 test("doctor uses the same floor without upgrading", async () => {
@@ -336,7 +336,7 @@ test("owner health checks require the refresh timer and never probe the retired 
 test("mise doctor reads findings through pinned status without refreshing", async () => {
   expect(CHECKS.some((check) => check.name === "agx")).toBe(true);
   const failed = await checkAgx(agxCtx, (cmd, opts) => {
-    expect(cmd).toEqual([
+    expect(cmd).toStrictEqual([
       "mise",
       "-C",
       agxCtx.dotfiles,
@@ -637,7 +637,7 @@ describe("doctor", () => {
         missing: false,
       });
     });
-    expect(queried).toEqual([
+    expect(queried).toStrictEqual([
       "wsl-capacity-recover.service",
       "guest-capacity-recover.service",
     ]);
@@ -1277,7 +1277,7 @@ describe("doctor", () => {
     const codex = STEPS.findIndex((step) => step.name === "codex:config");
     expect(dots).toBeGreaterThanOrEqual(0);
     expect(codex).toBeGreaterThan(dots);
-    expect(STEPS[codex]?.args).toEqual(["agents/codex/codex-config.ts"]);
+    expect(STEPS[codex]?.args).toStrictEqual(["agents/codex/codex-config.ts"]);
   });
 
   test("links: an empty HOME is all drift, reported without writing anything", () => {
@@ -1289,7 +1289,7 @@ describe("doctor", () => {
     );
     expect(r.out).toContain(".zshrc (want -> ");
     expect(r.out).toContain("fix: mise run link:dots");
-    expect(readdirSync(home)).toEqual([]);
+    expect(readdirSync(home)).toStrictEqual([]);
   });
 
   test("links: a dangling link into the repo is reported, not pruned", async () => {
@@ -1311,7 +1311,7 @@ describe("doctor", () => {
     );
     const r = doctor("links", { HOME: home, DOTFILES: REPO_ROOT });
     expect(r.out).toContain("gone (dangling link into the repo)");
-    expect(readdirSync(join(home, ".local", "bin"))).toEqual(["gone"]);
+    expect(readdirSync(join(home, ".local", "bin"))).toStrictEqual(["gone"]);
   });
 
   test("codex-config: reports drift for every declared Codex key", () => {
@@ -1479,7 +1479,7 @@ network_access = true
           HOME: home,
           DOTFILES: fixtureSshConfig(forward),
         });
-        expect([name, r.code]).toEqual([name, 1]);
+        expect([name, r.code]).toStrictEqual([name, 1]);
         expect(r.out).toContain(`want: ${remote} ${receiver}`);
         expect(r.out).toContain(`have: ${forward}`);
         expect(r.out).toContain(
@@ -1741,7 +1741,7 @@ test("codex hook trust: one untrusted hook fails and names slug, event, index, s
     codexFakeReader("hooks-list-one-untrusted.json"),
   );
   expect(finding.verdict).toBe("FAIL");
-  expect(finding.lines).toEqual([
+  expect(finding.lines).toStrictEqual([
     "dotfiles:repo-bash-deny preToolUse index=1:0 status=untrusted",
   ]);
   expect(finding.fix).toContain("review them with /hooks in Codex");
@@ -1754,7 +1754,7 @@ test("codex hook trust: one modified hook fails and names it with status modifie
     codexFakeReader("hooks-list-one-modified.json"),
   );
   expect(finding.verdict).toBe("FAIL");
-  expect(finding.lines).toEqual([
+  expect(finding.lines).toStrictEqual([
     "dotfiles:graveyard-scope preToolUse index=0:0 status=modified",
   ]);
   expect(finding.fix).toContain("review them with /hooks in Codex");
@@ -1818,8 +1818,8 @@ test("codex hook trust: the check leaves the home it inspects byte-identical", a
   expect(finding.verdict).toBe("FAIL");
   expect(
     files.map((name) => readFileSync(join(codexDir, name), "utf8")),
-  ).toEqual(before);
-  expect(readdirSync(codexDir).toSorted()).toEqual(entriesBefore);
+  ).toStrictEqual(before);
+  expect(readdirSync(codexDir).toSorted()).toStrictEqual(entriesBefore);
 });
 
 test("codex hook trust: trust keys are pointed at the copy's hooks path only", () => {

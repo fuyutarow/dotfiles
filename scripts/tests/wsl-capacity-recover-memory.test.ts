@@ -55,14 +55,14 @@ test("measurement recovers the unit's missing WSL_INTEROP and skips a stale sock
   const stale = join(options.interopDirectory, "999_interop");
   await writeFile(stale, "stale");
   await utimes(options.socket, 1, 1);
-  expect(await probeHostMemory(options)).toEqual({
+  expect(await probeHostMemory(options)).toStrictEqual({
     availableMb: 3082,
     pageReadsPerSecond: 0,
   });
   expect(options.env["WSL_INTEROP"]).toBeUndefined();
-  expect((await readFile(options.attempts, "utf8")).trim().split("\n")).toEqual(
-    ["unset", stale, options.socket],
-  );
+  expect(
+    (await readFile(options.attempts, "utf8")).trim().split("\n"),
+  ).toStrictEqual(["unset", stale, options.socket]);
 });
 
 test("measurement bounds socket retries even when many stale entries remain", async () => {
@@ -85,7 +85,7 @@ test("measurement preserves an explicitly inherited interop socket", async () =>
       ...options,
       env: { ...options.env, WSL_INTEROP: options.socket },
     }),
-  ).toEqual({ availableMb: 3082, pageReadsPerSecond: 0 });
+  ).toStrictEqual({ availableMb: 3082, pageReadsPerSecond: 0 });
   expect(
     await probeHostMemory({
       ...options,

@@ -92,7 +92,7 @@ test("GPU-SAMPLER-TIMER: registry links both units and service invokes only the 
   const f = await fixture();
   for (const unit of ["gpu-sampler.service", "gpu-sampler.timer"]) {
     const row = LINKS.find(([, source]) => source === unitSource(unit));
-    expect(row).toEqual([
+    expect(row).toStrictEqual([
       "not-mac",
       unitSource(unit) ?? unit,
       `.config/systemd/user/${unit}`,
@@ -104,9 +104,11 @@ test("GPU-SAMPLER-TIMER: registry links both units and service invokes only the 
   const service = await Bun.file(
     join(REPO_ROOT, "tools/shared/gpu-sampler.service"),
   ).text();
-  expect(service.split("\n").filter((line) => line.startsWith("Exec"))).toEqual(
-    ["ExecStart=/usr/bin/env bun %h/dotfiles/tools/shared/src/gpu-sampler.ts"],
-  );
+  expect(
+    service.split("\n").filter((line) => line.startsWith("Exec")),
+  ).toStrictEqual([
+    "ExecStart=/usr/bin/env bun %h/dotfiles/tools/shared/src/gpu-sampler.ts",
+  ]);
   expect(service).toContain("StandardOutput=journal");
   expect(service).toContain("TimeoutStartSec=30s");
   expect(service).not.toContain("nvidia-smi");

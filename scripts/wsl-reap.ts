@@ -220,7 +220,7 @@ async function main(): Promise<number | { error: string }> {
     return { error: `Unexpected argument '${parsed._[0]}'` };
   }
   const { host, execute } = parsed.flags;
-  if (Bun.which("ssh") === undefined) return { error: "no ssh on PATH" };
+  if (Bun.which("ssh") === null) return { error: "no ssh on PATH" };
 
   const before = await probe(host);
   if (before === null) {

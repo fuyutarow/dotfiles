@@ -23,8 +23,11 @@ function scratch(): string {
 }
 
 test("newEntries lists only names absent before", () => {
-  expect(newEntries(["a", "b"], ["a", "b", "c", "d"])).toEqual(["c", "d"]);
-  expect(newEntries(["a"], [])).toEqual([]);
+  expect(newEntries(["a", "b"], ["a", "b", "c", "d"])).toStrictEqual([
+    "c",
+    "d",
+  ]);
+  expect(newEntries(["a"], [])).toStrictEqual([]);
 });
 
 test("staticFindings flags literal temp bases that bypass the per-process TMPDIR", () => {
@@ -51,7 +54,7 @@ test("staticFindings leaves tmpdir() bases and /tmp fixture data alone", () => {
     `env: { GRAVEYARD: "/tmp/doctor-must-ignore-this-inherited-value" }`,
   ];
   for (const line of good)
-    expect(staticFindings("t.test.ts", line)).toEqual([]);
+    expect(staticFindings("t.test.ts", line)).toStrictEqual([]);
 });
 
 test("staticFindings honors a tmp-ok reason in the comment block directly above", () => {
@@ -63,7 +66,7 @@ test("staticFindings honors a tmp-ok reason in the comment block directly above"
     "// second line",
     write,
   ].join("\n");
-  expect(staticFindings("t.test.ts", justified)).toEqual([]);
+  expect(staticFindings("t.test.ts", justified)).toStrictEqual([]);
   expect(
     staticFindings("t.test.ts", ["// tmp-ok:", write].join("\n")),
   ).toHaveLength(1);
@@ -93,7 +96,7 @@ test("lintStatic reports file:line for a test under tests/", async () => {
 });
 
 test("the repository's own tests pass the static check", async () => {
-  expect(await lintStatic(REPO_ROOT)).toEqual([]);
+  expect(await lintStatic(REPO_ROOT)).toStrictEqual([]);
 });
 
 test("leakedBy names an entry the run leaves and ignores one it removes", async () => {
@@ -105,7 +108,7 @@ test("leakedBy names an entry the run leaves and ignores one it removes", async 
       Bun.spawnSync(["rmdir", join(root, "transient")]);
     }),
   );
-  expect(leaked).toEqual(["kept"]);
+  expect(leaked).toStrictEqual(["kept"]);
 });
 
 test("leakedBy ignores an entry that disappears within the settle window", async () => {
@@ -117,7 +120,7 @@ test("leakedBy ignores an entry that disappears within the settle window", async
       Bun.spawn(["sh", "-c", `sleep 0.3; rmdir '${dir}'`]);
     }),
   );
-  expect(leaked).toEqual([]);
+  expect(leaked).toStrictEqual([]);
 });
 
 test("probeProblems names a descendant's leak and removes its private parent", async () => {
@@ -134,7 +137,7 @@ test("probeProblems names a descendant's leak and removes its private parent", a
   expect(problems).toHaveLength(1);
   expect(problems[0]).toContain("leaky-fixture");
   expect(problems[0]).toContain("new top-level entry left by the probe");
-  expect(readdirSync(ambientTmp)).toEqual([]);
+  expect(readdirSync(ambientTmp)).toStrictEqual([]);
 });
 
 test("probeProblems fails when the probe exits nonzero", async () => {
@@ -145,11 +148,13 @@ test("probeProblems fails when the probe exits nonzero", async () => {
   });
   expect(problems).toHaveLength(1);
   expect(problems[0]).toContain("exited 7");
-  expect(readdirSync(ambientTmp)).toEqual([]);
+  expect(readdirSync(ambientTmp)).toStrictEqual([]);
 });
 
 test("probeProblems passes for the real preload probe", async () => {
-  expect(await probeProblems(REPO_ROOT, { ambientTmp: scratch() })).toEqual([]);
+  expect(
+    await probeProblems(REPO_ROOT, { ambientTmp: scratch() }),
+  ).toStrictEqual([]);
 });
 
 test("an unrelated process writing shared /tmp cannot change clean or leaky verdicts", async () => {
@@ -192,7 +197,7 @@ test("an unrelated process writing shared /tmp cannot change clean or leaky verd
       new Response(bystander.stdout).text(),
       new Response(bystander.stderr).text(),
     ]);
-    expect({ exit, stdout, stderr }).toEqual({
+    expect({ exit, stdout, stderr }).toStrictEqual({
       exit: 0,
       stdout: "",
       stderr: "",

@@ -90,7 +90,7 @@ function fixture(): string {
 }
 
 test("all deployed owned hooks have unique identities and external hooks have explicit owners", async () => {
-  expect(await lintHookSlugs(REPO_ROOT)).toEqual([]);
+  expect(await lintHookSlugs(REPO_ROOT)).toStrictEqual([]);
   const registry = loadSlugs();
   expect(registry).not.toBeInstanceOf(Error);
   if (registry instanceof Error) return;
@@ -130,14 +130,14 @@ test("a fixture hook renders for both Claude and Codex with its nested slug", as
     )?.slug,
   ).toBe("agx:workspace-add");
   const hooks = await loadRegistry(hooksDir);
-  expect(hooks.errors).toEqual([]);
+  expect(hooks.errors).toStrictEqual([]);
   const spec = hooks.specs.find(
     (entry) => entry.script === "fixture-nested.ts",
   );
-  expect(spec?.vendors).toEqual(["claude", "codex"]);
+  expect(spec?.vendors).toStrictEqual(["claude", "codex"]);
   if (spec === undefined) return;
   for (const vendor of ["claude", "codex"] as const) {
-    expect(wire({}, [spec], vendor)["PreToolUse"]).toEqual([
+    expect(wire({}, [spec], vendor)["PreToolUse"]).toStrictEqual([
       {
         matcher: "Bash",
         hooks: [
@@ -181,7 +181,7 @@ test("missing slug, duplicate slug and unlisted command each fail the lint", asy
 test("raw literal and variable protocol emissions and raw stderr fail", async () => {
   expect(lintHookLauncher('echo "raw diagnostic" >&2')).toHaveLength(1);
   expect(lintHookLauncher('printf \'{"reason":"raw"}\'')).toHaveLength(1);
-  expect(lintHookLauncher('hook_stderr "diagnostic"')).toEqual([]);
+  expect(lintHookLauncher('hook_stderr "diagnostic"')).toStrictEqual([]);
   for (const source of [
     'console.log(JSON.stringify({decision:"block", reason:"raw"}));',
     'const reason="raw"; process.stdout.write(JSON.stringify({reason}));',
@@ -190,7 +190,7 @@ test("raw literal and variable protocol emissions and raw stderr fail", async ()
     expect(lintHookSource(source).length).toBeGreaterThan(0);
   expect(
     lintHookSource('process.stdout.write(hookJson({reason:"message"}));'),
-  ).toEqual([]);
+  ).toStrictEqual([]);
   const dir = fixture();
   writeFileSync(
     join(dir, "agents/hooks/enforce-model-floor.ts"),

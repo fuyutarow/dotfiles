@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -78,7 +79,9 @@ describe("Windows host WSL pressure recorder", () => {
   });
 
   test("installer exposes a recorder-only path without any WSL invocation", async () => {
-    const source = await Bun.file("scripts/wsl-keepalive.ts").text();
+    const source = await Bun.file(
+      `${REPO_ROOT}/scripts/wsl-keepalive.ts`,
+    ).text();
     expect(source).toContain("pressureOnly");
     expect(source).toContain("pressureInstallPowerShell(parsed.flags.check)");
   });

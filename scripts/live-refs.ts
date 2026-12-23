@@ -206,7 +206,10 @@ function commandReference(
   const encoded = JSON.stringify(command);
   const offset = source?.text.indexOf(encoded, source.offset) ?? -1;
   const line =
-    offset < 0 ? 1 : (source?.text.slice(0, offset).split("\n").length ?? 1);
+    offset < 0
+      ? 1
+      : (source?.text.slice(0, offset).replaceAll(/[^\n]/gu, "").length ?? 0) +
+        1;
   if (source !== undefined && offset >= 0)
     source.offset = offset + encoded.length;
   return `${surface.replace(/(\.json).*$/u, "$1")}:${line} (${surface})`;
@@ -214,7 +217,9 @@ function commandReference(
 
 function referenceLine(source: string | undefined, value: string): number {
   const offset = source?.indexOf(JSON.stringify(value)) ?? -1;
-  return offset < 0 ? 1 : (source?.slice(0, offset).split("\n").length ?? 1);
+  return offset < 0
+    ? 1
+    : (source?.slice(0, offset).replaceAll(/[^\n]/gu, "").length ?? 0) + 1;
 }
 
 async function readJson(path: string): Promise<unknown> {

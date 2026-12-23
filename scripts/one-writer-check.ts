@@ -113,4 +113,4 @@ for (const rel of RENDERED.map((r) => r.dest)) {
 for (const v of violations) process.stdout.write(`two writers: ${v}\n`);
 if (violations.length === 0)
   process.stdout.write("one writer: every checked file has exactly one\n");
-process.exit(violations.length > 0 ? 1 : 0);
+process.exitCode = violations.length > 0 ? 1 : 0;

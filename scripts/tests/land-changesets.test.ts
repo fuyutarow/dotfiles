@@ -51,20 +51,20 @@ test("two changesets produce one highest bump and retain both entries", async ()
 
   expect(result.isOk()).toBe(true);
   if (result.isErr()) return;
-  expect(result.value.releases).toEqual([
+  expect(result.value.releases).toStrictEqual([
     { tool: "sample", version: "1.3.0", entries: 2 },
   ]);
-  expect(result.value.paths).toEqual([
+  expect(result.value.paths).toStrictEqual([
     "tools/sample/.changes/one.md",
     "tools/sample/.changes/two.md",
     "tools/sample/CHANGELOG.md",
     "tools/sample/package.json",
   ]);
-  expect(result.value.consumedChangesets).toEqual([
+  expect(result.value.consumedChangesets).toStrictEqual([
     "tools/sample/.changes/one.md",
     "tools/sample/.changes/two.md",
   ]);
-  expect(result.value.releaseFiles).toEqual([
+  expect(result.value.releaseFiles).toStrictEqual([
     "tools/sample/CHANGELOG.md",
     "tools/sample/package.json",
   ]);
@@ -123,7 +123,7 @@ test("the repo Markdown formatter output parses as one changeset entry", async (
 
   expect(result.isOk()).toBe(true);
   if (result.isErr()) return;
-  expect(result.value.releases).toEqual([
+  expect(result.value.releases).toStrictEqual([
     { tool: "sample", version: "1.2.4", entries: 1 },
   ]);
   expect(await readFile(join(tool, "CHANGELOG.md"), "utf8")).toContain(
@@ -139,7 +139,7 @@ test("landing without changesets leaves version and changelog unchanged", async 
   const result = await applyToolChangesets(root, "2026-10-14");
   expect(result.isOk()).toBe(true);
   if (result.isErr()) return;
-  expect(result.value).toEqual({
+  expect(result.value).toStrictEqual({
     paths: [],
     consumedChangesets: [],
     releaseFiles: [],
@@ -165,7 +165,7 @@ test("gate accepts every supported changeset layout", async () => {
     await writeFile(join(changes, `valid-${index}.md`), text);
   }
 
-  expect(await lintChangesets(root)).toEqual([]);
+  expect(await lintChangesets(root)).toStrictEqual([]);
 });
 
 test("gate names malformed changesets and gives the generator command", async () => {
@@ -192,14 +192,13 @@ test("land reports a malformed file with its path and generator command", async 
   await writeFile(join(changes, "bad.md"), "bump: huge\n\nEntry\n");
 
   const result = await applyToolChangesets(root, "2026-10-14");
-  expect(result.isErr()).toBe(true);
-  if (result.isErr()) {
-    expect(result.error.message).toContain("bad.md");
-    expect(result.error.message).toContain(
-      "bump must be patch, minor, or major",
-    );
-    expect(result.error.message).toContain("mise run changeset --");
-  }
+  expect(result.isOk() ? "ok" : result.error.message).toContain("bad.md");
+  expect(result.isOk() ? "ok" : result.error.message).toContain(
+    "bump must be patch, minor, or major",
+  );
+  expect(result.isOk() ? "ok" : result.error.message).toContain(
+    "mise run changeset --",
+  );
 });
 
 // Drain both pipes while waiting for the bounded subprocess.

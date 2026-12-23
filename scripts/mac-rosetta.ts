@@ -6,6 +6,6 @@ import { consola } from "consola";
 // (wiring-mise-tasks body rule, mise-contract HARD FAIL).
 if (process.platform !== "darwin" || process.arch !== "arm64") {
   consola.info("skip: not Apple Silicon");
-  process.exit(0);
+} else {
+  await $`softwareupdate --install-rosetta --agree-to-license`;
 }
-await $`softwareupdate --install-rosetta --agree-to-license`;

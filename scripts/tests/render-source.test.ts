@@ -67,7 +67,7 @@ test("static relative imports from every listed module are in the snapshot", asy
   const missing: string[] = [];
   for (const modulePath of modules)
     missing.push(...(await unlistedImports(modulePath)));
-  expect(missing).toEqual([]);
+  expect(missing).toStrictEqual([]);
 });
 
 test("offline restore uses the operator cache with a scratch HOME and preserves inputs", async () => {
@@ -114,8 +114,8 @@ test("offline restore uses the operator cache with a scratch HOME and preserves 
     await Bun.file(join(scratch, "node_modules/cleye/package.json")).exists(),
   ).toBe(true);
   for (const { path, bytes } of before) {
-    expect(await readFile(join(scratch, path))).toEqual(bytes);
-    expect(await readFile(join(REPO_ROOT, path))).toEqual(bytes);
+    expect(await readFile(join(scratch, path))).toStrictEqual(bytes);
+    expect(await readFile(join(REPO_ROOT, path))).toStrictEqual(bytes);
   }
 }, 20000);
 

@@ -49,7 +49,7 @@ describe("deployed hook symlink resolves shared shims", () => {
     const direct = await runHook(HOOK, cwd);
     const throughLink = await runHook(linkedHook, cwd);
 
-    expect(throughLink).toEqual(direct);
+    expect(throughLink).toStrictEqual(direct);
     expect(direct.code).toBe(0);
     expect(direct.out).toContain("repo-deny:");
     await rm(scratch, { recursive: true, force: true });

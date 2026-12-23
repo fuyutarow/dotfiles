@@ -67,11 +67,26 @@ describe("pressure and episode ledger", () => {
   });
 
   test("an episode queues once, again on escalation, and re-arms when quiet", () => {
-    expect(episodeStep(null, "warn")).toEqual({ queue: true, next: "warn" });
-    expect(episodeStep("warn", "warn")).toEqual({ queue: false, next: "warn" });
-    expect(episodeStep("warn", "deny")).toEqual({ queue: true, next: "deny" });
-    expect(episodeStep("deny", "warn")).toEqual({ queue: false, next: "deny" });
-    expect(episodeStep("deny", "ok")).toEqual({ queue: false, next: null });
+    expect(episodeStep(null, "warn")).toStrictEqual({
+      queue: true,
+      next: "warn",
+    });
+    expect(episodeStep("warn", "warn")).toStrictEqual({
+      queue: false,
+      next: "warn",
+    });
+    expect(episodeStep("warn", "deny")).toStrictEqual({
+      queue: true,
+      next: "deny",
+    });
+    expect(episodeStep("deny", "warn")).toStrictEqual({
+      queue: false,
+      next: "deny",
+    });
+    expect(episodeStep("deny", "ok")).toStrictEqual({
+      queue: false,
+      next: null,
+    });
   });
 
   test("requestGuestRecovery queues the unit once per pressure episode", async () => {
@@ -156,10 +171,10 @@ describe("recover", () => {
   test("stages run in the declared fast-first order", async () => {
     const h = harness(30, {});
     const outcome = await recover(guest, h.deps, false);
-    expect(h.cmds.slice(0, 4)).toEqual(
+    expect(h.cmds.slice(0, 4)).toStrictEqual(
       DISK_RECLAIM_STAGES.map((s) => `disk-reclaim run ${s} --yes`),
     );
-    expect([...DISK_RECLAIM_STAGES]).toEqual([
+    expect([...DISK_RECLAIM_STAGES]).toStrictEqual([
       "tmpfs",
       "rip-expire",
       "clean",
@@ -173,7 +188,7 @@ describe("recover", () => {
   test("stops as soon as the drive is above the recover line", async () => {
     const h = harness(30, { tmpfs: 5, "rip-expire": 20 });
     const outcome = await recover(guest, h.deps, false);
-    expect(h.cmds).toEqual([
+    expect(h.cmds).toStrictEqual([
       "disk-reclaim run tmpfs --yes",
       "disk-reclaim run rip-expire --yes",
     ]);
@@ -184,8 +199,13 @@ describe("recover", () => {
   test("does nothing when there is no pressure", async () => {
     const h = harness(100, {});
     const outcome = await recover(guest, h.deps, false);
-    expect(h.cmds).toEqual([]);
-    expect(outcome).toEqual({ level: "ok", ran: [], failed: [], reclaimed: 0 });
+    expect(h.cmds).toStrictEqual([]);
+    expect(outcome).toStrictEqual({
+      level: "ok",
+      ran: [],
+      failed: [],
+      reclaimed: 0,
+    });
   });
 
   test("tmpfs inode pressure alone starts the same recovery", async () => {
@@ -202,14 +222,14 @@ describe("recover", () => {
       },
     );
     const outcome = await recover(guest, h.deps, false);
-    expect(outcome.ran).toEqual(["tmpfs"]);
+    expect(outcome.ran).toStrictEqual(["tmpfs"]);
     expect(outcome.level).toBe("ok");
   });
 
   test("cargo clean runs only in declared workspaces and never beside a build", async () => {
     const busy = harness(30, {}, { buildRunning: () => true });
     await recover(guest, busy.deps, false);
-    expect(busy.cmds.filter((c) => c.includes("cargo"))).toEqual([]);
+    expect(busy.cmds.filter((c) => c.includes("cargo"))).toStrictEqual([]);
     expect(
       busy.logs.filter((l) => l.includes("reason=build-running")),
     ).toHaveLength(2);
@@ -231,13 +251,13 @@ describe("recover", () => {
       return Promise.resolve({ code: 0, output: "" });
     };
     await recover(guest, h.deps, false);
-    expect(cwds).toEqual(["/work/a"]);
+    expect(cwds).toStrictEqual(["/work/a"]);
   });
 
   test("a dry run only plans: every command is a read-only plan and nothing is cleaned", async () => {
     const h = harness(100, {});
     const outcome = await recover(guest, h.deps, true);
-    expect(h.cmds).toEqual(
+    expect(h.cmds).toStrictEqual(
       DISK_RECLAIM_STAGES.map((s) => `disk-reclaim plan ${s}`),
     );
     expect(h.cmds.join("\n")).not.toContain(" run ");
@@ -264,8 +284,8 @@ describe("recover", () => {
       },
     );
     const outcome = await recover(guest, h.deps, false);
-    expect(outcome.failed).toEqual(["rip-expire"]);
-    expect(h.cmds.slice(0, 4).map((c) => c.split(" ")[2])).toEqual([
+    expect(outcome.failed).toStrictEqual(["rip-expire"]);
+    expect(h.cmds.slice(0, 4).map((c) => c.split(" ")[2])).toStrictEqual([
       "tmpfs",
       "rip-expire",
       "clean",

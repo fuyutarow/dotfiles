@@ -317,7 +317,7 @@ describe("skills:sync", () => {
     const lock = parseSkillLock(
       readFileSync(join(home, ".agents/.skill-lock.json"), "utf8"),
     ).unwrapOr({ skills: {} });
-    expect(Object.keys(lock.skills).toSorted()).toEqual([
+    expect(Object.keys(lock.skills).toSorted()).toStrictEqual([
       "alpha",
       "beta",
       "house-skill",
@@ -368,7 +368,7 @@ describe("skills:sync", () => {
     const lock = parseSkillLock(
       readFileSync(join(home, ".agents/.skill-lock.json"), "utf8"),
     ).unwrapOr({ skills: {} });
-    expect(Object.keys(lock.skills).toSorted()).toEqual([
+    expect(Object.keys(lock.skills).toSorted()).toStrictEqual([
       "alpha",
       "house-skill",
     ]);

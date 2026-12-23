@@ -59,7 +59,7 @@ describe("released host command provisioning", () => {
   test("absence plus all measured gates delegates declaration with one literal reason argument", async () => {
     const r = await run();
     expect(r.result).toBe("written");
-    expect(r.calls).toEqual([
+    expect(r.calls).toStrictEqual([
       ["check", "--json"],
       [
         "declare",
@@ -67,7 +67,7 @@ describe("released host command provisioning", () => {
         "Rented Vast container vast-box-17; unshare -U true exited 1 (Operation not permitted); measured 2026-10-08.",
       ],
     ]);
-    expect(r.lines).toEqual([
+    expect(r.lines).toStrictEqual([
       "wrote agx host declaration: /owner/selected/declaration",
     ]);
   });
@@ -84,7 +84,7 @@ describe("released host command provisioning", () => {
       },
     });
     expect(r.result).toBe("existing");
-    expect(r.calls).toEqual([["check", "--json"]]);
+    expect(r.calls).toStrictEqual([["check", "--json"]]);
   });
 
   test.each([2, 75])(
@@ -102,7 +102,7 @@ describe("released host command provisioning", () => {
       });
       expect(r.result).toBe("invalid");
       expect(r.lines[0]).toContain("agx host check failed");
-      expect(r.calls).toEqual([["check", "--json"]]);
+      expect(r.calls).toStrictEqual([["check", "--json"]]);
     },
   );
 
@@ -137,7 +137,7 @@ describe("released host command provisioning", () => {
     const r = await run(1, 0, overrides);
     expect(r.result).toBe("skipped");
     expect(r.lines[0]).toContain(reason);
-    expect(r.calls).toEqual([["check", "--json"]]);
+    expect(r.calls).toStrictEqual([["check", "--json"]]);
   });
 });
 
@@ -176,7 +176,7 @@ describe("mise release routing and CLI exit mapping", () => {
       expect(
         jsonOf(z.object({ status: z.string() })).safeParse(out).data?.status,
       ).toBe(["valid", "absent", "invalid"][code]);
-      expect(await calls(home)).toEqual([["check", "--json"]]);
+      expect(await calls(home)).toStrictEqual([["check", "--json"]]);
     },
   );
 

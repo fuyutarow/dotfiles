@@ -74,7 +74,9 @@ function denyLines(source: string): number[] {
   while ((match = call.exec(source)) !== null) {
     const head = source.slice(match.index + match[0].length).trimStart();
     if (!head.startsWith('"deny"') && !head.startsWith("'deny'")) continue;
-    lines.push(source.slice(0, match.index).split("\n").length);
+    lines.push(
+      source.slice(0, match.index).replaceAll(/[^\n]/gu, "").length + 1,
+    );
   }
   return lines;
 }

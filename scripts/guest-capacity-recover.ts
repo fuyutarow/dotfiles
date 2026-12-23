@@ -296,7 +296,7 @@ async function main(): Promise<void> {
   if (outcome.level === "ok") await writeEpisode(guestRecoveryStateDir(), null);
   // Non-zero (1) when a stage failed or timed out, or the drive is still under pressure: systemd
   // records it (recover-health turns that into a signal). FATAL (2) is a controller failure.
-  process.exit(exitCode(outcome));
+  process.exitCode = exitCode(outcome);
 }
 
 if (import.meta.main) await main();

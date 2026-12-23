@@ -21,8 +21,9 @@ afterEach(async () => {
 test("formatChangeset round-trips through the shared schema parser", () => {
   const changeset = { bump: "minor" as const, entry: "Add relay support" };
   const parsed = parseChangeset(formatChangeset(changeset));
-  expect(parsed.isOk()).toBe(true);
-  if (parsed.isOk()) expect(parsed.value).toEqual(changeset);
+  expect(parsed.isOk() ? parsed.value : parsed.error.message).toStrictEqual(
+    changeset,
+  );
   expect(ChangesetSchema.safeParse(changeset)).toMatchObject({
     success: true,
     data: changeset,
@@ -34,24 +35,20 @@ test("the relay changeset example parses as one changeset", () => {
   const text =
     "---\nbump: minor\n---\n\nRelay selected fnox secrets from local or SSH sources to SSH targets and verify each transfer by SHA-256.\n";
   const parsed = parseChangeset(text);
-  expect(parsed.isOk()).toBe(true);
-  if (parsed.isOk())
-    expect(parsed.value).toEqual({
-      bump: "minor",
-      entry:
-        "Relay selected fnox secrets from local or SSH sources to SSH targets and verify each transfer by SHA-256.",
-    });
+  expect(parsed.isOk() ? parsed.value : parsed.error.message).toStrictEqual({
+    bump: "minor",
+    entry:
+      "Relay selected fnox secrets from local or SSH sources to SSH targets and verify each transfer by SHA-256.",
+  });
 });
 
 test("the landed delimiter-less fnox newline changeset bytes parse", () => {
   const parsed = parseChangeset(fnoxNewlineChangeset);
-  expect(parsed.isOk()).toBe(true);
-  if (parsed.isOk())
-    expect(parsed.value).toEqual({
-      bump: "patch",
-      entry:
-        "Remove exactly one output newline from fnox get before verification. Account for fnox stdin set trimming surrounding whitespace and disclose that normalization when it changes the source value; retain SHA-256 mismatch failures for stored byte changes.",
-    });
+  expect(parsed.isOk() ? parsed.value : parsed.error.message).toStrictEqual({
+    bump: "patch",
+    entry:
+      "Remove exactly one output newline from fnox get before verification. Account for fnox stdin set trimming surrounding whitespace and disclose that normalization when it changes the source value; retain SHA-256 mismatch failures for stored byte changes.",
+  });
 });
 
 test.each([
@@ -61,9 +58,10 @@ test.each([
   ["blank line without delimiters", "bump: patch\n\nFix issue\n"],
 ])("layout variant %s normalizes to the same changeset", (_name, text) => {
   const parsed = parseChangeset(text);
-  expect(parsed.isOk()).toBe(true);
-  if (parsed.isOk())
-    expect(parsed.value).toEqual({ bump: "patch", entry: "Fix issue" });
+  expect(parsed.isOk() ? parsed.value : parsed.error.message).toStrictEqual({
+    bump: "patch",
+    entry: "Fix issue",
+  });
 });
 
 test.each([

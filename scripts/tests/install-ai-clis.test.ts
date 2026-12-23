@@ -11,11 +11,11 @@ describe("install-ai-clis provider selection", () => {
   test("WSL deploys its explicit desktop launcher without selecting a Linux vendor installer", () => {
     const plan = installPlan("/fixture/dotfiles", "wsl");
 
-    expect(plan.map((step) => step.label)).toEqual([
+    expect(plan.map((step) => step.label)).toStrictEqual([
       "Claude Code (native self-updating)",
       "Codex (WSL desktop launcher)",
     ]);
-    expect(plan[1]).toEqual({
+    expect(plan[1]).toStrictEqual({
       label: "Codex (WSL desktop launcher)",
       command: process.execPath,
       args: ["/fixture/dotfiles/agents/codex/codex-runtime.ts"],
@@ -26,7 +26,7 @@ describe("install-ai-clis provider selection", () => {
   });
 
   test("macOS and ordinary Linux retain the standalone Codex installer", () => {
-    expect(installPlan("/fixture/dotfiles", "mac")).toEqual([
+    expect(installPlan("/fixture/dotfiles", "mac")).toStrictEqual([
       {
         label: "Claude Code (native self-updating)",
         command: "sh",

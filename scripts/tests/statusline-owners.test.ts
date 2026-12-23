@@ -49,7 +49,7 @@ test("registry links all owner units; owner deployment enables triggers without 
   await mkdir(join(home, ".config/systemd/user"), { recursive: true });
   for (const unit of units) {
     const row = LINKS.find(([, source]) => source === unitSource(unit));
-    expect(row).toEqual([
+    expect(row).toStrictEqual([
       "not-mac",
       unitSource(unit) ?? unit,
       `.config/systemd/user/${unit}`,
@@ -62,7 +62,7 @@ test("registry links all owner units; owner deployment enables triggers without 
     return Promise.resolve({ code: 0, out: "" });
   };
   expect(await deployStatuslineOwners(ctx, probe, true)).toBeUndefined();
-  expect(calls).toEqual([
+  expect(calls).toStrictEqual([
     [
       "show",
       "agx-doctor.path",
@@ -78,7 +78,7 @@ test("registry links all owner units; owner deployment enables triggers without 
   expect(
     await deployStatuslineOwners({ ...ctx, mode: "check" }, probe, true),
   ).toBeUndefined();
-  expect(calls).toEqual([]);
+  expect(calls).toStrictEqual([]);
   const timer = await readFile(
     join(ctx.dotfiles, "agents/agx/agx-doctor.timer"),
     "utf8",
@@ -138,7 +138,7 @@ test("doctor reads each collector separately and names the failed unit", async (
   expect(finding.detail).toBe(
     "agx-doctor.service: collector failed: Result=exit-code",
   );
-  expect(calls.filter((cmd) => cmd.includes("show"))).toEqual([
+  expect(calls.filter((cmd) => cmd.includes("show"))).toStrictEqual([
     [
       "systemctl",
       "--user",

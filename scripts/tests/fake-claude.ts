@@ -44,7 +44,8 @@ async function main(): Promise<void> {
     const installed = await readInstalledPlugins();
     if (installed instanceof Error) {
       process.stderr.write(`${installed.message}\n`);
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
     const records = (installed.plugins[id] ?? []).filter(
       (plugin) => plugin.scope !== scope,
@@ -58,7 +59,7 @@ async function main(): Promise<void> {
     process.stderr.write(
       `unsupported fake Claude command: ${args.join(" ")}\n`,
     );
-    process.exit(2);
+    process.exitCode = 2;
   }
 }
 

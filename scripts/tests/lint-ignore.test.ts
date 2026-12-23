@@ -58,19 +58,19 @@ test("tracked directory, empty-directory and file symlinks are checked by their 
   expect(init.exitCode).toBe(0);
   const baseline = Bun.spawnSync(["jj", "new"], { cwd: root, timeout: 30_000 });
   expect(baseline.exitCode).toBe(0);
-  expect(await ignoreFindings(root)).toEqual([]);
+  expect(await ignoreFindings(root)).toStrictEqual([]);
 
   // A directory-only rule must not hide the symlink leaf, even when its target is a directory.
   writeFileSync(
     join(root, ".gitignore"),
     "# Owner: fixture\n/consumer-repo/\n",
   );
-  expect(await ignoreFindings(root)).toEqual([]);
+  expect(await ignoreFindings(root)).toStrictEqual([]);
   writeFileSync(
     join(root, ".gitignore"),
     "# Owner: fixture\n/consumer-repo\n/empty-link\n/file-link\n",
   );
-  expect(await ignoreFindings(root)).toEqual([
+  expect(await ignoreFindings(root)).toStrictEqual([
     "tracked path is ignored: consumer-repo",
     "tracked path is ignored: empty-link",
     "tracked path is ignored: file-link",
@@ -102,7 +102,7 @@ test("clone copying preserves relative compatibility links and omits their enume
 });
 
 test("declared ignore rules do not hide tracked files", async () => {
-  expect(await ignoreFindings()).toEqual([]);
+  expect(await ignoreFindings()).toStrictEqual([]);
 });
 
 test("AGX ticket files stay hidden while agent sources remain visible", async () => {
@@ -125,5 +125,5 @@ test("AGX ticket files stay hidden while agent sources remain visible", async ()
 });
 
 test("a fresh clone stays clean after representative land-gate tasks", async () => {
-  expect(await freshCloneGateFindings()).toEqual([]);
+  expect(await freshCloneGateFindings()).toStrictEqual([]);
 }, 300_000);

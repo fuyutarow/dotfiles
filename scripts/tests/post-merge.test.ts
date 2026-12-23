@@ -53,9 +53,9 @@ test("floor upgrades only outdated tap tools and rechecks them", async () => {
     },
   };
   expect((await checkCoreFloor(io, true)).ok).toBe(true);
-  expect(upgraded).toEqual(["agx"]);
+  expect(upgraded).toStrictEqual(["agx"]);
   expect((await checkCoreFloor(io, true)).ok).toBe(true);
-  expect(upgraded).toEqual(["agx"]);
+  expect(upgraded).toStrictEqual(["agx"]);
 });
 
 test("floor fails loudly when upgrade does not reach the floor", async () => {
@@ -65,7 +65,7 @@ test("floor fails loudly when upgrade does not reach the floor", async () => {
     installed: () => Promise.resolve(true),
     upgrade: () => Promise.resolve(),
   };
-  expect(await checkCoreFloor(io, true)).toEqual({
+  expect(await checkCoreFloor(io, true)).toStrictEqual({
     ok: false,
     detail: "agx: installed 1.13.14, required 1.22.8; repair: mise run up",
   });
@@ -85,7 +85,7 @@ test("floor upgrades semlint when needed and rejects a still-old result", async 
   expect((await checkCoreFloor(io, true)).detail).toBe(
     "semlint: installed 0.2.0, required 0.2.1; repair: mise run up",
   );
-  expect(upgraded).toEqual(["semlint"]);
+  expect(upgraded).toStrictEqual(["semlint"]);
 });
 
 test.each([false, true])(
@@ -102,12 +102,12 @@ test.each([false, true])(
         return Promise.resolve();
       },
     };
-    expect(await checkCoreFloor(io, true)).toEqual({
+    expect(await checkCoreFloor(io, true)).toStrictEqual({
       ok: false,
       detail:
         "semlint: fuyutarow/tap/semlint not installed or PATH semlint is unavailable; repair: mise run up",
     });
-    expect(upgraded).toEqual([]);
+    expect(upgraded).toStrictEqual([]);
   },
 );
 

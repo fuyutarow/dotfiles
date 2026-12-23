@@ -82,8 +82,8 @@ describe("a repo whose lists agree with its declaration", () => {
     const result = await toolDeclarationProblems(root, {
       registrySources: REGISTRY,
     });
-    expect(result.problems).toEqual([]);
-    expect(result.undeclared).toEqual(["other"]);
+    expect(result.problems).toStrictEqual([]);
+    expect(result.undeclared).toStrictEqual(["other"]);
   });
 });
 
@@ -288,13 +288,13 @@ describe("tools without a declaration are a ratchet", () => {
 describe("parsers and the probe lookup", () => {
   test("readmeRows keys rows by the first column", () => {
     const rows = readmeRows("| `a` | A | one. |\n| `b` | B | two. |\n");
-    expect(rows.get("b")).toEqual({ kind: "B", reason: "two." });
+    expect(rows.get("b")).toStrictEqual({ kind: "B", reason: "two." });
   });
 
   test("fragmentList reads entries and ignores comments", () => {
     expect(
       fragmentList("TOOL_SHELL_FRAGMENTS=(\n  a/b.zsh # why\n  c/d.zsh\n)\n"),
-    ).toEqual(["a/b.zsh", "c/d.zsh"]);
+    ).toStrictEqual(["a/b.zsh", "c/d.zsh"]);
     expect(fragmentList("nothing here")).toBeUndefined();
   });
 
@@ -307,7 +307,7 @@ describe("parsers and the probe lookup", () => {
 
   test("probeFile finds a probe through the declaration", async () => {
     const root = await repo();
-    expect(await probeFile(root, "demo", "roundtrip")).toEqual({
+    expect(await probeFile(root, "demo", "roundtrip")).toStrictEqual({
       file: join(root, "tools/demo/src/doctor-demo.ts"),
     });
     expect(await probeFile(root, "demo", "nope")).toHaveProperty("error");
@@ -324,7 +324,7 @@ describe("this repository", () => {
         surfaces().flatMap((surface) => surface.sources),
       ),
     });
-    expect(result.problems).toEqual([]);
+    expect(result.problems).toStrictEqual([]);
     const baseline = await readFile(
       join(root, "scripts/lint/tool-declarations-baseline.txt"),
       "utf8",

@@ -72,7 +72,7 @@ describe("bootstrap linux:init argv forwarding", () => {
       );
       const captured = readFileSync(capture, "utf8");
       const received = captured === "" ? [] : captured.slice(0, -1).split("\0");
-      expect(received).toEqual([...expected]);
+      expect(received).toStrictEqual([...expected]);
       expect(label).toBeTruthy();
     },
     12_000,

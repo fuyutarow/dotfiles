@@ -15,9 +15,10 @@ import { cli } from "cleye";
 import { consola } from "consola";
 import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
 
-const die = (msg: string, code = 2): never => {
+// Reports a refusal and returns the exit code the caller must return from main.
+const die = (msg: string, code = 2): number => {
   consola.error(`edge-policy: ${msg}`);
-  process.exit(code);
+  return code;
 };
 const argv = cli(
   {
@@ -41,20 +42,11 @@ const argv = cli(
   undefined,
   Bun.argv.slice(2),
 );
-// Cleye leaves stray positionals in `_`; this command takes none.
-if (argv._.length > 0)
-  die(`unexpected argument: ${argv._[0]} (this command takes no positionals)`);
-
 const SRC = join(REPO_ROOT, "config/edge/policy.plist.mac");
 const OVERRIDE = process.env["EDGE_POLICY_DST"];
 const MANAGED_DIR = "/Library/Managed Preferences";
 const DST = OVERRIDE ?? join(MANAGED_DIR, "com.microsoft.Edge.plist");
 const SUDO_MS = 120_000; // a person types a password
-
-if (process.platform !== "darwin" && OVERRIDE === undefined) {
-  process.stdout.write("SKIP edge-policy: macOS only\n");
-  process.exit(0);
-}
 
 // Bounded child; the overrun is read off the SIGNAL (proc.killed is true after any clean exit).
 async function run(
@@ -136,6 +128,15 @@ async function deploy(): Promise<string | undefined> {
 }
 
 async function main(): Promise<number> {
+  // Cleye leaves stray positionals in `_`; this command takes none.
+  if (argv._.length > 0)
+    return die(
+      `unexpected argument: ${argv._[0]} (this command takes no positionals)`,
+    );
+  if (process.platform !== "darwin" && OVERRIDE === undefined) {
+    process.stdout.write("SKIP edge-policy: macOS only\n");
+    return 0;
+  }
   if ((await run(["plutil", "-lint", SRC], 10_000)) !== 0) {
     verdict(
       "FAIL",
@@ -177,5 +178,6 @@ async function main(): Promise<number> {
 }
 
 const result = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
-if (result.isOk()) process.exit(result.value);
-die(`FATAL: ${errorMessage(result.error)}`, 2);
+process.exitCode = result.isOk()
+  ? result.value
+  : die(`FATAL: ${errorMessage(result.error)}`, 2);

@@ -39,7 +39,9 @@ const options: Options = {
 
 describe("wsl:distro argument contract and dry-run plan", () => {
   test("accepts the declared flags and rejects invalid host, alias, port, and positionals", () => {
-    expect(validateOptions({ flags: { ...options }, _: [] })).toEqual(options);
+    expect(validateOptions({ flags: { ...options }, _: [] })).toStrictEqual(
+      options,
+    );
     expect(
       validateOptions({ flags: { ...options, host: "other" }, _: [] }),
     ).toBeInstanceOf(Error);
@@ -79,12 +81,12 @@ describe("wsl:distro argument contract and dry-run plan", () => {
       }),
     ).toMatchObject({ image: undefined, host: undefined });
     const plan = generatePlan({ ...options, host: undefined });
-    expect(plan[0]?.argv.slice(0, 2)).toEqual(["ssh", "r99"]);
+    expect(plan[0]?.argv.slice(0, 2)).toStrictEqual(["ssh", "r99"]);
   });
 
   test("generates host setup, local config, and final verification steps, with no wake step", () => {
     const plan = generatePlan(options, "cHVibGljLWtleQ==");
-    expect(plan.map(({ label }) => label)).toEqual([
+    expect(plan.map(({ label }) => label)).toStrictEqual([
       "install the distro if absent (adopt it if already installed), then configure sshd, the port drop-in, the login user and its authorized key over the Windows host",
       "write marked ~/.ssh/config.local block for r99-test (HostName 127.0.0.1, HostKeyAlias r99-test, Port 2233, ProxyJump r99-lan)",
       "verify ssh r99-test and print OS identity",
@@ -107,7 +109,7 @@ describe("wsl:distro argument contract and dry-run plan", () => {
     );
     expect(script).toContain("Port 2233");
     expect(script).toContain("systemctl enable --now ssh");
-    expect(plan[2]?.argv).toEqual([
+    expect(plan[2]?.argv).toStrictEqual([
       "ssh",
       "r99-test",
       "uname -a; cat /etc/os-release | head -2",
@@ -144,7 +146,7 @@ describe("~/.ssh/config.local writer", () => {
 
     expect(normalizeManagedWslConfig(fixture).contents).toBe(expected);
     expect(normalizeManagedWslConfig(expected).contents).toBe(expected);
-    expect(normalizeManagedWslConfig(fixture).blocks).toEqual([
+    expect(normalizeManagedWslConfig(fixture).blocks).toStrictEqual([
       {
         id: "r99-u26",
         missing: ["r99-u26-code alias", "Tag smart-open"],
@@ -240,7 +242,7 @@ describe("~/.ssh/config.local writer", () => {
     expect(repaired.contents).toContain(
       "Host unmanaged\n    HostName localhost",
     );
-    expect(repaired.blocks).toEqual([{ id: "r99-u27", missing: [] }]);
+    expect(repaired.blocks).toStrictEqual([{ id: "r99-u27", missing: [] }]);
     expect(normalizeManagedWslConfig(repaired.contents).contents).toBe(
       repaired.contents,
     );
@@ -299,7 +301,7 @@ describe("~/.ssh/config.local writer", () => {
     expect(result.diff).toContain("+Host box box-code");
     expect(result.diff).toContain("+    Tag smart-open");
     expect(readFileSync(path, "utf8")).toBe(fixture);
-    expect(readdirSync(root)).toEqual(["config.local"]);
+    expect(readdirSync(root)).toStrictEqual(["config.local"]);
 
     writeFileSync(
       path,
@@ -308,8 +310,8 @@ describe("~/.ssh/config.local writer", () => {
     const clean = await repairConfigLocal(path, true);
     expect(clean).not.toBeInstanceOf(Error);
     if (clean instanceof Error) return;
-    expect(clean).toEqual({ changed: false, diff: "" });
-    expect(readdirSync(root)).toEqual(["config.local"]);
+    expect(clean).toStrictEqual({ changed: false, diff: "" });
+    expect(readdirSync(root)).toStrictEqual(["config.local"]);
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -339,7 +341,7 @@ describe("~/.ssh/config.local writer", () => {
     expect(pendingErr).toBe("");
     expect(pendingOut).toContain("+Host box box-code");
     expect(readFileSync(path, "utf8")).toBe(fixture);
-    expect(readdirSync(sshDir)).toEqual(["config.local"]);
+    expect(readdirSync(sshDir)).toStrictEqual(["config.local"]);
 
     writeFileSync(path, fixture.replace("Host box\n", "Host box box-code\n"));
     const clean = runCheck();
@@ -351,7 +353,7 @@ describe("~/.ssh/config.local writer", () => {
     expect(cleanExit).toBe(0);
     expect(cleanErr).toBe("");
     expect(cleanOut).toBe("");
-    expect(readdirSync(sshDir)).toEqual(["config.local"]);
+    expect(readdirSync(sshDir)).toStrictEqual(["config.local"]);
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -385,9 +387,9 @@ describe("~/.ssh/config.local writer", () => {
     const inodeClean = statSync(path).ino;
     const entriesClean = readdirSync(root).toSorted();
     const clean = await repairConfigLocal(path);
-    expect(clean).toEqual({ changed: false, diff: "" });
+    expect(clean).toStrictEqual({ changed: false, diff: "" });
     expect(statSync(path).ino).toBe(inodeClean);
-    expect(readdirSync(root).toSorted()).toEqual(entriesClean);
+    expect(readdirSync(root).toSorted()).toStrictEqual(entriesClean);
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -492,11 +494,11 @@ describe("~/.ssh/config.local writer", () => {
       user: "fuyutarow",
       proxyJump: "r99",
     });
-    expect(normalizeManagedWslConfig(block)).toEqual({
+    expect(normalizeManagedWslConfig(block)).toStrictEqual({
       contents: block,
       blocks: [{ id: "r99-u27", missing: [] }],
     });
-    expect(parseManagedDistros(block)).toEqual([
+    expect(parseManagedDistros(block)).toStrictEqual([
       { alias: "r99-u27", distro: "r99-u27", wake: true },
     ]);
   });
@@ -619,7 +621,7 @@ describe("dry-run output", () => {
     expect(out).toContain("ssh r99 pwsh -NoProfile -EncodedCommand");
     expect(out).toContain("already installed");
     expect(out).not.toMatch(/wsl-wake|wake r99-u24|tailscale address/iu);
-    expect(readdirSync(root)).toEqual([]);
+    expect(readdirSync(root)).toStrictEqual([]);
     rmSync(root, { recursive: true, force: true });
   });
 });

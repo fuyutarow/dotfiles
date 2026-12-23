@@ -42,4 +42,4 @@ for (const d of dirs) {
       .join("\n")}`,
   );
 }
-process.exit(rc);
+process.exitCode = rc;

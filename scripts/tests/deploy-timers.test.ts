@@ -47,6 +47,7 @@ await Bun.write(path, JSON.stringify(state));
 `,
   );
   await chmod(binary, 0o755);
+  let failure = "";
   const reports: string[] = [];
   const probe = async (args: string[]) => {
     const child = Bun.spawn([binary, ...args], {
@@ -62,7 +63,6 @@ await Bun.write(path, JSON.stringify(state));
     ]);
     return { code, out: out + err };
   };
-  let failure = "";
   const deploy = (snapshot = triggers, available = true) =>
     deployDeclaredTriggers(ctx, snapshot, probe, available, (line) => {
       reports.push(line);
@@ -126,7 +126,7 @@ test.each(["linux", "wsl"] as const)(
     const first = await f.calls();
     expect(
       first.filter((args) => args[0] === "start").map((args) => args[1]),
-    ).toEqual(f.triggers.map((trigger) => trigger.unit));
+    ).toStrictEqual(f.triggers.map((trigger) => trigger.unit));
     for (const trigger of f.triggers)
       expect(f.reports).toContain(
         `started: ${trigger.unit} (first deploy start)`,
@@ -138,7 +138,7 @@ test.each(["linux", "wsl"] as const)(
       ),
     ).safeParse(await Bun.file(f.statePath).text());
     expect(current.success).toBe(true);
-    expect(current.success ? current.data : undefined).toEqual(
+    expect(current.success ? current.data : undefined).toStrictEqual(
       Object.fromEntries(
         f.triggers.map((trigger) => [
           trigger.unit,
@@ -151,7 +151,7 @@ test.each(["linux", "wsl"] as const)(
     f.reports.length = 0;
     // Active triggers are not restarted on repeated deploy.
     expect(await f.deploy(installed)).toBeUndefined();
-    expect(f.reports).toEqual([]);
+    expect(f.reports).toStrictEqual([]);
     for (const state of Object.values(f.state)) {
       state.enabled = true;
       state.active = false;
@@ -161,7 +161,7 @@ test.each(["linux", "wsl"] as const)(
     expect(
       (await f.calls()).filter((args) => args[0] === "start"),
     ).toHaveLength(f.triggers.length);
-    expect(f.reports).toEqual(
+    expect(f.reports).toStrictEqual(
       f.triggers.map(
         (trigger) =>
           `left inactive: ${trigger.unit} (previously started; user stop preserved)`,
@@ -195,7 +195,7 @@ test.each([".timer", ".path"])(
       (await f.calls())
         .filter((args) => args[0] === "start")
         .map((args) => args[1]),
-    ).toEqual(f.triggers.map((trigger) => trigger.unit));
+    ).toStrictEqual(f.triggers.map((trigger) => trigger.unit));
     expect(f.reports).toHaveLength(f.triggers.length);
   },
 );
@@ -206,7 +206,7 @@ test("active units seed the record and their later stops are preserved", async (
   for (const state of Object.values(f.state)) state.active = true;
   await Bun.write(f.statePath, JSON.stringify(f.state));
   expect(await f.deploy()).toBeUndefined();
-  expect(await f.record()).toEqual(
+  expect(await f.record()).toStrictEqual(
     f.triggers.map((trigger) => trigger.unit).toSorted(),
   );
   for (const state of Object.values(f.state)) state.active = false;
@@ -234,7 +234,7 @@ test.each(["herdr-projector.timer", "herdr-projector.path"])(
     ).toBeUndefined();
     expect(
       (await f.calls()).slice(before).filter((args) => args[0] === "start"),
-    ).toEqual([["start", unit]]);
+    ).toStrictEqual([["start", unit]]);
     expect(f.reports).toContain(`started: ${unit} (first deploy start)`);
     for (const trigger of previouslyStarted)
       expect(f.reports).toContain(
@@ -248,7 +248,7 @@ test("the record uses the selected XDG state home and survives link replacement"
   f.ctx.stateHome = join(f.ctx.home, "custom-state");
   f.linkTriggers();
   expect(await f.deploy()).toBeUndefined();
-  expect(await f.record()).toEqual(
+  expect(await f.record()).toStrictEqual(
     f.triggers.map((trigger) => trigger.unit).toSorted(),
   );
   for (const trigger of f.triggers) await rm(trigger.path);
@@ -266,7 +266,7 @@ test("a failed start is not recorded and is retried on the next deploy", async (
   f.linkTriggers();
   f.fail("start");
   expect((await f.deploy())?.message).toContain("start");
-  expect(await f.record()).toEqual([]);
+  expect(await f.record()).toStrictEqual([]);
   f.fail("");
   expect(await f.deploy()).toBeUndefined();
   expect(f.reports).toHaveLength(f.triggers.length);
@@ -292,7 +292,7 @@ test.each(["daemon-reload", "enable", "is-active", "start"])(
     const error = await f.deploy();
     expect(error?.message).toContain(verb);
     expect(error?.message).toContain("exit 9");
-    expect(f.reports).toEqual([]);
+    expect(f.reports).toStrictEqual([]);
   },
 );
 
@@ -305,11 +305,11 @@ test("foreign units are refused and skip paths never contact systemd", async () 
     { ...f.ctx, mode: "check" as const },
     { ...f.ctx, os: "mac" as const },
   ]) {
-    expect(await captureDeclaredTriggers(ctx)).toEqual([]);
+    expect(await captureDeclaredTriggers(ctx)).toStrictEqual([]);
     expect(
       await deployDeclaredTriggers(ctx, f.triggers, f.probe, true),
     ).toBeUndefined();
   }
   expect(await f.deploy(f.triggers, false)).toBeUndefined();
-  expect(await f.calls()).toEqual(before);
+  expect(await f.calls()).toStrictEqual(before);
 });

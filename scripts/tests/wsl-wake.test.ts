@@ -11,12 +11,12 @@ import { firstReachable, hostCandidates } from "#root/wsl-wake.ts";
 
 describe("hostCandidates — pin vs fallback", () => {
   test("no --host tries the LAN alias first, then the tailnet alias", () => {
-    expect(hostCandidates(undefined)).toEqual(["r99-lan", "r99"]);
-    expect(hostCandidates("")).toEqual(["r99-lan", "r99"]);
+    expect(hostCandidates(undefined)).toStrictEqual(["r99-lan", "r99"]);
+    expect(hostCandidates("")).toStrictEqual(["r99-lan", "r99"]);
   });
 
   test("an explicit --host pins exactly that one alias", () => {
-    expect(hostCandidates("r99")).toEqual(["r99"]);
+    expect(hostCandidates("r99")).toStrictEqual(["r99"]);
   });
 });
 
@@ -36,8 +36,11 @@ describe("firstReachable — order, fallback, and the false-win guard", () => {
       );
     };
     const r = await firstReachable(["r99-lan", "r99"], probe);
-    expect(r).toEqual({ host: "r99-lan", out: "* Ubuntu-24.04 Running 2" });
-    expect(probed).toEqual(["r99-lan"]); // r99 never tried
+    expect(r).toStrictEqual({
+      host: "r99-lan",
+      out: "* Ubuntu-24.04 Running 2",
+    });
+    expect(probed).toStrictEqual(["r99-lan"]); // r99 never tried
   });
 
   test("falls through a null (unreachable) host to the next — the off-subnet case", async () => {
@@ -45,7 +48,7 @@ describe("firstReachable — order, fallback, and the false-win guard", () => {
       ["r99-lan", "r99"],
       probeFrom({ "r99-lan": null, r99: "* Ubuntu-24.04 Stopped 2" }),
     );
-    expect(r).toEqual({ host: "r99", out: "* Ubuntu-24.04 Stopped 2" });
+    expect(r).toStrictEqual({ host: "r99", out: "* Ubuntu-24.04 Stopped 2" });
   });
 
   test("an empty-string probe is NOT a win — it falls through like null", async () => {

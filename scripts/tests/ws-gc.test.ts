@@ -112,7 +112,7 @@ test("WS-GC-TIMER: registry links both units and the only service command uses s
   const f = await fixture();
   for (const unit of ["ws-gc.service", "ws-gc.timer"]) {
     const row = LINKS.find(([, source]) => source === unitSource(unit));
-    expect(row).toEqual([
+    expect(row).toStrictEqual([
       "not-mac",
       unitSource(unit) ?? unit,
       `.config/systemd/user/${unit}`,
@@ -124,9 +124,11 @@ test("WS-GC-TIMER: registry links both units and the only service command uses s
   const service = await Bun.file(
     join(REPO_ROOT, "agents/agx/ws-gc.service"),
   ).text();
-  expect(service.split("\n").filter((line) => line.startsWith("Exec"))).toEqual(
-    ["ExecStart=/usr/bin/env bun %h/dotfiles/scripts/ws-gc-log.ts"],
-  );
+  expect(
+    service.split("\n").filter((line) => line.startsWith("Exec")),
+  ).toStrictEqual([
+    "ExecStart=/usr/bin/env bun %h/dotfiles/scripts/ws-gc-log.ts",
+  ]);
   expect(service).toContain("StandardOutput=journal");
   expect(service).toContain("StandardError=journal");
   expect(service).not.toContain("--abandoned");

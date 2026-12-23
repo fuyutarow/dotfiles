@@ -70,7 +70,7 @@ describe("argv", () => {
         "--repo",
         "b/y",
       ]),
-    ).toEqual({
+    ).toStrictEqual({
       alias: "box",
       rootHost: "ssh1.vast.ai",
       rootPort: "2222",
@@ -85,7 +85,7 @@ describe("argv", () => {
 
 describe("plan", () => {
   test("bare alias: reach, then doctor:remote", () => {
-    expect(names({ alias: "box", repos: [] })).toEqual([
+    expect(names({ alias: "box", repos: [] })).toStrictEqual([
       "reach",
       "auth:push",
       "codex host",
@@ -95,7 +95,7 @@ describe("plan", () => {
   });
 
   test("each repo runs clone, mise, jj, setup, doctor after auth:push", () => {
-    expect(names({ alias: "box", repos: ["o/a", "o/b"] })).toEqual([
+    expect(names({ alias: "box", repos: ["o/a", "o/b"] })).toStrictEqual([
       "reach",
       "auth:push",
       "codex host",
@@ -123,7 +123,7 @@ describe("plan", () => {
       rootPort: "22",
       repos: [],
     })[0];
-    expect(withRoot?.probe?.argv.slice(-2)).toEqual(["box", "true"]);
+    expect(withRoot?.probe?.argv.slice(-2)).toStrictEqual(["box", "true"]);
     expect(withRoot?.act?.argv).toContain("root@h");
     expect(withRoot?.act?.argv).toContain("-p");
     expect(withRoot?.act?.argv.at(-1)).toContain("bootstrap-linux.sh | bash");
@@ -133,7 +133,7 @@ describe("plan", () => {
   test("auth:push runs after reach and before repository work", () => {
     const plan = buildPlan({ alias: "box", repos: ["o/a"] });
     expect(plan[1]?.name).toBe("auth:push");
-    expect(plan[1]?.act?.argv).toEqual([
+    expect(plan[1]?.act?.argv).toStrictEqual([
       "mise",
       "run",
       "auth:push",
@@ -172,7 +172,7 @@ describe("plan", () => {
     expect(last?.act?.argv[0]).toBe("bun");
     expect(last?.act?.argv.at(-2)).toContain("doctor-remote.ts");
     expect(last?.act?.argv.at(-1)).toBe("box");
-    expect(last?.humanOnly).toEqual(["agents"]);
+    expect(last?.humanOnly).toStrictEqual(["agents"]);
   });
 
   test("codex host declaration validates first and runs the rented declaration step", () => {

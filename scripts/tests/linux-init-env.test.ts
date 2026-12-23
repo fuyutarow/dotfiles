@@ -14,7 +14,7 @@ describe("linux:init child environment", () => {
       "/home/linuxbrew/.linuxbrew",
     );
 
-    expect(env).toEqual({
+    expect(env).toStrictEqual({
       HOME: home,
       PATH: `/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:/home/linuxbrew/.linuxbrew/opt/rustup/bin:${home}/.local/bin:${home}/.bun/bin:/usr/bin:/bin`,
       KEEP: "value",

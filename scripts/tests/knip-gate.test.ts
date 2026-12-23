@@ -116,5 +116,5 @@ test("knip ignores jj's internal working copies but still reports unlisted produ
     ? report.data.issues.map((issue) => issue.file)
     : [];
   expect(files).toContain("src/unlisted.ts");
-  expect(files.filter((file) => file.startsWith(".jj/"))).toEqual([]);
+  expect(files.filter((file) => file.startsWith(".jj/"))).toStrictEqual([]);
 }, 60_000);

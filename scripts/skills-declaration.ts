@@ -244,7 +244,7 @@ function isWithin(root: string, path: string): boolean {
 
 async function repositoryAncestor(path: string): Promise<string | undefined> {
   let current = path;
-  while (true) {
+  for (;;) {
     if (
       (await pathExists(resolve(current, ".git"))) ||
       (await pathExists(resolve(current, ".jj")))

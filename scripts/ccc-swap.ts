@@ -67,7 +67,7 @@
 // invalid flag input, ccc missing, malformed global_settings.yml, or a live index changed during
 // build — that last one should never happen and is a bug).
 
-import { type Dirent } from "node:fs";
+import type { Dirent } from "node:fs";
 import {
   access,
   cp,
@@ -1854,12 +1854,12 @@ async function runVerb(
   flags: SwapFlags,
 ): Promise<Result<number, DbDirRefused>> {
   const keep = flags.keep;
-  if (keep === null || !Number.isFinite(keep) || keep < 0) {
+  if (!Number.isFinite(keep) || keep < 0) {
     process.stderr.write("FATAL: --keep must be a non-negative number\n");
     return Result.ok(2);
   }
   const timeoutMs = flags.timeoutMs;
-  if (timeoutMs === null || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     process.stderr.write("FATAL: --timeout-ms must be a positive number\n");
     return Result.ok(2);
   }

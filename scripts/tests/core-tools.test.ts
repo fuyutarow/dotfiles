@@ -61,11 +61,14 @@ test("core Brewfile commands include agx and semlint on every host", async () =>
     join(root, "Brewfile.core"),
     'tap "fuyutarow/tap"\nbrew "fuyutarow/tap/agx"\nbrew "fuyutarow/tap/semlint"\n',
   );
-  expect(await coreCommands(root, { isWsl: false })).toEqual([
+  expect(await coreCommands(root, { isWsl: false })).toStrictEqual([
     "agx",
     "semlint",
   ]);
-  expect(await coreCommands(root, { isWsl: true })).toEqual(["agx", "semlint"]);
+  expect(await coreCommands(root, { isWsl: true })).toStrictEqual([
+    "agx",
+    "semlint",
+  ]);
 });
 
 test("doctor command paths require agx and semlint under the Homebrew prefix", async () => {
@@ -74,7 +77,9 @@ test("doctor command paths require agx and semlint under the Homebrew prefix", a
   const bin = join(prefix, "bin");
   mkdirSync(bin, { recursive: true });
   for (const command of ["brew", "agx", "semlint"]) exe(join(bin, command));
-  expect(await corePathProblems(["agx", "semlint"], prefix, bin)).toEqual([]);
+  expect(await corePathProblems(["agx", "semlint"], prefix, bin)).toStrictEqual(
+    [],
+  );
   expect(
     await corePathProblems(["agx", "semlint"], prefix, "/usr/bin"),
   ).toHaveLength(2);
@@ -89,7 +94,7 @@ test("core provenance rejects legacy shadowing and an outside-target symlink", a
   mkdirSync(join(prefix, "bin"));
   exe(join(prefix, "bin/brew"));
   exe(join(old, "bat"));
-  expect(await corePathProblems(["bat"], prefix, prefix)).toEqual([]);
+  expect(await corePathProblems(["bat"], prefix, prefix)).toStrictEqual([]);
   expect(
     await corePathProblems(["bat"], prefix, `${old}:${prefix}`),
   ).toHaveLength(1);
@@ -108,7 +113,7 @@ test("legacy cleanup retires only replaced downloader links and preserves experi
   symlinkSync(join(old, "bat"), join(bin, "bat"));
   exe(join(bin, "codex"));
   const links = await legacyLinks(home, join(home, "dotfiles"), prefix);
-  expect(links).toEqual([join(bin, "bat")]);
+  expect(links).toStrictEqual([join(bin, "bat")]);
   await removeLegacyLinks(links, home);
   expect(readFileSync(join(old, "bat"), "utf8")).toContain("exit 0");
   expect(readFileSync(join(bin, "codex"), "utf8")).toContain("exit 0");
@@ -127,7 +132,7 @@ test("process scan guards executable, mapped runtime and inherited PATH without 
     join(proc, "13/environ"),
     `PATH=${prefix}/bin:${home}/.local/bin\0`,
   );
-  expect(await legacyPathUsers(home, 99, prefix, proc)).toEqual([
+  expect(await legacyPathUsers(home, 99, prefix, proc)).toStrictEqual([
     "10: executable/mappings use mise runtime",
     "11: executable/mappings use mise runtime",
     "12: inherited legacy PATH",
@@ -161,7 +166,7 @@ test("command count includes extra runtime entrypoints", async () => {
     join(root, "Brewfile.core"),
     'brew "bun"\nbrew "uv"\nbrew "rustup"\n',
   );
-  expect(await coreCommands(root)).toEqual([
+  expect(await coreCommands(root)).toStrictEqual([
     "bun",
     "bunx",
     "uv",
@@ -181,11 +186,11 @@ test("WSL core command inventory includes the Homebrew Codex cask", async () => 
     join(root, "Brewfile.core"),
     'if OS.linux? && File.read("/proc/sys/kernel/osrelease").match?(/microsoft/iu)\n  cask "codex"\nend\n',
   );
-  expect(await coreCommands(root, { isWsl: true })).toEqual(["codex"]);
+  expect(await coreCommands(root, { isWsl: true })).toStrictEqual(["codex"]);
   expect(
     await corePathProblems(["codex"], prefix, join(prefix, "bin")),
-  ).toEqual([]);
-  expect(await coreCommands(root, { isWsl: false })).toEqual([]);
+  ).toStrictEqual([]);
+  expect(await coreCommands(root, { isWsl: false })).toStrictEqual([]);
 });
 
 test("conditional Bun providers retain one pair of Homebrew runtime commands", async () => {
@@ -194,15 +199,15 @@ test("conditional Bun providers retain one pair of Homebrew runtime commands", a
     join(root, "Brewfile.core"),
     'if OS.linux?\n  brew "oven-sh/bun/bun", trusted: true\nelse\n  brew "bun"\nend\nbrew "uv"\n',
   );
-  expect(await coreCommands(root)).toEqual(["bun", "bunx", "uv", "uvx"]);
+  expect(await coreCommands(root)).toStrictEqual(["bun", "bunx", "uv", "uvx"]);
   const commands = await coreCommands(REPO_ROOT, {
     isWsl: false,
   });
   // The property, not a count: a count restates Brewfile.core and went stale with every edit.
   expect(new Set(commands).size).toBe(commands.length);
-  expect(commands.filter((name) => /^bunx?$/u.test(name))).toEqual([
+  expect(commands.filter((name) => /^bunx?$/u.test(name))).toStrictEqual([
     "bun",
     "bunx",
   ]);
-  expect(commands.filter((name) => name.includes("/"))).toEqual([]);
+  expect(commands.filter((name) => name.includes("/"))).toStrictEqual([]);
 });

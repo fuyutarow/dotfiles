@@ -25,7 +25,7 @@ Host r99-u26 r99-u26-code
 
 describe("managed WSL keepalive", () => {
   test("parses marked blocks and wake opt-out into alias and distro records", () => {
-    expect(parseManagedDistros(config)).toEqual([
+    expect(parseManagedDistros(config)).toStrictEqual([
       { alias: "r99-u24", distro: "Ubuntu-24.04", wake: false },
       { alias: "r99-u26", distro: "r99-u26", wake: true },
     ]);
@@ -33,9 +33,9 @@ describe("managed WSL keepalive", () => {
 
   test("defaults wake to on and rejects invalid or duplicate directives", () => {
     const base = `# BEGIN dotfiles-wsl:r99-u26\nHost r99-u26\n# WSL-Distro: r99-u26\n`;
-    expect(parseManagedDistros(`${base}# END dotfiles-wsl:r99-u26`)).toEqual([
-      { alias: "r99-u26", distro: "r99-u26", wake: true },
-    ]);
+    expect(
+      parseManagedDistros(`${base}# END dotfiles-wsl:r99-u26`),
+    ).toStrictEqual([{ alias: "r99-u26", distro: "r99-u26", wake: true }]);
     expect(
       parseManagedDistros(
         `${base}# WSL-Wake: maybe\n# END dotfiles-wsl:r99-u26`,
@@ -132,8 +132,8 @@ describe("wakeManagedDistros", () => {
         return Promise.resolve(`${alias}: reachable`);
       },
     );
-    expect(visited).toEqual(["r99-u24", "r99-u26"]);
-    expect(results).toEqual([
+    expect(visited).toStrictEqual(["r99-u24", "r99-u26"]);
+    expect(results).toStrictEqual([
       "r99-u24: FAILED — ssh unavailable",
       "r99-u26: reachable",
     ]);
@@ -151,8 +151,8 @@ describe("wakeManagedDistros", () => {
         return Promise.resolve(`${alias}: reachable`);
       },
     );
-    expect(visited).toEqual(["r99-u26"]);
-    expect(results).toEqual([
+    expect(visited).toStrictEqual(["r99-u26"]);
+    expect(results).toStrictEqual([
       "r99-u24: skipped (wake off)",
       "r99-u26: reachable",
     ]);

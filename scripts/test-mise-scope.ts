@@ -5,14 +5,13 @@ import { consola } from "consola";
 // timeout is an assertion here too — the last case boots the user's whole login chain.
 const to = Bun.which("timeout") ?? Bun.which("gtimeout");
 
-if (to === null) {
+if (to === null)
   consola.warn(
     "no timeout(1) on PATH — running unbounded; a wedged login shell will block instead of failing",
   );
-  const res = await $`zsh config/zsh/tests/mise-scope.test.zsh`.nothrow();
-  process.exit(res.exitCode ?? 1);
-}
-
-const res =
-  await $`${to} 120 zsh config/zsh/tests/mise-scope.test.zsh`.nothrow();
-process.exit(res.exitCode ?? 1);
+const res = await (
+  to === null
+    ? $`zsh config/zsh/tests/mise-scope.test.zsh`
+    : $`${to} 120 zsh config/zsh/tests/mise-scope.test.zsh`
+).nothrow();
+process.exitCode = res.exitCode;

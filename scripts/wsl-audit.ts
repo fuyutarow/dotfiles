@@ -690,10 +690,7 @@ async function main(): Promise<void> {
     parsed.flags.guest === "local" ? null : parsed.flags.guest;
   const hostLeg: Leg = parsed.flags.host === "local" ? null : parsed.flags.host;
 
-  if (
-    (guestLeg !== null || hostLeg !== null) &&
-    Bun.which("ssh") === undefined
-  ) {
+  if ((guestLeg !== null || hostLeg !== null) && Bun.which("ssh") === null) {
     consola.error("no ssh on PATH");
     process.exitCode = 1;
     return;

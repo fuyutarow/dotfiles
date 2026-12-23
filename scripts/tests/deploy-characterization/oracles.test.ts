@@ -7,7 +7,7 @@ describe("deploy characterization seams", () => {
   test("box-init plan preserves the ordered no-repo actions", () => {
     expect(
       buildPlan({ alias: "fixture-host", repos: [] }).map((step) => step.name),
-    ).toEqual([
+    ).toStrictEqual([
       "reach",
       "auth:push",
       "codex host",
@@ -57,6 +57,6 @@ describe("scope oracle", () => {
           "+++ /dev/null",
         ].join("\n"),
       ),
-    ).toEqual(["new.ts", "remove.ts"]);
+    ).toStrictEqual(["new.ts", "remove.ts"]);
   });
 });

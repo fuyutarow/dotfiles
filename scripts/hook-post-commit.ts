@@ -20,24 +20,20 @@ const pathExists = (path: Parameters<typeof accessPath>[0]) =>
 // so every commit advanced HEAD past the watermark and concept/battery answered NO_INDEX while the
 // index itself was current. example-research measured and fixed the same defect in its own hook on
 // 2026-09-02; this body had kept the old form until 2026-09-22.
-if (Bun.which("ccc") === undefined) {
-  process.exit(0);
+async function main(): Promise<void> {
+  if (Bun.which("ccc") === null) return;
+  const toplevel = (await $`git rev-parse --show-toplevel`.text()).trim();
+  // 索引していない repo では黙って抜ける
+  if (!(await pathExists(`${toplevel}/.cocoindex_code`))) return;
+
+  // 走行中なら間引く
+  const status = await $`ccc daemon status`.quiet().nothrow();
+  if (status.stdout.toString().includes("[indexing]")) return;
+
+  // The guaranteed entrypoint (a symlink in the linked hooks dir), not the PATH command: git
+  // hooks can run with a narrow PATH that lacks ~/.bun/bin.
+  const router = join(homedir(), ".claude", "hooks", "repo-retrieve.ts");
+  await $`bun ${router} index`.cwd(toplevel).quiet().nothrow();
 }
 
-const toplevel = (await $`git rev-parse --show-toplevel`.text()).trim();
-// 索引していない repo では黙って抜ける
-if (!(await pathExists(`${toplevel}/.cocoindex_code`))) {
-  process.exit(0);
-}
-
-// 走行中なら間引く
-const status = await $`ccc daemon status`.quiet().nothrow();
-if (status.stdout.toString().includes("[indexing]")) {
-  process.exit(0);
-}
-
-// The guaranteed entrypoint (a symlink in the linked hooks dir), not the PATH command: git
-// hooks can run with a narrow PATH that lacks ~/.bun/bin.
-const router = join(homedir(), ".claude", "hooks", "repo-retrieve.ts");
-await $`bun ${router} index`.cwd(toplevel).quiet().nothrow();
-process.exit(0);
+await main();

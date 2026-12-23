@@ -257,7 +257,6 @@ if (import.meta.main) {
     fail(
       `FATAL: ${result.error instanceof Error ? result.error.message : String(result.error)}`,
     );
-    process.exit(1);
+    process.exitCode = 1;
   }
-  process.exit(process.exitCode ?? 0);
 }

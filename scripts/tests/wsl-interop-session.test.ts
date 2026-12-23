@@ -89,12 +89,12 @@ describe("selectSocket", () => {
       "/run/WSL/6_interop": { session: 1 },
     });
     expect(await chosen(selectSocket(m.deps))).toBe("/run/WSL/7_interop");
-    expect(m.probed).toEqual([
+    expect(m.probed).toStrictEqual([
       "/run/WSL/9_interop",
       "/run/WSL/8_interop",
       "/run/WSL/7_interop",
     ]);
-    expect(m.written).toEqual(["/run/WSL/7_interop"]);
+    expect(m.written).toStrictEqual(["/run/WSL/7_interop"]);
   });
 
   test("a dead inherited socket that is not even listed does not matter", async () => {
@@ -109,7 +109,7 @@ describe("selectSocket", () => {
       "/run/WSL/8_interop": { session: 1 },
     });
     expect(await chosen(selectSocket(m.deps))).toBe("/run/WSL/8_interop");
-    expect(m.probed).toEqual(["/run/WSL/8_interop"]);
+    expect(m.probed).toStrictEqual(["/run/WSL/8_interop"]);
   });
 
   test("only session-0 sockets live → failure naming the wanted session and each socket", async () => {
@@ -120,7 +120,7 @@ describe("selectSocket", () => {
     const error = { message: await chosen(selectSocket(m.deps)) };
     expect(error.message).toContain("desktop session 1");
     expect(error.message).toContain("/run/WSL/9_interop: session 0, want 1");
-    expect(m.written).toEqual([]);
+    expect(m.written).toStrictEqual([]);
   });
 
   test("no explorer.exe → refuses instead of guessing", async () => {
@@ -135,7 +135,7 @@ describe("selectSocket", () => {
       "/run/WSL/8_interop": { session: 2, explorer: [1, 2] },
     });
     expect(await chosen(selectSocket(m.deps))).toBe("/run/WSL/8_interop");
-    expect(m.consoleAsked).toEqual(["/run/WSL/9_interop"]);
+    expect(m.consoleAsked).toStrictEqual(["/run/WSL/9_interop"]);
   });
 
   test("a cached socket that still exists and answers is reused with no probe", async () => {
@@ -147,7 +147,7 @@ describe("selectSocket", () => {
       { readCache: () => Promise.resolve("/run/WSL/8_interop") },
     );
     expect(await chosen(selectSocket(m.deps))).toBe("/run/WSL/8_interop");
-    expect(m.probed).toEqual([]);
+    expect(m.probed).toStrictEqual([]);
   });
 
   test("a cached socket that was deleted triggers a re-probe", async () => {
@@ -159,8 +159,11 @@ describe("selectSocket", () => {
       { readCache: () => Promise.resolve("/run/WSL/8_interop") },
     );
     expect(await chosen(selectSocket(m.deps))).toBe("/run/WSL/7_interop");
-    expect(m.probed).toEqual(["/run/WSL/9_interop", "/run/WSL/7_interop"]);
-    expect(m.written).toEqual(["/run/WSL/7_interop"]);
+    expect(m.probed).toStrictEqual([
+      "/run/WSL/9_interop",
+      "/run/WSL/7_interop",
+    ]);
+    expect(m.written).toStrictEqual(["/run/WSL/7_interop"]);
   });
 
   test("a cached socket that exists but refuses connect triggers a re-probe", async () => {
@@ -197,20 +200,20 @@ describe("selectSocket", () => {
     );
     const error = { message: await chosen(selectSocket(m.deps)) };
     expect(error.message).toContain("budget 1200 ms spent");
-    expect(m.probed).toEqual([
+    expect(m.probed).toStrictEqual([
       "/run/WSL/9_interop",
       "/run/WSL/8_interop",
       "/run/WSL/7_interop",
     ]);
-    expect(m.probeBudgets).toEqual([1_200, 700, 200]);
+    expect(m.probeBudgets).toStrictEqual([1_200, 700, 200]);
   });
 });
 
 describe("parseProbe", () => {
   test("reads own session and explorer sessions, CRLF included", () => {
-    expect(parseProbe("1|1\r\n")).toEqual({ session: 1, explorer: [1] });
-    expect(parseProbe("0|1,3")).toEqual({ session: 0, explorer: [1, 3] });
-    expect(parseProbe("0|")).toEqual({ session: 0, explorer: [] });
+    expect(parseProbe("1|1\r\n")).toStrictEqual({ session: 1, explorer: [1] });
+    expect(parseProbe("0|1,3")).toStrictEqual({ session: 0, explorer: [1, 3] });
+    expect(parseProbe("0|")).toStrictEqual({ session: 0, explorer: [] });
   });
   test("rejects anything else", () => {
     expect(parseProbe("")).toBeNull();
@@ -251,7 +254,7 @@ describe("real sockets and cache file", () => {
     await symlink(join(dir, "2_interop"), join(dir, "9_interop"));
     await writeFile(join(dir, "7_interop"), "not a socket");
     await writeFile(join(dir, "note.txt"), "x");
-    expect(await listSockets(dir)).toEqual([
+    expect(await listSockets(dir)).toStrictEqual([
       join(dir, "1_interop"),
       join(dir, "3_interop"),
       join(dir, "2_interop"),
@@ -278,7 +281,7 @@ describe("real sockets and cache file", () => {
     const stored = Stored.safeParse(
       await readFile(join(dir, "wsl-interop-session.json"), "utf8"),
     );
-    expect(stored.success ? stored.data : null).toEqual({
+    expect(stored.success ? stored.data : null).toStrictEqual({
       socket: "/run/WSL/5_interop",
     });
     await writeFile(join(dir, "wsl-interop-session.json"), "{broken");

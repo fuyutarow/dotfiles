@@ -77,7 +77,8 @@ function checkDocument(file: string, source: string): void {
     if (task === undefined) continue;
     count++;
     if (tasks.has(task) || exceptions[file]?.[task] !== undefined) continue;
-    const line = source.slice(0, match.index).split("\n").length;
+    const line =
+      source.slice(0, match.index).replaceAll(/[^\n]/gu, "").length + 1;
     process.stderr.write(`FAIL ${file}:${line}: unknown mise task ${task}\n`);
     failures++;
   }

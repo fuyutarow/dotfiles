@@ -45,7 +45,7 @@ test("minimum has one declaration per manifest and mise satisfies it", async () 
   if (!locked.success) return;
   const bun = locked.data.tools.bun[0];
   expect(bun?.version).toBe(pin);
-  expect(bun?.specifiers).toEqual([pin]);
+  expect(bun?.specifiers).toStrictEqual([pin]);
   expect(Bun.semver.satisfies(pin, manifest.data.engines.bun)).toBe(true);
 });
 

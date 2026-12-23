@@ -198,14 +198,15 @@ export async function listSockets(dir = WSL_DIR): Promise<string[]> {
 export function alive(socket: string, ms = ALIVE_MS): Promise<boolean> {
   return new Promise((resolve) => {
     const conn = connect(socket);
+    const timer = setTimeout(() => {
+      conn.destroy();
+      resolve(false);
+    }, ms);
     const done = (ok: boolean) => {
       clearTimeout(timer);
       conn.destroy();
       resolve(ok);
     };
-    const timer = setTimeout(() => {
-      done(false);
-    }, ms);
     conn.once("connect", () => {
       done(true);
     });

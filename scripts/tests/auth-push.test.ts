@@ -84,7 +84,9 @@ describe("auth:push transfer core", () => {
   test("unavailable gh source skips with no remote work", async () => {
     const { deps, calls } = harness();
     expect(await pushAuth("box", ["gh"], false, deps)).toBe(0);
-    expect(calls.map((call) => call.argv)).toEqual([["gh", "auth", "token"]]);
+    expect(calls.map((call) => call.argv)).toStrictEqual([
+      ["gh", "auth", "token"],
+    ]);
   });
 
   test("same content avoids a write and verifies with the CLI status command", async () => {
@@ -129,7 +131,7 @@ describe("auth:push transfer core", () => {
       security: { code: 1, out: "", err: "" },
     });
     expect(await pushAuth("box", ["claude"], false, deps)).toBe(0);
-    expect(calls[0]?.argv).toEqual([
+    expect(calls[0]?.argv).toStrictEqual([
       "/usr/bin/security",
       "find-generic-password",
       "-s",

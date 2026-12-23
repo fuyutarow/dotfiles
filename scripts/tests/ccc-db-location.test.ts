@@ -167,6 +167,6 @@ describe("ccc index DB location: one declaration", () => {
       }
     };
     await walk(REPO_ROOT);
-    expect(hits).toEqual([]);
+    expect(hits).toStrictEqual([]);
   });
 });

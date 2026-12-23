@@ -60,7 +60,7 @@ test("reach reads ProxyJump from ssh -G after failure", async () => {
           },
     );
   });
-  expect(calls[1]).toEqual(["ssh", "-G", "example"]);
+  expect(calls[1]).toStrictEqual(["ssh", "-G", "example"]);
   expect(result.detail).toContain("jump host jumpbox answered");
 });
 
@@ -87,7 +87,7 @@ function fixtureRunner(
 test("Codex route delegates to the remote pinned agx probe and renders success", async () => {
   const seen: string[][] = [];
   const result = await checkCodexRoute("r99-u26", fixtureRunner("pass", seen));
-  expect(seen).toEqual([
+  expect(seen).toStrictEqual([
     [
       "ssh",
       "-o",
@@ -98,7 +98,7 @@ test("Codex route delegates to the remote pinned agx probe and renders success",
       'mise -C ~/dotfiles exec -- agx worker probe --vendor codex --sandbox workspace-write --cd "$HOME" --timeout-ms 30000 --json',
     ],
   ]);
-  expect(result).toEqual({
+  expect(result).toStrictEqual({
     name: "codex-route",
     verdict: "PASS",
     detail: "agx worker probe completed successfully (workspace-write)",
@@ -107,7 +107,7 @@ test("Codex route delegates to the remote pinned agx probe and renders success",
 
 test("Codex route renders an agx failure as FAIL with its diagnostic", async () => {
   const result = await checkCodexRoute("r99-u26", fixtureRunner("fail", []));
-  expect(result).toEqual({
+  expect(result).toStrictEqual({
     name: "codex-route",
     verdict: "FAIL",
     detail:
@@ -121,7 +121,7 @@ test("missing remote agx is FAIL with an installation repair", async () => {
     "r99-u26",
     fixtureRunner("missing-agx", []),
   );
-  expect(result).toEqual({
+  expect(result).toStrictEqual({
     name: "codex-route",
     verdict: "FAIL",
     detail:
@@ -172,7 +172,7 @@ test("managed WSL block without its -code alias is FAIL with the repair task", (
     "# END dotfiles-wsl:r99-u26",
   ].join("\n");
 
-  expect(managedWslConfigFinding("r99-u26", config)).toEqual({
+  expect(managedWslConfigFinding("r99-u26", config)).toStrictEqual({
     name: "wsl-config",
     verdict: "FAIL",
     detail:
@@ -192,7 +192,7 @@ test("managed WSL block without smart-open is FAIL with the repair task", () => 
     "# END dotfiles-wsl:r99-u26",
   ].join("\n");
 
-  expect(managedWslConfigFinding("r99-u26", config)).toEqual({
+  expect(managedWslConfigFinding("r99-u26", config)).toStrictEqual({
     name: "wsl-config",
     verdict: "FAIL",
     detail: "r99-u26 is a managed dotfiles WSL block missing Tag smart-open",
@@ -210,7 +210,7 @@ test("doctor names every missing piece of the managed block", () => {
     "# END dotfiles-wsl:r99-u26",
   ].join("\n");
 
-  expect(managedWslConfigFinding("r99-u26", config)).toEqual({
+  expect(managedWslConfigFinding("r99-u26", config)).toStrictEqual({
     name: "wsl-config",
     verdict: "FAIL",
     detail:

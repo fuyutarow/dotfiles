@@ -98,7 +98,7 @@ test("mac sampler agent is linked, bootstrapped idempotently, and check is read-
   expect(
     await deployStatuslineOwners(ctx, undefined, undefined, launch),
   ).toBeUndefined();
-  expect(calls.map((args) => args[0])).toEqual([
+  expect(calls.map((args) => args[0])).toStrictEqual([
     "print",
     "bootout",
     "bootstrap",
@@ -108,7 +108,7 @@ test("mac sampler agent is linked, bootstrapped idempotently, and check is read-
   expect(
     await deployStatuslineOwners(ctx, undefined, undefined, launch),
   ).toBeUndefined();
-  expect(calls.map(([verb]) => verb)).toEqual(["print"]);
+  expect(calls.map(([verb]) => verb)).toStrictEqual(["print"]);
   calls.length = 0;
   expect(
     await deployStatuslineOwners(
@@ -118,7 +118,7 @@ test("mac sampler agent is linked, bootstrapped idempotently, and check is read-
       launch,
     ),
   ).toBeUndefined();
-  expect(calls).toEqual([]);
+  expect(calls).toStrictEqual([]);
   const declaration = readFileSync(
     join(REPO_ROOT, "tools/statusline/statusline-sampler.plist"),
     "utf8",
@@ -151,7 +151,7 @@ test("mac sampler reloads changed definitions and bootstraps unloaded agents", a
   expect(
     await deployStatuslineOwners(ctx, undefined, undefined, launch),
   ).toBeUndefined();
-  expect(calls.map(([verb]) => verb)).toEqual(["print", "bootstrap"]);
+  expect(calls.map(([verb]) => verb)).toStrictEqual(["print", "bootstrap"]);
   const state = join(
     ctx.home,
     ".local/state/dotfiles/launchd/statusline-sampler.sha256",
@@ -163,7 +163,7 @@ test("mac sampler reloads changed definitions and bootstraps unloaded agents", a
   expect(
     await deployStatuslineOwners(ctx, undefined, undefined, launch),
   ).toBeUndefined();
-  expect(calls.map(([verb]) => verb)).toEqual([
+  expect(calls.map(([verb]) => verb)).toStrictEqual([
     "print",
     "bootout",
     "bootstrap",
@@ -217,7 +217,7 @@ test("mac sampler retries bootstrap error 5 after booting out a loaded agent", a
     },
   );
   expect(error).toBeUndefined();
-  expect(calls.map(([verb]) => verb)).toEqual([
+  expect(calls.map(([verb]) => verb)).toStrictEqual([
     "print",
     "bootout",
     "bootstrap",
@@ -354,7 +354,7 @@ test.each(["mac", "wsl", "linux"] as const)(
   (os) => {
     const ctx: Ctx = { ...fixture("safe"), dotfiles: REPO_ROOT, os };
     const entry = LINKS.find(([, source]) => source === "agents/agx/agx.toml");
-    expect(entry).toEqual([
+    expect(entry).toStrictEqual([
       "all",
       "agents/agx/agx.toml",
       ".config/agx/agx.toml",
@@ -381,7 +381,7 @@ test.each(["mac", "wsl", "linux"] as const)(
       surfaces().filter(
         (row) => row.kind === "link" && row.sources.includes(entry[1]),
       ),
-    ).toEqual([
+    ).toStrictEqual([
       {
         kind: "link",
         when: "all",
@@ -409,7 +409,7 @@ test("the WSL systemd environment drop-in is registered and linked into XDG conf
       when === "wsl" &&
       source === "config/wsl/environment.d/99-zz-wsl-gpu.conf",
   );
-  expect(entry).toEqual([
+  expect(entry).toStrictEqual([
     "wsl",
     "config/wsl/environment.d/99-zz-wsl-gpu.conf",
     ".config/environment.d/99-zz-wsl-gpu.conf",
@@ -435,7 +435,7 @@ test("the systemd user PATH drop-in is registered and linked into XDG config", (
       when === "not-mac" &&
       source === "config/zsh/environment.d/99-zz-path.conf",
   );
-  expect(entry).toEqual([
+  expect(entry).toStrictEqual([
     "not-mac",
     "config/zsh/environment.d/99-zz-path.conf",
     ".config/environment.d/99-zz-path.conf",
@@ -457,7 +457,10 @@ test("Google Drive targets are discovered without storing the account folder nam
     "Personal-Drive",
   );
   mkdirSync(personal, { recursive: true });
-  expect(await googleDriveTargets(home, "mac")).toEqual({ root, personal });
+  expect(await googleDriveTargets(home, "mac")).toStrictEqual({
+    root,
+    personal,
+  });
 
   const ctx: Ctx = {
     home,
@@ -480,20 +483,20 @@ test("WSL Google Drive discovery is cached per host and reruns only when its tar
   mkdirSync(first, { recursive: true });
   const options = { wslRoot: root, cachePath, maxDiscoveryMs: 1_000 };
 
-  expect(await googleDriveTargets(home, "wsl", options)).toEqual({
+  expect(await googleDriveTargets(home, "wsl", options)).toStrictEqual({
     root,
     personal: first,
   });
   expect(readFileSync(cachePath, "utf8")).toContain(first);
 
   mkdirSync(second, { recursive: true });
-  expect(await googleDriveTargets(home, "wsl", options)).toEqual({
+  expect(await googleDriveTargets(home, "wsl", options)).toStrictEqual({
     root,
     personal: first,
   });
 
   renameSync(first, join(root, "My Drive", "account", "saved-personal-drive"));
-  expect(await googleDriveTargets(home, "wsl", options)).toEqual({
+  expect(await googleDriveTargets(home, "wsl", options)).toStrictEqual({
     root,
     personal: second,
   });
@@ -504,13 +507,13 @@ test("Google Drive discovery refuses ambiguous roots and private collections", a
   const cloud = join(home, "Library/CloudStorage");
   mkdirSync(join(cloud, "GoogleDrive-one"), { recursive: true });
   mkdirSync(join(cloud, "GoogleDrive-two"), { recursive: true });
-  expect(await googleDriveTargets(home, "mac")).toEqual({});
+  expect(await googleDriveTargets(home, "mac")).toStrictEqual({});
 
   const uniqueHome = tmp("drive-home-");
   const root = join(uniqueHome, "Library/CloudStorage/GoogleDrive-one");
   mkdirSync(join(root, "My Drive", "a", "Personal-Drive"), { recursive: true });
   mkdirSync(join(root, "My Drive", "b", "Personal-Drive"), { recursive: true });
-  expect(await googleDriveTargets(uniqueHome, "mac")).toEqual({ root });
+  expect(await googleDriveTargets(uniqueHome, "mac")).toStrictEqual({ root });
 });
 
 describe("link", () => {
@@ -520,7 +523,7 @@ describe("link", () => {
     link(ctx, "a.conf", dst);
     expect(readlinkSync(dst)).toBe(join(ctx.dotfiles, "a.conf"));
     link(ctx, "a.conf", dst);
-    expect(ctx.drift).toEqual([]);
+    expect(ctx.drift).toStrictEqual([]);
   });
 
   test("safe mode never touches a real file; force MOVES it aside, never deletes it", () => {
@@ -603,7 +606,7 @@ describe("loadSmartOpenReceiver", () => {
           : { exitCode: 0, stdout: "" },
       );
     });
-    expect(calls.map(([verb]) => verb)).toEqual([
+    expect(calls.map(([verb]) => verb)).toStrictEqual([
       "print",
       "bootout",
       "bootstrap",
@@ -620,7 +623,7 @@ describe("loadSmartOpenReceiver", () => {
         stdout: `arguments = {\n    /bin/zsh\n    -lc\n    exec bun "$HOME/dotfiles/tools/smart-open/src/receive.ts"\n}\n`,
       });
     });
-    expect(calls.map(([verb]) => verb)).toEqual(["print"]);
+    expect(calls.map(([verb]) => verb)).toStrictEqual(["print"]);
   });
 
   test("reloads when the plist link target changed even if arguments match", async () => {
@@ -638,7 +641,7 @@ describe("loadSmartOpenReceiver", () => {
         stdout: `arguments = {\n    /bin/zsh\n    -lc\n    exec bun "$HOME/dotfiles/tools/smart-open/src/receive.ts"\n}\n`,
       });
     });
-    expect(calls.map(([verb]) => verb)).toEqual([
+    expect(calls.map(([verb]) => verb)).toStrictEqual([
       "print",
       "bootout",
       "bootstrap",
@@ -736,7 +739,7 @@ test("prune: removes only dangling links INTO the repo, and retired links even i
   symlinkSync(join(ctx.dotfiles, "a.conf"), join(bin, "ours-healthy"));
   symlinkSync(join(ctx.dotfiles, "a.conf"), join(bin, "serena-foreground"));
   prune(ctx);
-  expect(readdirSync(bin).toSorted()).toEqual([
+  expect(readdirSync(bin).toSorted()).toStrictEqual([
     "foreign-dangling",
     "ours-healthy",
   ]);
@@ -850,7 +853,7 @@ describe("CLI", () => {
         return;
       }
       expect(r.exitCode, r.stderr.toString()).toBe(1);
-      expect(r.stderr.toString().trim().split("\n")).toEqual([
+      expect(r.stderr.toString().trim().split("\n")).toStrictEqual([
         `skip (unreachable ${code}): ${failed}; repair: sudo umount -l /mnt/g && mise run wsl:drive-mount && sudo mount /mnt/g`,
       ]);
       for (const [when, src, dst] of LINKS) {
@@ -877,14 +880,14 @@ describe("CLI", () => {
     // Bun may create its own cache dir under HOME; check mode must not persist the WSL
     // Google Drive discovery cache under .local/state/dotfiles.
     expect(existsSync(join(home, ".local"))).toBe(false);
-    expect(readdirSync(home).filter((n) => !BUN_OWN.has(n))).toEqual([]);
+    expect(readdirSync(home).filter((n) => !BUN_OWN.has(n))).toStrictEqual([]);
   });
 
   test("usage errors exit 2 before any work", () => {
     const home = tmp("link-dots-cli-");
     expect(cli(["--force", "--check"], home).code).toBe(2);
     expect(cli(["extra"], home).code).toBe(2);
-    expect(readdirSync(home).filter((n) => !BUN_OWN.has(n))).toEqual([]);
+    expect(readdirSync(home).filter((n) => !BUN_OWN.has(n))).toStrictEqual([]);
   });
 
   test("a foreign DOTFILES is FATAL before anything is linked", () => {
@@ -894,7 +897,7 @@ describe("CLI", () => {
     });
     expect(r.exitCode).toBe(2);
     expect(r.stderr.toString()).toContain("not a dotfiles checkout");
-    expect(readdirSync(home).filter((n) => !BUN_OWN.has(n))).toEqual([]);
+    expect(readdirSync(home).filter((n) => !BUN_OWN.has(n))).toStrictEqual([]);
   });
 });
 

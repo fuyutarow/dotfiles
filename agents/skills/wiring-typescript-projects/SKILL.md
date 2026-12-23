@@ -6,7 +6,7 @@ description: >-
 
 # Wiring TypeScript projects
 
-> **Version**: v2612.2.0 (2026-12-23)
+> **Version**: v2612.2.1 (2026-12-23)
 
 **Every difference between a repository's checks and the shared level is written in that repository, with a reason.**
 The linter, its file format and the kind of project may change; this does not. It applies `base-usecase-grounding`
@@ -17,11 +17,12 @@ The linter, its file format and the kind of project may change; this does not. I
 | What | Where | Changes when |
 |---|---|---|
 | The shared level | `standard-presets/typescript/house.oxlintrc.json` and `tsconfig.json` in dotfiles | a failure worth refusing everywhere can be named |
-| A repository's copy | installed with `mise run preset -- apply\|sync typescript --to <repo>`; a check in its lint refuses a copy that differs | the shared level changes |
+| A repository's copy | installed with `mise run preset -- apply\|sync typescript --to <repo>`; its own lint refuses an edited copy, and `preset -- diff` in dotfiles finds a stale one | the shared level changes |
 | Its differences, own rules and ignored files | its `.oxlintrc.json`, which `extends` the copy | its own situation changes |
 
-Not built on 2026-12-23: the check of the copy, and the move of agx (rules in `bunfig.toml`) and coralbase (its own full
-list) to the shared file. The preset still runs oxlint. Until then, measure by hand and do not report a repository as level.
+A repository that does not extend the shared file is not level, whatever its own list says. `mise run preset -- diff typescript
+--to <repo>` compares a copy with the shared file and exits 1 when they differ; run it from dotfiles. The repository's own
+check cannot call it, because a fresh clone has no dotfiles: it needs a check that works from its own files.
 
 Facts of Bun 1.5.0 (tried on 2026-12-23), to check again after an upgrade:
 
@@ -57,9 +58,12 @@ take as reference the sibling that enables the most rules that apply here.
 
 1. Make `workspaces` match real directories; give each package `imports` (`#src/*`) and `exports`.
 2. Find the files copied into other repositories and keep them free of this repository's aliases. Replace the other
-   relative imports, then ban them. The ban does not see paths built from `import.meta.dir` and `..`.
+   relative imports, then ban them. Look for paths built from `import.meta.dir` and `..` too: a ban on imports alone does
+   not refuse them.
 3. Save `bun lint --print-config <file>`. Extend the shared level, delete the old config and packages, print again, and
-   restore every rule that was lost. Only now count.
+   restore every rule that was lost. Only now count: while `oxlint` is still a dependency, `bun lint` uses oxlint's rule
+   names, and a rule can wrongly show no findings.
 4. Fix by cause. Run the tests after a Bun upgrade even when lint passes: a fixture can change its meaning.
-5. Let the commit gate check the whole tree the commit would make: a changed type breaks unchanged files.
+5. Check the whole tree before a change reaches others, at the commit or at the push: a changed type breaks unchanged
+   files.
 6. Measure again. Report what differs, why, and what remains.

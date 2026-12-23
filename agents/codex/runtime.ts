@@ -102,15 +102,18 @@ function linuxPath(path: string): Promise<string> {
 export async function resolveRuntime(
   dotfiles: string,
   home = homedir(),
-  selected?: RuntimeProvider,
+  requested?: RuntimeProvider,
 ): Promise<CodexRuntime> {
-  if (selected === undefined) {
+  let selected: RuntimeProvider;
+  if (requested === undefined) {
     const declared = await declaredProvider(dotfiles);
     if (declared.isErr()) {
       process.stderr.write(`codex: ${declared.error.message}\n`);
       process.exit(2);
     }
     selected = declared.value;
+  } else {
+    selected = requested;
   }
   if (selected === "standalone")
     return { provider: selected, home, executable: "codex" };

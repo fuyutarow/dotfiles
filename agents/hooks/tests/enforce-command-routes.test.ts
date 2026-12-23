@@ -16,10 +16,13 @@ test("a segment that runs a routed command is named with its route", () => {
     expect({
       command,
       routed: routedCommands(command, "/tmp", ROUTES),
-    }).toEqual({ command, routed: ["pdftotext → pdf-oxide text <file>"] });
+    }).toStrictEqual({
+      command,
+      routed: ["pdftotext → pdf-oxide text <file>"],
+    });
   expect(
     routedCommands("pdfinfo a.pdf; pdftotext a.pdf -", "/tmp", ROUTES),
-  ).toEqual([
+  ).toStrictEqual([
     "pdfinfo → pdf-oxide info <file>",
     "pdftotext → pdf-oxide text <file>",
   ]);
@@ -35,7 +38,7 @@ test("naming a routed command as an argument passes", () => {
     expect({
       command,
       routed: routedCommands(command, "/tmp", ROUTES),
-    }).toEqual({ command, routed: [] });
+    }).toStrictEqual({ command, routed: [] });
 });
 
 const run = (command: string) =>

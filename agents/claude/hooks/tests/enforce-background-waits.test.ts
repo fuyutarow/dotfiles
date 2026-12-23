@@ -91,7 +91,6 @@ describe("operand-sensitive history", () => {
     for (const command of ["ls A; ls B", "ssh host 'slow command'"]) {
       const key = exactKey(command);
       expect(key).toBeDefined();
-      if (key === undefined) continue;
       recordStart(dir, command, key, 0);
       await recordEnd(dir, command, 12_000);
     }
@@ -248,7 +247,7 @@ describe("small-file viewer history exemption", () => {
       await recordEnd(dir, `exact-${i}`, 7000);
     }
     for (const command of allowed)
-      expect({ command, output: decideWithEnv(command, env) }).toEqual({
+      expect({ command, output: decideWithEnv(command, env) }).toStrictEqual({
         command,
         output: "",
       });

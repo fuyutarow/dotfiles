@@ -1268,7 +1268,7 @@ const readBaseDocumentIdentities = async (
   const identities: BaseDocumentIdentity[] = [];
   for (const [index, path] of paths.entries()) {
     const document = await parseMarkdown(sources[index] ?? "", () => {});
-    const value = document?.meta?.["rd_document_id"];
+    const value = document.meta?.["rd_document_id"];
     if (typeof value !== "string" || !nonemptyText(value)) continue;
     const identity = parseRdDocumentId(value);
     if (identity !== undefined) identities.push({ identity, path });

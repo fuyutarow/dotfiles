@@ -82,7 +82,7 @@ async function gatedRoot(
   start: string,
 ): Promise<Result<string | null, MiseTasksUnreadable>> {
   let current = resolve(start);
-  while (true) {
+  for (;;) {
     if (await isFile(join(current, "mise.toml"))) {
       const root = current;
       return (await miseTasks(root)).map((tasks) =>

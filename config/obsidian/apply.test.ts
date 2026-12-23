@@ -38,14 +38,13 @@ test("routes txt and YAML to editable markdown without code-view conflicts", asy
       }),
     })
     .safeParse(plugins);
-  expect(codeView.success).toBe(true);
-  if (codeView.success) {
-    const extensions =
-      codeView.data["code-view"].settings.extensions.split(",");
-    for (const extension of ["txt", "yml", "yaml"])
-      expect(extensions).not.toContain(extension);
-    expect(extensions).toContain("log");
-  }
+  const extensions = codeView.success
+    ? codeView.data["code-view"].settings.extensions.split(",")
+    : [];
+  expect(
+    extensions.filter((e) => ["txt", "yml", "yaml"].includes(e)),
+  ).toStrictEqual([]);
+  expect(extensions).toContain("log");
 });
 
 test("merges declared settings atomically and keeps check read-only", async () => {
@@ -128,14 +127,14 @@ test("merges declared settings atomically and keeps check read-only", async () =
     await Promise.all(
       [appPath, dataPath, enabledPath].map((path) => readFile(path, "utf8")),
     ),
-  ).toEqual(before);
+  ).toStrictEqual(before);
 
   expect((await run()).exitCode).toBe(0);
-  expect(await readJson(appPath)).toEqual({
+  expect(await readJson(appPath)).toStrictEqual({
     unrelated: "keep",
     readableLineLength: false,
   });
-  expect(await readJson(dataPath)).toEqual({
+  expect(await readJson(dataPath)).toStrictEqual({
     showLineNumbers: false,
     extensions: "a,b",
     flag: true,
@@ -150,7 +149,7 @@ test("merges declared settings atomically and keeps check read-only", async () =
         "utf8",
       ),
     );
-  expect(await readJson(enabledPath)).toEqual([
+  expect(await readJson(enabledPath)).toStrictEqual([
     "existing",
     "code-view",
     "doc-view",
@@ -179,7 +178,7 @@ test("merges declared settings atomically and keeps check read-only", async () =
 
   await rm(dataPath);
   expect((await run()).exitCode).toBe(0);
-  expect(await readJson(dataPath)).toEqual({
+  expect(await readJson(dataPath)).toStrictEqual({
     extensions: "a,b",
     flag: true,
     common: { language: "en" },
@@ -200,7 +199,7 @@ test("merges declared settings atomically and keeps check read-only", async () =
     }
   };
   await walk(obsidianDir);
-  expect(tempFiles).toEqual([]);
+  expect(tempFiles).toStrictEqual([]);
 });
 
 test("shadow settings stay byte-identical while pinned plugin files are installed", async () => {

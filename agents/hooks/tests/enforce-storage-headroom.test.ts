@@ -14,6 +14,18 @@ import { z } from "#root/zod.ts";
 import { runHook } from "#tests/helpers.ts";
 
 const HOOK = "enforce-storage-headroom.ts";
+const envelope = z
+  .object({
+    hookSpecificOutput: z
+      .object({
+        hookEventName: z.literal("PreToolUse"),
+        permissionDecision: z.enum(["allow", "deny"]).optional(),
+        permissionDecisionReason: z.string().optional(),
+        additionalContext: z.string().optional(),
+      })
+      .strict(),
+  })
+  .strict();
 const payload = (command = "touch output") => ({
   tool_name: "Bash",
   tool_input: { command },
@@ -83,7 +95,7 @@ test.each([
   "cd /x && agx ws gc --dry-run",
   "cd /x && agx ws gc --apply",
 ])("guest deny line permits recovery: %s", (command) => {
-  expect(runHook(HOOK, payload(command), guestDenyFixture())).toEqual({
+  expect(runHook(HOOK, payload(command), guestDenyFixture())).toStrictEqual({
     code: 0,
     stdout: "",
     stderr: "",
@@ -111,19 +123,6 @@ test.each([
   ).toBe("deny");
 });
 
-const envelope = z
-  .object({
-    hookSpecificOutput: z
-      .object({
-        hookEventName: z.literal("PreToolUse"),
-        permissionDecision: z.enum(["allow", "deny"]).optional(),
-        permissionDecisionReason: z.string().optional(),
-        additionalContext: z.string().optional(),
-      })
-      .strict(),
-  })
-  .strict();
-
 test("invalid hook stdin fails closed with the same stderr and exit", () => {
   const result = runHook(HOOK, "{");
   expect(result.code).toBe(1);
@@ -135,7 +134,7 @@ test("invalid hook stdin fails closed with the same stderr and exit", () => {
 
 test("silent allow emits no envelope", () => {
   const result = runHook(HOOK, payload(), fixture(0, 0));
-  expect(result).toEqual({ code: 0, stdout: "", stderr: "" });
+  expect(result).toStrictEqual({ code: 0, stdout: "", stderr: "" });
 });
 
 test.each([
@@ -145,7 +144,7 @@ test.each([
 ])(
   "storage applies only disk pressure to commands owned by ws: %s",
   (command) => {
-    expect(runHook(HOOK, payload(command), fixture(0, 0))).toEqual({
+    expect(runHook(HOOK, payload(command), fixture(0, 0))).toStrictEqual({
       code: 0,
       stdout: "",
       stderr: "",
@@ -267,7 +266,7 @@ function queuedCalls(file: string): string[] {
 test("guest / below its recover line queues the recovery unit exactly once per episode", () => {
   const { calls, ...env } = guestFixture(10);
   for (let i = 0; i < 3; i++) runHook(HOOK, payload(), env);
-  expect(queuedCalls(calls)).toEqual([
+  expect(queuedCalls(calls)).toStrictEqual([
     "--user --no-block start guest-capacity-recover.service",
   ]);
 });
@@ -276,7 +275,7 @@ test("guest / above its recover line queues nothing", () => {
   const { calls, ...env } = guestFixture(2);
   const result = runHook(HOOK, payload(), env);
   expect(result.code).toBe(0);
-  expect(queuedCalls(calls)).toEqual([]);
+  expect(queuedCalls(calls)).toStrictEqual([]);
 });
 
 test("a /tmp pressure line crossing queues the unit without any drive pressure", () => {
@@ -289,7 +288,7 @@ test("the queue never changes the verdict: a failing systemctl still allows", ()
   const { calls, PATH: _PATH, ...env } = guestFixture(10);
   const result = runHook(HOOK, payload(), { ...env, PATH: "/nonexistent" });
   expect(result.code).toBe(0);
-  expect(queuedCalls(calls)).toEqual([]);
+  expect(queuedCalls(calls)).toStrictEqual([]);
 });
 
 // Below the deny line (5 GiB free, 10 GiB line): read-only Bash is silent; file output and
@@ -304,7 +303,7 @@ test.each([
   "agx worker ls --running | rg x",
   "agx worker judge some-id accept --note n",
 ])("read-only Bash below the deny line passes silently: %s", (command) => {
-  expect(runHook(HOOK, payload(command), fixture(10, 20))).toEqual({
+  expect(runHook(HOOK, payload(command), fixture(10, 20))).toStrictEqual({
     code: 0,
     stdout: "",
     stderr: "",
@@ -333,7 +332,7 @@ test.each([
 // The gate now judges with the last config that validated, so a bad edit warns instead of blocking.
 test("an invalid config with a stored last-known-good allows with a warning; with none it denies", () => {
   const env = fixture(0, 0);
-  expect(runHook(HOOK, payload("cp x y"), env)).toEqual({
+  expect(runHook(HOOK, payload("cp x y"), env)).toStrictEqual({
     code: 0,
     stdout: "",
     stderr: "",

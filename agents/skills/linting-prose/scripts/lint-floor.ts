@@ -52,4 +52,4 @@ const child = Bun.spawn(["bunx", "textlint", "--config", config, ...args], {
   stdout: "inherit",
   stderr: "inherit",
 });
-process.exit(await child.exited);
+process.exitCode = await child.exited;

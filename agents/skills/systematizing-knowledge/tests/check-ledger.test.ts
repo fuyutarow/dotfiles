@@ -236,7 +236,7 @@ describe("check-ledger", () => {
     ]);
     const results = await Promise.all(paths.map((path) => run(path)));
 
-    expect(results.map((result) => result.exitCode)).toEqual([1, 1, 1]);
+    expect(results.map((result) => result.exitCode)).toStrictEqual([1, 1, 1]);
     expect(results[0]?.stdout).toContain("sources must be an array");
     expect(results[1]?.stdout).toContain("derived_from must be an array");
     expect(results[2]?.stdout).toContain("relations must be an array");

@@ -45,12 +45,12 @@ const only = (command: string): Order => {
 
 describe("simpleCommands: words the way a shell cuts them", () => {
   test("quotes make one word and are removed", () => {
-    expect(simpleCommands(`echo "a b" 'c d' e\\ f`)).toEqual([
+    expect(simpleCommands(`echo "a b" 'c d' e\\ f`)).toStrictEqual([
       ["echo", "a b", "c d", "e f"],
     ]);
   });
   test("; & && | || newline ( ) $( and backtick end a command", () => {
-    expect(simpleCommands("a; b && c | d || e\nf $(g) `h`")).toEqual([
+    expect(simpleCommands("a; b && c | d || e\nf $(g) `h`")).toStrictEqual([
       ["a"],
       ["b"],
       ["c"],
@@ -63,25 +63,25 @@ describe("simpleCommands: words the way a shell cuts them", () => {
   });
   test("a heredoc body is data: it is skipped through its closing line", () => {
     const cmd = "cat <<'EOF' > f\ncodex exec -m gpt-5.6-sol\nEOF\nls";
-    expect(simpleCommands(cmd)).toEqual([["cat", ">", "f"], ["ls"]]);
+    expect(simpleCommands(cmd)).toStrictEqual([["cat", ">", "f"], ["ls"]]);
   });
   test("<<- strips leading tabs on the closing line; two heredocs on one line", () => {
-    expect(simpleCommands("cat <<-A <<B\n\tx\n\tA\ny\nB\nls")).toEqual([
+    expect(simpleCommands("cat <<-A <<B\n\tx\n\tA\ny\nB\nls")).toStrictEqual([
       ["cat"],
       ["ls"],
     ]);
   });
   test("a comment runs to the end of the line, but # inside a word is text", () => {
-    expect(simpleCommands("ls # codex exec -m x\necho a#b")).toEqual([
+    expect(simpleCommands("ls # codex exec -m x\necho a#b")).toStrictEqual([
       ["ls"],
       ["echo", "a#b"],
     ]);
   });
   test("a backslash before newline joins the lines", () => {
-    expect(simpleCommands("ls \\\n-la")).toEqual([["ls", "-la"]]);
+    expect(simpleCommands("ls \\\n-la")).toStrictEqual([["ls", "-la"]]);
   });
   test('double-quote escapes: only \\" \\\\ \\$ \\` are escapes', () => {
-    expect(simpleCommands(String.raw`echo "a\"b" "c\d"`)).toEqual([
+    expect(simpleCommands(String.raw`echo "a\"b" "c\d"`)).toStrictEqual([
       ["echo", 'a"b', "c\\d"],
     ]);
   });
@@ -100,27 +100,27 @@ describe("ordersIn: what actually RUNS a model CLI", () => {
     ]) {
       const o = only(cmd);
       expect(o.cli).toBe("codex");
-      expect(o.model).toEqual({ kind: "literal", slug: "gpt-6.1-sol" });
+      expect(o.model).toStrictEqual({ kind: "literal", slug: "gpt-6.1-sol" });
       expect(o.needsModel).toBe(true);
     }
   });
   test("a -c override of something other than model is not a model", () => {
     expect(
       only(`codex exec -c 'model_reasoning_effort="high"' 'hi'`).model,
-    ).toEqual({
+    ).toStrictEqual({
       kind: "absent",
     });
   });
   test("a bare codex exec / e / review names no model and must", () => {
     for (const cmd of ["codex exec 'hi'", "codex e 'hi'", "codex review"]) {
       const o = only(cmd);
-      expect(o.model).toEqual({ kind: "absent" });
+      expect(o.model).toStrictEqual({ kind: "absent" });
       expect(o.needsModel).toBe(true);
     }
   });
   test("codex exec resume/fork continues a session: not a new order", () => {
-    expect(ordersIn("codex exec resume --last")).toEqual([]);
-    expect(ordersIn("codex exec fork abc")).toEqual([]);
+    expect(ordersIn("codex exec resume --last")).toStrictEqual([]);
+    expect(ordersIn("codex exec fork abc")).toStrictEqual([]);
   });
   test("codex without an ordering subcommand is not an order", () => {
     for (const cmd of [
@@ -129,11 +129,11 @@ describe("ordersIn: what actually RUNS a model CLI", () => {
       "codex mcp list",
       "codex",
     ]) {
-      expect(ordersIn(cmd)).toEqual([]);
+      expect(ordersIn(cmd)).toStrictEqual([]);
     }
   });
   test("codex --oss runs a local model: no floor applies", () => {
-    expect(ordersIn("codex exec --oss -m gpt-oss:20b 'hi'")).toEqual([]);
+    expect(ordersIn("codex exec --oss -m gpt-oss:20b 'hi'")).toStrictEqual([]);
   });
   test("a model passed to a non-ordering codex call is still judged", () => {
     expect(only("codex -m gpt-5.6-sol").needsModel).toBe(false);
@@ -143,36 +143,36 @@ describe("ordersIn: what actually RUNS a model CLI", () => {
     expect(o.label).toBe("codex exec");
   });
   test("grok: an explicit model is an order; none is the vendor default", () => {
-    expect(only("grok -p 'x' -m grok-4.7").model).toEqual({
+    expect(only("grok -p 'x' -m grok-4.7").model).toStrictEqual({
       kind: "literal",
       slug: "grok-4.7",
     });
-    expect(only("grok -p 'x' --model=grok-4.5").model).toEqual({
+    expect(only("grok -p 'x' --model=grok-4.5").model).toStrictEqual({
       kind: "literal",
       slug: "grok-4.5",
     });
-    expect(ordersIn("grok -p 'x'")).toEqual([]);
-    expect(ordersIn("grok models")).toEqual([]);
+    expect(ordersIn("grok -p 'x'")).toStrictEqual([]);
+    expect(ordersIn("grok models")).toStrictEqual([]);
   });
   test("claude: an explicit --model is an order; agents/mcp are not", () => {
-    expect(only("claude -p 'x' --model opus").model).toEqual({
+    expect(only("claude -p 'x' --model opus").model).toStrictEqual({
       kind: "literal",
       slug: "opus",
     });
-    expect(ordersIn("claude agents --json")).toEqual([]);
-    expect(ordersIn("claude -p 'x'")).toEqual([]);
+    expect(ordersIn("claude agents --json")).toStrictEqual([]);
+    expect(ordersIn("claude -p 'x'")).toStrictEqual([]);
   });
   test("agy -p must name its model; a model without -p is judged too", () => {
     const bare = only("agy -p 'x'");
-    expect(bare.model).toEqual({ kind: "absent" });
+    expect(bare.model).toStrictEqual({ kind: "absent" });
     expect(bare.needsModel).toBe(true);
     expect(
       only(`agy --model "Claude Sonnet 4.6 (Thinking)" -p 'x'`).model,
-    ).toEqual({
+    ).toStrictEqual({
       kind: "literal",
       slug: "Claude Sonnet 4.6 (Thinking)",
     });
-    expect(ordersIn("agy models")).toEqual([]);
+    expect(ordersIn("agy models")).toStrictEqual([]);
   });
   test("a MENTION is not an order: echo, quoted text, a commit message, a heredoc", () => {
     for (const cmd of [
@@ -186,7 +186,7 @@ describe("ordersIn: what actually RUNS a model CLI", () => {
       "bun test tools/agx",
       "which codex",
     ]) {
-      expect(ordersIn(cmd)).toEqual([]);
+      expect(ordersIn(cmd)).toStrictEqual([]);
     }
   });
   test("wrappers are looked through: env, timeout, sudo, time, absolute path, systemd-run, bash -c", () => {
@@ -205,23 +205,26 @@ describe("ordersIn: what actually RUNS a model CLI", () => {
       "cd /tmp && (codex exec -m gpt-5.6-sol 'x')",
       "echo $(codex exec -m gpt-5.6-sol 'x')",
     ]) {
-      expect(only(cmd).model).toEqual({ kind: "literal", slug: "gpt-5.6-sol" });
+      expect(only(cmd).model).toStrictEqual({
+        kind: "literal",
+        slug: "gpt-5.6-sol",
+      });
     }
   });
   test("a NAME=slug assignment earlier in the same command is followed", () => {
-    expect(only(`M=gpt-6.1-sol; codex exec -m "$M" 'x'`).model).toEqual({
+    expect(only(`M=gpt-6.1-sol; codex exec -m "$M" 'x'`).model).toStrictEqual({
       kind: "literal",
       slug: "gpt-6.1-sol",
     });
     expect(
       only(`export_x=1 M=gpt-6.1-sol codex exec -m \${M} 'x'`).model,
-    ).toEqual({
+    ).toStrictEqual({
       kind: "literal",
       slug: "gpt-6.1-sol",
     });
   });
   test("a variable that cannot be resolved is unresolved, not guessed", () => {
-    expect(only(`codex exec -m "$MODEL" 'x'`).model).toEqual({
+    expect(only(`codex exec -m "$MODEL" 'x'`).model).toStrictEqual({
       kind: "unresolved",
       raw: "$MODEL",
     });
@@ -232,7 +235,7 @@ describe("ordersIn: what actually RUNS a model CLI", () => {
       ordersIn(
         "codex exec -m gpt-5.6-sol 'a' | tee o; grok -p 'b' -m grok-4.5",
       ).map((o) => o.cli),
-    ).toEqual(["codex", "grok"]);
+    ).toStrictEqual(["codex", "grok"]);
   });
 });
 
@@ -249,27 +252,27 @@ describe("compareVersions", () => {
 
 describe("modelName", () => {
   test("each vendor's shape", () => {
-    expect(modelName("gpt-6.1-sol", "codex")).toEqual({
+    expect(modelName("gpt-6.1-sol", "codex")).toStrictEqual({
       vendor: "openai",
       family: "sol",
       version: "6.1",
     });
-    expect(modelName("grok-4.7-build-fast", "grok")).toEqual({
+    expect(modelName("grok-4.7-build-fast", "grok")).toStrictEqual({
       vendor: "xai",
       family: "grok",
       version: "4.7",
     });
-    expect(modelName("claude-haiku-4-5-20251001", "claude")).toEqual({
+    expect(modelName("claude-haiku-4-5-20251001", "claude")).toStrictEqual({
       vendor: "anthropic",
       family: "haiku",
       version: "4.5",
     });
-    expect(modelName("claude-3-5-sonnet-20241022", "claude")).toEqual({
+    expect(modelName("claude-3-5-sonnet-20241022", "claude")).toStrictEqual({
       vendor: "anthropic",
       family: "sonnet",
       version: "3.5",
     });
-    expect(modelName("gemini-3.6-flash-high", "agy")).toEqual({
+    expect(modelName("gemini-3.6-flash-high", "agy")).toStrictEqual({
       vendor: "google",
       family: "flash",
       version: "3.6",
@@ -279,12 +282,12 @@ describe("modelName", () => {
     );
   });
   test("agy display strings are normalised", () => {
-    expect(modelName("Claude Sonnet 4.6 (Thinking)", "agy")).toEqual({
+    expect(modelName("Claude Sonnet 4.6 (Thinking)", "agy")).toStrictEqual({
       vendor: "anthropic",
       family: "sonnet",
       version: "4.6",
     });
-    expect(modelName("Gemini 3.6 Flash (Medium)", "agy")).toEqual({
+    expect(modelName("Gemini 3.6 Flash (Medium)", "agy")).toStrictEqual({
       vendor: "google",
       family: "flash",
       version: "3.6",
@@ -299,9 +302,9 @@ describe("modelName", () => {
 
 describe("judge — the floors as shipped", () => {
   test("codex: sol >= 6.1 passes, anything older is named with the smallest edit", () => {
-    expect(verdicts("codex exec -m gpt-6.1-sol x")).toEqual(["ok"]);
-    expect(verdicts("codex exec -m gpt-6.2-sol x")).toEqual(["ok"]);
-    expect(verdicts("codex exec -m gpt-7-sol x")).toEqual(["ok"]);
+    expect(verdicts("codex exec -m gpt-6.1-sol x")).toStrictEqual(["ok"]);
+    expect(verdicts("codex exec -m gpt-6.2-sol x")).toStrictEqual(["ok"]);
+    expect(verdicts("codex exec -m gpt-7-sol x")).toStrictEqual(["ok"]);
     const old = verdicts("codex exec -m gpt-5.6-sol x")[0] ?? "";
     expect(old).toContain("below the openai sol floor >= 6.1");
     expect(old).toContain("gpt-6.1-sol");
@@ -310,15 +313,15 @@ describe("judge — the floors as shipped", () => {
     );
   });
   test("codex: every family has its own floor (terra 5.6, luna 6, astra 6)", () => {
-    expect(verdicts("codex exec -m gpt-5.6-terra x")).toEqual(["ok"]);
+    expect(verdicts("codex exec -m gpt-5.6-terra x")).toStrictEqual(["ok"]);
     expect(verdicts("codex exec -m gpt-5.5-terra x")[0]).toContain(
       "terra floor >= 5.6",
     );
-    expect(verdicts("codex exec -m gpt-6-luna x")).toEqual(["ok"]);
+    expect(verdicts("codex exec -m gpt-6-luna x")).toStrictEqual(["ok"]);
     expect(verdicts("codex exec -m gpt-5.6-luna x")[0]).toContain(
       "luna floor >= 6",
     );
-    expect(verdicts("codex exec -m gpt-6-astra x")).toEqual(["ok"]);
+    expect(verdicts("codex exec -m gpt-6-astra x")).toStrictEqual(["ok"]);
   });
   test("codex: an unknown family or a non-family slug is denied, not allowed by default", () => {
     expect(verdicts("codex exec -m gpt-7-nova x")[0]).toContain("has no floor");
@@ -335,9 +338,9 @@ describe("judge — the floors as shipped", () => {
     expect(v).toContain("-m gpt-6.1-sol");
   });
   test("grok: >= 4.7, variants follow the generation", () => {
-    expect(verdicts("grok -p x -m grok-4.7")).toEqual(["ok"]);
-    expect(verdicts("grok -p x -m grok-4.7-build-fast")).toEqual(["ok"]);
-    expect(verdicts("grok -p x -m grok-5")).toEqual(["ok"]);
+    expect(verdicts("grok -p x -m grok-4.7")).toStrictEqual(["ok"]);
+    expect(verdicts("grok -p x -m grok-4.7-build-fast")).toStrictEqual(["ok"]);
+    expect(verdicts("grok -p x -m grok-5")).toStrictEqual(["ok"]);
     expect(verdicts("grok -p x -m grok-4.6")[0]).toContain(
       "below the xai grok floor >= 4.7",
     );
@@ -348,14 +351,20 @@ describe("judge — the floors as shipped", () => {
   });
   test("claude: aliases mean the newest; ids are held to the floor", () => {
     for (const m of ["opus", "sonnet", "haiku", "fable", "opus[1m]"]) {
-      expect(verdicts(`claude -p x --model ${m}`)).toEqual(["ok"]);
+      expect(verdicts(`claude -p x --model ${m}`)).toStrictEqual(["ok"]);
     }
-    expect(verdicts("claude -p x --model claude-opus-5-5")).toEqual(["ok"]);
-    expect(verdicts("claude -p x --model claude-sonnet-5-5")).toEqual(["ok"]);
-    expect(verdicts("claude -p x --model claude-fable-5-1")).toEqual(["ok"]);
-    expect(verdicts("claude -p x --model claude-haiku-4-5-20251001")).toEqual([
+    expect(verdicts("claude -p x --model claude-opus-5-5")).toStrictEqual([
       "ok",
     ]);
+    expect(verdicts("claude -p x --model claude-sonnet-5-5")).toStrictEqual([
+      "ok",
+    ]);
+    expect(verdicts("claude -p x --model claude-fable-5-1")).toStrictEqual([
+      "ok",
+    ]);
+    expect(
+      verdicts("claude -p x --model claude-haiku-4-5-20251001"),
+    ).toStrictEqual(["ok"]);
     expect(verdicts("claude -p x --model claude-opus-5")[0]).toContain(
       "opus floor >= 5.5",
     );
@@ -375,18 +384,22 @@ describe("judge — the floors as shipped", () => {
     );
   });
   test("agy: Gemini and Claude by their own floors; names it cannot read are left to agy", () => {
-    expect(verdicts(`agy -p x --model "Gemini 3.6 Flash (Medium)"`)).toEqual([
+    expect(
+      verdicts(`agy -p x --model "Gemini 3.6 Flash (Medium)"`),
+    ).toStrictEqual(["ok"]);
+    expect(verdicts("agy -p x --model gemini-3.1-pro-high")).toStrictEqual([
       "ok",
     ]);
-    expect(verdicts("agy -p x --model gemini-3.1-pro-high")).toEqual(["ok"]);
     expect(verdicts("agy -p x --model gemini-3.1-flash-lite")[0]).toContain(
       "flash-lite floor >= 3.5",
     );
     expect(
       verdicts(`agy -p x --model "Claude Sonnet 4.6 (Thinking)"`)[0],
     ).toContain("sonnet floor >= 5.5");
-    expect(verdicts("agy -p x --model gpt-oss-120b-medium")).toEqual(["ok"]);
-    expect(verdicts("agy -p x --model flash-medium")).toEqual(["ok"]);
+    expect(verdicts("agy -p x --model gpt-oss-120b-medium")).toStrictEqual([
+      "ok",
+    ]);
+    expect(verdicts("agy -p x --model flash-medium")).toStrictEqual(["ok"]);
     expect(verdicts("agy -p 'x'")[0]).toContain("names no model");
   });
   test("an unresolvable model is a problem that says how to fix it", () => {

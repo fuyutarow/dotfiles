@@ -184,7 +184,9 @@ async function addRecordPaths(): Promise<void> {
       continue;
     }
     if (
-      await access(`research_record/runs/${match[1]}.json`).then(
+      await access(
+        join(process.cwd(), "research_record", "runs", `${match[1]}.json`),
+      ).then(
         () => true,
         () => false,
       )

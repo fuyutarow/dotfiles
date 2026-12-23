@@ -68,7 +68,7 @@ async function runChild(
     stderr: "pipe",
     ...(options.env === undefined ? {} : { env: options.env }),
   });
-  let timedOut = false;
+  const timing = { timedOut: false };
   if (options.stdin !== undefined) {
     const stdin = child.stdin;
     if (stdin === undefined)
@@ -78,7 +78,7 @@ async function runChild(
     await write;
   }
   const timer = setTimeout(() => {
-    timedOut = true;
+    timing.timedOut = true;
     child.kill("SIGTERM");
   }, options.timeoutMs);
   const [stdout, stderr, exitCode] = await Promise.all([
@@ -87,7 +87,7 @@ async function runChild(
     child.exited,
   ]);
   clearTimeout(timer);
-  if (timedOut) {
+  if (timing.timedOut) {
     return {
       ok: false,
       reason: `process timed out after ${options.timeoutMs}ms`,

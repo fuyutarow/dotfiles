@@ -71,8 +71,8 @@ describe("remind-reply-language", () => {
     );
 
     expect(result.status).toBe(0);
-    expect(result.stderr).toEqual(Buffer.alloc(0));
-    expect(result.stdout).toEqual(
+    expect(result.stderr).toStrictEqual(Buffer.alloc(0));
+    expect(result.stdout).toStrictEqual(
       Buffer.from(runHook(HOOK, {}, { HOME: home }).stdout),
     );
   });

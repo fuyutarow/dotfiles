@@ -194,7 +194,7 @@ describe("probe-models.ts — args mode (per-model probe)", () => {
     const after = (await readdir(tmpdir())).filter(
       (name) => name.startsWith("driving-grok-") && !before.has(name),
     );
-    expect(after).toEqual([]);
+    expect(after).toStrictEqual([]);
   });
 });
 

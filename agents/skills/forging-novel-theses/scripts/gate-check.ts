@@ -254,8 +254,7 @@ function validateSeedProvenance(value: string): string | undefined {
   const citesProbe = /\b(?:probe\s*)?P\d+\b/iu.test(detail);
   const humanTokens = detail.match(/\bHUMAN:[^\s,;]+/giu) ?? [];
   const citesHuman =
-    humanTokens.length === 1 &&
-    humanAttestationPattern.test(humanTokens[0] ?? "");
+    humanTokens.length === 1 && humanAttestationPattern.test(humanTokens[0]);
   if (!(citesPacket && citesProbe && citesHuman)) {
     return "TACIT seed must cite a Blind-spot packet probe ID and exactly HUMAN:<owner>@<attestation-locus>";
   }
@@ -744,7 +743,7 @@ function validateTransferCandidateGates(
       report(prefix, "FAIL", `${gate.label}: value is blank or a placeholder`);
       continue;
     }
-    const failure = gate.validate?.(value);
+    const failure = gate.validate(value);
     if (failure !== undefined) {
       report(prefix, "FAIL", failure);
       continue;

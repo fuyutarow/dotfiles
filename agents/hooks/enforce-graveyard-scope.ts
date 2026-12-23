@@ -61,4 +61,4 @@ if (r.isOk() && r.value !== null && r.value.kind === "deny") {
     `graveyard-scope: could not evaluate the command (${errorMessage(r.error)}); failing closed.`,
   );
 }
-process.exit(0);
+process.exitCode = 0;

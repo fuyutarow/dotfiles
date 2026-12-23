@@ -76,7 +76,7 @@ async function main(): Promise<number> {
   if (turn === "") return 0;
 
   // CONTEXT GATE — short conversational replies are exempt.
-  if (turn.split("\n").length < MIN_LINES) return 0;
+  if ([...turn.matchAll(/\n/gu)].length + 1 < MIN_LINES) return 0;
 
   const stripped = stripCode(turn, { blockquotes: true });
 
@@ -96,4 +96,4 @@ async function main(): Promise<number> {
 }
 
 const r = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
-process.exit(r.isOk() ? r.value : 0); // FAIL OPEN
+process.exitCode = r.isOk() ? r.value : 0; // FAIL OPEN

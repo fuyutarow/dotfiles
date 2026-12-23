@@ -24,8 +24,7 @@ test("VCS output over the spawnSync limit fails closed on either stream", async 
       process.cwd(),
       process.env,
     );
-    if (size === limit) expect(result?.status).toBe(0);
-    else expect(result).toBeUndefined();
+    expect(result?.status).toBe(size === limit ? 0 : undefined);
   }
 });
 

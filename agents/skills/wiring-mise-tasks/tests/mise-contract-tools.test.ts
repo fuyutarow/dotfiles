@@ -18,7 +18,7 @@ afterEach(async () => {
 });
 const allowed = new Set(["bun", "bunx", "mise", "sui", "fnox", "oxfmt"]);
 test("reference checker template interpolation counterexample", () => {
-  expect(sourceFindings(templateCounterexample.source, allowed)).toEqual(
+  expect(sourceFindings(templateCounterexample.source, allowed)).toStrictEqual(
     templateCounterexample.toolsContract,
   );
 });
@@ -33,7 +33,9 @@ test.each([
   "const text = `result: ${$`rogue`}`;",
   'Bun.spawn([`result: ${Bun.spawn(["rogue"])}`]);',
 ])("template expression authority: %s", (source) => {
-  expect(sourceFindings(source, allowed)).toEqual(["undeclared command rogue"]);
+  expect(sourceFindings(source, allowed)).toStrictEqual([
+    "undeclared command rogue",
+  ]);
 });
 test("template boundaries keep data and dynamic argv out of command positions", () => {
   expect(
@@ -50,7 +52,7 @@ test("template boundaries keep data and dynamic argv out of command positions", 
       ].join("\n"),
       allowed,
     ),
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 test("interpolations preserve outer shell tags, argv and findings after the template", () => {
   expect(
@@ -58,15 +60,15 @@ test("interpolations preserve outer shell tags, argv and findings after the temp
       'Bun.$`rogue ${Bun.spawn(["inner"])} ${`nested ${Bun.spawn(["deep"])}`}`; Bun.spawn(["after"]);',
       allowed,
     ),
-  ).toEqual([
+  ).toStrictEqual([
     "undeclared command rogue",
     "undeclared command inner",
     "undeclared command deep",
     "undeclared command after",
   ]);
-  expect(sourceFindings('Bun.spawn([`sh`, "-c", `rogue`]);', allowed)).toEqual([
-    "undeclared command rogue",
-  ]);
+  expect(
+    sourceFindings('Bun.spawn([`sh`, "-c", `rogue`]);', allowed),
+  ).toStrictEqual(["undeclared command rogue"]);
 });
 for (const source of [
   'Bun.spawn(["rogue"]);',
@@ -117,7 +119,7 @@ const run = Bun.spawn; run(["rogue"]);
 client.exec("rogue");`,
       allowed,
     ),
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 test("npm execution is lock-only and data in shell quotes stays data", () => {
   expect(commandFindings("bunx oxfmt", allowed)).toContain(
@@ -126,15 +128,15 @@ test("npm execution is lock-only and data in shell quotes stays data", () => {
   expect(commandFindings("bun x --no-install rogue", allowed)).toContain(
     "undeclared npm command rogue",
   );
-  expect(commandFindings("bun x --no-install --bun oxfmt", allowed)).toEqual(
-    [],
-  );
+  expect(
+    commandFindings("bun x --no-install --bun oxfmt", allowed),
+  ).toStrictEqual([]);
   expect(
     commandFindings(
       `ID=$(bun -e 'import x from "x"; console.log(x)') fnox exec -- bun script.ts`,
       allowed,
     ),
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 const policy = {
   taskDirectory: "mise/tasks",
@@ -196,7 +198,7 @@ test("strict policy accepts declared tools and locked bins", async () => {
       await fixture({ command: "bunx --no-install oxfmt" }),
       policy,
     ),
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 test.each([
   [{ command: "rogue --version" }, "undeclared command rogue"],

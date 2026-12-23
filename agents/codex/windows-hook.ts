@@ -64,4 +64,4 @@ const forwardedChild = await Result.tryPromise({
   },
   catch: (e: unknown) => e,
 });
-process.exit(forwardedChild.isOk() ? forwardedChild.value : 2);
+process.exitCode = forwardedChild.isOk() ? forwardedChild.value : 2;

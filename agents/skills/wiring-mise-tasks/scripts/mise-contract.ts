@@ -973,7 +973,7 @@ function npmAuthority(
     return policy.requireNpmLock === true
       ? [`missing exact locked npm dependency ${name}`]
       : [];
-  const metadata = metadataSchema.safeParse(entry?.[2]);
+  const metadata = metadataSchema.safeParse(entry[2]);
   if (!metadata.success || metadata.data.bin === undefined) return [];
   const bins =
     typeof metadata.data.bin === "string"

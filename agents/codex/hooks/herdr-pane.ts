@@ -23,14 +23,16 @@ export async function readHerdrPaneName(): Promise<
     const socket = createConnection(path);
     let input = "";
     let done = false;
-    const finish = (value?: { name: string | undefined }) => {
+    const timer = setTimeout(() => {
+      finish();
+    }, 200);
+    function finish(value?: { name: string | undefined }) {
       if (done) return;
       done = true;
       clearTimeout(timer);
       socket.destroy();
       resolve(value);
-    };
-    const timer = setTimeout(finish, 200);
+    }
     socket.on("error", finish);
     socket.on("end", finish);
     socket.on("connect", () => {

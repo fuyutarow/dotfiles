@@ -68,4 +68,4 @@ async function main(): Promise<number> {
 }
 
 const r = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
-process.exit(r.isOk() ? r.value : 0); // FAIL OPEN
+process.exitCode = r.isOk() ? r.value : 0; // FAIL OPEN

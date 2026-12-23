@@ -100,6 +100,10 @@ const LOANWORDS: readonly (readonly [string, string])[] = [
 ];
 
 const isLatin = (s: string): boolean => /^[A-Za-z]/u.test(s);
+const sameTerm = (headword: string, token: string): boolean =>
+  isLatin(headword)
+    ? headword.toLowerCase() === token.toLowerCase()
+    : headword === token;
 const escapeRe = (s: string): string =>
   s.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const visible = (rel: string): boolean =>
@@ -210,11 +214,6 @@ function headwordRe(h: string): RegExp {
     ? new RegExp(`(?<![A-Za-z0-9_])${escapeRe(h)}(?![A-Za-z0-9_])`, "iu")
     : new RegExp(escapeRe(h), "u");
 }
-
-const sameTerm = (headword: string, token: string): boolean =>
-  isLatin(headword)
-    ? headword.toLowerCase() === token.toLowerCase()
-    : headword === token;
 
 // Units per name: a glossary headword's units are its matches; any other name's are the units that contain it.
 export function unitsByName(
@@ -612,7 +611,7 @@ async function main(): Promise<number> {
     return usage("exactly one doc directory is expected");
 
   const { glossary, labels, maxUnits, shard } = parsed.flags;
-  const conventions: string[] = parsed.flags.convention ?? [];
+  const conventions: string[] = parsed.flags.convention;
   if (maxUnits !== undefined && !positiveInt(maxUnits))
     return usage("--max-units expects an integer of at least 1");
   if (shard !== undefined && !positiveInt(shard))

@@ -52,7 +52,7 @@ describe("lint against the shipped NOTATION.md template", () => {
     ).toSorted((a, b) => a.localeCompare(b));
     expect(code).toBe(1);
     expect(ruleCount).toBeGreaterThan(0);
-    expect(ids).toEqual(expected);
+    expect(ids).toStrictEqual(expected);
   });
 
   test("dirty fixture: hits in \\input files carry their own file:line", async () => {
@@ -89,18 +89,16 @@ describe("contract grammar errors exit 2", () => {
     ["empty reason", "```forbidden\na\t  \n```\n", "<regex><TAB><reason>"],
     ["bad regex", "```forbidden\n(\tunbalanced\n```\n", "bad regex"],
   ];
-  for (const [name, text, message] of cases) {
-    test(name, async () => {
-      const { code, err } = await run(
-        "lint",
-        clean,
-        "--contract",
-        await contractFile(`${name.replaceAll(" ", "-")}.md`, text),
-      );
-      expect(code).toBe(2);
-      expect(err).toContain(message);
-    });
-  }
+  test.each(cases)("%s", async (name, text, message) => {
+    const { code, err } = await run(
+      "lint",
+      clean,
+      "--contract",
+      await contractFile(`${name.replaceAll(" ", "-")}.md`, text),
+    );
+    expect(code).toBe(2);
+    expect(err).toContain(message);
+  });
 });
 
 describe("CLI boundary exits 2", () => {

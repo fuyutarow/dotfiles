@@ -54,9 +54,7 @@ export async function deployCccDaemon(
   if (ctx.os === "mac" || ctx.mode === "check") return undefined;
   const systemdAvailable =
     available ??
-    (Bun.which("systemctl") !== null &&
-      Bun.which("systemctl") !== undefined &&
-      (await exists("/run/systemd/system")));
+    (Bun.which("systemctl") !== null && (await exists("/run/systemd/system")));
   if (!systemdAvailable) {
     process.stdout.write("skip: ccc-daemon (no systemd on this host)\n");
     return undefined;

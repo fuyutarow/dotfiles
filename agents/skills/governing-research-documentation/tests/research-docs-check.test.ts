@@ -49,11 +49,10 @@ const inspectResearchDocs = async (
   options: Parameters<typeof inspectResearchDocsValue>[1] = {},
 ): Promise<ResearchDocsInspection> => {
   const result = await inspectResearchDocsValue(root, options);
-  if (result instanceof Error) {
-    expect(result).not.toBeInstanceOf(Error);
-    return { concepts: 0, findings: [], mode: "profile", root };
-  }
-  return result;
+  expect(result instanceof Error ? result.message : "").toBe("");
+  return result instanceof Error
+    ? { concepts: 0, findings: [], mode: "profile", root }
+    : result;
 };
 
 const sha256 = (value: string): string =>
@@ -730,7 +729,7 @@ The second raw artifact is retained.[^raw-secondary]
       join(bundle.knowledgeRoot, "history", "log.md"),
       "# Change log\n\n## 2026-08-02\n\nNaming policy admitted.\n",
     );
-    expect((await inspect(bundle)).findings).toEqual([]);
+    expect((await inspect(bundle)).findings).toStrictEqual([]);
   });
 });
 
@@ -738,13 +737,13 @@ describe("valid role and review lifecycles", () => {
   test("a draft canonical with one open review and a disposable view passes", async () => {
     const bundle = await makeBundle();
     const result = await inspect(bundle);
-    expect(result.findings).toEqual([]);
+    expect(result.findings).toStrictEqual([]);
     expect(result.concepts).toBe(4);
   });
 
   test("a stable canonical with current human verification and accepted review passes", async () => {
     const bundle = await makeBundle("stable");
-    expect((await inspect(bundle)).findings).toEqual([]);
+    expect((await inspect(bundle)).findings).toStrictEqual([]);
   });
 
   test("stable canonical fails without a current human verifier and accepted review", async () => {
@@ -853,7 +852,7 @@ describe("valid role and review lifecycles", () => {
       rawRoot: bundle.rawRoot,
       today: "2026-08-04",
     });
-    expect(withCurrentReview.findings).toEqual([]);
+    expect(withCurrentReview.findings).toStrictEqual([]);
   });
 });
 
@@ -932,7 +931,7 @@ describe("authority, provenance, and anti-drift invariants", () => {
       "json-pointer:/result/metrics/accuracy",
       "whole",
     );
-    expect((await inspect(whole)).findings).toEqual([]);
+    expect((await inspect(whole)).findings).toStrictEqual([]);
 
     const line = await makeBundle();
     await replace(
@@ -940,7 +939,7 @@ describe("authority, provenance, and anti-drift invariants", () => {
       "json-pointer:/result/metrics/accuracy",
       "line:1",
     );
-    expect((await inspect(line)).findings).toEqual([]);
+    expect((await inspect(line)).findings).toStrictEqual([]);
   });
 
   test("canonical sources must be stable evidence and cited in a claim", async () => {
@@ -994,7 +993,7 @@ describe("authority, provenance, and anti-drift invariants", () => {
       `# Current answer\n\n[unused-brief]: ../generated/${GENERATED_NAME}`,
     );
     await refreshCandidateDigest(bundle);
-    expect((await inspect(bundle)).findings).toEqual([]);
+    expect((await inspect(bundle)).findings).toStrictEqual([]);
   });
 
   test("review questions require typed evidence and exact source coverage", async () => {
@@ -1025,7 +1024,7 @@ describe("authority, provenance, and anti-drift invariants", () => {
       "The claim names the condition and cites the measurement.",
       "The reviewer says yes.",
     );
-    expect((await inspect(bundle)).findings).toEqual([]);
+    expect((await inspect(bundle)).findings).toStrictEqual([]);
   });
 
   test("ordinary concept-link cycles are allowed", async () => {
@@ -1041,7 +1040,7 @@ describe("authority, provenance, and anti-drift invariants", () => {
       `# Observation\n\nSee [current interpretation](../canonicals/${CANONICAL_NAME}).`,
     );
     await refreshCandidateDigest(bundle);
-    expect((await inspect(bundle)).findings).toEqual([]);
+    expect((await inspect(bundle)).findings).toStrictEqual([]);
   });
 
   test("every durable concept must be reachable from the root index", async () => {
@@ -1099,7 +1098,7 @@ describe("generated-view and retirement policy", () => {
       rawRoot: bundle.rawRoot,
       today: "2026-08-02",
     });
-    expect(afterDelete.findings).toEqual([]);
+    expect(afterDelete.findings).toStrictEqual([]);
   });
 
   test("deprecated canonical needs one successor or a retirement reason", async () => {
@@ -1111,7 +1110,7 @@ describe("generated-view and retirement policy", () => {
       'rd_retired_reason: "No replacement was selected."\nrd_retire_when:',
     );
     await refreshCandidateDigest(bundle);
-    expect((await inspect(bundle)).findings).toEqual([]);
+    expect((await inspect(bundle)).findings).toStrictEqual([]);
 
     await replace(
       bundle.statePath,
@@ -1124,7 +1123,7 @@ describe("generated-view and retirement policy", () => {
   test("a same-key deprecated predecessor and one successor pass", async () => {
     const bundle = await makeBundle("stable");
     await addDeprecatedPredecessor(bundle);
-    expect((await inspect(bundle)).findings).toEqual([]);
+    expect((await inspect(bundle)).findings).toStrictEqual([]);
   });
 
   test("supersession across authority keys and supersession cycles fail", async () => {
@@ -1218,7 +1217,7 @@ The run recorded a negative result.[^raw-negative]
       rawRoot: bundle.rawRoot,
       today: "2026-08-02",
     });
-    expect(result.findings).toEqual([]);
+    expect(result.findings).toStrictEqual([]);
   });
 
   test("deleting a durable concept fails even when generated deletion is allowed", async () => {
@@ -1437,7 +1436,7 @@ The run recorded a negative result.[^raw-negative]
       rawRoot: bundle.rawRoot,
       today: "2026-08-02",
     });
-    expect(result.findings).toEqual([]);
+    expect(result.findings).toStrictEqual([]);
   });
 
   test("sequence 999 exhausts its code and month", async () => {
@@ -1463,7 +1462,7 @@ The run recorded a negative result.[^raw-negative]
       rawRoot: first.rawRoot,
       today: "2026-08-02",
     });
-    expect(firstResult.findings).toEqual([]);
+    expect(firstResult.findings).toStrictEqual([]);
 
     const skipped = await makeBundle();
     await commitFixture(skipped);
@@ -1495,7 +1494,7 @@ The run recorded a negative result.[^raw-negative]
       rawRoot: bundle.rawRoot,
       today: "2026-08-02",
     });
-    expect(result.findings).toEqual([]);
+    expect(result.findings).toStrictEqual([]);
   });
 
   test("a used type-code mapping survives generated-view deletion", async () => {

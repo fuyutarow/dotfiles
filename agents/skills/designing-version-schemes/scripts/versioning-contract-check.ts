@@ -189,4 +189,4 @@ const exitCode = await Promise.try(main).then(
     return 2;
   },
 );
-process.exit(exitCode);
+process.exitCode = exitCode;

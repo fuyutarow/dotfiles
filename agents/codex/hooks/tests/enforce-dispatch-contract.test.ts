@@ -16,8 +16,8 @@ function run(payload: unknown) {
   });
   return {
     code: result.status,
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
+    stdout: result.stdout,
+    stderr: result.stderr,
   };
 }
 

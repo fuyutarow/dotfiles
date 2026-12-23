@@ -100,7 +100,7 @@ test("defect kind 2, two names for one referent: 鍵サーバー/鍵 server and 
     expect(core?.[1]?.split(" / ")).toContain(variant);
   }
   // one cluster per referent: the Move core names are not split across two rows
-  expect(clusterRow(stdout, "CoralbaseCore")).toEqual(core);
+  expect(clusterRow(stdout, "CoralbaseCore")).toStrictEqual(core);
 });
 
 test("defect kind 3, clash with upstream or convention: body use and convention line are both listed", async () => {
@@ -127,11 +127,11 @@ test("defect kind 4, label contradicts content: the label row and its page's bod
 test("non-glossary names get no body groups unless labelled; lone title words are not listed", async () => {
   const { stdout } = await run(FULL);
   // a labelled name's body group is the only body row a non-glossary name gets
-  expect(rowsFor(stdout, "ページ")).toEqual([]);
-  expect(rowsFor(stdout, "Grant")).toEqual([]);
-  expect(rowsFor(stdout, "OnlyHere")).toEqual([]);
+  expect(rowsFor(stdout, "ページ")).toStrictEqual([]);
+  expect(rowsFor(stdout, "Grant")).toStrictEqual([]);
+  expect(rowsFor(stdout, "OnlyHere")).toStrictEqual([]);
   // a title word that is no cluster member is not a naming conflict
-  expect(rowsFor(stdout, "Overview")).toEqual([]);
+  expect(rowsFor(stdout, "Overview")).toStrictEqual([]);
   // the glossary headword keeps its glossary entry
   expect(rowsFor(stdout, "checkpoint").every((c) => c[2] === "glossary")).toBe(
     true,

@@ -277,4 +277,4 @@ if (r.isErr()) {
       `Fix ~/.claude/hooks/enforce-supervised-execution.ts before retrying.`,
   );
 }
-process.exit(0);
+process.exitCode = 0;

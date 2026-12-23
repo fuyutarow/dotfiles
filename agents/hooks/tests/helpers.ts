@@ -38,18 +38,18 @@ export function runHook(
     const before = execute(baseline);
     expect({
       code: r.status,
-      stdout: r.stdout ?? Buffer.alloc(0),
-      stderr: r.stderr ?? Buffer.alloc(0),
-    }).toEqual({
+      stdout: r.stdout,
+      stderr: r.stderr,
+    }).toStrictEqual({
       code: before.status,
-      stdout: before.stdout ?? Buffer.alloc(0),
-      stderr: before.stderr ?? Buffer.alloc(0),
+      stdout: before.stdout,
+      stderr: before.stderr,
     });
   }
   return {
     code: r.status,
-    stdout: (r.stdout ?? Buffer.alloc(0)).toString("utf8"),
-    stderr: (r.stderr ?? Buffer.alloc(0)).toString("utf8"),
+    stdout: r.stdout.toString("utf8"),
+    stderr: r.stderr.toString("utf8"),
   };
 }
 

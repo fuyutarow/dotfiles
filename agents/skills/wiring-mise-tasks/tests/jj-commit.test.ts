@@ -43,8 +43,7 @@ function fixture() {
   ] satisfies [string, string | null][];
   for (const [name, binary] of binaries) {
     expect(binary, `${name} is required for J1 integration tests`).toBeTruthy();
-    if (binary !== null && binary !== undefined)
-      symlinkSync(binary, join(bin, name));
+    if (binary !== null) symlinkSync(binary, join(bin, name));
   }
   const marker = join(dir, "git-called");
   writeFileSync(marker, "");
@@ -303,10 +302,12 @@ describe("jj gated commit (J1)", () => {
       .split(/\r?\n/u)
       .filter((line) => line.startsWith("jj-commit: warning:"));
     expect(warningLines.length).toBeLessThanOrEqual(1);
-    if (warningLines.length === 1) {
-      expect(warningLines[0]).toContain("missing-workspace");
-      expect(warningLines[0]).toContain("stale-workspace");
-    }
+    expect(
+      warningLines.map((line) => [
+        line.includes("missing-workspace"),
+        line.includes("stale-workspace"),
+      ]),
+    ).toStrictEqual(warningLines.length === 1 ? [[true, true]] : []);
   });
 
   test("a stale committing workspace still fails with the snapshot error", () => {
@@ -416,7 +417,7 @@ describe("jj gated commit (J1)", () => {
     const r = f.commit(["selected.txt"]);
     expect(r.exitCode, r.stderr.toString()).toBe(0);
     expect(f.jj("diff", "-r", "@-", "--name-only")).toBe("selected.txt");
-    expect(f.jj("diff", "-r", "@", "--name-only").split("\n")).toEqual([
+    expect(f.jj("diff", "-r", "@", "--name-only").split("\n")).toStrictEqual([
       "other.txt",
       "unselected.txt",
     ]);
@@ -603,7 +604,7 @@ describe("jj gated commit (J1)", () => {
       paths: ["selected.txt"],
     };
     writeFileSync(join(f.root, "selected.txt"), "later worktree bytes\n");
-    expect(await jjChanged(context)).toEqual(["selected.txt"]);
+    expect(await jjChanged(context)).toStrictEqual(["selected.txt"]);
     expect((await jjContent(context, "selected.txt")).toString()).toBe(
       "snapshotted\n",
     );

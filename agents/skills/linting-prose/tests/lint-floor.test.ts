@@ -114,7 +114,7 @@ describe("lint-floor passthrough (no --fix)", () => {
       fixture.env,
     );
     const relayed = decodedJson(RelayedSchema, out);
-    expect(relayed.slice(-2)).toEqual(["--__proto__", "target.md"]);
+    expect(relayed.slice(-2)).toStrictEqual(["--__proto__", "target.md"]);
     expect(err).toBe("");
     expect(code).toBe(0);
   });
@@ -126,7 +126,7 @@ describe("lint-floor passthrough (no --fix)", () => {
       fixture.env,
     );
     const relayed = decodedJson(RelayedSchema, out);
-    expect(relayed.slice(-4)).toEqual([
+    expect(relayed.slice(-4)).toStrictEqual([
       "--version",
       "--",
       "--downstream-only",
@@ -139,7 +139,9 @@ describe("lint-floor passthrough (no --fix)", () => {
   test("exit code passes through cleanly: --version", async () => {
     await using fixture = await fakeBunx();
     const { out, err, code } = await run(["--version"], fixture.env);
-    expect(decodedJson(RelayedSchema, out).slice(-1)).toEqual(["--version"]);
+    expect(decodedJson(RelayedSchema, out).slice(-1)).toStrictEqual([
+      "--version",
+    ]);
     expect(err).toBe("");
     expect(code).toBe(0);
   });
@@ -166,7 +168,7 @@ describe("lint-floor passthrough (no --fix)", () => {
       ...fixture.env,
       LINT_PROSE_CONFIG: "/nonexistent/path/textlintrc.json",
     });
-    expect(decodedJson(RelayedSchema, out)).toEqual([
+    expect(decodedJson(RelayedSchema, out)).toStrictEqual([
       "textlint",
       "--config",
       "/nonexistent/path/textlintrc.json",
@@ -184,7 +186,7 @@ describe("lint-floor passthrough (no --fix)", () => {
       "This is a test sentence for lint floor probing.\n",
     );
     const { out, err, code } = await run([target], fixture.env, fixture.dir);
-    expect(decodedJson(RelayedSchema, out)).toEqual([
+    expect(decodedJson(RelayedSchema, out)).toStrictEqual([
       "textlint",
       "--config",
       DEFAULT_CONFIG,

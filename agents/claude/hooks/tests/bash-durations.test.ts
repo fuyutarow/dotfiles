@@ -115,7 +115,7 @@ describe("duration attribution", () => {
   });
 
   test("quoted separators are data and unsupported syntax retains the entire call", () => {
-    expect(stepKeys("echo 'hello; slowcmd' | cut -c1-300")).toEqual([
+    expect(stepKeys("echo 'hello; slowcmd' | cut -c1-300")).toStrictEqual([
       "echo",
       "cut -c1-300",
     ]);
@@ -268,7 +268,7 @@ test("one slow latest run is enough: judged by the larger of median and latest",
 test("a compound call first seen as a whole is still sent back when one of its steps is known slow", async () => {
   expect(
     stepKeys("cd x && f=a.ts && sed -i '' s/a/b/ $f && bun test $f"),
-  ).toEqual(["sed -i", "bun test"]);
+  ).toStrictEqual(["sed -i", "bun test"]);
   const dir = scratch();
   recordStart(dir, "s1", "bun test", 0);
   await recordEnd(dir, "s1", 23_000);

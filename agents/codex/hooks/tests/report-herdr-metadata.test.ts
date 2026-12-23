@@ -188,7 +188,10 @@ test("Codex hook writes and reports the exact rollout session id", async () => {
       },
     );
 
-  expect(await runHook("target-thread")).toEqual({ status: 0, stderr: "" });
+  expect(await runHook("target-thread")).toStrictEqual({
+    status: 0,
+    stderr: "",
+  });
   const fleetSession = await readFleetSession("target-thread", {
     XDG_RUNTIME_DIR: runtime,
   });
@@ -241,7 +244,10 @@ test("Codex hook writes and reports the exact rollout session id", async () => {
     ["missing-reply-thread", "missing-pane"],
   ] as const) {
     expect(await readPaneName(paneId)).toBeUndefined();
-    expect(await runHook(threadId, paneId)).toEqual({ status: 0, stderr: "" });
+    expect(await runHook(threadId, paneId)).toStrictEqual({
+      status: 0,
+      stderr: "",
+    });
     expect(
       await readFleetSession(threadId, { XDG_RUNTIME_DIR: runtime }),
     ).toMatchObject({
@@ -252,7 +258,10 @@ test("Codex hook writes and reports the exact rollout session id", async () => {
     });
   }
 
-  expect(await runHook("missing-thread")).toEqual({ status: 0, stderr: "" });
+  expect(await runHook("missing-thread")).toStrictEqual({
+    status: 0,
+    stderr: "",
+  });
   expect(await readFile(herdrArgs, "utf8")).toContain(
     "--agent-session-id target-thread",
   );
@@ -260,6 +269,7 @@ test("Codex hook writes and reports the exact rollout session id", async () => {
     XDG_RUNTIME_DIR: runtime,
   });
   const unavailable = FleetSessionUnavailableSchema.safeParse(missing);
-  expect(unavailable.success).toBe(true);
-  if (unavailable.success) expect(unavailable.data.why).toContain("missing");
+  expect(
+    unavailable.success ? unavailable.data.why : unavailable.error.message,
+  ).toContain("missing");
 });

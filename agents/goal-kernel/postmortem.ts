@@ -174,8 +174,9 @@ function collectClaudeToolUseCalls(
   content: readonly unknown[],
   sourceLine: number,
   toolCalls: TranscriptToolCall[],
-  textBytes: number,
+  startBytes: number,
 ): Readonly<{ textBytes: number; truncated: boolean }> {
+  let textBytes = startBytes;
   for (const entry of content) {
     const block = asRecord(entry);
     if (
@@ -240,8 +241,9 @@ function parseTranscriptEntry(
   entry: Record<string, unknown>,
   sourceLine: number,
   toolCalls: TranscriptToolCall[],
-  textBytes: number,
+  startBytes: number,
 ): EntryParseResult {
+  let textBytes = startBytes;
   let role: "user" | "assistant" | undefined;
   let rawText = "";
   let truncated = false;

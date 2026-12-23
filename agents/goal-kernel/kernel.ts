@@ -571,7 +571,7 @@ export function goalKernelPaths(workspaceRoot: string): Readonly<{
 function ancestors(start: string): string[] {
   const result: string[] = [];
   let current = resolve(start);
-  while (true) {
+  for (;;) {
     result.push(current);
     const parent = dirname(current);
     if (parent === current) return result;

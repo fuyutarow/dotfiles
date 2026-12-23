@@ -47,7 +47,7 @@ describe("search-route reads syntax, not text", () => {
       `rr text 'round ごと' 2>&1 | grep -F -e 'proofs/' | grep -c .`,
       `rr text '<x>' | grep -F -e '.ts:' | sort | uniq -c | wc -l`,
     ])
-      expect({ command, verdict: verdict(command) }).toEqual({
+      expect({ command, verdict: verdict(command) }).toStrictEqual({
         command,
         verdict: undefined,
       });
@@ -90,7 +90,7 @@ describe("search-route reads syntax, not text", () => {
       `cd src && rg needle`,
       `python3 - <<EOF\nimport os\nos.walk('.')\nEOF`,
     ])
-      expect({ command, verdict: verdict(command) }).toEqual({
+      expect({ command, verdict: verdict(command) }).toStrictEqual({
         command,
         verdict: "deny",
       });

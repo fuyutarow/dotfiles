@@ -122,4 +122,4 @@ async function main(): Promise<number> {
 }
 
 const result = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
-process.exit(result.isOk() ? result.value : 0);
+process.exitCode = result.isOk() ? result.value : 0;

@@ -39,7 +39,7 @@ export function runHook(
     env: childEnv,
     ...(cwd !== undefined && cwd !== "" ? { cwd } : {}),
   });
-  return { code: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+  return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
 // The hookSpecificOutput a hook prints; only the fields the tests read are named, any other key

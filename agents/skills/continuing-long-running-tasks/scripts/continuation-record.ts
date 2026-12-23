@@ -399,7 +399,7 @@ export async function continuationProjectRoot(
   if (!isAbsolute(cwd) || cwd.includes("\0")) return undefined;
   let current = resolve(cwd);
   const filesystemRoot = parse(current).root;
-  while (true) {
+  for (;;) {
     if (await exists(join(current, ".git"))) return current;
     if (current === filesystemRoot) return resolve(cwd);
     current = dirname(current);

@@ -1,5 +1,8 @@
 {
   "name": "@dotfiles/macos",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "cleye": "2.7.0"
+  }
 }

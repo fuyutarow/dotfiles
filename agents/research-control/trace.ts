@@ -292,10 +292,10 @@ export function checkTrace(rawInput: unknown): TraceResult {
     new Set(goal["invariantIds"]).size === goal["invariantIds"].length;
   const semanticJoin = (value: R): boolean =>
     semanticGoalValid &&
-    value?.["objectiveId"] === goal?.["objectiveId"] &&
-    value?.["successObservableId"] === goal?.["successObservableId"] &&
-    JSON.stringify(value?.["invariantIds"]) ===
-      JSON.stringify(goal?.["invariantIds"]);
+    value["objectiveId"] === goal["objectiveId"] &&
+    value["successObservableId"] === goal["successObservableId"] &&
+    JSON.stringify(value["invariantIds"]) ===
+      JSON.stringify(goal["invariantIds"]);
   const authorityValid =
     authorityRecord &&
     link("programmeSnapshot", "goalConstitution") &&
@@ -550,15 +550,15 @@ export function checkTrace(rawInput: unknown): TraceResult {
         event[`${name}Sha256`] === value["sha256"]
       );
     }) &&
-    event["groundingRevision"] === grounding?.["revision"] &&
-    event["groundingFence"] === grounding?.["fence"] &&
-    event["groundingSha256"] === grounding?.["sha256"] &&
-    event?.["objective"] === grounding?.["objective"] &&
-    event?.["success"] === grounding?.["success"] &&
+    event["groundingRevision"] === grounding["revision"] &&
+    event["groundingFence"] === grounding["fence"] &&
+    event["groundingSha256"] === grounding["sha256"] &&
+    event["objective"] === grounding["objective"] &&
+    event["success"] === grounding["success"] &&
     JSON.stringify(event["invariants"]) ===
-      JSON.stringify(grounding?.["invariants"]) &&
-    event["noveltyDisposition"] === grounding?.["knownResultDisposition"] &&
-    event?.["knownResult"] === grounding?.["knownResult"] &&
+      JSON.stringify(grounding["invariants"]) &&
+    event["noveltyDisposition"] === grounding["knownResultDisposition"] &&
+    event["knownResult"] === grounding["knownResult"] &&
     dispositionMatchesKnownResult(
       event["noveltyDisposition"],
       event["knownResult"],
@@ -585,7 +585,7 @@ export function checkTrace(rawInput: unknown): TraceResult {
     if (
       candidate["noveltyDisposition"] !==
         grounding?.["knownResultDisposition"] ||
-      candidate?.["knownResult"] !== grounding?.["knownResult"] ||
+      candidate["knownResult"] !== grounding?.["knownResult"] ||
       !dispositionMatchesKnownResult(
         candidate["noveltyDisposition"],
         candidate["knownResult"],

@@ -25,6 +25,9 @@ const DenyRulesSchema = z.object({
   permissions: z.object({ deny: z.array(z.unknown()) }),
 });
 
+/** tag -> reason, from mise.toml. Read before any check runs; consulted by `fail`. */
+const waived = new Map<string, string>();
+
 type Finding = { readonly tag: string; readonly msg: string };
 
 const findings: Finding[] = [];
@@ -41,9 +44,6 @@ const fail = (tag: string, msg: string): void => {
   }
   findings.push({ tag, msg });
 };
-
-/** tag -> reason, from mise.toml. Read before any check runs; consulted by `fail`. */
-const waived = new Map<string, string>();
 
 /**
  * Waivers, in the form this house already uses for `mise-contract`:

@@ -9,7 +9,7 @@ test("a word that leads one task name and ends another is an inversion", () => {
       "localnet:up",
       "dev:localnet",
     ]),
-  ).toEqual([
+  ).toStrictEqual([
     "localnet(localnet:up,dev:localnet)",
     "testnet(testnet:publish,deploy:testnet)",
   ]);
@@ -38,5 +38,5 @@ test("object-first names, verify pairs and bare verbs are not inversions", () =>
       "lint:rust",
       "okf:lint",
     ]),
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });

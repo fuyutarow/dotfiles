@@ -22,6 +22,11 @@
     },
     "agents/codex": {
       "name": "@dotfiles/codex",
+      "dependencies": {
+        "cleye": "2.7.0",
+        "consola": "3.4.2",
+        "yaml": "2.9.1",
+      },
     },
     "agents/goal-kernel": {
       "name": "@dotfiles/goal-kernel",
@@ -37,6 +42,9 @@
     },
     "agents/research-control": {
       "name": "@dotfiles/research-control",
+      "dependencies": {
+        "cleye": "2.7.0",
+      },
     },
     "agents/skills/codifying-doctrine": {
       "name": "@dotfiles/skill-codifying-doctrine",
@@ -190,6 +198,9 @@
     },
     "config/macos": {
       "name": "@dotfiles/macos",
+      "dependencies": {
+        "cleye": "2.7.0",
+      },
     },
     "config/obsidian": {
       "name": "@dotfiles/obsidian",

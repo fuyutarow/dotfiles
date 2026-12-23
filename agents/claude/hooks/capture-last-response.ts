@@ -66,4 +66,4 @@ await Result.tryPromise({
   },
   catch: (e: unknown) => e,
 });
-process.exit(0);
+process.exitCode = 0;

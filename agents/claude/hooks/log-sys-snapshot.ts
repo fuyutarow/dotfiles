@@ -175,4 +175,4 @@ async function main(): Promise<void> {
 }
 
 await Result.tryPromise({ try: main, catch: (e: unknown) => e }); // FAIL OPEN — a missing cache or state file just means no line this time
-process.exit(0);
+process.exitCode = 0;

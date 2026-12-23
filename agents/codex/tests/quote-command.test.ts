@@ -147,14 +147,12 @@ describe("Codex quote adapter", () => {
         "disable-model-invocation": z.boolean(),
       })
       .safeParse(parse(prompt.slice(4, closing)));
-    expect(metadata.success).toBe(true);
-    if (metadata.success) {
-      expect(metadata.data.description).toContain(
-        "Quote this session's recent responses",
-      );
-      expect(metadata.data["argument-hint"]).toContain("default 1");
-      expect(metadata.data["disable-model-invocation"]).toBe(true);
-    }
+    const data = metadata.success ? metadata.data : undefined;
+    expect(data?.description).toContain(
+      "Quote this session's recent responses",
+    );
+    expect(data?.["argument-hint"]).toContain("default 1");
+    expect(data?.["disable-model-invocation"]).toBe(true);
   });
 
   test("a deployed symlink to the hooks directory still copies through smart-copy", () => {
@@ -291,7 +289,7 @@ describe("Codex quote adapter", () => {
     expect(result.stderr.toString()).toContain(
       "smart-copy is not on PATH; run mise run deps in the dotfiles checkout",
     );
-    expect(readdirSync(f.temporary)).toEqual([]);
+    expect(readdirSync(f.temporary)).toStrictEqual([]);
   });
 
   test("51 replies save an export and copy only the scp command through a fake smart-copy", () => {

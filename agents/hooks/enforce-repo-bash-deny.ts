@@ -58,7 +58,7 @@ async function settingsRoot(start: string): Promise<string | null | Error> {
   let current = resolve(
     st !== null && !st.isDirectory() ? dirname(start) : start,
   );
-  while (true) {
+  for (;;) {
     if (await exists(join(current, ".claude", "settings.json"))) return current;
     const parent = dirname(current);
     if (parent === current) return null;
@@ -186,4 +186,4 @@ if (r.isOk() && r.value !== null && r.value.kind === "deny") {
       `failing closed. Fix that .claude/settings.json, or agents/hooks/enforce-repo-bash-deny.ts.`,
   );
 }
-process.exit(0);
+process.exitCode = 0;

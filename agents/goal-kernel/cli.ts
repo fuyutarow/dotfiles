@@ -31,7 +31,7 @@ type CliRefusal = UsageRefused | GoalKernelRefusal | OperationFailed;
 
 const RecordedDecisionSchema = z.object({ decision_id: z.unknown() });
 
-let commandError: CliRefusal | undefined;
+const refusal: { current: CliRefusal | undefined } = { current: undefined };
 
 const commonFlags = {
   root: String,
@@ -57,7 +57,7 @@ async function requiredWorkspaceRoot(
 ): Promise<string | undefined> {
   const root = await workspaceRoot(explicit);
   if (root.isErr()) {
-    commandError = root.error;
+    refusal.current = root.error;
     return undefined;
   }
   return root.value;
@@ -137,7 +137,7 @@ function printPostmortem(
 }
 
 async function main(): Promise<Result<void, CliRefusal>> {
-  commandError = undefined;
+  refusal.current = undefined;
   const cliResult = await Result.tryPromise({
     try: async () =>
       cli(
@@ -165,7 +165,7 @@ async function main(): Promise<Result<void, CliRefusal>> {
               },
               async (parsed) => {
                 if (parsed._.length > 1) {
-                  commandError = usageRefused(
+                  refusal.current = usageRefused(
                     `unexpected argument '${parsed._[1]}'`,
                   );
                   return;
@@ -177,12 +177,12 @@ async function main(): Promise<Result<void, CliRefusal>> {
                   "Goal contract",
                 );
                 if (contract.isErr()) {
-                  commandError = contract.error;
+                  refusal.current = contract.error;
                   return;
                 }
                 const result = await activateGoal(root, contract.value);
                 if (result.isErr()) {
-                  commandError = result.error;
+                  refusal.current = result.error;
                   return;
                 }
                 const value = result.value;
@@ -209,7 +209,7 @@ async function main(): Promise<Result<void, CliRefusal>> {
               },
               async (parsed) => {
                 if (parsed._.length > 0) {
-                  commandError = usageRefused(
+                  refusal.current = usageRefused(
                     `unexpected argument '${parsed._[0]}'`,
                   );
                   return;
@@ -218,7 +218,7 @@ async function main(): Promise<Result<void, CliRefusal>> {
                 if (root === undefined) return;
                 const statusResult = await readGoalStatus(root);
                 if (statusResult.isErr()) {
-                  commandError = statusResult.error;
+                  refusal.current = statusResult.error;
                   return;
                 }
                 const status = statusResult.value;
@@ -248,7 +248,7 @@ async function main(): Promise<Result<void, CliRefusal>> {
               },
               async (parsed) => {
                 if (parsed._.length > 2) {
-                  commandError = usageRefused(
+                  refusal.current = usageRefused(
                     `unexpected argument '${parsed._[2]}'`,
                   );
                   return;
@@ -258,7 +258,7 @@ async function main(): Promise<Result<void, CliRefusal>> {
                   "Run decision",
                 );
                 if (decision.isErr()) {
-                  commandError = decision.error;
+                  refusal.current = decision.error;
                   return;
                 }
                 const root = await requiredWorkspaceRoot(parsed.flags.root);
@@ -269,7 +269,7 @@ async function main(): Promise<Result<void, CliRefusal>> {
                   decision.value,
                 );
                 if (event.isErr()) {
-                  commandError = event.error;
+                  refusal.current = event.error;
                   return;
                 }
                 const eventValue = event.value;
@@ -302,7 +302,7 @@ async function main(): Promise<Result<void, CliRefusal>> {
               },
               async (parsed) => {
                 if (parsed._.length > 1) {
-                  commandError = usageRefused(
+                  refusal.current = usageRefused(
                     `unexpected argument '${parsed._[1]}'`,
                   );
                   return;
@@ -319,7 +319,7 @@ async function main(): Promise<Result<void, CliRefusal>> {
                     : { include_transcript: parsed.flags.includeTranscript },
                 );
                 if (reportResult.isErr()) {
-                  commandError = reportResult.error;
+                  refusal.current = reportResult.error;
                   return;
                 }
                 const report = reportResult.value;
@@ -338,7 +338,7 @@ async function main(): Promise<Result<void, CliRefusal>> {
           ],
         },
         (parsed) => {
-          commandError = usageRefused(
+          refusal.current = usageRefused(
             parsed._.verb === undefined
               ? "choose activate, status, decide, or postmortem"
               : `unknown command '${parsed._.verb}'`,
@@ -350,9 +350,9 @@ async function main(): Promise<Result<void, CliRefusal>> {
       new OperationFailed({ message: errorMessage(error) }),
   });
   if (cliResult.isErr()) return Result.err(cliResult.error);
-  return commandError === undefined
+  return refusal.current === undefined
     ? Result.ok(undefined)
-    : Result.err(commandError);
+    : Result.err(refusal.current);
 }
 
 if (import.meta.main) {

@@ -61,7 +61,7 @@ test("stdin filters accept command output and external logs while protecting pro
       decision: decisionOf(
         runHook(HOOK, bashPayload(project, command), withCcc()).stdout,
       )?.permissionDecision,
-    }).toEqual({ command, decision: expected });
+    }).toStrictEqual({ command, decision: expected });
   }
 });
 
@@ -88,7 +88,7 @@ test("recorded coordinator search commands retain their allow/deny envelopes", (
       command,
       code: result.code,
       decision: decisionOf(result.stdout)?.permissionDecision,
-    }).toEqual({ command, code: 0, decision: expected });
+    }).toStrictEqual({ command, code: 0, decision: expected });
   }
 });
 
@@ -158,7 +158,7 @@ describe("enforce-search-route", () => {
         decision: decisionOf(
           runHook(HOOK, bashPayload(project, command), env).stdout,
         ),
-      }).toEqual({ command, decision: null });
+      }).toStrictEqual({ command, decision: null });
     }
     symlinkSync(project, join(scratch, "repo"));
     for (const command of [
@@ -180,10 +180,12 @@ describe("enforce-search-route", () => {
         REPO: project,
       });
       const decision = decisionOf(result.stdout);
-      expect({ command, decision: decision?.permissionDecision }).toEqual({
-        command,
-        decision: "deny",
-      });
+      expect({ command, decision: decision?.permissionDecision }).toStrictEqual(
+        {
+          command,
+          decision: "deny",
+        },
+      );
       expect(decision?.permissionDecisionReason).toContain("Rewrite:");
       expect(decision?.permissionDecisionReason).toMatch(
         /(?:rr|repo-retrieve|bun \S*repo-retrieve\.ts) (?:regex|files) '(?:foo|\*)'/u,
@@ -201,7 +203,7 @@ describe("enforce-search-route", () => {
       expect({
         command,
         decision: decisionOf(result.stdout)?.permissionDecision,
-      }).toEqual({
+      }).toStrictEqual({
         command,
         decision: undefined,
       });
@@ -253,7 +255,7 @@ describe("enforce-search-route", () => {
       expect({
         command,
         decision: decisionOf(result.stdout)?.permissionDecision,
-      }).toEqual({ command, decision: "deny" });
+      }).toStrictEqual({ command, decision: "deny" });
     }
   }, 20_000);
 
@@ -356,7 +358,7 @@ describe("enforce-search-route", () => {
       "agx worker run /tmp/ticket.md | sed -e '1p' -e '2p'",
     ]) {
       const result = runHook(HOOK, bashPayload(project, command), withCcc());
-      expect({ command, decision: decisionOf(result.stdout) }).toEqual({
+      expect({ command, decision: decisionOf(result.stdout) }).toStrictEqual({
         command,
         decision: null,
       });
@@ -399,7 +401,7 @@ describe("enforce-search-route", () => {
         decision: decisionOf(
           runHook(HOOK, bashPayload(project, command), withCcc()).stdout,
         )?.permissionDecision,
-      }).toEqual({ command, decision: expected });
+      }).toStrictEqual({ command, decision: expected });
     }
   });
 
@@ -421,7 +423,7 @@ describe("enforce-search-route", () => {
         decision: decisionOf(
           runHook(HOOK, bashPayload(project, command), withCcc()).stdout,
         )?.permissionDecision,
-      }).toEqual({ command, decision: "deny" });
+      }).toStrictEqual({ command, decision: "deny" });
     }
   });
 
@@ -501,7 +503,7 @@ describe("enforce-search-route", () => {
           command,
           code: result.code,
           decision: decisionOf(result.stdout),
-        }).toEqual({
+        }).toStrictEqual({
           command,
           code: 0,
           decision: null,
@@ -568,7 +570,7 @@ describe("enforce-search-route", () => {
         command,
         code: result.code,
         decision: decision?.permissionDecision,
-      }).toEqual({ command, code: 0, decision: "deny" });
+      }).toStrictEqual({ command, code: 0, decision: "deny" });
       expect(decision?.permissionDecisionReason).toContain("rr index");
       expect(decision?.permissionDecisionReason).toContain("--accept-plan");
     }
@@ -581,7 +583,7 @@ describe("enforce-search-route", () => {
     expect({
       code: result.code,
       decision: decision?.permissionDecision,
-    }).toEqual({ code: 0, decision: "deny" });
+    }).toStrictEqual({ code: 0, decision: "deny" });
     expect(decision?.permissionDecisionReason).toContain("rr index");
   });
 
@@ -691,7 +693,7 @@ describe("enforce-search-route", () => {
       expect({
         command,
         decision: decisionOf(result.stdout)?.permissionDecision,
-      }).toEqual({ command, decision: expected });
+      }).toStrictEqual({ command, decision: expected });
     }
   }, 20_000);
 
@@ -730,7 +732,7 @@ describe("enforce-search-route", () => {
       expect({
         command,
         decision: decisionOf(result.stdout)?.permissionDecision,
-      }).toEqual({ command, decision: expected });
+      }).toStrictEqual({ command, decision: expected });
     }
   });
 
@@ -849,7 +851,7 @@ test("recorded complex filters allow external output and deny both project roots
       decision: decisionOf(
         runHook(HOOK, bashPayload(project, command), withCcc()).stdout,
       )?.permissionDecision,
-    }).toEqual({ command, decision: undefined });
+    }).toStrictEqual({ command, decision: undefined });
   }
   for (const path of [join(project, "source.ts"), join(other, "source.ts")]) {
     const command = `cat ${path} | grep needle`;
@@ -858,6 +860,6 @@ test("recorded complex filters allow external output and deny both project roots
       decision: decisionOf(
         runHook(HOOK, bashPayload(project, command), withCcc()).stdout,
       )?.permissionDecision,
-    }).toEqual({ command, decision: "deny" });
+    }).toStrictEqual({ command, decision: "deny" });
   }
 });

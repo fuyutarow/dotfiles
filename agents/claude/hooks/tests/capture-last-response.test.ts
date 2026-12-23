@@ -104,6 +104,6 @@ describe("capture-last-response", () => {
       .split("\n")
       .map((line) => decoded(z.object({ text: z.string() }), parseJson(line)))
       .map((record) => record.text);
-    expect(texts).toEqual(["final turn", "next turn"]);
+    expect(texts).toStrictEqual(["final turn", "next turn"]);
   });
 });

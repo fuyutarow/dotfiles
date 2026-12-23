@@ -193,6 +193,15 @@ const reviseProposal = async (
   await writeFile(path, text);
 };
 
+/** A slot path that must exist: the test fails at the expectation when the path is missing. */
+const requireSlot = async (
+  ...args: Parameters<typeof continuationSlotPath>
+): Promise<string> => {
+  const slot = await continuationSlotPath(...args);
+  expect(slot).toBeDefined();
+  return slot ?? "";
+};
+
 afterEach(async () => {
   for (const directory of temporaryDirectories.splice(0)) {
     await rm(directory, { force: true, recursive: true });
@@ -203,26 +212,24 @@ describe("TASK-CONTINUATION structural floor", () => {
   test("accepts a complete record through library and CLI", async () => {
     const root = await fixtureRoot();
     const path = join(root, "TASK-CONTINUATION.md");
-    const slot = await continuationSlotPath("codex", root, "cli-session");
-    if (slot === undefined) {
-      expect(slot).toBeDefined();
-      return;
-    }
+    const slot = await requireSlot("codex", root, "cli-session");
     await writeFile(path, validRecord(path));
 
-    expect(await inspectContinuationRecord(path)).toEqual({ status: "valid" });
+    expect(await inspectContinuationRecord(path)).toStrictEqual({
+      status: "valid",
+    });
     const result = await run(cli, ["--path", path, "--bind-slot", slot]);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("BOUND");
     expect(result.stdout).toContain("FAIL=0");
     expect(result.stderr).toBe("");
-    expect(await readContinuationBinding("codex", root, "cli-session")).toEqual(
-      {
-        status: "bound",
-        slot,
-        record: path,
-      },
-    );
+    expect(
+      await readContinuationBinding("codex", root, "cli-session"),
+    ).toStrictEqual({
+      status: "bound",
+      slot,
+      record: path,
+    });
   });
 
   test("accepts actor text after timestamps and infers an external record git root", async () => {
@@ -297,12 +304,13 @@ describe("TASK-CONTINUATION structural floor", () => {
 
     const inspection = await inspectContinuationRecord(path, root);
     expect(inspection.status).toBe("invalid");
-    if (inspection.status === "invalid") {
-      const codes = inspection.findings.map((finding) => finding.code);
-      expect(codes).toContain("TCR29");
-      expect(codes).toContain("TCR30");
-      expect(codes).toContain("TCR31");
-    }
+    const codes =
+      inspection.status === "invalid"
+        ? inspection.findings.map((finding) => finding.code)
+        : [];
+    expect(codes).toContain("TCR29");
+    expect(codes).toContain("TCR30");
+    expect(codes).toContain("TCR31");
   });
 
   test("requires one well-formed writer for every non-closed record", () => {
@@ -336,11 +344,11 @@ describe("TASK-CONTINUATION structural floor", () => {
 
     const inspection = await inspectContinuationRecord(path);
     expect(inspection.status).toBe("invalid");
-    if (inspection.status === "invalid") {
-      expect(inspection.findings.map((finding) => finding.code)).toContain(
-        "TCR19",
-      );
-    }
+    expect(
+      inspection.status === "invalid"
+        ? inspection.findings.map((finding) => finding.code)
+        : [],
+    ).toContain("TCR19");
   });
 
   test("refuses symlinked slot and record ancestors", async () => {
@@ -349,11 +357,7 @@ describe("TASK-CONTINUATION structural floor", () => {
     const directRecord = join(root, "TASK-CONTINUATION.md");
     await writeFile(directRecord, validRecord(directRecord));
     await symlink(outside, join(root, ".agent-state"), "dir");
-    const slot = await continuationSlotPath("codex", root, "symlink-slot");
-    if (slot === undefined) {
-      expect(slot).toBeDefined();
-      return;
-    }
+    const slot = await requireSlot("codex", root, "symlink-slot");
     expect(
       (await bindContinuationSlot(slot, directRecord)).map(
         (finding) => finding.code,
@@ -377,27 +381,23 @@ describe("TASK-CONTINUATION structural floor", () => {
       root,
     );
     expect(directInspection.status).toBe("invalid");
-    if (directInspection.status === "invalid") {
-      expect(
-        directInspection.findings.map((finding) => finding.code),
-      ).toContain("TCR27");
-    }
+    expect(
+      directInspection.status === "invalid"
+        ? directInspection.findings.map((finding) => finding.code)
+        : [],
+    ).toContain("TCR27");
   });
 
   test("refuses to create a binding for an invalid record", async () => {
     const root = await fixtureRoot();
     const path = join(root, "TASK-CONTINUATION.md");
-    const slot = await continuationSlotPath("codex", root, "invalid-at-bind");
-    if (slot === undefined) {
-      expect(slot).toBeDefined();
-      return;
-    }
+    const slot = await requireSlot("codex", root, "invalid-at-bind");
     await writeFile(path, "# broken\n");
 
     expect((await bindContinuationSlot(slot, path)).length).toBeGreaterThan(0);
     expect(
       await readContinuationBinding("codex", root, "invalid-at-bind"),
-    ).toEqual({
+    ).toStrictEqual({
       status: "unbound",
       slot,
     });
@@ -409,9 +409,9 @@ describe("compact lifecycle adapters", () => {
     const root = await fixtureRoot();
     const nested = join(root, "src", "nested");
     await mkdir(nested, { recursive: true });
-    const codexA = await continuationSlotPath("codex", nested, "session-a");
-    const codexB = await continuationSlotPath("codex", nested, "session-b");
-    const claudeA = await continuationSlotPath("claude", nested, "session-a");
+    const codexA = await requireSlot("codex", nested, "session-a");
+    const codexB = await requireSlot("codex", nested, "session-b");
+    const claudeA = await requireSlot("claude", nested, "session-a");
 
     expect(codexA).toStartWith(join(root, ".agent-state", "continuations"));
     expect(codexA).not.toBe(codexB);
@@ -426,11 +426,7 @@ describe("compact lifecycle adapters", () => {
     async (_, platform, hook) => {
       const root = await fixtureRoot();
       const session = "session-secret-test";
-      const slot = await continuationSlotPath(platform, root, session);
-      if (slot === undefined) {
-        expect(slot).toBeDefined();
-        return;
-      }
+      const slot = await requireSlot(platform, root, session);
       const path = join(
         root,
         ".agent-state",
@@ -443,7 +439,7 @@ describe("compact lifecycle adapters", () => {
         path,
         validRecord(path).replace("old login path", "SECRET-SENTINEL"),
       );
-      expect(await bindContinuationSlot(slot, path)).toEqual([]);
+      expect(await bindContinuationSlot(slot, path)).toStrictEqual([]);
 
       const result = await run(
         hook,
@@ -455,15 +451,16 @@ describe("compact lifecycle adapters", () => {
       expect(result.stdout).toContain(path);
       expect(result.stdout).not.toContain("SECRET-SENTINEL");
       expect(result.stdout).not.toContain("src/auth.ts:42");
-      if (platform === "claude") {
-        expect(result.stdout).toContain("`continuing-long-running-tasks`");
-        expect(result.stdout).not.toContain("$continuing-long-running-tasks");
-      } else {
-        expect(result.stdout).toContain("$continuing-long-running-tasks");
-        expect(result.stdout).not.toContain(
-          "dotfiles:continuing-long-running-tasks",
-        );
-      }
+      expect(result.stdout).toContain(
+        platform === "claude"
+          ? "`continuing-long-running-tasks`"
+          : "$continuing-long-running-tasks",
+      );
+      expect(result.stdout).not.toContain(
+        platform === "claude"
+          ? "$continuing-long-running-tasks"
+          : "dotfiles:continuing-long-running-tasks",
+      );
     },
   );
 
@@ -476,21 +473,12 @@ describe("compact lifecycle adapters", () => {
       const root = await fixtureRoot();
       const coordinatorSession = "coordinator-session";
       const workerSession = "agx-worker-session";
-      const coordinatorSlot = await continuationSlotPath(
+      const coordinatorSlot = await requireSlot(
         platform,
         root,
         coordinatorSession,
       );
-      const workerSlot = await continuationSlotPath(
-        platform,
-        root,
-        workerSession,
-      );
-      if (coordinatorSlot === undefined || workerSlot === undefined) {
-        expect(coordinatorSlot).toBeDefined();
-        expect(workerSlot).toBeDefined();
-        return;
-      }
+      const workerSlot = await requireSlot(platform, root, workerSession);
       const path = join(
         root,
         ".agent-state",
@@ -500,7 +488,9 @@ describe("compact lifecycle adapters", () => {
       );
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, validRecord(path, "closed", "none"));
-      expect(await bindContinuationSlot(coordinatorSlot, path)).toEqual([]);
+      expect(await bindContinuationSlot(coordinatorSlot, path)).toStrictEqual(
+        [],
+      );
       expect(await exists(coordinatorSlot)).toBe(true);
       expect(await exists(path)).toBe(true);
       expect(await exists(workerSlot)).toBe(false);
@@ -531,11 +521,7 @@ describe("compact lifecycle adapters", () => {
     async (_, platform, hook) => {
       const root = await fixtureRoot();
       const session = "session-valid";
-      const slot = await continuationSlotPath(platform, root, session);
-      if (slot === undefined) {
-        expect(slot).toBeDefined();
-        return;
-      }
+      const slot = await requireSlot(platform, root, session);
       const path = join(
         root,
         ".agent-state",
@@ -545,7 +531,7 @@ describe("compact lifecycle adapters", () => {
       );
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, validRecord(path));
-      expect(await bindContinuationSlot(slot, path)).toEqual([]);
+      expect(await bindContinuationSlot(slot, path)).toStrictEqual([]);
 
       const result = await run(
         hook,
@@ -564,11 +550,7 @@ describe("compact lifecycle adapters", () => {
       ["claude", claudeHook],
     ] as const) {
       const session = `session-invalid-${platform}`;
-      const slot = await continuationSlotPath(platform, root, session);
-      if (slot === undefined) {
-        expect(slot).toBeDefined();
-        return;
-      }
+      const slot = await requireSlot(platform, root, session);
       const path = join(
         root,
         ".agent-state",
@@ -578,7 +560,7 @@ describe("compact lifecycle adapters", () => {
       );
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, validRecord(path));
-      expect(await bindContinuationSlot(slot, path)).toEqual([]);
+      expect(await bindContinuationSlot(slot, path)).toStrictEqual([]);
       await writeFile(path, "# broken\n");
 
       const result = await run(
@@ -587,13 +569,12 @@ describe("compact lifecycle adapters", () => {
       );
       expect(result.code).toBe(0);
       const decision = decodedJson(HookDecisionSchema, result.stdout);
-      if (platform === "codex") {
-        expect(decision.continue).toBe(false);
-        expect(decision.stopReason).toContain("manual compact blocked");
-      } else {
-        expect(decision.decision).toBe("block");
-        expect(decision.reason).toContain("manual compact blocked");
-      }
+      expect(decision).toMatchObject(
+        platform === "codex" ? { continue: false } : { decision: "block" },
+      );
+      expect(
+        platform === "codex" ? decision.stopReason : decision.reason,
+      ).toContain("manual compact blocked");
     }
   });
 
@@ -605,11 +586,7 @@ describe("compact lifecycle adapters", () => {
     async (_, platform, hook) => {
       const root = await fixtureRoot();
       const session = "session-auto";
-      const slot = await continuationSlotPath(platform, root, session);
-      if (slot === undefined) {
-        expect(slot).toBeDefined();
-        return;
-      }
+      const slot = await requireSlot(platform, root, session);
       const path = join(
         root,
         ".agent-state",
@@ -619,7 +596,7 @@ describe("compact lifecycle adapters", () => {
       );
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, validRecord(path));
-      expect(await bindContinuationSlot(slot, path)).toEqual([]);
+      expect(await bindContinuationSlot(slot, path)).toStrictEqual([]);
       await writeFile(path, "# broken\n");
 
       const result = await run(
@@ -666,24 +643,11 @@ describe("compact lifecycle adapters", () => {
     );
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, validRecord(path));
-    const codexSlot = await continuationSlotPath(
-      "codex",
-      root,
-      "codex-session",
-    );
-    const claudeSlot = await continuationSlotPath(
-      "claude",
-      root,
-      "claude-session",
-    );
-    if (codexSlot === undefined || claudeSlot === undefined) {
-      expect(codexSlot).toBeDefined();
-      expect(claudeSlot).toBeDefined();
-      return;
-    }
+    const codexSlot = await requireSlot("codex", root, "codex-session");
+    const claudeSlot = await requireSlot("claude", root, "claude-session");
 
-    expect(await bindContinuationSlot(codexSlot, path)).toEqual([]);
-    expect(await bindContinuationSlot(claudeSlot, path)).toEqual([]);
+    expect(await bindContinuationSlot(codexSlot, path)).toStrictEqual([]);
+    expect(await bindContinuationSlot(claudeSlot, path)).toStrictEqual([]);
     expect(
       (
         await run(
@@ -707,11 +671,7 @@ describe("single-writer checkpoint transaction", () => {
   test("applies a writer proposal and rejects a stale competing snapshot", async () => {
     const root = await fixtureRoot();
     const path = join(root, "TASK-CONTINUATION.md");
-    const slot = await continuationSlotPath("codex", root, "writer-a");
-    if (slot === undefined) {
-      expect(slot).toBeDefined();
-      return;
-    }
+    const slot = await requireSlot("codex", root, "writer-a");
     await writeFile(
       path,
       validRecord(path).replace(
@@ -719,7 +679,7 @@ describe("single-writer checkpoint transaction", () => {
         `WRITER: ${writerForSlot(slot)}`,
       ),
     );
-    expect(await bindContinuationSlot(slot, path)).toEqual([]);
+    expect(await bindContinuationSlot(slot, path)).toStrictEqual([]);
 
     const proposalA = join(root, "TASK-CONTINUATION.a.proposal.md");
     const proposalB = join(root, "TASK-CONTINUATION.b.proposal.md");
@@ -806,13 +766,8 @@ describe("single-writer checkpoint transaction", () => {
   test("rejects a non-writer and serializes an explicit pre-bound handoff", async () => {
     const root = await fixtureRoot();
     const path = join(root, "TASK-CONTINUATION.md");
-    const slotA = await continuationSlotPath("codex", root, "writer-a");
-    const slotB = await continuationSlotPath("claude", root, "writer-b");
-    if (slotA === undefined || slotB === undefined) {
-      expect(slotA).toBeDefined();
-      expect(slotB).toBeDefined();
-      return;
-    }
+    const slotA = await requireSlot("codex", root, "writer-a");
+    const slotB = await requireSlot("claude", root, "writer-b");
     await writeFile(
       path,
       validRecord(path).replace(
@@ -820,8 +775,8 @@ describe("single-writer checkpoint transaction", () => {
         `WRITER: ${writerForSlot(slotA)}`,
       ),
     );
-    expect(await bindContinuationSlot(slotA, path)).toEqual([]);
-    expect(await bindContinuationSlot(slotB, path)).toEqual([]);
+    expect(await bindContinuationSlot(slotA, path)).toStrictEqual([]);
+    expect(await bindContinuationSlot(slotB, path)).toStrictEqual([]);
     const proposal = join(root, "TASK-CONTINUATION.handoff.proposal.md");
     const base = checkpointOutput(
       (
@@ -885,11 +840,7 @@ describe("single-writer checkpoint transaction", () => {
   test("fails immediately when the checkpoint lock already exists", async () => {
     const root = await fixtureRoot();
     const path = join(root, "TASK-CONTINUATION.md");
-    const slot = await continuationSlotPath("codex", root, "writer-lock");
-    if (slot === undefined) {
-      expect(slot).toBeDefined();
-      return;
-    }
+    const slot = await requireSlot("codex", root, "writer-lock");
     await writeFile(
       path,
       validRecord(path).replace(
@@ -897,7 +848,7 @@ describe("single-writer checkpoint transaction", () => {
         `WRITER: ${writerForSlot(slot)}`,
       ),
     );
-    expect(await bindContinuationSlot(slot, path)).toEqual([]);
+    expect(await bindContinuationSlot(slot, path)).toStrictEqual([]);
     const proposal = join(root, "TASK-CONTINUATION.lock.proposal.md");
     const base = checkpointOutput(
       (

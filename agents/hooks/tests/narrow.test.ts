@@ -25,12 +25,12 @@ const payload = parseJson(
 
 describe("narrow: typed readers over untyped JSON", () => {
   test("parseJson returns decoded JSON and undefined on bad JSON", () => {
-    expect(parseJson('{"a":1}')).toEqual({ a: 1 });
+    expect(parseJson('{"a":1}')).toStrictEqual({ a: 1 });
     expect(parseJson("{not json")).toBeUndefined();
   });
 
   test("obj accepts only plain objects", () => {
-    expect(obj({ a: 1 })).toEqual({ a: 1 });
+    expect(obj({ a: 1 })).toStrictEqual({ a: 1 });
     expect(obj([1])).toBeUndefined();
     expect(obj(null)).toBeUndefined();
     expect(obj("s")).toBeUndefined();
@@ -45,7 +45,7 @@ describe("narrow: typed readers over untyped JSON", () => {
     expect(num(Number.NaN)).toBeUndefined();
     expect(bool(false)).toBe(false);
     expect(bool(0)).toBeUndefined();
-    expect(arr([1])).toEqual([1]);
+    expect(arr([1])).toStrictEqual([1]);
     expect(arr({})).toBeUndefined();
   });
 
@@ -55,7 +55,7 @@ describe("narrow: typed readers over untyped JSON", () => {
     expect(strAt(payload, "tool_input", "nope", "command")).toBeUndefined();
     expect(strAt(payload, "cwd", "x")).toBeUndefined(); // "/x" is a string, not an object
     expect(strAt(undefined, "a")).toBeUndefined();
-    expect(at(payload)).toEqual(payload); // no keys: the value itself
+    expect(at(payload)).toStrictEqual(payload); // no keys: the value itself
   });
 
   test("null and absent are the same absent state for a reader", () => {

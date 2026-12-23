@@ -85,133 +85,6 @@ export function backgroundReason(
   return undefined;
 }
 
-/** A small, read-only file view should not inherit a slow run from the command history. */
-export function isSmallFileViewer(
-  command: string,
-  cwd = process.cwd(),
-): boolean {
-  const parsed = parseShell(command, cwd);
-  if (parsed === undefined || parsed.commands.length === 0) return false;
-  const compound = parsed.commands.length > 1;
-  const first = parsed.commands[0];
-  const second = parsed.commands[1];
-  const simpleCatCut =
-    parsed.commands.length === 2 &&
-    first !== undefined &&
-    second !== undefined &&
-    effective(first)?.name === "cat" &&
-    effective(second)?.name === "cut" &&
-    second.sep === "|";
-  const repo = readRepositoryRoot(cwd);
-  let viewed = false;
-  const allowed = parsed.commands.every((c) => {
-    if (
-      c.nested ||
-      c.header ||
-      c.leading.length > 0 ||
-      c.assignments.length > 0 ||
-      c.heredocs.length > 0 ||
-      !["", ";", "&&", "||", "|", "\n"].includes(c.sep)
-    )
-      return false;
-    const eff = effective(c);
-    if (eff === undefined) return false;
-    if (eff.name === "printf") {
-      const append = c.redirects.length === 1 ? c.redirects[0] : undefined;
-      if (
-        append?.op !== ">>" ||
-        eff.args.some((arg) => /[$`]/u.test(arg)) ||
-        append.target === ""
-      )
-        return false;
-      const target = readPath(append.target, c);
-      if (!target.resolved) return false;
-      const st = statSync(target.path, { throwIfNoEntry: false });
-      viewed = true;
-      return st?.isFile() === true && st.size < SMALL_VIEWER_MAX_BYTES;
-    }
-    if (eff.name === "cut")
-      return parsed.commands[1] === c && c.sep === "|" && !c.dynamic;
-    if (c.redirects.length > 0) return false;
-    if (compound && eff.name === "echo")
-      return !c.dynamic || eff.args.every((arg) => readPath(arg, c).resolved);
-    const operands = viewerOperands(eff.name, eff.args);
-    if (operands.length === 0) return false;
-    viewed = true;
-    return operands.every((operand) => {
-      const target = readPath(operand, c);
-      if (!target.resolved) return false; // Size must be measured, never inferred for unknown paths.
-      if (
-        (compound || c.dynamic) &&
-        !simpleCatCut &&
-        (!coordinatorPath(target.path) || insidePath(target.path, repo))
-      )
-        return false;
-      const st = statSync(target.path, { throwIfNoEntry: false });
-      return st?.isFile() === true && st.size < SMALL_VIEWER_MAX_BYTES;
-    });
-  });
-  return (
-    allowed && viewed && (simpleCatCut || new JobScanner(command).run() === 0)
-  );
-}
-
-function viewerOperands(name: string, args: string[]): string[] {
-  if (name === "cat")
-    return args.some((a) => a.startsWith("-") && a !== "--")
-      ? []
-      : args.filter((a) => a !== "--");
-  if (
-    name === "tail" &&
-    args.some(
-      (a) =>
-        /^-[^-]*[fF]/u.test(a) || a === "--follow" || a.startsWith("--follow="),
-    )
-  )
-    return [];
-  if (name === "head" || name === "tail" || name === "wc")
-    return optionOperands(args);
-  if (name === "jq") {
-    const filter = args.findIndex((arg) => !arg.startsWith("-"));
-    return filter < 0
-      ? []
-      : args.slice(filter + 1).filter((arg) => arg !== "-");
-  }
-  if (
-    name === "sed" &&
-    args.includes("-n") &&
-    !args.some((a) => /^-i|^--in-place/u.test(a))
-  ) {
-    const script = args.findIndex((a) => a !== "-n" && !a.startsWith("-"));
-    return script < 0 ? [] : args.slice(script + 1).filter((a) => a !== "-");
-  }
-  return [];
-}
-
-function optionOperands(args: string[]): string[] {
-  const skipNext = new Set(["-n", "-c", "--lines", "--bytes", "--files0-from"]);
-  const files: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] ?? "";
-    if (arg === "--") return [...files, ...args.slice(i + 1)];
-    if (skipNext.has(arg)) {
-      i++;
-      continue;
-    }
-    if (!arg.startsWith("-") && arg !== "-") files.push(arg);
-  }
-  return files;
-}
-
-// --- shell-level `&` inside an already-backgrounded call ---------------------------------------
-//
-// shell-syntax.ts cannot express this: it records the operator that ENDED the previous command
-// (`sep`), and the empty command after a trailing `&` — `a &`, or `a &⏎wait` — is dropped, so the
-// job is invisible to it. This is a small local scanner for the one question "which `&` jobs are
-// never waited?". It reads quotes, escapes, comments, heredoc bodies, `${…}`, `$((…))` and backticks
-// as data; `&&` `&>` `>&` `<&` `|&` are not jobs. A `wait` at command position clears the jobs of
-// its own scope (a `( … )` subshell is a scope of its own; a `{ … }` group is not). It never throws.
-
 const LEADING_WORDS = new Set([
   "if",
   "then",
@@ -223,40 +96,7 @@ const LEADING_WORDS = new Set([
   "!",
   "{",
 ]);
-const SHELL_NAMES = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
 const OPERATOR_CHARS = new Set([";", "&", "|", "(", ")", "<", ">"]);
-
-/** Index just after the `)` that closes the `(` at `open`; the end of `s` when it never closes. */
-function afterParen(s: string, open: number): number {
-  let depth = 0;
-  for (let k = open; k < s.length; k++) {
-    const ch = s.charAt(k);
-    if (ch === "(") depth++;
-    else if (ch === ")" && --depth === 0) return k + 1;
-  }
-  return s.length;
-}
-
-/** Index just after the `}` that closes the `{` at `open`; the end of `s` when it never closes. */
-function afterBrace(s: string, open: number): number {
-  let depth = 0;
-  for (let k = open; k < s.length; k++) {
-    const ch = s.charAt(k);
-    if (ch === "{") depth++;
-    else if (ch === "}" && --depth === 0) return k + 1;
-  }
-  return s.length;
-}
-
-/** Index just after the `quote` that closes the one opened before `from`; backslash escapes unless single. */
-function afterQuote(s: string, from: number, quote: string): number {
-  for (let k = from; k < s.length; k++) {
-    const ch = s.charAt(k);
-    if (ch === "\\" && quote !== "'") k++;
-    else if (ch === quote) return k + 1;
-  }
-  return s.length;
-}
 
 class JobScanner {
   private i = 0;
@@ -436,6 +276,169 @@ class JobScanner {
     }
     this.heredocs.push({ delim: raw.replaceAll(/["'\\]/gu, ""), strip });
   }
+}
+
+/** A small, read-only file view should not inherit a slow run from the command history. */
+export function isSmallFileViewer(
+  command: string,
+  cwd = process.cwd(),
+): boolean {
+  const parsed = parseShell(command, cwd);
+  if (parsed === undefined || parsed.commands.length === 0) return false;
+  const compound = parsed.commands.length > 1;
+  const first = parsed.commands[0];
+  const second = parsed.commands[1];
+  const simpleCatCut =
+    parsed.commands.length === 2 &&
+    first !== undefined &&
+    second !== undefined &&
+    effective(first)?.name === "cat" &&
+    effective(second)?.name === "cut" &&
+    second.sep === "|";
+  const repo = readRepositoryRoot(cwd);
+  const seen = { viewed: false };
+  const allowed = parsed.commands.every((c) => {
+    if (
+      c.nested ||
+      c.header ||
+      c.leading.length > 0 ||
+      c.assignments.length > 0 ||
+      c.heredocs.length > 0 ||
+      !["", ";", "&&", "||", "|", "\n"].includes(c.sep)
+    )
+      return false;
+    const eff = effective(c);
+    if (eff === undefined) return false;
+    if (eff.name === "printf") {
+      const append = c.redirects.length === 1 ? c.redirects[0] : undefined;
+      if (
+        append?.op !== ">>" ||
+        eff.args.some((arg) => /[$`]/u.test(arg)) ||
+        append.target === ""
+      )
+        return false;
+      const target = readPath(append.target, c);
+      if (!target.resolved) return false;
+      const st = statSync(target.path, { throwIfNoEntry: false });
+      seen.viewed = true;
+      return st?.isFile() === true && st.size < SMALL_VIEWER_MAX_BYTES;
+    }
+    if (eff.name === "cut")
+      return parsed.commands[1] === c && c.sep === "|" && !c.dynamic;
+    if (c.redirects.length > 0) return false;
+    if (compound && eff.name === "echo")
+      return !c.dynamic || eff.args.every((arg) => readPath(arg, c).resolved);
+    const operands = viewerOperands(eff.name, eff.args);
+    if (operands.length === 0) return false;
+    seen.viewed = true;
+    return operands.every((operand) => {
+      const target = readPath(operand, c);
+      if (!target.resolved) return false; // Size must be measured, never inferred for unknown paths.
+      if (
+        (compound || c.dynamic) &&
+        !simpleCatCut &&
+        (!coordinatorPath(target.path) || insidePath(target.path, repo))
+      )
+        return false;
+      const st = statSync(target.path, { throwIfNoEntry: false });
+      return st?.isFile() === true && st.size < SMALL_VIEWER_MAX_BYTES;
+    });
+  });
+  return (
+    allowed &&
+    seen.viewed &&
+    (simpleCatCut || new JobScanner(command).run() === 0)
+  );
+}
+
+function viewerOperands(name: string, args: string[]): string[] {
+  if (name === "cat")
+    return args.some((a) => a.startsWith("-") && a !== "--")
+      ? []
+      : args.filter((a) => a !== "--");
+  if (
+    name === "tail" &&
+    args.some(
+      (a) =>
+        /^-[^-]*[fF]/u.test(a) || a === "--follow" || a.startsWith("--follow="),
+    )
+  )
+    return [];
+  if (name === "head" || name === "tail" || name === "wc")
+    return optionOperands(args);
+  if (name === "jq") {
+    const filter = args.findIndex((arg) => !arg.startsWith("-"));
+    return filter < 0
+      ? []
+      : args.slice(filter + 1).filter((arg) => arg !== "-");
+  }
+  if (
+    name === "sed" &&
+    args.includes("-n") &&
+    !args.some((a) => /^-i|^--in-place/u.test(a))
+  ) {
+    const script = args.findIndex((a) => a !== "-n" && !a.startsWith("-"));
+    return script < 0 ? [] : args.slice(script + 1).filter((a) => a !== "-");
+  }
+  return [];
+}
+
+function optionOperands(args: string[]): string[] {
+  const skipNext = new Set(["-n", "-c", "--lines", "--bytes", "--files0-from"]);
+  const files: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (arg === "--") return [...files, ...args.slice(i + 1)];
+    if (skipNext.has(arg)) {
+      i++;
+      continue;
+    }
+    if (!arg.startsWith("-") && arg !== "-") files.push(arg);
+  }
+  return files;
+}
+
+// --- shell-level `&` inside an already-backgrounded call ---------------------------------------
+//
+// shell-syntax.ts cannot express this: it records the operator that ENDED the previous command
+// (`sep`), and the empty command after a trailing `&` — `a &`, or `a &⏎wait` — is dropped, so the
+// job is invisible to it. This is a small local scanner for the one question "which `&` jobs are
+// never waited?". It reads quotes, escapes, comments, heredoc bodies, `${…}`, `$((…))` and backticks
+// as data; `&&` `&>` `>&` `<&` `|&` are not jobs. A `wait` at command position clears the jobs of
+// its own scope (a `( … )` subshell is a scope of its own; a `{ … }` group is not). It never throws.
+
+const SHELL_NAMES = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+
+/** Index just after the `)` that closes the `(` at `open`; the end of `s` when it never closes. */
+function afterParen(s: string, open: number): number {
+  let depth = 0;
+  for (let k = open; k < s.length; k++) {
+    const ch = s.charAt(k);
+    if (ch === "(") depth++;
+    else if (ch === ")" && --depth === 0) return k + 1;
+  }
+  return s.length;
+}
+
+/** Index just after the `}` that closes the `{` at `open`; the end of `s` when it never closes. */
+function afterBrace(s: string, open: number): number {
+  let depth = 0;
+  for (let k = open; k < s.length; k++) {
+    const ch = s.charAt(k);
+    if (ch === "{") depth++;
+    else if (ch === "}" && --depth === 0) return k + 1;
+  }
+  return s.length;
+}
+
+/** Index just after the `quote` that closes the one opened before `from`; backslash escapes unless single. */
+function afterQuote(s: string, from: number, quote: string): number {
+  for (let k = from; k < s.length; k++) {
+    const ch = s.charAt(k);
+    if (ch === "\\" && quote !== "'") k++;
+    else if (ch === quote) return k + 1;
+  }
+  return s.length;
 }
 
 /** The scripts a shell-feeding command runs from text: `sh -c STR`, a heredoc fed to a shell, `eval`. */

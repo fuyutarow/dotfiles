@@ -107,7 +107,7 @@ async function readRegularText(
     try: async (): Promise<ReadOutcome> => {
       const handle = await open(
         path,
-        constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
+        constants.O_RDONLY | constants.O_NOFOLLOW,
       );
       await using _closeHandle = {
         [Symbol.asyncDispose]: async () => {

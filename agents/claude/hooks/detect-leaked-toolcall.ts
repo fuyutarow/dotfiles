@@ -82,4 +82,4 @@ async function main(): Promise<void> {
 }
 
 await Result.tryPromise({ try: main, catch: (e: unknown) => e }); // FAIL OPEN
-process.exit(0);
+process.exitCode = 0;

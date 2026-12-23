@@ -62,7 +62,7 @@ export function definitionsIn(text: string, ext: string): NewDef[] {
   for (const re of HEADERS[ext] ?? []) {
     for (const m of text.matchAll(re)) {
       const name = m[1] ?? "";
-      const line = text.slice(0, m.index).split("\n").length - 1;
+      const line = [...text.slice(0, m.index).matchAll(/\n/gu)].length;
       // The comment/docstring above, the header, and the first lines of the body: what a reader
       // would use to say what this does.
       const above = lines.slice(Math.max(0, line - 8), line).join("\n");

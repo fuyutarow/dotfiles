@@ -60,4 +60,4 @@ if (result.isErr()) {
     `${hookJson({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: result.value } })}\n`,
   );
 }
-process.exit(0);
+process.exitCode = 0;

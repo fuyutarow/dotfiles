@@ -34,7 +34,7 @@ const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/u;
 
 /** One step's key: `<up to 3 leading words> <up to 3 flags>`, env assignments dropped. */
 function stepKey(step: string): string | undefined {
-  let all = step.split(/\s+/u).filter((w) => w !== "" && !ASSIGNMENT.test(w));
+  const all = step.split(/\s+/u).filter((w) => w !== "" && !ASSIGNMENT.test(w));
   // Julia scripts are workloads, not subcommands: retain the shared runtime history.
   if (all[0] === "julia") return "julia";
   // Directory selection is not a mise task. Previously every `mise -C … run TASK`

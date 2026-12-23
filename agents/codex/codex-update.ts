@@ -181,4 +181,4 @@ const sandboxNetwork = Bun.spawn(
 );
 await sandboxNetwork.exited;
 
-process.exit(updateCode);
+process.exitCode = updateCode;

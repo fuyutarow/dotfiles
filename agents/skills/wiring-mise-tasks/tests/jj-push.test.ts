@@ -38,7 +38,7 @@ function fixture(pushInitially = true) {
       binary,
       `${name} is required for jj push integration tests`,
     ).toBeTruthy();
-    if (binary === null || binary === undefined) continue;
+    if (binary === null) continue;
     if (name !== "jj") {
       symlinkSync(binary, join(bin, name));
       continue;

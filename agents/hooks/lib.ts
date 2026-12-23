@@ -90,7 +90,7 @@ export function readStdinJson(): unknown {
 export function readBoundedStdinJson(maxBytes = 1_048_576): unknown {
   const chunks: Buffer[] = [];
   let total = 0;
-  while (true) {
+  for (;;) {
     const chunk = Buffer.allocUnsafe(Math.min(65_536, maxBytes - total + 1));
     const count = readSync(0, chunk, 0, chunk.length, null);
     if (count === 0) break;

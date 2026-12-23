@@ -184,11 +184,11 @@ test("tail readers match full-file readers over randomized transcripts", async (
     const path = join(dir, `t-${seed}.jsonl`);
     writeFileSync(path, build(seed, lines));
     const ref = await reference(path);
-    expect({ seed, turn: await turnTextTail(path) }).toEqual({
+    expect({ seed, turn: await turnTextTail(path) }).toStrictEqual({
       seed,
       turn: ref.turn,
     });
-    expect({ seed, user: await lastUserTextTail(path) }).toEqual({
+    expect({ seed, user: await lastUserTextTail(path) }).toStrictEqual({
       seed,
       user: ref.user,
     });

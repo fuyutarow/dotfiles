@@ -12,49 +12,54 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { drift, readDeclared, readLive } from "#root/remote-control.ts";
 
-const home = process.env["HOME"] ?? homedir();
-const dotfiles = process.env["DOTFILES"] ?? join(home, "dotfiles");
+async function main(): Promise<number> {
+  const home = process.env["HOME"] ?? homedir();
+  const dotfiles = process.env["DOTFILES"] ?? join(home, "dotfiles");
 
-if (Bun.which("codex") === null) {
-  consola.log("codex-remote-control: codex absent — skipped");
-  process.exit(0);
+  if (Bun.which("codex") === null) {
+    consola.log("codex-remote-control: codex absent — skipped");
+    return 0;
+  }
+  const declared = await readDeclared(dotfiles);
+  if (declared instanceof Error) {
+    consola.error(`codex-remote-control: ${declared.message}`);
+    return 2;
+  }
+  const live = await readLive(home);
+  const before = drift(declared, live);
+  if (live.unmanaged === true) {
+    consola.error(
+      [
+        `codex-remote-control: drift — ${before.join("; ")}`,
+        "codex-remote-control: unmanaged app-server detected; daemon settings cannot synchronize it safely, so no change was made.",
+        "codex-remote-control: when its owning desktop or SSH session is no longer in use, replace it as a managed daemon, then rerun mise run codex:remote-control.",
+      ].join("\n"),
+    );
+    return 1;
+  }
+  if (before.length === 0) {
+    consola.log(
+      `codex-remote-control: remote control ${declared ? "enabled" : "disabled"} — matches the declaration`,
+    );
+    return 0;
+  }
+  consola.log(`codex-remote-control: drift — ${before.join("; ")}`);
+  const verb = declared ? "enable-remote-control" : "disable-remote-control";
+  const proc = Bun.spawn(["codex", "app-server", "daemon", verb], {
+    stdout: "inherit",
+    stderr: "inherit",
+    timeout: 2 * 60_000,
+  });
+  await proc.exited;
+  const after = drift(declared, await readLive(home));
+  if (after.length > 0) {
+    consola.error(
+      `codex-remote-control: still drifting after '${verb}' — ${after.join("; ")}`,
+    );
+    return 1;
+  }
+  consola.log(`codex-remote-control: converged (${verb})`);
+  return 0;
 }
-const declared = await readDeclared(dotfiles);
-if (declared instanceof Error) {
-  consola.error(`codex-remote-control: ${declared.message}`);
-  process.exit(2);
-}
-const live = await readLive(home);
-const before = drift(declared, live);
-if (live.unmanaged === true) {
-  consola.error(
-    [
-      `codex-remote-control: drift — ${before.join("; ")}`,
-      "codex-remote-control: unmanaged app-server detected; daemon settings cannot synchronize it safely, so no change was made.",
-      "codex-remote-control: when its owning desktop or SSH session is no longer in use, replace it as a managed daemon, then rerun mise run codex:remote-control.",
-    ].join("\n"),
-  );
-  process.exit(1);
-}
-if (before.length === 0) {
-  consola.log(
-    `codex-remote-control: remote control ${declared ? "enabled" : "disabled"} — matches the declaration`,
-  );
-  process.exit(0);
-}
-consola.log(`codex-remote-control: drift — ${before.join("; ")}`);
-const verb = declared ? "enable-remote-control" : "disable-remote-control";
-const proc = Bun.spawn(["codex", "app-server", "daemon", verb], {
-  stdout: "inherit",
-  stderr: "inherit",
-  timeout: 2 * 60_000,
-});
-await proc.exited;
-const after = drift(declared, await readLive(home));
-if (after.length > 0) {
-  consola.error(
-    `codex-remote-control: still drifting after '${verb}' — ${after.join("; ")}`,
-  );
-  process.exit(1);
-}
-consola.log(`codex-remote-control: converged (${verb})`);
+
+process.exitCode = await main();

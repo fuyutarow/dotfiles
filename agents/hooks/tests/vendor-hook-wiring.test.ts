@@ -53,7 +53,7 @@ describe("vendor hook event wiring", () => {
         join(REPO_ROOT, "agents/claude/settings.json"),
         join(REPO_ROOT, "agents/codex/hooks.json"),
       ]),
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   test("an unregistered fixture vendor_hook is rejected, including a command outside events", async () => {
@@ -68,7 +68,7 @@ describe("vendor hook event wiring", () => {
     );
     await Bun.write(claude, JSON.stringify({ hooks: {}, command }));
     await Bun.write(codex, JSON.stringify({ hooks: {} }));
-    expect(await unwiredVendorHooks(registry, [claude, codex])).toEqual([
+    expect(await unwiredVendorHooks(registry, [claude, codex])).toStrictEqual([
       "fixture",
     ]);
     // A Codex-only event registration satisfies the same structural check.
@@ -78,7 +78,9 @@ describe("vendor hook event wiring", () => {
         hooks: { Stop: [{ hooks: [{ type: "command", command }] }] },
       }),
     );
-    expect(await unwiredVendorHooks(registry, [claude, codex])).toEqual([]);
+    expect(await unwiredVendorHooks(registry, [claude, codex])).toStrictEqual(
+      [],
+    );
     await rm(dir, { recursive: true, force: true });
   });
 });

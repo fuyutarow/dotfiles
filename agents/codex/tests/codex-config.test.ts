@@ -115,10 +115,9 @@ describe("codex:config", () => {
       expect(converged).toContain(
         owned.slice(owned.indexOf("[profiles.custom]")),
       );
-      if (approvals.length > 0)
-        expect(converged).toContain(
-          'approvals_reviewer = "auto_review" # reviewer',
-        );
+      expect(
+        converged.includes('approvals_reviewer = "auto_review" # reviewer'),
+      ).toBe(approvals.length > 0);
       const second = run(home);
       expect(second.exitCode).toBe(0);
       expect(second.stdout.toString() + second.stderr.toString()).toBe("");
@@ -165,7 +164,7 @@ describe("codex:config", () => {
       .safeParse(Bun.TOML.parse(readFileSync(path, "utf8")));
     expect(parsed.success).toBe(true);
     const servers = parsed.success ? parsed.data.mcp_servers : {};
-    expect(servers["reason-network"]).toEqual({
+    expect(servers["reason-network"]).toStrictEqual({
       command: "reason-network",
       args: ["mcp"],
       env: { REASON_NETWORK_AGENT: "codex" },

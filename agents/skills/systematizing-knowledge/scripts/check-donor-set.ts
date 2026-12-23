@@ -575,4 +575,4 @@ if (!result.ok) {
   process.stderr.write(`FATAL: ${result.error}\n`);
   process.exit(2);
 }
-process.exit(result.value);
+process.exitCode = result.value;

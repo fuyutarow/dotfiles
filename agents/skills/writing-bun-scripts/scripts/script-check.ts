@@ -790,7 +790,7 @@ async function checkFile(file: string): Promise<void> {
   // spawn call inside a block comment can still WARN — acceptable floor noise.
   let unbounded = 0;
   const spawnAt = [...source.matchAll(/Bun\.spawn(?:Sync)?\s*\(/gu)].map(
-    (m) => m.index ?? 0,
+    (m) => m.index,
   );
   spawnAt.forEach((at, i) => {
     const end = Math.min(at + 400, spawnAt[i + 1] ?? source.length);

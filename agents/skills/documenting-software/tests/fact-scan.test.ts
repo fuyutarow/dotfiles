@@ -249,9 +249,11 @@ test("--max-locations packs contiguous groups by location count; each group land
       run([DOCS, ...GLOSSARY, "--max-locations", "5", "--shard", `${k}`]),
     ),
   );
-  expect(shards.map((s) => s.exitCode)).toEqual([0, 0, 0, 0]);
-  expect(shards.map((s) => subjects(s.stdout).length)).toEqual([1, 2, 2, 1]);
-  expect(shards.flatMap((s) => subjects(s.stdout))).toEqual(
+  expect(shards.map((s) => s.exitCode)).toStrictEqual([0, 0, 0, 0]);
+  expect(shards.map((s) => subjects(s.stdout).length)).toStrictEqual([
+    1, 2, 2, 1,
+  ]);
+  expect(shards.flatMap((s) => subjects(s.stdout))).toStrictEqual(
     subjects(whole.stdout),
   );
 });
@@ -335,5 +337,5 @@ test("general grouping: unit family, glossary term and alias, status anchors, TO
   // subjects carry no trailing particle
   expect(
     subjects(stdout).filter((t) => /[をがはのに]$/u.test(t ?? "")),
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });

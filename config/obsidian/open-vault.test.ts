@@ -274,7 +274,7 @@ test("wrapper registers, gracefully saves, retains flushed entries in order, app
   expect(reg).toMatchObject(f.original);
   const vaults = record(reg["vaults"]);
   const ids = Object.keys(vaults);
-  expect(ids.slice(0, 3)).toEqual([
+  expect(ids.slice(0, 3)).toStrictEqual([
     "aaaaaaaaaaaaaaaa",
     "bbbbbbbbbbbbbbbb",
     "cccccccccccccccc",
@@ -289,7 +289,7 @@ test("wrapper registers, gracefully saves, retains flushed entries in order, app
   expect(await readFile(join(f.home, "saved-note.md"), "utf8")).toContain(
     "pending note saved",
   );
-  expect(await object(join(f.target, ".obsidian/app.json"))).toEqual({
+  expect(await object(join(f.target, ".obsidian/app.json"))).toStrictEqual({
     readableLineLength: false,
   });
   expect(
@@ -304,7 +304,7 @@ test("wrapper registers, gracefully saves, retains flushed entries in order, app
   );
   expect(
     await readdir(join(f.home, "Library/Application Support/obsidian")),
-  ).toEqual(["obsidian.json"]);
+  ).toStrictEqual(["obsidian.json"]);
   expect((await f.run([f.target], {}, true)).exit).toBe(0);
   expect(
     Object.keys(record((await object(f.registry))["vaults"])),
@@ -414,7 +414,7 @@ test("concurrent registrations serialize and preserve both new entries", async (
   const other = join(f.home, "another new vault");
   await mkdir(other);
   const results = await Promise.all([f.run(), f.run([other])]);
-  expect(results.map((result) => result.exit)).toEqual([0, 0]);
+  expect(results.map((result) => result.exit)).toStrictEqual([0, 0]);
   const reg = await object(f.registry);
   expect(reg).toMatchObject(f.original);
   const paths = Object.values(record(reg["vaults"])).map((value) => {
@@ -534,7 +534,10 @@ test("forget removes exactly one shadow after graceful flush and preserves recov
     ts: 3,
     open: true,
   };
-  expect(await object(f.registry)).toEqual({ ...f.original, vaults: expected });
+  expect(await object(f.registry)).toStrictEqual({
+    ...f.original,
+    vaults: expected,
+  });
   expect(await exists(f.target)).toBe(false);
   expect(
     await readFile(join(f.home, "graveyard/recovered-shadow/note.md"), "utf8"),
@@ -571,7 +574,7 @@ test("unknown, house vault, quit refusal and rip failure preserve registry and v
   await rm(join(f.home, "running"));
   await Bun.write(join(f.home, "rip-fail"), "1");
   expect((await f.runForget()).stderr).toContain("registry restored");
-  expect(await object(f.registry)).toEqual(f.original);
+  expect(await object(f.registry)).toStrictEqual(f.original);
   expect(await exists(f.target)).toBe(true);
 });
 

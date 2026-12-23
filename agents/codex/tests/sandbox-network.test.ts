@@ -52,7 +52,7 @@ describe("Codex settings convergence", () => {
         .filter((name) => body.includes(name))
         .map((name) => `${path}: ${name}`);
     });
-    expect(hits).toEqual([]);
+    expect(hits).toStrictEqual([]);
   });
 
   test("inserts missing model settings before tables and preserves other bytes", () => {
@@ -92,7 +92,7 @@ describe("Codex settings convergence", () => {
         mcpServers: {},
         managedMcpNames: [],
       }),
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   test("same-named model keys inside tables are not changed", () => {
@@ -116,8 +116,9 @@ describe("Codex settings convergence", () => {
         `model_context_window = 1000000\nmodel_auto_compact_token_limit = 500000\n[sandbox_workspace_write]\nnetwork_access = true\n[tui]\n${fullscreenTranscriptLine}\n${statusLineLine}\n`,
     );
     const live = await readLive(home);
-    expect(live).not.toBeInstanceOf(Error);
-    if (!(live instanceof Error)) expect(drift(declared, live)).toEqual([]);
+    expect(
+      live instanceof Error ? live.message : drift(declared, live),
+    ).toStrictEqual([]);
     expect(readFileSync(join(home, ".codex/config.toml"), "utf8")).toContain(
       "model_context_window",
     );
@@ -166,7 +167,8 @@ describe("Codex settings convergence", () => {
         expect(result).toContain(
           `${fullscreenTranscriptLine}\n${statusLineLine}`,
         );
-        if (body.includes(table)) expect(result).toContain(table);
+        const kept = body.includes(table) ? [table] : [];
+        expect(kept.filter((s) => result.includes(s))).toStrictEqual(kept);
         expect(edit(result, declared)).toBe(result);
       }
     },
@@ -193,7 +195,7 @@ describe("Codex settings convergence", () => {
       mcpServers: {},
       managedMcpNames: [],
     };
-    expect(drift(declared, live)).toEqual([
+    expect(drift(declared, live)).toStrictEqual([
       `tui.status_line=null, declared ${JSON.stringify(statusLine)}`,
       "tui.fullscreen_transcript=null, declared false",
     ]);
@@ -293,7 +295,7 @@ command = "user-server"
       },
       managedMcpNames: ["approved", "plain"],
     };
-    expect(drift(withExtras, live)).toEqual([
+    expect(drift(withExtras, live)).toStrictEqual([
       "mcp_servers.approved differs from .mcp.json",
     ]);
   });

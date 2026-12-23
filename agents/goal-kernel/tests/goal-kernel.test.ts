@@ -262,7 +262,7 @@ describe("hook enforcement and privacy", () => {
         "codex",
         hookPayload(await workspace(), "codex-neutral", event),
       );
-      expect(jsonValue(unconfigured.stdout)).toEqual({});
+      expect(jsonValue(unconfigured.stdout)).toStrictEqual({});
 
       const root = await workspace();
       await activateGoal(root, goal());
@@ -270,7 +270,7 @@ describe("hook enforcement and privacy", () => {
         "codex",
         hookPayload(root, "codex-neutral", event),
       );
-      expect(jsonValue(configured.stdout)).toEqual({});
+      expect(jsonValue(configured.stdout)).toStrictEqual({});
     },
   );
 
@@ -515,13 +515,12 @@ describe("decision lineage and postmortem reconstruction", () => {
     expect(reportResult.isOk()).toBe(true);
     const report = unwrap(reportResult);
     expect(report.goal.goal_id).toBe("harness-postmortem");
-    expect(report.decisions.map((decision) => decision.decision_id)).toEqual([
-      "D-001",
-      "D-002",
-    ]);
+    expect(
+      report.decisions.map((decision) => decision.decision_id),
+    ).toStrictEqual(["D-001", "D-002"]);
     expect(report.tools).toHaveLength(1);
     expect(report.tools[0]?.outcome).toBe("completed");
-    expect(report.tools[0]?.workspace_paths).toEqual(["README.md"]);
+    expect(report.tools[0]?.workspace_paths).toStrictEqual(["README.md"]);
     expect(report.transcript?.messages).toHaveLength(2);
     expect(report.transcript?.tool_calls).toHaveLength(1);
     expect(JSON.stringify(report.transcript)).toContain("[REDACTED]");
@@ -625,10 +624,9 @@ describe("decision lineage and postmortem reconstruction", () => {
       }),
     );
     expect(report.transcript?.format).toBe("codex-jsonl");
-    expect(report.transcript?.messages.map((message) => message.role)).toEqual([
-      "user",
-      "assistant",
-    ]);
+    expect(
+      report.transcript?.messages.map((message) => message.role),
+    ).toStrictEqual(["user", "assistant"]);
     expect(report.transcript?.tool_calls[0]?.input_sha256).toMatch(
       /^[a-f0-9]{64}$/u,
     );
@@ -673,7 +671,7 @@ describe("real protocol adapters", () => {
         encoding: "utf8",
       });
       expect(result.status).toBe(0);
-      expect(jsonValue(result.stdout)).toEqual({});
+      expect(jsonValue(result.stdout)).toStrictEqual({});
     },
   );
 
@@ -710,7 +708,7 @@ describe("real protocol adapters", () => {
       });
       expect(observe.status).toBe(0);
       expect(observe.stderr).toContain("event was not observed");
-      expect(jsonValue(observe.stdout)).toEqual({});
+      expect(jsonValue(observe.stdout)).toStrictEqual({});
 
       const available = await runProcess("/bin/sh", [runner, "--enforce"], {
         input: payload,
@@ -765,8 +763,8 @@ describe("Cleye command boundary", () => {
     const result = await runProcess(process.execPath, [cli, ...args]);
     return {
       code: result.status,
-      stdout: result.stdout ?? "",
-      stderr: result.stderr ?? "",
+      stdout: result.stdout,
+      stderr: result.stderr,
     };
   };
 

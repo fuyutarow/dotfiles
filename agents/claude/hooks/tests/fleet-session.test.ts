@@ -21,16 +21,16 @@ test("schema 1 round-trips both vendors and atomic replacement leaves no temp fi
   if (!parsed.success) return;
   const env = { XDG_RUNTIME_DIR: join(home, "runtime") };
   expect((await writeFleetSession(parsed.data, env)).ok).toBe(true);
-  expect(await readFleetSession("s1", env)).toEqual(parsed.data);
+  expect(await readFleetSession("s1", env)).toStrictEqual(parsed.data);
   const codex = {
     ...parsed.data,
     vendor: "codex",
   } satisfies typeof parsed.data;
   expect((await writeFleetSession(codex, env)).ok).toBe(true);
-  expect(await readFleetSession("s1", env)).toEqual(codex);
-  expect(await readdir(join(env.XDG_RUNTIME_DIR, "fleet/sessions"))).toEqual([
-    "s1.json",
-  ]);
+  expect(await readFleetSession("s1", env)).toStrictEqual(codex);
+  expect(
+    await readdir(join(env.XDG_RUNTIME_DIR, "fleet/sessions")),
+  ).toStrictEqual(["s1.json"]);
 });
 
 test("schema validates version, identity, numeric values, timestamps and extra fields", async () => {
@@ -68,9 +68,11 @@ test("explicit unavailable values and reset timestamps survive parsing", async (
       resets: "2026-10-20T01:00:00Z",
     },
   };
-  expect(parseFleetSession(JSON.stringify(value))).toEqual(value);
+  expect(parseFleetSession(JSON.stringify(value))).toStrictEqual(value);
   const unknownRate = { ...session, rate: na };
-  expect(parseFleetSession(JSON.stringify(unknownRate))).toEqual(unknownRate);
+  expect(parseFleetSession(JSON.stringify(unknownRate))).toStrictEqual(
+    unknownRate,
+  );
 });
 
 test("reader fails open for missing runtime, missing file and invalid identity", async () => {
@@ -97,7 +99,7 @@ test("writer creates the runtime directory and returns publication failures as v
   if (!parsed.success) return;
   const env = { XDG_RUNTIME_DIR: join(home, "new-runtime") };
   expect((await writeFleetSession(parsed.data, env)).ok).toBe(true);
-  expect(await readFleetSession("s1", env)).toEqual(parsed.data);
+  expect(await readFleetSession("s1", env)).toStrictEqual(parsed.data);
   expect(
     (await writeFleetSession(parsed.data, { XDG_RUNTIME_DIR: "" })).ok,
   ).toBe(false);

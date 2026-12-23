@@ -111,4 +111,4 @@ if (r.isErr()) {
       `Fix agents/hooks/enforce-model-floor.ts in dotfiles before retrying.`,
   );
 }
-process.exit(0);
+process.exitCode = 0;

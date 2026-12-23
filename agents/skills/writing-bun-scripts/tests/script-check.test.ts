@@ -548,8 +548,8 @@ describe("script-check floor — Cleye argv boundary (F5/F8, BG1)", () => {
     const parsed = typeFlag({}, parseCopy, {
       ignore: (type) => type === "unknown-flag" || type === "argument",
     });
-    expect(Object.keys(parsed.unknownFlags)).toEqual([]);
-    expect(downstreamArgv).toEqual([
+    expect(Object.keys(parsed.unknownFlags)).toStrictEqual([]);
+    expect(downstreamArgv).toStrictEqual([
       "--textlint-rule",
       "value",
       "--",

@@ -21,7 +21,7 @@ Receipt: tool check exits 2 on the positive case
 `;
 
 test("accepts a complete exact-recovery card", () => {
-  expect(checkCard(validCard).failures).toEqual([]);
+  expect(checkCard(validCard).failures).toStrictEqual([]);
 });
 
 test("rejects an exact recovery without tested preconditions", () => {

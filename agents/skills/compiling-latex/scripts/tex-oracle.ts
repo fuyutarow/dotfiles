@@ -150,6 +150,11 @@ async function bboxWords(pdf: string): Promise<Word[] | string> {
   );
 }
 
+const usageError = (message: string): number => {
+  writeError(`tex-oracle: ${message}`);
+  return 2;
+};
+
 async function boxes(a: string, b: string): Promise<number> {
   const [wa, wb] = await Promise.all([bboxWords(a), bboxWords(b)]);
   if (typeof wa === "string") return usageError(wa);
@@ -182,6 +187,13 @@ async function proseWords(pdf: string): Promise<string[]> {
   return t.match(/\b[A-Za-z]{3,}\b/gu) ?? [];
 }
 
+const countWords = (ws: string[]) =>
+  ws.reduce((m, w) => m.set(w, (m.get(w) ?? 0) + 1), new Map<string, number>());
+const subtractWords = (x: Map<string, number>, y: Map<string, number>) =>
+  [...x].flatMap(([w, n]) =>
+    n > (y.get(w) ?? 0) ? [`${w}×${n - (y.get(w) ?? 0)}`] : [],
+  );
+
 async function words(a: string, b: string): Promise<number> {
   const [wa, wb] = await Promise.all([proseWords(a), proseWords(b)]);
   const [ca, cb] = [countWords(wa), countWords(wb)];
@@ -192,13 +204,6 @@ async function words(a: string, b: string): Promise<number> {
   writeResult(`only in B: ${onlyB.join(" ") !== "" ? onlyB.join(" ") : "-"}`);
   return onlyA.length + onlyB.length !== 0 ? 1 : 0;
 }
-
-const countWords = (ws: string[]) =>
-  ws.reduce((m, w) => m.set(w, (m.get(w) ?? 0) + 1), new Map<string, number>());
-const subtractWords = (x: Map<string, number>, y: Map<string, number>) =>
-  [...x].flatMap(([w, n]) =>
-    n > (y.get(w) ?? 0) ? [`${w}×${n - (y.get(w) ?? 0)}`] : [],
-  );
 
 const blocks = async (f: string) => {
   const body = bodyOf(await Bun.file(f).text())
@@ -248,10 +253,6 @@ const contractError = (line: number, problem: string): ContractError => ({
   problem,
 });
 type TexFile = { path: string; lines: string[] };
-const usageError = (message: string): number => {
-  writeError(`tex-oracle: ${message}`);
-  return 2;
-};
 
 function forbiddenBlock(lines: string[]): ForbiddenBlock | ContractError {
   const opens = lines.flatMap((l, i) =>
@@ -356,7 +357,7 @@ function lintHits(file: TexFile, rules: Rule[]): string[] {
     rules.flatMap((r) =>
       [...line.matchAll(r.re)].map(
         (m) =>
-          `${shown}:${i + 1}:${(m.index ?? 0) + 1}: [${r.id}] \`${visible(m[0])}\` — ${r.reason}`,
+          `${shown}:${i + 1}:${m.index + 1}: [${r.id}] \`${visible(m[0])}\` — ${r.reason}`,
       ),
     ),
   );

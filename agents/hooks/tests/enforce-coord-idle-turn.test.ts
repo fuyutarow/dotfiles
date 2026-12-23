@@ -76,9 +76,8 @@ function run(
       CLAUDE_HOOK_QUIET: "1",
     },
   });
-  const count = existsSync(calls)
-    ? readFileSync(calls, "utf8").trim().split("\n").length
-    : 0;
+  const callText = existsSync(calls) ? readFileSync(calls, "utf8").trim() : "";
+  const count = callText === "" ? 0 : [...callText.matchAll(/\n/gu)].length + 1;
   expect(count).toBeLessThanOrEqual(1);
   return { ...child, count };
 }
@@ -171,7 +170,7 @@ test("registry wires the hook only to Claude Stop", async () => {
   const { loadRegistry, wire } =
     await import("@dotfiles/scripts/hook-registry.ts");
   const registry = await loadRegistry(join(REPO_ROOT, "agents/hooks"));
-  expect(registry.errors).toEqual([]);
+  expect(registry.errors).toStrictEqual([]);
   const claude = wire({}, registry.specs, "claude");
   const codex = wire({}, registry.specs, "codex");
   expect(commands({ Stop: claude["Stop"] ?? [] })).toContain(

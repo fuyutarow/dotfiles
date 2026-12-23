@@ -18,7 +18,7 @@ describe("math-delimiters", () => {
     "\\(m\\) は見た回数です。",
     "前置き \\(\\alpha=\\tfrac12\\) のとき",
   ])("backslash delimiters outside code are flagged: %#", (text) => {
-    expect(broken(text)).toEqual(["math-delimiters"]);
+    expect(broken(text)).toStrictEqual(["math-delimiters"]);
   });
 
   test.each([
@@ -33,7 +33,7 @@ describe("math-delimiters", () => {
     "正規表現 \\( だけを書いた行",
     "数式はありません。",
   ])("dollar math, code and plain prose pass: %#", (text) => {
-    expect(broken(text)).toEqual([]);
+    expect(broken(text)).toStrictEqual([]);
   });
 });
 
@@ -46,7 +46,7 @@ describe("circled-numbers", () => {
     "⓪ から ⓿",
     "㉑ と ㊿",
   ])("circled numbers outside code are flagged: %#", (text) => {
-    expect(broken(text)).toEqual(["circled-numbers"]);
+    expect(broken(text)).toStrictEqual(["circled-numbers"]);
   });
 
   test.each([
@@ -56,7 +56,7 @@ describe("circled-numbers", () => {
     "引用 `①` はコードです。",
     "```\n② を含む出力\n```",
   ])("parenthesized numbers, circle symbols and code pass: %#", (text) => {
-    expect(broken(text)).toEqual([]);
+    expect(broken(text)).toStrictEqual([]);
   });
 });
 
@@ -71,7 +71,7 @@ describe("unreviewed-numbers", () => {
   ])(
     "quantities or a decision request on unreviewed content are flagged: %#",
     (text) => {
-      expect(broken(text)).toEqual(["unreviewed-numbers"]);
+      expect(broken(text)).toStrictEqual(["unreviewed-numbers"]);
     },
   );
 
@@ -84,7 +84,7 @@ describe("unreviewed-numbers", () => {
   ])(
     "a status, a retraction, reviewed tables and other requests pass: %#",
     (text) => {
-      expect(broken(text)).toEqual([]);
+      expect(broken(text)).toStrictEqual([]);
     },
   );
 });
@@ -96,7 +96,7 @@ describe("checkReply", () => {
       language: "japanese",
     });
     expect(verdict.reason).toBeUndefined();
-    expect(verdict.broken).toEqual([]);
+    expect(verdict.broken).toStrictEqual([]);
     expect(verdict.audit["classifier_outcome"]).toBe("japanese-primary");
   });
 
@@ -105,7 +105,7 @@ describe("checkReply", () => {
       text: "① The gain is \\(\\ln 2\\) nats for one observation, as computed above.",
       language: "japanese",
     });
-    expect(verdict.broken).toEqual([
+    expect(verdict.broken).toStrictEqual([
       "language",
       "math-delimiters",
       "circled-numbers",
@@ -125,9 +125,9 @@ describe("checkReply", () => {
     CIRCLED_NUMBER_BLOCK_REASON,
     UNREVIEWED_NUMBERS_BLOCK_REASON,
   ])("a block reason quoted in a reply breaks no rule: %#", (reason) => {
-    expect(checkReply({ text: reason, language: "japanese" }).broken).toEqual(
-      [],
-    );
+    expect(
+      checkReply({ text: reason, language: "japanese" }).broken,
+    ).toStrictEqual([]);
   });
 
   test("with no required language, only the other rules run", () => {
@@ -135,7 +135,7 @@ describe("checkReply", () => {
       text: "The gain is \\(\\ln 2\\) nats.",
       language: undefined,
     });
-    expect(verdict.broken).toEqual(["math-delimiters"]);
-    expect(verdict.audit).toEqual({});
+    expect(verdict.broken).toStrictEqual(["math-delimiters"]);
+    expect(verdict.audit).toStrictEqual({});
   });
 });

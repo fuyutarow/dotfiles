@@ -152,4 +152,4 @@ if (r.isErr()) {
       `Fix ~/.claude/hooks/enforce-dispatch-contract.ts.`,
   );
 }
-process.exit(0);
+process.exitCode = 0;

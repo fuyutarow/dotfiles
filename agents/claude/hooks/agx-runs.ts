@@ -46,7 +46,7 @@ export async function agxRuns(sid: string, cwd: string): Promise<string> {
     const reader = stream.getReader();
     const chunks: Uint8Array[] = [];
     let size = 0;
-    while (true) {
+    for (;;) {
       const part = await reader.read();
       if (part.done) break;
       size += part.value.byteLength;

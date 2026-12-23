@@ -161,7 +161,7 @@ for (const path of files) {
   const [front, body] = await splitFrontmatter(text);
 
   // ---------------------------------------------------------------- T1 COVER
-  if (front === undefined || front === null) {
+  if (front === null) {
     say(
       "FAIL",
       path,
@@ -201,7 +201,7 @@ for (const path of files) {
   const authority =
     typeof front["authority"] === "string"
       ? front["authority"]
-      : (JSON.stringify(front["authority"]) ?? "");
+      : jsonOrEmpty(front["authority"]);
   if (
     authority !== "" &&
     !/^personal$/u.test(authority) &&
@@ -217,7 +217,7 @@ for (const path of files) {
   const release =
     typeof front["release"] === "string"
       ? front["release"]
-      : (JSON.stringify(front["release"]) ?? "");
+      : jsonOrEmpty(front["release"]);
   if (
     release !== "" &&
     !/^internal$/u.test(release) &&
@@ -284,4 +284,8 @@ for (const path of files) {
 }
 
 writeResult(`\nFAIL=${fails} WARN=${warns}`);
-process.exit(fails !== 0 ? 1 : 0);
+process.exitCode = fails !== 0 ? 1 : 0;
+
+function jsonOrEmpty(value: unknown): string {
+  return value === undefined ? "" : JSON.stringify(value);
+}

@@ -34,7 +34,7 @@ const HOOK = "enforce-dispatch-contract.ts";
 const decisionOf = (stdout: string) => {
   const text = stdout.trim();
   const parsed = text === "" ? undefined : parseJson(stdout);
-  if (text !== "") expect(parsed).not.toBeUndefined();
+  expect(parsed === undefined).toBe(text === "");
   const output =
     parsed === undefined ? undefined : at(parsed, "hookSpecificOutput");
   return {

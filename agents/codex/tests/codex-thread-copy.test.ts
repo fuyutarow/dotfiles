@@ -128,9 +128,9 @@ test("copies and prints the same id, and exits 1 with a reason when none matches
       error,
     ),
   ).toBe(0);
-  expect(copied).toEqual([currentId]);
-  expect(printed).toEqual([currentId]);
-  expect(errors).toEqual([]);
+  expect(copied).toStrictEqual([currentId]);
+  expect(printed).toStrictEqual([currentId]);
+  expect(errors).toStrictEqual([]);
 
   const noMatch = await copyThread(
     { sessionsDirectory: root, cwd: "/work/missing", anywhere: false },
@@ -139,8 +139,8 @@ test("copies and prints the same id, and exits 1 with a reason when none matches
     error,
   );
   expect(noMatch).toBe(1);
-  expect(errors).toEqual(["no Codex thread found for /work/missing"]);
-  expect(copied).toEqual([currentId]);
+  expect(errors).toStrictEqual(["no Codex thread found for /work/missing"]);
+  expect(copied).toStrictEqual([currentId]);
 });
 
 // The outcome of `run` with PATH narrowed to `dir`; a throw is returned, not rethrown.

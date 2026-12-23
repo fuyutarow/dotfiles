@@ -76,7 +76,7 @@ describe("WSL dual Codex runtime", () => {
       ],
       (value) => `WIN(${value})`,
     );
-    expect(translated).toEqual([
+    expect(translated).toStrictEqual([
       "exec",
       "--cd",
       "WIN(/work/tree)",
@@ -113,7 +113,7 @@ describe("WSL dual Codex runtime", () => {
     });
 
     expect(result.exitCode).toBe(0);
-    expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
+    expect(readFileSync(log, "utf8").trim().split("\n")).toStrictEqual([
       join(literalDotfiles, "agents/codex/codex-wsl.ts"),
       "resume",
     ]);
@@ -134,7 +134,7 @@ describe("WSL dual Codex runtime", () => {
         ],
         (value) => `WIN(${value})`,
       ),
-    ).toEqual([
+    ).toStrictEqual([
       "codex.exe",
       "exec",
       "--cd",
@@ -189,14 +189,16 @@ describe("WSL dual Codex runtime", () => {
         TERM: "xterm-256color",
         WSLENV: "HOME/u:PATH/l",
       }),
-    ).toEqual({
+    ).toStrictEqual({
       TERM: "xterm-256color",
       WSLENV: "HOME/u:PATH/l:TERM",
     });
-    expect(conptyEnvironment({ TERM: "dumb", WSLENV: "TERM/u" })).toEqual({
-      TERM: "xterm-256color",
-      WSLENV: "TERM/u",
-    });
+    expect(conptyEnvironment({ TERM: "dumb", WSLENV: "TERM/u" })).toStrictEqual(
+      {
+        TERM: "xterm-256color",
+        WSLENV: "TERM/u",
+      },
+    );
   });
 
   test("retires only the managed plain facade while keeping standalone releases", async () => {

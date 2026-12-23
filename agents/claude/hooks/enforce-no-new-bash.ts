@@ -70,8 +70,8 @@ function isShell(path: string, content: string): boolean {
 // Physical lines; a terminating newline does not open another line.
 function lineCount(content: string): number {
   if (content === "") return 0;
-  const n = content.split("\n").length;
-  return content.endsWith("\n") ? n - 1 : n;
+  const newlines = [...content.matchAll(/\n/gu)].length;
+  return content.endsWith("\n") ? newlines : newlines + 1;
 }
 
 // Replays Edit/MultiEdit on the current text. null = an edit would not apply, so the tool

@@ -31,4 +31,4 @@ if (result.isErr()) {
     decidePre("deny", decision.reason);
   }
 }
-process.exit(0);
+process.exitCode = 0;

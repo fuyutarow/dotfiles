@@ -1,0 +1,103 @@
+# Test suites.
+
+[test]
+alias = "t"
+description = "Test the repo: hooks, resource control, repo-retrieve, Bun script floor, skills, zsh terminal hygiene, and toolchain scope"
+depends = [
+  "test:hooks",
+  "test:resource-control",
+  "test:scripts",
+  "test:codex",
+  "test:skills",
+  "test:presets",
+  "test:android",
+  "test:zsh",
+  "test:mise-scope",
+  "test:topics",
+]
+
+# Tests that live beside their topic rather than under scripts/tests or tools/*/tests. None ran
+# under any task before 2026-11-20; lint:test-reach now fails a test file no task reaches.
+["test:topics"]
+hide = true
+description = "Tests beside their topic: obsidian, reason-network and agents/research-control"
+run = "bun test ./config/obsidian/*.test.ts ./agents/reason-network/*.test.ts agents/research-control/tests"
+
+["test:codex"]
+hide = true
+description = "Narrow Codex integration regression suite: runtime/config tests, provider installer selection, coredev selector, and Codex doctor checks. Pass Bun filters with `mise run test:codex -- --filter <text>`."
+run = "bun test agents/codex/tests scripts/tests/install-ai-clis.test.ts scripts/tests/doctor.test.ts tools/coredev/tests"
+
+["test:android"]
+hide = true
+description = "Offline safety checks for the Pixel LINE-only vibration policy parser"
+run = "bun test config/android/line-notifications.test.ts"
+
+["test:hooks"]
+hide = true
+description = "Claude Code, Codex, vendor-neutral, and Goal Kernel hook tests (bun test; synthetic payloads exercise real adapters) — includes the hooks.toml registry and wiring"
+run = "bun test tools/detect-japanese/tests agents/hooks agents/claude/hooks agents/codex/hooks agents/goal-kernel scripts/tests/hook-registry.test.ts"
+
+# Launcher, not a bare `bun test`: the receipt integration test must run INSIDE the runner's own
+# admission envelope, and deciding whether this machine can admit is control flow — which the
+# wiring-mise-tasks contract keeps out of TOML bodies. The why and the measurement live in the
+# script's header.
+["test:resource-control"]
+hide = true
+description = "Bounded resource admission and explicit Serena lifecycle tests (wrapped in the runner's own envelope where a user systemd can admit it)"
+run = "bun ~/dotfiles/scripts/test-resource-control.ts"
+
+["test:retrieval-control"]
+hide = true
+description = "repo-retrieve route and CLI contract tests (fake ccc/rg executables); also run by test:scripts via tools/*/tests"
+run = "bun test tools/repo-retrieve/tests"
+
+["test:skills"]
+hide = true
+description = "Run the tests shipped with all agent skills"
+run = "bun test agents/skills"
+
+["test:scripts"]
+hide = true
+description = "This repo's own script tests (scripts/tests) and every tools/*/tests suite, one bun test process per unit, run in parallel by scripts/test-units.ts. Select units with `mise run test:scripts -- tools/smart-copy scripts/tests/land`; --jobs N and --timeout S bound it."
+run = "bun scripts/test-units.ts"
+
+["test:presets"]
+hide = true
+description = "Prove shared preset fixture acceptance/rejection and strictness parity"
+run = "bun test standard-presets"
+
+# Explicit invocation admits the live audit; directory discovery stays repository-only.
+# Deliberately outside test/check/gate:land.
+["test:doctor"]
+hide = true
+description = "Doctor-only integration tests against deployed machine state"
+run = "bun test ./scripts/tests/doctor-live.ts"
+
+# The one non-Bun test suite, and deliberately so: it exercises zsh functions whose behaviour is
+# defined by tty-ness, a zle precmd hook and raw DEC escapes, via a real pty from `zsh/zpty`.
+# Bun has no pty, so a Bun test cannot reach those branches at all.
+["test:zsh"]
+hide = true
+description = "Terminal-state hygiene regression tests (real pty via zsh/zpty; the timeout IS an assertion — one guarded regression is a hang)"
+run = "bun scripts/test-zsh.ts"
+
+# INV-6: no global tool rows; config/mise/dotfiles.toml disables agx and dx to block stale repo pins.
+# See config/zsh/zshenv. zsh again,
+# and again deliberately: the unit under test is a startup file whose behaviour is a function of
+# shell mode (`-o interactive`) and inherited PATH, and its last case needs a real login tty.
+# The timeout is an assertion here too — that last case boots the user's whole login chain.
+["test:mise-scope"]
+hide = true
+description = "Toolchain-scope regression tests (INV-6): non-interactive shims only, zero global tool rows, agx and dx disabled in mise, no second login version manager"
+run = 'bun ~/dotfiles/scripts/test-mise-scope.ts'
+
+["test:fresh"]
+hide = true
+description = "Build a bare Ubuntu through scripts/bootstrap-linux.sh from this checkout (docker, podman or wslc). Many minutes; run when the init path changes. Not part of test."
+run = "bun scripts/fresh-machine/build.ts"
+
+["bench:definitions"]
+hide = true
+description = "Yardstick for `rr exists`: top-1/3/10 per language and absence on a case file kept OUTSIDE this public repo (it names private code). mise run bench:definitions -- --cases ~/.local/share/repo-retrieve/bench/<name>.json"
+run = "bun tools/repo-retrieve/src/bench-definitions.ts"

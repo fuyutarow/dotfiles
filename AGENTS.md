@@ -10,7 +10,7 @@ their executable details.
 
 - Keep one tool per topic directory under `config/`. Adding or removing a tool touches its
   directory and `scripts/config-registry.ts`; do not create cross-topic `common`/`mac`/`wsl` buckets.
-  The root directories are only `config/`, `agents/`, `tools/`, `scripts/`, `standard-presets/` and `archives/`.
+  The root directories are only `mise/`, `config/`, `agents/`, `tools/`, `scripts/`, `standard-presets/` and `archives/`.
   A genuinely OS-specific topic may own a directory. Cross-OS variants belong inside their
   topic as `*.mac`, `*.wsl`, `*.win`, `mac.zsh` or `wsl.zsh`.
 - Register every configuration surface in `scripts/config-registry.ts`, including source,
@@ -30,7 +30,9 @@ their executable details.
   `~/.gitconfig`, and `~/.config/jj/conf.d/dotfiles.toml` beside tool-owned jj `config.toml`.
   Human-driven sheldon and Karabiner edits to declarations remain intentional exceptions.
 - A value has one declaration: for example, `config/zsh/timezone` supplies shell and rendered
-  agent timezone settings. Repo tasks live only in `mise.toml`; do not add a justfile.
+  agent timezone settings. Repo tasks live only in `mise/tasks/<domain>.toml`; `mise.toml`
+  includes them and holds only tools and settings. Do not add a justfile. A task that a person does not type
+  (a part, a hook body, a one-time setup step) is `hide = true`; it still runs by name.
 - Tool parts may import only their own `tools/<name>/` directory and `tools/shared/`.
   For a tool release change, generate its changeset with
   `mise run changeset -- <tool> <patch|minor|major> "<entry>"`; do not hand-write a changeset
@@ -104,7 +106,7 @@ their executable details.
 
 ## Agent assets and dispatch
 
-- `mise.toml` declares deployment: `mise run agents:link` links commands and Codex guidance;
+- `mise/tasks/` declares deployment: `mise run agents:link` links commands and Codex guidance;
   `mise run skills:sync` installs skill copies into Claude and Codex skill homes. No skill
   directory is linked into a tool home. `agents/codex/AGENTS.md` owns personal Codex guidance.
 - Declare third-party skill source/name pairs in `agents/skills.thirdparty.toml`; install
@@ -151,6 +153,6 @@ their executable details.
   Git use, distinguish branch switching from file restoration.
 - Use the narrowest relevant declared verification and report the exact command/result.
   `mise run doctor` compares deployment with declarations; do not deploy or repair runtime
-  merely to inspect it. Consult `mise.toml` for applicable checks. Include
+  merely to inspect it. Consult `mise/tasks/` for applicable checks. Include
   `mise run gate:land` when preparing a change for landing, subject to the worker brief's
   permitted verification scope. Do not broaden a documentation-only task into runtime work.

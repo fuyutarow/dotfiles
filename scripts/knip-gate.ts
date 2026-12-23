@@ -1,4 +1,5 @@
 // Production roots are derived from the declarations that expose files to users.
+import { miseTaskFiles, miseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -155,12 +156,9 @@ export async function roots(root: string): Promise<string[]> {
   await add("agents/goal-kernel/cli.ts");
   // The research-control trace checker is invoked directly as documented in its README.
   await add("agents/research-control/cli.ts");
-  const mise = Bun.TOML.parse(await Bun.file(join(root, "mise.toml")).text());
-  const tasks = readSchema(
-    z.record(z.string(), z.object({ run: z.unknown().optional() }).loose()),
-    readSchema(z.object({ tasks: z.unknown() }), mise).tasks,
-  );
-  for (const task of Object.values(tasks)) {
+  const tasks = await miseTasks(root);
+  if (tasks.isErr()) return fatal(tasks.error.message);
+  for (const task of Object.values(tasks.value)) {
     const commands = [task.run]
       .flat()
       .flatMap((value) => (typeof value === "string" ? [value] : []));
@@ -339,6 +337,8 @@ async function main() {
   const toolsConfig = config.workspaces["tools/*"];
   if (rootConfig === undefined || toolsConfig === undefined)
     return fatal("missing workspace configuration");
+  const taskFiles = await miseTaskFiles(repoRoot);
+  if (taskFiles.isErr()) return fatal(taskFiles.error.message);
   config.ignoreBinaries = declaredBinaries(
     await Promise.all(
       ["Brewfile.core", "Brewfile.ondemand"].map((path) =>
@@ -348,7 +348,9 @@ async function main() {
     await Bun.file(
       join(repoRoot, "tools/tool-tiers/src/tool-commands.tsv"),
     ).text(),
-    await Bun.file(join(repoRoot, "mise.toml")).text(),
+    (
+      await Promise.all(taskFiles.value.map((path) => Bun.file(path).text()))
+    ).join("\n"),
     await Bun.file(join(repoRoot, "scripts/install-mcp.ts")).text(),
   );
   const manifest = readSchema(

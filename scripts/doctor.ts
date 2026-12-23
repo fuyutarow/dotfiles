@@ -1,4 +1,5 @@
 import { DoctorStatus } from "@dotfiles/shared/src/doctor-record.ts";
+import { miseTaskFiles } from "@dotfiles/shared/src/mise-tasks.ts";
 import { render, type Finding } from "@dotfiles/shared/src/finding.ts";
 import { loadToolDeclarations } from "@dotfiles/shared/src/tool-declaration.ts";
 // `mise run doctor` — does THIS machine realize what the dotfiles declare? READ-ONLY: every check
@@ -874,11 +875,15 @@ export async function checkSkillHelperPaths(ctx: Ctx): Promise<Finding> {
   const missing = (
     await Promise.all(
       repos.map(async (repo) => {
-        const misePath = join(repo, "mise.toml");
-        if (!(await fileExists(misePath))) return [];
+        if (!(await fileExists(join(repo, "mise.toml")))) return [];
+        const files = await miseTaskFiles(repo);
+        // An unreadable task file is that repository's own lint finding; mise.toml is still checked.
+        const sources = files
+          .unwrapOr([join(repo, "mise.toml")])
+          .map((path) => readFile(path, "utf8"));
         return missingSkillHelpers(
           repo,
-          await readFile(misePath, "utf8"),
+          (await Promise.all(sources)).join("\n"),
           ctx.home,
         );
       }),

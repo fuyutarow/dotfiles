@@ -1,0 +1,55 @@
+# macOS and the phone it manages.
+
+# Device policy tasks are intentionally outside the CI aggregate: a connected, authorized
+# Pixel is required. `android:line:check` is a live-device audit, not a source-code gate.
+["android:line"]
+hide = true
+description = "Reapply the safe ADB settings for LINE-only vibration after the dedicated Android Mode is configured"
+run = "bun config/android/line-notifications.ts --apply"
+
+["android:line:check"]
+hide = true
+description = "Audit the live Pixel LINE-only vibration and lock-screen privacy policy (read-only)"
+run = "bun config/android/line-notifications.ts"
+
+["mac:init"]
+description = "Initialize a Mac: Brewfile.core, then the declared deployment (coredev deploy local). On-demand formulas and casks come later through tool:get / install:tools."
+# No task list lives here. COREDEV_SELECTION (scripts/config-registry.ts) is the one list of
+# deploy steps; a copy kept here went stale once already (linux-init.ts, 2026-11-20). These
+# two steps only make `coredev` runnable: brew supplies bun, deps links the bin.
+run = [
+  { task = "core:install" },
+  { task = "deps" },
+  "coredev deploy local",
+  "echo '---'; echo 'Setup complete. Run: exec zsh'",
+]
+
+["mac:defaults"]
+hide = true
+description = "Apply declarative macOS system defaults (single source: config/macos/defaults.ts)"
+run = 'bun ~/dotfiles/config/macos/defaults.ts'
+
+["mac:obsidian"]
+hide = true
+description = "Bring every registered Obsidian vault in line with config/obsidian/: merge app.json keys, install + enable sha256-pinned plugins.json"
+run = 'bun ~/dotfiles/config/obsidian/apply.ts'
+
+["mac:obsidian:trust"]
+hide = true
+description = "Turn Obsidian's Restricted mode OFF for every registered vault so the plugins mac:obsidian installs load. RESTARTS Obsidian (it sets the switch through a one-shot DevTools port, then relaunches without it)"
+run = 'bun ~/dotfiles/config/obsidian/trust.ts'
+
+["mac:iterm2"]
+hide = true
+description = "Point iTerm2 at dotfiles/config/iterm2/ as its preferences folder (single source: config/iterm2/setup.sh)"
+run = 'bash ~/dotfiles/config/iterm2/setup.sh'
+
+["edge:policy"]
+hide = true
+description = "Deploy config/edge/policy.plist.mac as Microsoft Edge's managed policy (/Library/Managed Preferences, sudo): blocks the extension that hijacked the default search and pins the engine. --check compares only (no sudo). macOS only."
+run = 'bun ~/dotfiles/scripts/edge-policy.ts'
+
+["mac:rosetta"]
+hide = true
+description = "Install Rosetta 2 on Apple Silicon (idempotent no-op on Intel or if already installed)"
+run = 'bun ~/dotfiles/scripts/mac-rosetta.ts'

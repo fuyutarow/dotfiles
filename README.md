@@ -92,7 +92,8 @@ For large research-store objects, `git-lfs` is on-demand: check it with
 `mise run tool:which git-lfs`, then install it with `mise run tool:get git-lfs`. In the repo that
 needs LFS, run `git lfs install --local` so the setup stays repo-local.
 
-Bun tasks enforce the minimum in root `package.json` → `engines.bun` before running.
+`mise run` installs the Bun version `mise.toml` pins when it is missing, so a task always runs on it.
+Root `package.json` → `engines.bun` is the minimum for every other Bun that runs a hook or a bin.
 The owner chose the exact house pin `bun = "1.5.0"` on 2026-12-23 in `mise.toml`;
 `mise.lock` records the same version. Raise this pin deliberately: `mise-contract`
 requires consumers' `[tools].bun` to match it exactly. During migration, the previous
@@ -148,7 +149,8 @@ Topic-first: one configured tool owns one directory under `config/`; OS variance
 ├── Brewfile.core      # tools needed on every box
 ├── Brewfile.ondemand  # tools installed when first needed (OS guards stay here)
 ├── Brewfile           # union used for full Homebrew Bundle installs
-└── mise.toml    # the task runner (no justfile)
+├── mise/tasks/  # every task, one file per domain (no justfile)
+└── mise.toml    # pinned tools and settings; includes mise/tasks
 ```
 
 The A-class `agx` and `semlint` suites are Homebrew core tools installed from the shared public tap
@@ -251,7 +253,7 @@ The CLI and workspace contract are documented by the agx owner above.
   on a config file in no row. The deploy code reads the same tables.
 - **Symlinks** → the registry's `LINKS`, realized by `scripts/link-dots.ts` (OS-aware; a safe mode re-links on every `git pull` via `.githooks/post-merge`).
 - **Rendered `$HOME` files** → `scripts/render-home.ts` (called by link-dots; checked by `mise run doctor`). See invariant 8.
-- **Tools** → `Brewfile.core` and `Brewfile.ondemand` (`Brewfile` is their install union) · **Tasks** → `mise.toml` · **Agent + MCP config** → `agents/` and `.mcp.json`.
+- **Tools** → `Brewfile.core` and `Brewfile.ondemand` (`Brewfile` is their install union) · **Tasks** → `mise/tasks/` · **Agent + MCP config** → `agents/` and `.mcp.json`.
 
 ## Design — the invariants
 
@@ -427,13 +429,14 @@ herdr --remote <alias>
 
 ## Tasks
 
-All repo tasks are defined in `mise.toml` (single task runner — no justfile here):
+All repo tasks are defined in `mise/tasks/<domain>.toml` (single task runner — no justfile here):
 
 verify should include `mise run gate:land` for a change that will land in dotfiles.
 
 ```bash
 mise tasks            # list the tasks a person types; parts (fmt:ts, lint:*, test:*) are hidden but still run by name and as dependencies
 mise tasks --hidden   # list every task, parts included
+mise run fix          # bun lint --fix, then format
 mise run up           # update everything (topgrade)
 mise run link:dots    # (re)create symlinks   — scripts/link-dots.ts
 mise run tools:audit  # audit CLI toolbox     — scripts/check-tools.sh

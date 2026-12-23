@@ -1,6 +1,14 @@
+import { relative } from "node:path";
+import { miseTaskFiles } from "@dotfiles/shared/src/mise-tasks.ts";
+
 const root = import.meta.dir.replace(/\/scripts$/u, "");
+const taskFiles = await miseTaskFiles(root);
+if (taskFiles.isErr()) {
+  process.stderr.write(`FAIL ${taskFiles.error.message}\n`);
+  process.exit(1);
+}
 const files = [
-  "mise.toml",
+  ...taskFiles.value.map((path) => relative(root, path)),
   ...(await Array.fromAsync(
     new Bun.Glob("agents/skills/**/templates/**/*.mise.toml").scan({
       cwd: root,

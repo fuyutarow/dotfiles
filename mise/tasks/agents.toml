@@ -1,0 +1,70 @@
+# Agent CLIs, skills and their configuration.
+
+["reason-network:install"]
+hide = true
+description = "Bootstrap Reason Network when absent; preserve existing installs and upstream updates"
+run = "bun agents/reason-network/install.ts install"
+
+["reason-network:check"]
+hide = true
+description = "Check that Reason Network on PATH runs"
+run = "bun agents/reason-network/install.ts check"
+
+# FLAGGED 2026-09-09, not yet acted on: unlike check:tools (renamed to tools:audit, above),
+# this one genuinely exits nonzero on failure (verified: currently FAILs for real — a retired
+# model entry mismarked 'deprecated' — checked_out=1) and reads as a lint-tier floor by its own
+# description ("SSOT floor"), yet it is in neither `lint.depends` nor `check.depends`. Left as
+# `check:` for now pending a decision: rename to `lint:models` + wire into `lint`, or keep it a
+# standalone tool a human runs on purpose. Do not "fix" by silently wiring it in — the pass/fail
+# flip is a real CI-behavior change, not a naming one.
+["models:audit"]
+description = "Model-release SSOT floor (agents/models/releases.toml): staleness, retirements, dead refs"
+run = 'bun ~/dotfiles/agents/models/check-releases.ts'
+
+["cc:install-mcp"]
+hide = true
+description = "Apply .mcp.json (single declarative source) to Claude Code (user scope) AND Codex. Idempotent. mac & WSL."
+run = 'bun ~/dotfiles/scripts/install-mcp.ts && bun ~/dotfiles/agents/codex/codex-config.ts'
+
+["agents:link"]
+hide = true
+description = "Link agent commands and Codex guidance into AI tool config directories"
+run = "bun scripts/link-agent-assets.ts"
+
+# Third-party skills are declared only in agents/skills.thirdparty.toml. The pinned skills CLI
+# writes into tool-owned global directories; scripts pass -g plus explicit --skill values and
+# remove new unrequested lock entries (including find-skills). skills:sync installs in-house
+# skills into both Claude Code and Codex with copied skill directories; sync then removes only
+# obsolete in-house names and reconciles declared third-party skills.
+["skills:migrate"]
+hide = true
+description = "Copy global skill links that point into repositories into real tool-owned paths; preserves current Codex/Claude skills"
+run = "bun scripts/skills-migrate.ts"
+
+["skills:add"]
+description = "Install and declare third-party skills globally. Usage: mise run skills:add -- <owner/repo> --skill <name> [--skill <name>…] [--dry-run]"
+run = "bun scripts/vendor-skill.ts"
+
+["skills:sync"]
+description = "Install bare-name in-house skill copies into ~/.claude/skills and ~/.agents/skills, then reconcile declared third-party skills"
+run = "bun scripts/skills-sync.ts"
+
+["codex:remote-control"]
+hide = true
+description = "Converge the Codex app-server daemon's remote control (how the ChatGPT mobile app reaches this machine) to agents/codex/app-server.toml. Idempotent; on drift it persists the setting and restarts a running daemon. `mise run doctor` (codex-remote) reports the drift."
+run = "bun agents/codex/codex-remote-control.ts"
+
+["codex:config"]
+hide = true
+description = "Converge declared Codex model limits, workspace-write network settings, and .mcp.json MCP entries into ~/.codex/config.toml."
+run = "bun agents/codex/codex-config.ts"
+
+["codex:runtime"]
+hide = true
+description = "Deploy the WSL dual-Codex integration: Homebrew plain codex plus explicit Windows codex.exe."
+run = "bun agents/codex/codex-runtime.ts deploy"
+
+["codex:runtime:check"]
+hide = true
+description = "Verify the actual WSL Homebrew codex and explicit Windows codex.exe mapping without writing."
+run = "bun agents/codex/codex-runtime.ts --check"

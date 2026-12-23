@@ -33,6 +33,19 @@ describe("enforce-gated-commit", () => {
     expect(bareCommitVerb("mise run commit -- -m x")).toBeUndefined();
     expect(bareCommitVerb("jj bookmark set main -r @-")).toBeUndefined();
   });
+  test("a commit task in an included task file gates the repo too", () => {
+    const root = repo(false);
+    mkdirSync(join(root, "mise/tasks"), { recursive: true });
+    writeFileSync(
+      join(root, "mise.toml"),
+      '[task_config]\nincludes = ["mise/tasks"]\n',
+    );
+    writeFileSync(
+      join(root, "mise/tasks/jj.toml"),
+      '[commit]\nrun = "bun x.ts"\n',
+    );
+    expect(bash("jj commit -m x", root)?.permissionDecision).toBe("deny");
+  });
   test("bare jj commit is denied inside a gated repo, also from a subdirectory", () => {
     const root = repo(true);
     expect(bash("jj commit -m x", root)?.permissionDecision).toBe("deny");

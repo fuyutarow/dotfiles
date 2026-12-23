@@ -1,0 +1,57 @@
+# The gates that decide a commit, a land and a CI run, and what they share.
+
+# Type-check (tsconfig.json). Bun transpiles and never type-checks, so this task is the ONLY
+# place the strict flags bite. Same command and name as Coral-dpp's task. In `lint`'s depends
+# since 2026-09-12, the day the flags landed: the 203-error backlog they exposed was paid down
+# the same day (10 file units, each fix adversarially reviewed) rather than parked as a warning
+# — the flags were never lowered, and must not be.
+[typecheck]
+hide = true
+alias = "tc"
+description = "Type-check the repo's own TS with bun check (tsconfig.json: Coral-dpp-strict incl. noUncheckedIndexedAccess / exactOptionalPropertyTypes)"
+run = "bun check"
+
+# CI aggregate (wiring-mise-tasks contract). lint:prose is deliberately excluded, same as
+# lint.depends: dotfiles has no reports/memos to scan (they live in research repos).
+[check]
+alias = "c"
+description = "全gate集約 (CI): fmt:check + lint + test"
+depends = ["fmt:check", "lint", "test"]
+
+# Single whole-tree, non-mutating check list used by tickets and hook:pre-commit.
+["gate:land"]
+hide = true
+description = "Whole-tree land gate: non-mutating formatting checks + lint"
+depends = ["fmt:check", "lint", "lint:changesets", "lint:no-project-names"]
+
+["gate:changed"]
+description = "Check changed files against trunk: TS format, type-aware lint, and project types (about 10 s; an empty change set passes)"
+run = "bun scripts/gate-changed.ts"
+
+# ── git hooks ────────────────────────────────────────────────────────────────────────────────
+# 規律: .githooks/<event> は `mise run --jobs 1 hook:<event>` を呼ぶだけの薄い殻。git の各 hook で
+# 何が走るかは、この mise.toml だけ見れば分かる(一元管理)。
+# gate の hook(pre-commit / pre-push)の task は depends のみ・契約 verb のみで、run 本体を持たない —
+# 本体は verb から乖離する(2026-09-22: 旧 hook:pre-commit は run に独自 script を持ち、整形だけで
+# lint せず、1 日で lint 違反 5 件が入った。整形後の whole-file `git add` は部分 stage の hunk も
+# 巻き込んでいた)。event の hook(post-commit / post-merge)は対応する verb が無いので run を持つ。
+["hook:pre-commit"]
+hide = true
+description = "Commit gate: staged snapshot formatting plus the shared gate:land check list."
+depends = ["fmt:staged", "gate:land"]
+
+# 配線は tracked な core.hooksPath = .githooks(`git config core.hooksPath .githooks`)。
+["hook:post-commit"]
+hide = true
+description = "git post-commit body: warm the cocoindex index incrementally (`ccc index`) so search never pays the update latency. No-op when ccc is absent, when the repo has no .cocoindex_code/, or when the daemon is already [indexing]. Called detached by .githooks/post-commit."
+run = 'bun ~/dotfiles/scripts/hook-post-commit.ts'
+
+["hook:post-merge"]
+hide = true
+description = "After pull/merge: restore dependencies, relink dotfiles, converge Codex config and relink skills. Each step reports elapsed time and fails on a named timeout; total step budget 50 s. Called by .githooks/post-merge."
+# deps first: a pulled commit that adds a dependency (cli-progress for reclaim:purge, 2026-10-06)
+# otherwise fails at import on every box that only pulled. An unchanged lockfile is a no-op.
+run = '''
+exec "$(mise which bun)" scripts/post-merge.ts
+'''
+

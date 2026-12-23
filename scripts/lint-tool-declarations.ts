@@ -18,6 +18,7 @@
 //   undeclared  a *.zsh file or a src/doctor-*.ts under the tool that its declaration does not name
 // Ratchet: scripts/lint/tool-declarations-baseline.txt lists the tools without tool.toml; a tool outside
 // the list without a declaration, or a listed tool that declares (or is gone), fails.
+import { miseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { consola } from "consola";
@@ -228,7 +229,7 @@ async function checkTool(
       say(`probe "${name}" file ${file} does not exist`);
     const run = context.mise[probe.task]?.run;
     if (context.mise[probe.task] === undefined)
-      say(`probe "${name}" task "${probe.task}" is not in mise.toml`);
+      say(`probe "${name}" task "${probe.task}" is not a mise task`);
     else if (
       typeof run !== "string" ||
       !run.includes(`tool-probe.ts ${d.name} ${name}`)
@@ -299,18 +300,9 @@ export async function toolDeclarationProblems(
     ({ dir, problem }) => `tools/${dir}/tool.toml: ${problem}`,
   );
 
-  const miseText = await text(root, "mise.toml");
-  const mise = ((): Record<string, { run?: unknown }> => {
-    if (miseText === undefined) return {};
-    const parsed = z
-      .looseObject({
-        tasks: z
-          .record(z.string(), z.looseObject({ run: z.unknown().optional() }))
-          .default({}),
-      })
-      .safeParse(Bun.TOML.parse(miseText));
-    return parsed.success ? parsed.data.tasks : {};
-  })();
+  const tasks = await miseTasks(root);
+  if (tasks.isErr()) problems.push(tasks.error.message);
+  const mise = tasks.unwrapOr({});
   const context = {
     rootBins: await binsOf(root, "package.json"),
     readme: (await text(root, "README.md")) ?? "",

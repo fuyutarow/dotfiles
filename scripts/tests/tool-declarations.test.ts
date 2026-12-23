@@ -194,7 +194,7 @@ describe("every hand-written list is compared with the declaration", () => {
 
   test("a probe task absent from mise.toml, or running something else", async () => {
     expect(await problems({ "mise.toml": "" })).toContain(
-      'task "doctor:demo" is not in mise.toml',
+      'task "doctor:demo" is not a mise task',
     );
     expect(
       await problems({

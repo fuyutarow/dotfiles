@@ -49,28 +49,6 @@ test("minimum has one declaration per manifest and mise satisfies it", async () 
   expect(Bun.semver.satisfies(pin, manifest.data.engines.bun)).toBe(true);
 });
 
-test("every Bun task has the runtime prerequisite; doctor owns its own diagnosis", async () => {
-  const TaskConfig = z.object({
-    tasks: z.record(
-      z.string(),
-      z.object({
-        run: z.unknown().optional(),
-        depends: z.array(z.string()).optional(),
-      }),
-    ),
-  });
-  const parsed = TaskConfig.safeParse(
-    Bun.TOML.parse(await Bun.file(join(root, "mise.toml")).text()),
-  );
-  expect(parsed.success).toBe(true);
-  if (!parsed.success) return;
-  for (const [name, task] of Object.entries(parsed.data.tasks)) {
-    if (name === "doctor" || name === "bun:check") continue;
-    if (/\bbun(?:x)?\b/u.test(JSON.stringify(task.run) ?? ""))
-      expect(task.depends, name).toContain("bun:check");
-  }
-});
-
 test("runtime gate names the executable and fix and reads the manifest minimum", async () => {
   const ctx: Ctx = {
     home: scratch,

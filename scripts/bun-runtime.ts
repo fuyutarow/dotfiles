@@ -38,18 +38,3 @@ export async function checkBunRuntime(ctx: { dotfiles: string }) {
     fix: "mise install bun; brew upgrade bun",
   };
 }
-
-if (import.meta.main) {
-  const finding = await checkBunRuntime({
-    dotfiles: process.env["DOTFILES"] ?? join(import.meta.dir, ".."),
-  });
-  process.stdout.write(
-    `${finding.verdict}  ${finding.name}  ${finding.detail}\n`,
-  );
-  if (finding.fix !== undefined)
-    process.stdout.write(`                   fix: ${finding.fix}\n`);
-  process.stdout.write(
-    `RESULT: ${finding.verdict} · FAIL ${finding.verdict === "FAIL" ? 1 : 0} · WARN 0 · PASS ${finding.verdict === "PASS" ? 1 : 0} · SKIP 0\n`,
-  );
-  process.exitCode = finding.verdict === "FAIL" ? 1 : 0;
-}

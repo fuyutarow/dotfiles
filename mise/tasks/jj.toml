@@ -1,0 +1,38 @@
+# Recording and publishing work.
+
+[accept]
+description = "READ-ONLY acceptance view for the latest selected agx worker run; does not judge or land. Usage: mise run accept -- <ticket|run-id>"
+run = "bun scripts/agx-accept.ts"
+
+[changeset]
+description = "Generate a validated tool changeset"
+raw_args = true
+run = "bun scripts/changeset.ts"
+
+# jj migration (2026-10-01, same shape as example-research): agents never run git here — the project
+# .claude/settings.json denies it — and jj runs no Git hooks. The commit and pull entrypoints
+# preserve the pre-commit and post-merge hooks; push provides the guarded alpha bookmark push.
+[commit]
+description = "jj gated commit: snapshot, run hook:pre-commit with PRECOMMIT_VCS/PATHS_FILE/REV/BASE, commit exactly the named paths, move alpha to @-, optionally --push. mise run commit -- -m '<msg>' [--push] -- <path>..."
+run = "bun agents/skills/wiring-mise-tasks/scripts/jj-commit.ts"
+
+[land]
+description = "Preflight, commit and push an accepted workspace, record its landed disposition and remove it; deployment is a separate mise run deploy task"
+run = "bun scripts/land.ts"
+
+[pull]
+description = "jj pull: fetch origin, rebase the working-copy branch onto trunk() (= alpha@origin, config/jj/config.toml), then run hook:post-merge (relink dotfiles + skills) — what .githooks/post-merge did for git pull."
+run = '''
+set -e
+jj git fetch --remote origin
+jj rebase -b @ -d 'trunk()'
+mise run hook:post-merge
+'''
+
+[push]
+description = "jj push: show alpha@origin..alpha, refuse divergence or conflicts, and push alpha to origin. Use --dry-run to print the list only."
+run = "bun agents/skills/wiring-mise-tasks/scripts/jj-push.ts"
+
+[gc]
+description = "Clean up jj objects and operations by running only jj util gc; by default, remove items older than two weeks."
+run = "jj util gc"

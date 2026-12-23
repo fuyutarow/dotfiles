@@ -1,0 +1,66 @@
+# Formatting: fmt writes, fmt:check verifies, fix applies safe lint fixes first.
+
+# ── Format / Lint ────────────────────────────────────────────────────────────
+# fmt (alias f) + lint aggregate over per-language sub-tasks (<domain>:<action>),
+# mirroring example-repo. Markdown = rumdl (.rumdl.toml). Shell = shfmt + shellcheck for
+# bash. TypeScript = Bun's built-ins, pinned with Bun itself: `bun fmt` for FORMAT (reads .oxfmtrc.json)
+# + `bun lint` for LINT (reads .oxlintrc.json, plus bunfig.toml [lint], see lint:ts) + `bun check` for
+# TYPES (tsconfig.json, see typecheck). They replaced oxfmt and oxlint on 2026-12-23: zero format
+# diff on 868 files, and type-aware lint fell from 13.3 s to 3.8 s. The oxlint/oxfmt packages stay
+# in package.json only for standard-presets, whose consumers still run them. zsh is syntax-gated with `zsh -n`
+# ONLY: shfmt's zsh dialect (v3.13+) is real but incomplete, and these zsh files are
+# boot-critical config (break = no interactive shell), so we do NOT auto-format them.
+# Bash file discovery is centralised via `shfmt -f <dirs>` (extension+shebang
+# detection); TS discovery is bun fmt's own glob walk, `'**/*.ts'` (node_modules, archives and the
+# vendored agents/hooks/vendor bundle are ignored in .oxfmtrc.json). agents/skills/** WAS excluded
+# "for vendored skill templates"; measured 2026-10-06 there is no TS template in any skill — the
+# exclusion only left the skills' own scripts and tests unformatted (and a stray prettier run in them
+# unrecoverable), so it was removed. JSON/TOML are deliberately NOT auto-formatted: the JSON population
+# is dominated by karabiner's vendored/auto-backup files and boot-critical config — hence
+# the explicit *.ts glob rather than a bare `bun fmt`. `-ln bash` pins shfmt's dialect
+# deterministically (and makes shfmt ignore any stray .editorconfig).
+
+[fmt]
+alias = "f"
+description = "Format the repo in place: Markdown (rumdl) + bash (shfmt) + TypeScript (bun fmt). alias: f"
+depends = ["fmt:md", "fmt:sh", "fmt:ts"]
+
+["fmt:md"]
+hide = true
+description = "Format Markdown with rumdl (config = .rumdl.toml: structural gate, authored docs only, agents/skills/** excluded)"
+run = "rumdl fmt"
+
+["fmt:sh"]
+hide = true
+description = "Format bash scripts in place with shfmt (2-space, -ci -sr -bn -s; bash dialect)"
+run = "bun scripts/fmt-sh.ts"
+
+["fmt:sh:check"]
+hide = true
+description = "Check bash formatting without writing (CI gate; prints diff + non-zero on drift)"
+run = "bun scripts/fmt-sh-check.ts"
+
+["fmt:ts"]
+hide = true
+description = "Format TypeScript in place with bun fmt (.oxfmtrc.json)"
+run = "bun fmt '**/*.ts'"
+
+["fmt:ts:check"]
+hide = true
+description = "Check TS formatting without writing (CI gate; lists drifted files + non-zero on drift)"
+run = "bun fmt --check '**/*.ts'"
+
+# Umbrella format-check for the auto-formatted languages (Markdown check = lint:md via
+# rumdl, kept there since rumdl check is a structural lint not a format-verify).
+["fmt:staged"]
+hide = true
+description = "Verify selected jj snapshot formatting; Git migration fallback formats staged files and refuses partial hunks (wiring-mise-tasks fmt:staged)"
+run = "bun agents/skills/wiring-mise-tasks/scripts/fmt-staged.ts --tool 'ts=bun fmt' --tool 'sh=shfmt -w -ln bash -i 2 -ci -sr -bn -s' --tool 'md=rumdl fmt' --exclude 'agents/skills/**/*.ts' --exclude 'archives/**'"
+
+["fmt:check"]
+description = "整形チェック (CI用・非破壊): bash (shfmt) + TypeScript (bun fmt)"
+depends = ["fmt:sh:check", "fmt:ts:check"]
+
+[fix]
+description = "Apply bun lint's safe fixes to the repo's TS, then format it; findings without a safe fix are printed and fail"
+run = ["bun lint --type-aware --fix", "bun fmt '**/*.ts'"]

@@ -80,6 +80,36 @@ type MiseRun = {
   readonly serial: boolean;
 };
 
+/** The files under [task_config] includes, with their `[x]` task headers written as `[tasks.x]`. */
+async function includedTasks(root: string, mise: string): Promise<string[]> {
+  const list = /^\s*includes\s*=\s*\[([^\]]*)\]/mu.exec(mise)?.[1] ?? "";
+  const includes = Array.from(list.matchAll(/["']([^"']+)["']/gu)).map(
+    (m) => m[1] ?? "",
+  );
+  const files = await Promise.all(
+    includes.map(async (include) =>
+      include.endsWith(".toml")
+        ? [join(root, include)]
+        : Array.fromAsync(
+            new Bun.Glob("**/*.toml").scan({
+              cwd: join(root, include),
+              absolute: true,
+            }),
+          ),
+    ),
+  );
+  return Promise.all(
+    files
+      .flat()
+      .map(async (path) =>
+        (await readFile(path, "utf8")).replaceAll(
+          /^\[(?=(?:"[^"]+"|[\w:.-]+)\]\s*$)/gmu,
+          "[tasks.",
+        ),
+      ),
+  );
+}
+
 /**
  * Top-level `[tasks.x]` / `[tasks."x:y"]` headers, with their RUN bodies isolated.
  *
@@ -473,7 +503,10 @@ async function main(): Promise<void> {
 
   const mise = await readIf(join(root, "mise.toml"));
   if (mise !== undefined) parseWaivers(mise);
-  const tasks = mise === undefined ? new Map<string, Task>() : miseTasks(mise);
+  const tasks =
+    mise === undefined
+      ? new Map<string, Task>()
+      : miseTasks([mise, ...(await includedTasks(root, mise))].join("\n"));
   const settingsRaw = await readIf(join(root, ".claude/settings.json"));
 
   // ORDER-1 — pins before task bodies that run a toolchain.

@@ -20,6 +20,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { miseTasks, type MiseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { dirname, join } from "node:path";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
@@ -239,58 +240,6 @@ const sshV = Bun.spawnSync(["ssh", "-V"], { stderr: "pipe" }).stderr.toString();
 const OLD_SSH = !sshSupportsAttachMatch(sshV);
 
 const REPO = join(import.meta.dir, "..", "..");
-test("bun:check runs without installed packages", () => {
-  const fixture = mkdtempSync(join(tmpdir(), "doctor-bootstrap-"));
-  using _cleanup = {
-    [Symbol.dispose]: () => {
-      rmSync(fixture, { recursive: true, force: true });
-    },
-  };
-  mkdirSync(join(fixture, "scripts"));
-  cpSync(
-    join(REPO, "scripts/bun-runtime.ts"),
-    join(fixture, "scripts/bun-runtime.ts"),
-  );
-  mkdirSync(join(fixture, "tools/shared/src"), { recursive: true });
-  mkdirSync(join(fixture, "agents/hooks/vendor"), { recursive: true });
-  cpSync(
-    join(REPO, "tools/shared/src/zod.ts"),
-    join(fixture, "tools/shared/src/zod.ts"),
-  );
-  cpSync(
-    join(REPO, "agents/hooks/vendor/deps.js"),
-    join(fixture, "agents/hooks/vendor/deps.js"),
-  );
-  cpSync(join(REPO, "package.json"), join(fixture, "package.json"));
-  // `@dotfiles/<name>/…` resolves through the root tsconfig `paths`, with no node_modules.
-  mkdirSync(join(fixture, "standard-presets/typescript"), { recursive: true });
-  for (const path of [
-    "tsconfig.json",
-    "standard-presets/typescript/tsconfig.json",
-  ])
-    cpSync(join(REPO, path), join(fixture, path));
-  const config = z
-    .object({ tasks: z.object({ "bun:check": z.object({ run: z.string() }) }) })
-    .safeParse(Bun.TOML.parse(readFileSync(join(REPO, "mise.toml"), "utf8")));
-  expect(config.success).toBe(true);
-  if (!config.success) return;
-  const command = config.data.tasks["bun:check"].run;
-  const env: Record<string, string | undefined> = {
-    ...process.env,
-    HOME: fixture,
-    DOTFILES: fixture,
-  };
-  delete env["NODE_PATH"];
-  const result = Bun.spawnSync(["sh", "-c", command], {
-    cwd: fixture,
-    env,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  expect(result.stderr.toString()).toBe("");
-  expect(result.exitCode).toBe(0);
-  expect(result.stdout.toString()).toContain("PASS  bun-runtime");
-});
 const SCRIPT = join(REPO, "scripts", "doctor.ts");
 const BUN_EXEC = join(REPO, "scripts", "bun-exec.sh");
 const RENDER_HOME = join(REPO, "scripts", "render-home.ts");
@@ -1298,13 +1247,12 @@ describe("doctor", () => {
     expect(finding.lines).toContain("FAIL native assets missing fixture");
     expect(finding.fix).toBe("mise run codex:runtime");
   });
-  test("post-merge runs codex:config after relinking dotfiles", () => {
-    const mise = readFileSync(join(REPO, "mise.toml"), "utf8");
-    const hook =
-      mise.match(
-        /\[tasks\."hook:post-merge"\]([\s\S]*?)(?=\n\[tasks\.|$)/u,
-      )?.[1] ?? "";
-    expect(hook).toContain('exec "$(mise which bun)" scripts/post-merge.ts');
+  test("post-merge runs codex:config after relinking dotfiles", async () => {
+    const none: MiseTasks = {};
+    const tasks = (await miseTasks(REPO)).unwrapOr(none);
+    expect(String(tasks["hook:post-merge"]?.run)).toContain(
+      'exec "$(mise which bun)" scripts/post-merge.ts',
+    );
     const dots = STEPS.findIndex((step) => step.name === "link:dots");
     const codex = STEPS.findIndex((step) => step.name === "codex:config");
     expect(dots).toBeGreaterThanOrEqual(0);

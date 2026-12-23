@@ -1,0 +1,113 @@
+# First install and upgrades of tools.
+
+[up]
+alias = "u"
+description = "Update system packages"
+# scripts/up.ts: never a silent success, and never a sudo attempt where we have no sudo.
+run = "bun ~/dotfiles/scripts/up.ts"
+
+# ── shell ────────────────────────────────────────────────────────────────────
+# The zsh alias in config/zsh/aliases.zsh is the primary `relogin`; this is its mise-side entrypoint.
+# It looks like a second home for the same three tokens, but it is a DIFFERENT entrypoint to the
+# same act, and it exists because the alias cannot cover its own failure case: an alias is baked
+# into a shell at startup, while mise.toml is re-read from disk on every `mise run`. So the one
+# situation that most calls for a relogin — this shell predates the config it should be running —
+# is exactly the situation where the alias may not be defined yet. Observed 2026-08-23 on WSL:
+# `relogin` → "command not found" in a shell older than the commit that added the alias.
+#
+# NOT equivalent to the alias, and the difference is not visible at runtime. `mise run` is a
+# child; a child cannot replace its parent. The alias `exec`s, so your shell IS the new one;
+# this opens a NESTED login shell and `exit` drops you back into the old, stale one. SHLVL does
+# not give it away either — measured 2026-08-23, both paths leave SHLVL unchanged (zsh's exec
+# fixup on one side, mise not being a shell on the other). Alias for daily use; this for rescue.
+#
+# Everything else about the resulting shell IS identical to the alias's — measured in a real pty
+# on the same cwd: same first PATH entry, same 21 PATH entries, same MISE_SHELL/__MISE_DIFF.
+# `mise run` leaks no extra activation state into the login shell.
+#
+# dir is load-bearing: a task's dir DEFAULTS to {{config_root}}, so without this line a relogin
+# from ~/dotfiles/zsh would silently land you in ~/dotfiles (measured). raw declares that this
+# task owns the terminal; a lone foreground task happens to inherit stdio without it, but that is
+# incidental, not contract — and it would stop being true the moment this task gained a sibling.
+[relogin]
+alias = "rl"
+description = "Open a fresh login zsh (mise-side entrypoint for the `relogin`/`rl` alias; use when the alias itself is stale or missing). NESTS rather than replaces — `exit` returns to the old shell."
+dir = "{{cwd}}"
+raw = true
+quiet = true
+run = 'exec zsh -l'
+
+["install:tools"]
+description = "Install core and on-demand Homebrew formulas and casks (Brewfile is their union)"
+run = 'brew bundle --file=~/dotfiles/Brewfile && mise run tools:audit'
+
+["tool:which"]
+description = "Show whether a command is declared core, on-demand, or undeclared, and its formula when applicable"
+raw = true
+run = 'bun "${MISE_PROJECT_ROOT}/tools/tool-tiers/src/tool.ts" which'
+
+["tool:get"]
+description = "Install one declared missing formula on first need; refuses undeclared commands and does not install casks"
+raw = true
+run = 'bun "${MISE_PROJECT_ROOT}/tools/tool-tiers/src/tool.ts" get'
+
+["core:install"]
+hide = true
+description = "Install only the core developer utilities declared by Brewfile.core; on-demand formulas and casks remain outside this selector."
+run = 'brew bundle --file="${MISE_PROJECT_ROOT}/Brewfile.core"'
+
+["core:doctor"]
+hide = true
+description = "Read-only core selection verification: core Brewfile commands, dependencies, bins, skills, MCP/Codex configuration, and the declared runtime; excludes on-demand tools and unrelated OS services."
+run = "DOCTOR_ONLY=brew,core-tools,deps,bins,skills,mcp,codex-config,codex-runtime bun scripts/doctor.ts"
+
+# `bun link` after the install: package.json's `bin` entries (agent-resource-run, disk-reclaim,
+# storage-headroom, statusline, serena-foreground, repo-retrieve) are this repo's PATH commands,
+# and `bun link` is what turns a `bin` entry into a symlink in bun's global bin dir (~/.bun/bin,
+# on every shell's PATH via
+# config/zsh/zshenv). Before 2026-09-13 link-dots.sh hand-symlinked the .ts files into ~/.local/bin —
+# a re-implementation of exactly this mechanism, minus the declaration that made their shebangs
+# legitimate. Idempotent: re-linking an already-linked package is a no-op.
+[deps]
+description = "Restore the repo's pinned Bun dependencies from bun.lock and `bun link` its bin commands into ~/.bun/bin (writing-bun-scripts BG3 graduation project; node_modules is gitignored). Required before running repo .ts scripts on a fresh clone."
+run = "bun install --frozen-lockfile && bun link && bun scripts/deps-prune.ts"
+
+# AI coding-agent integration: Claude through its vendor's self-updating installer; Codex through
+# its standalone installer except on WSL, where Brewfile.core declares the Homebrew formula. Never use
+# bun/npm for either.
+# An npm-installed claude self-updates by shelling out to `npm view`, and on a box where npm has
+# no global toolchain version (INV-6) that dies as
+# "Unable to fetch latest version from npm registry" while the registry answers 200. That is how
+# topgrade's Claude Code step failed on r99 and not on the Mac (native since install) until
+# 2026-09-23. WSL updates Codex with the rest of Homebrew; other hosts retain Codex's standalone
+# installer. This task also deploys WSL's explicit Windows Desktop `codex.exe` launcher.
+# gemini-cli dropped: Gemini is reached through agy (driving-antigravity).
+["install:ai-clis"]
+hide = true
+description = "Install Claude Code and the standalone Codex CLI on macOS/Linux; on WSL deploy the explicit Windows Desktop codex.exe launcher while Brewfile.core supplies plain codex. Never bun/npm."
+run = "bun scripts/install-ai-clis.ts"
+
+["tmux:plugins"]
+hide = true
+description = "Install tmux plugins via TPM (non-interactive; run after link-dots)"
+run = 'bun ~/dotfiles/scripts/tmux-plugins.ts'
+
+# Renamed from check:tools (2026-09-09): "check:" is the reserved CI-aggregate verb namespace
+# (mise run check = fmt:check + lint + test) and this task was never part of it — read-only,
+# no gate, no exit-1 path. `tools:` here matches the existing audit-verb idiom (reclaim:audit,
+# repos:audit): report evidence, human decides.
+["tools:audit"]
+hide = true
+description = "Audit declared formula commands using the same tier lookup as tool:which and tool:get"
+run = 'bash ~/dotfiles/scripts/check-tools.sh'
+
+# A throwaway Linux box (rented GPU container, fresh VM): run scripts/bootstrap-linux.sh as root
+# (it ends by calling this as the target user). Homebrew owns core; mise owns repo toolchains.
+["linux:init"]
+description = "Every Linux box, WSL included: Brewfile.core via Homebrew, dotfile links, agent CLIs; on WSL also its user services, with root steps run via sudo -n or listed. Experiments stay per repo. --rented declares only a measured owner's disposable host."
+run = "bun ~/dotfiles/scripts/linux-init.ts"
+
+["linux:migrate-brew"]
+hide = true
+description = "Migrate core to Homebrew at LAND_HOSTS' prefix; --dry-run prints plan. Verify new shell PATH before cleanup; defer links used by existing processes and never delete mise installs."
+run = "bun scripts/linux-init.ts --migrate-brew"

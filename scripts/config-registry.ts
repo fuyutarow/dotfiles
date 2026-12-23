@@ -70,7 +70,7 @@ export function resolveRole(host: string): {
 }
 
 // Coredev is deliberately a selector, not a second deployment system. This is its complete
-// authority: task names already owned by mise.toml, grouped by the capability they realize.
+// authority: task names already owned by mise/tasks, grouped by the capability they realize.
 // scripts/deployment-selection.ts is the machine-readable view; tools/coredev executes the
 // selected tasks for an approved remote alias or the current local host.
 export type CoredevHostKind = "linux" | "wsl" | "mac";
@@ -989,6 +989,7 @@ const OTHER: readonly Surface[] = [
       ".rumdl.toml",
       "tsconfig.json",
       "mise.toml",
+      "mise",
       "knip.jsonc",
       "scripts/lint/knip-exceptions.toml",
       "scripts/lint/test-reach-exceptions.toml",

@@ -1,19 +1,14 @@
 import { expect, test } from "bun:test";
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { miseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 
 test("pre-commit runs exactly the gate:land checks plus staged formatting", async () => {
-  const toml = await Result.tryPromise({
-    try: async () =>
-      Bun.TOML.parse(await readFile(resolve(ROOT, "mise.toml"), "utf8")),
-    catch: (e: unknown) => e,
-  });
-  expect(toml.isOk()).toBe(true);
-  if (!toml.isOk()) return;
+  const declared = await miseTasks(ROOT);
+  expect(declared.isOk()).toBe(true);
+  if (!declared.isOk()) return;
 
   const parsed = z
     .looseObject({
@@ -25,7 +20,7 @@ test("pre-commit runs exactly the gate:land checks plus staged formatting", asyn
         }),
       ),
     })
-    .safeParse(toml.value);
+    .safeParse({ tasks: declared.value });
   expect(parsed.success).toBe(true);
   if (!parsed.success) return;
   const mise = parsed.data;

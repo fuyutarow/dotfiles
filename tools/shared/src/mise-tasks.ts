@@ -1,0 +1,81 @@
+// A repository's mise tasks as its TOML declares them: [tasks] of mise.toml plus every file under
+// [task_config] includes, where each top-level table is a task. A reader of mise.toml alone goes
+// silent once a task moves to an included file: the gated-commit hook let a bare `jj commit` through
+// in coralbase that way (found 2026-12-23).
+import { readdir, stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { errorMessage, Result } from "#src/result.ts";
+import { z } from "#src/zod.ts";
+
+const Task = z.looseObject({ run: z.unknown().optional() });
+export type MiseTasks = Record<string, z.infer<typeof Task>>;
+const Tasks = z.record(z.string(), Task);
+const Config = z.looseObject({
+  tasks: Tasks.default({}),
+  task_config: z
+    .looseObject({ includes: z.array(z.string()).default([]) })
+    .default({ includes: [] }),
+});
+
+async function readToml<T>(
+  path: string,
+  schema: z.ZodType<T>,
+): Promise<Result<T, Error>> {
+  const read = await Result.tryPromise({
+    try: async (): Promise<unknown> =>
+      Bun.TOML.parse(await Bun.file(path).text()),
+    catch: (error: unknown) => new Error(`${path}: ${errorMessage(error)}`),
+  });
+  if (read.isErr()) return Result.err(read.error);
+  const parsed = schema.safeParse(read.value);
+  return parsed.success
+    ? Result.ok(parsed.data)
+    : Result.err(new Error(`${path}: ${z.prettifyError(parsed.error)}`));
+}
+
+async function tomlFilesUnder(path: string): Promise<string[]> {
+  if ((await stat(path)).isFile()) return [path];
+  const entries = await readdir(path, { recursive: true });
+  return entries
+    .filter((entry) => entry.endsWith(".toml"))
+    .toSorted()
+    .map((entry) => join(path, entry));
+}
+
+/** The TOML files that declare tasks, mise.toml first; an error names the file that cannot be read. */
+export async function miseTaskFiles(
+  root: string,
+): Promise<Result<string[], Error>> {
+  const main = join(root, "mise.toml");
+  const config = await readToml(main, Config);
+  if (config.isErr()) return Result.err(config.error);
+  const { includes } = config.value.task_config;
+  return Result.tryPromise({
+    try: async () => {
+      const included = await Promise.all(
+        includes.map((include) => tomlFilesUnder(resolve(root, include))),
+      );
+      return [main, ...included.flat()];
+    },
+    catch: (error: unknown) =>
+      new Error(`${main} [task_config] includes: ${errorMessage(error)}`),
+  });
+}
+
+/** Every declared task by name; an error when any file is unreadable, not TOML, or has another shape. */
+export async function miseTasks(
+  root: string,
+): Promise<Result<MiseTasks, Error>> {
+  const files = await miseTaskFiles(root);
+  if (files.isErr()) return Result.err(files.error);
+  const tasks: MiseTasks = {};
+  for (const [index, file] of files.value.entries()) {
+    const declared =
+      index === 0
+        ? (await readToml(file, Config)).map((config) => config.tasks)
+        : await readToml(file, Tasks);
+    if (declared.isErr()) return Result.err(declared.error);
+    Object.assign(tasks, declared.value);
+  }
+  return Result.ok(tasks);
+}

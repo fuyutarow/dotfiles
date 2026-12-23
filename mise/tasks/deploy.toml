@@ -1,0 +1,44 @@
+# Applying the declarations to this machine and to others.
+
+# The hand-written TS lint config lives in standard-presets/typescript/.oxlintrc.json.
+[preset]
+description = "List, apply, sync or compare project configuration presets: mise run preset -- list|apply|sync|diff <name> --to <dir>"
+run = "bun standard-presets/src/cli.ts"
+
+# The config registry (scripts/config-registry.ts) is the one table of every configuration surface:
+# source, deploy kind, consumer, writer, verifier. config:map prints it; lint:config-map fails when
+# a tracked config-shaped file is in no row, or a row names a source that does not exist.
+["config:map"]
+description = "Print every configuration surface (source → deployed, consumer, writer, verifier) from scripts/config-registry.ts. --json for a tool"
+run = "bun scripts/config-map.ts"
+
+["vendor:deps"]
+hide = true
+description = "Regenerate agents/hooks/vendor/deps.{js,d.ts}: the one zod and better-result every file imports via tools/shared/src/zod.ts and result.ts — hooks run before bun install, so it is a committed bundle built from the pinned packages"
+run = "bun scripts/vendor-deps.ts"
+
+[deploy]
+description = "Deploy dotfiles to each configured host independently; optionally select a revision with --since <commit>"
+run = "bun scripts/deploy.ts"
+
+["link:dots"]
+description = "Create dotfile symlinks and render committed alpha inputs; dirty render inputs refuse unless --from-working-copy explicitly selects a local render"
+run = 'bun scripts/link-dots.ts --force'
+
+["secrets:push"]
+description = "Relay selected fnox secrets from this machine or --from SSH host to an SSH target over stdin; values are SHA-256 verified. Only to a box whose root you trust. Usage: mise run secrets:push -- [--from HOST] [--secret NAME …] <target>"
+run = 'bun "${MISE_PROJECT_ROOT}/tools/secrets-push/src/secrets-push.ts"'
+
+["auth:push"]
+description = "Transfer this machine's Codex, Claude Code, and GitHub CLI logins over SSH stdin to an owner's disposable box. Usage: mise run auth:push -- <host> [--only codex,claude,gh] [--force]"
+run = "bun scripts/auth-push.ts"
+
+# Run FROM THE MAC after a rental is reachable. Renting itself (offer, cap, tier) stays a judgment.
+["box:init"]
+description = "From the Mac, once a rented box answers ssh (or with --root-host/--root-port to bootstrap it as root): bring it to 'experiments can resume' — reach, gh login (--gh), per --repo: clone, mise trust+install, jj (setup:jj or colocate), setup, doctor — then doctor:remote. Idempotent: a finished box re-runs as fast PASS no-ops. Usage: mise run box:init -- <alias> [--root-host H --root-port P] [--gh] [--repo owner/name …]"
+run = 'bun ~/dotfiles/scripts/box-init.ts'
+
+["coredev:selection"]
+hide = true
+description = "Print the canonical coredev selected task set. Usage: mise run coredev:selection -- --kind <linux|wsl|mac> --phase <deploy|doctor> [--json]"
+run = "bun scripts/deployment-selection.ts"

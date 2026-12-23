@@ -20,6 +20,7 @@
 // the fact something already recorded. See the long comment above gitHead() for the reasoning and
 // the reproduction that motivated it, and checkIndexFreshness() for the read-side mechanics.
 
+import { failedAs, type RrFailure } from "#src/failures.ts";
 import {
   mkdir,
   open,
@@ -33,8 +34,8 @@ import { access, lstat, readFile, realpath } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
-import { Result } from "@dotfiles/shared/src/result.ts";
-import { resolveDbDir } from "#src/ccc-db-dir.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import { resolveDbDir, MANIFEST_BASENAME } from "#src/ccc-db-dir.ts";
 import {
   latestAutoReindexReceipt,
   receiptFailure,
@@ -42,11 +43,9 @@ import {
 import { parseDaemonStatus } from "#src/ccc-daemon-status.ts";
 import { cccBackend } from "#src/ccc-entry.ts";
 import {
-  BasisRecordSchema,
-  captureBasisRecord,
+  embedderDigest,
   incrementalBasis,
-  mergeBasisRecords,
-  type BasisRecord,
+  recordManifest,
 } from "#src/index-basis.ts";
 import { inScopeChanges, type ScopeDrift } from "#src/ccc-scope.ts";
 import { requireExecutable, runChildCaptured } from "#src/child.ts";
@@ -54,11 +53,44 @@ import {
   computeIndexPlan,
   planReport,
   writePlanJsonl,
+  type Walk,
 } from "#src/index-plan.ts";
-import { gitHead, asError } from "#src/git-head.ts";
+import { gitHead } from "#src/git-head.ts";
+
+export class AutoReindexFailed extends TaggedError("AutoReindexFailed")<{
+  message: string;
+  cause?: unknown;
+}> {}
+export class IndexRequestFailed extends TaggedError("IndexRequestFailed")<{
+  message: string;
+  cause?: unknown;
+}> {}
+export class FreshnessUnread extends TaggedError("FreshnessUnread")<{
+  message: string;
+  cause?: unknown;
+}> {}
+export class IndexRunFailed extends TaggedError("IndexRunFailed")<{
+  message: string;
+  cause?: unknown;
+}> {}
+export class IndexInitRefused extends TaggedError("IndexInitRefused")<{
+  message: string;
+  cause?: unknown;
+}> {}
+export class IndexRefused extends TaggedError("IndexRefused")<{
+  message: string;
+  cause?: unknown;
+}> {}
+export class IndexStatusFailed extends TaggedError("IndexStatusFailed")<{
+  message: string;
+  cause?: unknown;
+}> {}
 
 const pathAccessible = (path: string) =>
-  Result.tryPromise({ try: () => access(path), catch: asError });
+  Result.tryPromise({
+    try: () => access(path),
+    catch: failedAs(IndexRunFailed),
+  });
 
 export type RegisteredProject = {
   project: string;
@@ -71,7 +103,7 @@ async function jjBackingRepo(
   const marker = join(current, ".jj", "repo");
   const info = await Result.tryPromise({
     try: () => lstat(marker),
-    catch: asError,
+    catch: failedAs(IndexRunFailed),
   });
   if (info.isErr() || !info.value.isFile()) return undefined;
   const target = await Result.tryPromise({
@@ -79,7 +111,7 @@ async function jjBackingRepo(
       realpath(
         resolve(join(current, ".jj"), (await readFile(marker, "utf8")).trim()),
       ),
-    catch: asError,
+    catch: failedAs(IndexRunFailed),
   });
   return target.isErr() ? null : dirname(dirname(target.value));
 }
@@ -174,16 +206,12 @@ export type Watermark = {
   // path, so checkIndexFreshness can name it specifically and refuse it -- never silently treat
   // it as equivalent to "index" just because its shape matches.
   source: "index" | "stamp";
-  // What the certifying run saw of the memo's inputs; absent on older watermarks, which
-  // `rr index` then charges as a full rebuild (index-basis.ts).
-  basis?: BasisRecord | undefined;
 };
 
 const WatermarkSchema = z.object({
   head: z.union([z.null(), z.string().regex(/^[0-9a-f]{40}$/iu)]),
   indexedAt: z.string(),
   source: z.enum(["index", "stamp"]),
-  basis: BasisRecordSchema.optional(),
 });
 
 const WATERMARK_BASENAME = "INDEXED_AT";
@@ -197,21 +225,26 @@ const ErrnoCodeSchema = z.object({ code: z.string() });
 
 function errnoCode(error: unknown): string | null {
   const parsed = ErrnoCodeSchema.safeParse(error);
-  return parsed.success ? parsed.data.code : null;
+  if (parsed.success) return parsed.data.code;
+  const wrapped = z.object({ cause: ErrnoCodeSchema }).safeParse(error);
+  return wrapped.success ? wrapped.data.cause.code : null;
 }
 
 async function acquireAutoReindexLock(
   path: string,
-): Promise<Result<Awaited<ReturnType<typeof open>> | null, Error>> {
+): Promise<Result<Awaited<ReturnType<typeof open>> | null, RrFailure>> {
   const create = () =>
-    Result.tryPromise({ try: () => open(path, "wx"), catch: asError });
+    Result.tryPromise({
+      try: () => open(path, "wx"),
+      catch: failedAs(AutoReindexFailed),
+    });
   const first = await create();
   if (first.isOk()) return Result.ok(first.value);
   if (errnoCode(first.error) !== "EEXIST") return Result.err(first.error);
 
   const info = await Result.tryPromise({
     try: () => statFile(path),
-    catch: asError,
+    catch: failedAs(AutoReindexFailed),
   });
   if (info.isErr() && errnoCode(info.error) !== "ENOENT")
     return Result.err(info.error);
@@ -224,7 +257,7 @@ async function acquireAutoReindexLock(
 
   const removed = await Result.tryPromise({
     try: () => unlink(path),
-    catch: asError,
+    catch: failedAs(AutoReindexFailed),
   });
   if (removed.isErr() && errnoCode(removed.error) !== "ENOENT")
     return Result.err(removed.error);
@@ -237,12 +270,12 @@ async function acquireAutoReindexLock(
 
 export async function requestAutoReindex(
   project: string,
-): Promise<Result<{ started: boolean; pid?: number }, Error>> {
+): Promise<Result<{ started: boolean; pid?: number }, RrFailure>> {
   const directory = await resolveDbDir(project);
   if (directory.isErr()) return Result.err(directory.error);
   const created = await Result.tryPromise({
     try: () => mkdir(directory.value, { recursive: true }),
-    catch: asError,
+    catch: failedAs(AutoReindexFailed),
   });
   if (created.isErr()) return Result.err(created.error);
   const lockPath = join(directory.value, AUTO_REINDEX_LOCK_BASENAME);
@@ -253,11 +286,11 @@ export async function requestAutoReindex(
   const lockFile = acquired.value;
 
   const run = async (): Promise<
-    Result<{ started: boolean; pid?: number }, Error>
+    Result<{ started: boolean; pid?: number }, RrFailure>
   > => {
     const previous = await Result.tryPromise({
       try: async () => Number((await Bun.file(stampPath).text()).trim()),
-      catch: asError,
+      catch: failedAs(AutoReindexFailed),
     });
     if (
       previous.isOk() &&
@@ -272,7 +305,7 @@ export async function requestAutoReindex(
     const now = Temporal.Now.instant().epochMilliseconds;
     const stamped = await Result.tryPromise({
       try: () => writeFile(stampPath, `${now}\n`),
-      catch: asError,
+      catch: failedAs(AutoReindexFailed),
     });
     if (stamped.isErr()) return Result.err(stamped.error);
     const child = Result.try({
@@ -297,18 +330,27 @@ export async function requestAutoReindex(
             detached: true,
           },
         ),
-      catch: asError,
+      catch: failedAs(AutoReindexFailed),
     });
     if (child.isErr()) {
-      await Result.tryPromise({ try: () => unlink(stampPath), catch: asError });
+      await Result.tryPromise({
+        try: () => unlink(stampPath),
+        catch: failedAs(AutoReindexFailed),
+      });
       return Result.err(child.error);
     }
     child.value.unref();
     return Result.ok({ started: true, pid: child.value.pid });
   };
   const result = await run();
-  await Result.tryPromise({ try: () => lockFile.close(), catch: asError });
-  await Result.tryPromise({ try: () => unlink(lockPath), catch: asError });
+  await Result.tryPromise({
+    try: () => lockFile.close(),
+    catch: failedAs(AutoReindexFailed),
+  });
+  await Result.tryPromise({
+    try: () => unlink(lockPath),
+    catch: failedAs(AutoReindexFailed),
+  });
   return result;
 }
 
@@ -323,7 +365,7 @@ export async function requestAutoReindex(
 export async function catchUpIndex(
   project: string,
   route: string,
-): Promise<Result<Freshness, Error>> {
+): Promise<Result<Freshness, RrFailure>> {
   const clock = {
     now: () => Temporal.Now.instant().epochMilliseconds,
     sleep: (ms: number) => Bun.sleep(ms),
@@ -350,7 +392,7 @@ export async function catchUpIndex(
   );
   const started = clock.now();
   const deadline = started + bound;
-  let last: Result<Freshness, Error> = first;
+  let last: Result<Freshness, RrFailure> = first;
   // The reindex child exits before its runner writes the watermark that certifies HEAD, so its
   // pid vanishing is not the end: keep reading for a short grace, still inside the bound.
   let exitedAt: number | null = null;
@@ -522,7 +564,9 @@ export function buildAfterClientStop(daemon: "idle" | "indexing" | "unknown"): {
 
 // The watermark lives beside the DB it certifies — in ccc's DB dir, which is outside the repo
 // whenever COCOINDEX_CODE_DB_PATH_MAPPING relocates it (see ccc-db-dir.ts).
-async function watermarkPath(project: string): Promise<Result<string, Error>> {
+async function watermarkPath(
+  project: string,
+): Promise<Result<string, RrFailure>> {
   return (await resolveDbDir(project)).map((directory) =>
     join(directory, WATERMARK_BASENAME),
   );
@@ -554,7 +598,7 @@ const IndexRequestSchema = z.object({
 
 async function indexRequestPath(
   project: string,
-): Promise<Result<string, Error>> {
+): Promise<Result<string, RrFailure>> {
   return (await resolveDbDir(project)).map((directory) =>
     join(directory, INDEX_REQUEST_BASENAME),
   );
@@ -580,7 +624,7 @@ async function writeIndexRequest(
   project: string,
   request: IndexRequest,
   expected?: IndexRequest,
-): Promise<Result<void, Error>> {
+): Promise<Result<void, RrFailure>> {
   const path = await indexRequestPath(project);
   if (path.isErr()) return Result.err(path.error);
   const lockPath = path.value + ".lock";
@@ -588,7 +632,7 @@ async function writeIndexRequest(
   // (research-record-vm1, 2026-12-19: ENOENT on INDEX_REQUEST.json.lock blocked the first index).
   const made = await Result.tryPromise({
     try: () => mkdir(dirname(lockPath), { recursive: true }),
-    catch: asError,
+    catch: failedAs(IndexRequestFailed),
   });
   if (made.isErr()) return Result.err(made.error);
   const acquired = await acquireRequestLock(lockPath);
@@ -610,34 +654,34 @@ async function writeIndexRequest(
       await Bun.write(tmp, `${JSON.stringify(request, null, 2)}\n`);
       await rename(tmp, path.value);
     },
-    catch: asError,
+    catch: failedAs(IndexRequestFailed),
   });
   const closed = await Result.tryPromise({
     try: () => acquired.value.close(),
-    catch: asError,
+    catch: failedAs(IndexRequestFailed),
   });
   const released = await Result.tryPromise({
     try: () => unlink(lockPath),
-    catch: asError,
+    catch: failedAs(IndexRequestFailed),
   });
   return updated.andThen(() => closed).andThen(() => released);
 }
 
 async function acquireRequestLock(
   path: string,
-): Promise<Result<Awaited<ReturnType<typeof open>>, Error>> {
+): Promise<Result<Awaited<ReturnType<typeof open>>, RrFailure>> {
   for (let attempt = 0; attempt < 100; attempt++) {
     const opened = await Result.tryPromise({
       try: () => open(path, "wx"),
-      catch: asError,
+      catch: failedAs(IndexRequestFailed),
     });
     if (opened.isOk() || errnoCode(opened.error) !== "EEXIST") return opened;
     await Bun.sleep(10);
   }
   return Result.err(
-    new Error(
-      `index request update locked at ${path}; inspect the writer before recovering an interrupted lock`,
-    ),
+    new IndexRequestFailed({
+      message: `index request update locked at ${path}; inspect the writer before recovering an interrupted lock`,
+    }),
   );
 }
 
@@ -721,14 +765,14 @@ type WatermarkRead =
 
 async function readWatermark(
   project: string,
-): Promise<Result<WatermarkRead, Error>> {
+): Promise<Result<WatermarkRead, RrFailure>> {
   const path = await watermarkPath(project);
   if (path.isErr()) return Result.err(path.error);
   const file = Bun.file(path.value);
   if (!(await file.exists())) return Result.ok({ kind: "missing" });
   const text = await Result.tryPromise({
     try: () => file.text(),
-    catch: asError,
+    catch: failedAs(FreshnessUnread),
   });
   if (text.isErr()) return Result.ok({ kind: "invalid" });
   const value = jsonOf(WatermarkSchema).safeParse(text.value);
@@ -745,13 +789,11 @@ async function writeWatermark(
   // this file. Widening this parameter type is itself the signal that someone is trying to
   // reintroduce the deleted command's write path.
   source: "index",
-  basis?: BasisRecord,
-): Promise<Result<void, Error>> {
+): Promise<Result<void, RrFailure>> {
   const value: Watermark = {
     head,
     indexedAt: Temporal.Now.instant().toString({ fractionalSecondDigits: 3 }),
     source,
-    ...(basis === undefined ? {} : { basis }),
   };
   const path = await watermarkPath(project);
   if (path.isErr()) return Result.err(path.error);
@@ -761,7 +803,7 @@ async function writeWatermark(
       await Bun.write(tmp, `${JSON.stringify(value, null, 2)}\n`);
       await rename(tmp, path.value); // same directory -> atomic on a POSIX filesystem
     },
-    catch: asError,
+    catch: failedAs(IndexRunFailed),
   });
 }
 
@@ -779,7 +821,7 @@ const SETTINGS_BASENAME = "settings.yml";
 // walk would count that project's artifacts as this project's.
 async function hasIndexArtifacts(
   project: string,
-): Promise<Result<boolean, Error>> {
+): Promise<Result<boolean, RrFailure>> {
   const resolved = await resolveDbDir(project);
   if (resolved.isErr()) return Result.err(resolved.error);
   const dir = resolved.value;
@@ -789,7 +831,10 @@ async function hasIndexArtifacts(
   // overload signature returns Dirent<Buffer>[], and ReturnType on an overloaded function always
   // picks that last signature, never the one these arguments select.
   const list = () => readdir(dir, { recursive: true, withFileTypes: true });
-  const listed = await Result.tryPromise({ try: list, catch: asError });
+  const listed = await Result.tryPromise({
+    try: list,
+    catch: failedAs(FreshnessUnread),
+  });
   if (listed.isErr()) return Result.ok(false);
   const entries = listed.value;
   const cccStore = join(dir, "cocoindex.db");
@@ -814,6 +859,7 @@ async function hasIndexArtifacts(
     ) {
       continue; // our own watermark, not a ccc-owned artifact
     }
+    if (entry.name.startsWith(MANIFEST_BASENAME)) continue; // our own manifest
     return Result.ok(true);
   }
   return Result.ok(false);
@@ -821,7 +867,7 @@ async function hasIndexArtifacts(
 
 async function isWorkingTreeDirty(
   project: string,
-): Promise<Result<boolean, Error>> {
+): Promise<Result<boolean, RrFailure>> {
   const git = requireExecutable("git");
   if (git.isErr()) return Result.err(git.error);
   const child = await Result.tryPromise({
@@ -838,7 +884,7 @@ async function isWorkingTreeDirty(
         10_000,
         false,
       ),
-    catch: asError,
+    catch: failedAs(FreshnessUnread),
   });
   return child.map(
     (result) => result.exitCode === 0 && result.stdout.trim() !== "",
@@ -897,7 +943,7 @@ export function lagServeLimit(): number {
 export async function checkIndexFreshness(
   project: string,
   route: string,
-): Promise<Result<Freshness, Error>> {
+): Promise<Result<Freshness, RrFailure>> {
   const watermarkFile = await watermarkPath(project);
   if (watermarkFile.isErr()) return Result.err(watermarkFile.error);
   const headResult = await gitHead(project);
@@ -1064,16 +1110,11 @@ async function reindexCertified(
   project: string,
   ccc: string,
   timeoutMs: number,
+  walk: Walk,
   expectedHead?: string | null,
-): Promise<Result<{ code: number; head: string | null }, Error>> {
-  const version = await runChildCaptured(
-    [ccc, "version"],
-    10_000,
-    false,
-    project,
-  );
-  const cccVersion = version.exitCode === 0 ? version.stdout.trim() : "unknown";
-  const basisBefore = await captureBasisRecord(project, cccVersion);
+): Promise<Result<{ code: number; head: string | null }, RrFailure>> {
+  const startedAt = Temporal.Now.instant().toString();
+  const embedderBefore = await embedderDigest(project);
   const headBeforeResult = await gitHead(project);
   if (headBeforeResult.isErr()) return Result.err(headBeforeResult.error);
   const headBefore = headBeforeResult.value;
@@ -1087,7 +1128,7 @@ async function reindexCertified(
   process.stderr.write(`ROUTE: index -> ccc index project=${project}\n`);
   const child = await Result.tryPromise({
     try: () => runChildToStderr([ccc, "index"], timeoutMs, project),
-    catch: asError,
+    catch: failedAs(IndexRunFailed),
   });
   if (child.isErr()) return Result.err(child.error);
   const { exitCode, cause } = child.value;
@@ -1131,11 +1172,13 @@ async function reindexCertified(
     return Result.ok({ code: 2, head: null });
   }
 
-  const basis = mergeBasisRecords(
-    basisBefore,
-    await captureBasisRecord(project, cccVersion),
-  );
-  const watermarkWrite = await writeWatermark(project, head, "index", basis);
+  const manifestWrite = await recordManifest(project, {
+    startedAt,
+    embedderBefore,
+    walk,
+  });
+  if (manifestWrite.isErr()) return Result.err(manifestWrite.error);
+  const watermarkWrite = await writeWatermark(project, head, "index");
   if (watermarkWrite.isErr()) return Result.err(watermarkWrite.error);
   return Result.ok({ code: 0, head });
 }
@@ -1225,14 +1268,14 @@ export type IndexOutcome =
  * admission plan still stands between registration and the first index. An already registered
  * root (or a directory inside one) is refused rather than re-initialized.
  */
-export async function runIndexInit(): Promise<Result<number, Error>> {
+export async function runIndexInit(): Promise<Result<number, RrFailure>> {
   const cwd = process.cwd();
   const existing = await resolveRegisteredProject(cwd);
   if (existing?.project !== undefined && existing.project !== null)
     return Result.err(
-      new Error(
-        `index --init refused: ${cwd} is already inside ccc-registered project ${existing.project}; run 'rr index --plan' there`,
-      ),
+      new IndexInitRefused({
+        message: `index --init refused: ${cwd} is already inside ccc-registered project ${existing.project}; run 'rr index --plan' there`,
+      }),
     );
   const ccc = requireExecutable("ccc");
   if (ccc.isErr()) return Result.err(ccc.error);
@@ -1240,9 +1283,9 @@ export async function runIndexInit(): Promise<Result<number, Error>> {
   const result = await runChildCaptured([backend, "init"], 60_000);
   if (result.exitCode !== 0)
     return Result.err(
-      new Error(
-        `ccc init exited ${result.exitCode}; stderr tail=${JSON.stringify(result.stderr.trim().slice(-400))}`,
-      ),
+      new IndexInitRefused({
+        message: `ccc init exited ${result.exitCode}; stderr tail=${JSON.stringify(result.stderr.trim().slice(-400))}`,
+      }),
     );
   process.stdout.write(
     `REGISTERED: ${cwd}\nNEXT: rr index --plan > /tmp/<repo>-rr-plan.jsonl\n`,
@@ -1254,41 +1297,31 @@ export async function runIndexWrapper(
   timeoutMs = INDEX_STALL_MS,
   mode: "wait" | "detach" = "wait",
   options: { plan?: boolean; acceptPlan?: boolean } = {},
-): Promise<Result<IndexOutcome, Error>> {
+): Promise<Result<IndexOutcome, RrFailure>> {
   const resolution = await resolveRegisteredProject(process.cwd());
   if (resolution?.workspace !== null && resolution?.workspace !== undefined) {
     return Result.err(
-      new Error(
-        `index refused in jj workspace ${resolution.workspace}; run 'repo-retrieve index' in backing repo ${resolution.project}`,
-      ),
+      new IndexRefused({
+        message: `index refused in jj workspace ${resolution.workspace}; run 'repo-retrieve index' in backing repo ${resolution.project}`,
+      }),
     );
   }
   const project = resolution?.project;
   if (project === undefined || project === null || project === "") {
     return Result.err(
-      new Error(`index requested, but ${process.cwd()} is not ccc-registered`),
+      new IndexRefused({
+        message: `index requested, but ${process.cwd()} is not ccc-registered`,
+      }),
     );
   }
   const ccc = requireExecutable("ccc");
   if (ccc.isErr()) return Result.err(ccc.error);
 
   const backend = await cccBackend(ccc.value);
-  const watermark = await readWatermark(project);
-  if (watermark.isErr()) return Result.err(watermark.error);
-  const basis = await incrementalBasis(
-    project,
-    watermark.value.kind === "ok"
-      ? {
-          kind: "ok",
-          source: watermark.value.value.source,
-          head: watermark.value.value.head,
-          basis: watermark.value.value.basis,
-        }
-      : { kind: watermark.value.kind },
-  );
+  const basis = await incrementalBasis(project);
   const planned = await computeIndexPlan(project, backend, { basis });
   if (planned.isErr()) return Result.err(planned.error);
-  const plan = planned.value;
+  const { walk, ...plan } = planned.value;
   process.stderr.write(planReport(plan));
   if (options.plan === true) {
     writePlanJsonl(plan);
@@ -1306,7 +1339,7 @@ export async function runIndexWrapper(
           join(project, ".cocoindex_code", "RR_ACCEPTED_PLAN.json"),
           `${JSON.stringify({ acceptedAt: Temporal.Now.instant().toString(), budget: plan.budget, total: plan.total, violations: plan.violations })}\n`,
         ),
-      catch: asError,
+      catch: failedAs(IndexRefused),
     });
     if (accepted.isErr()) return Result.err(accepted.error);
     process.stderr.write(
@@ -1359,7 +1392,7 @@ export async function runIndexWrapper(
             detached: true,
           },
         ),
-      catch: asError,
+      catch: failedAs(IndexRefused),
     });
     if (child.isErr()) {
       await writeIndexRequest(
@@ -1418,6 +1451,7 @@ export async function runIndexWrapper(
     project,
     backend,
     timeoutMs,
+    walk,
     expectedHead,
   );
   if (certifiedResult.isErr()) {
@@ -1462,14 +1496,14 @@ export async function runIndexWrapper(
   return Result.ok({ kind: "indexed", exitCode: 0, project, backend });
 }
 
-export async function runIndexStatus(): Promise<Result<number, Error>> {
+export async function runIndexStatus(): Promise<Result<number, RrFailure>> {
   const resolution = await resolveRegisteredProject(process.cwd());
   const project = resolution?.project;
   if (project === undefined || project === null || project === "")
     return Result.err(
-      new Error(
-        `index status requested, but ${process.cwd()} is not ccc-registered`,
-      ),
+      new IndexStatusFailed({
+        message: `index status requested, but ${process.cwd()} is not ccc-registered`,
+      }),
     );
   const request = await readIndexRequest(project);
   const receiptDir = await resolveDbDir(project);
@@ -1522,7 +1556,7 @@ export async function runIndexStatus(): Promise<Result<number, Error>> {
     const pid = request.pid;
     const alive = Result.try({
       try: () => process.kill(pid, 0),
-      catch: asError,
+      catch: failedAs(IndexStatusFailed),
     });
     pidAlive = alive.isOk() || errnoCode(alive.error) === "EPERM";
   }

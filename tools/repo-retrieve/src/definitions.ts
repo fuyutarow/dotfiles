@@ -24,6 +24,7 @@
 //   4. answer   at most --limit cards; a best score under the threshold is NO_DEFINITION with the
 //               nearest candidates shown, never a confident wrong answer.
 
+import { failedAs, type RrFailure } from "#src/failures.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { createHash } from "node:crypto";
 import {
@@ -39,11 +40,36 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { typesafeKey } from "@dotfiles/shared/src/typesafe-key.ts";
 import { requireExecutable, runChildCaptured } from "#src/child.ts";
 import { cccBackend } from "#src/ccc-entry.ts";
+
+export class RetrievalConfigInvalid extends TaggedError(
+  "RetrievalConfigInvalid",
+)<{
+  message: string;
+  cause?: unknown;
+}> {}
+export class CccInterpreterMissing extends TaggedError(
+  "CccInterpreterMissing",
+)<{
+  message: string;
+  cause?: unknown;
+}> {}
+export class CatalogFailed extends TaggedError("CatalogFailed")<{
+  message: string;
+  cause?: unknown;
+}> {}
+export class RecallFailed extends TaggedError("RecallFailed")<{
+  message: string;
+  cause?: unknown;
+}> {}
+export class DefinitionFailed extends TaggedError("DefinitionFailed")<{
+  message: string;
+  cause?: unknown;
+}> {}
 
 // One definition as ccc_defs.py writes it (see its `Record:` line); every file this module reads
 // back — the extractor's cache and the catalog's records.json — is parsed with this schema.
@@ -89,10 +115,14 @@ export type RetrievalConfig = {
 function configuredString(
   value: unknown,
   key: string,
-): Result<string | undefined, Error> {
+): Result<string | undefined, RrFailure> {
   if (value === undefined) return Result.ok(undefined);
   if (typeof value === "string") return Result.ok(value);
-  return Result.err(new Error(`${key} must be a string when present`));
+  return Result.err(
+    new RetrievalConfigInvalid({
+      message: `${key} must be a string when present`,
+    }),
+  );
 }
 
 const CONFIG = join(REPO_ROOT, "tools/repo-retrieve/retrieval.toml");
@@ -112,43 +142,51 @@ const clampProbability = (p: number): number =>
   Math.min(1 - 1e-4, Math.max(1e-4, p));
 
 // retrieval.toml, validated: a wrong value names the key and stops, never a guessed default.
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error));
-}
 const pathExists = async (path: string): Promise<boolean> =>
-  (await Result.tryPromise({ try: () => access(path), catch: asError })).isOk();
+  (
+    await Result.tryPromise({
+      try: () => access(path),
+      catch: failedAs(CatalogFailed),
+    })
+  ).isOk();
 
 export async function loadRetrievalConfig(
   path = CONFIG,
-): Promise<Result<RetrievalConfig, Error>> {
+): Promise<Result<RetrievalConfig, RrFailure>> {
   const text = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
-    catch: asError,
+    catch: failedAs(RetrievalConfigInvalid),
   });
   if (text.isErr()) return Result.err(text.error);
   const parsed = Result.try({
     try: (): unknown => Bun.TOML.parse(text.value),
-    catch: asError,
+    catch: failedAs(RetrievalConfigInvalid),
   });
   if (parsed.isErr()) return Result.err(parsed.error);
   const parsedToml = parsed.value;
   const raw = asTable(parsedToml) ?? {};
   const d = asTable(raw["definition"]) ?? {};
-  const fail = (key: string, want: string): Error =>
-    new Error(`${path}: definition.${key} must be ${want}`);
-  const num = (t: Table, key: string, at: string): Result<number, Error> => {
+  const fail = (key: string, want: string): RetrievalConfigInvalid =>
+    new RetrievalConfigInvalid({
+      message: `${path}: definition.${key} must be ${want}`,
+    });
+  const num = (
+    t: Table,
+    key: string,
+    at: string,
+  ): Result<number, RrFailure> => {
     const v = t[key];
     return typeof v === "number" && Number.isFinite(v)
       ? Result.ok(v)
       : Result.err(fail(`${at}${key}`, "a finite number"));
   };
-  const count = (key: string): Result<number, Error> => {
+  const count = (key: string): Result<number, RrFailure> => {
     const v = d[key];
     return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 200
       ? Result.ok(v)
       : Result.err(fail(key, "an integer in 1..200"));
   };
-  const table = (t: unknown, key: string): Result<Table, Error> => {
+  const table = (t: unknown, key: string): Result<Table, RrFailure> => {
     const value = asTable(t);
     return value === undefined
       ? Result.err(fail(key, "a table"))
@@ -223,7 +261,7 @@ export async function loadRetrievalConfig(
 
   const ths = table(d["thresholds"], "thresholds");
   if (ths.isErr()) return Result.err(ths.error);
-  const thresholdsOf = (j: Judge): Result<Thresholds, Error> => {
+  const thresholdsOf = (j: Judge): Result<Thresholds, RrFailure> => {
     const t = table(ths.value[j], `thresholds.${j}`);
     if (t.isErr()) return Result.err(t.error);
     const at = `thresholds.${j}.`;
@@ -294,21 +332,23 @@ const SCAN_EVERY_MS = 60_000;
 
 // The interpreter that can import cocoindex: the uv-owned backend's shebang, even when the
 // installed public entry is a Bun wrapper.
-export async function cccPython(entry: string): Promise<Result<string, Error>> {
+export async function cccPython(
+  entry: string,
+): Promise<Result<string, RrFailure>> {
   const backend = await Result.tryPromise({
     try: () => cccBackend(entry),
-    catch: asError,
+    catch: failedAs(CccInterpreterMissing),
   });
   if (backend.isErr()) return Result.err(backend.error);
   const resolved = await Result.tryPromise({
     try: () => realpath(backend.value),
-    catch: asError,
+    catch: failedAs(CccInterpreterMissing),
   });
   if (resolved.isErr()) return Result.err(resolved.error);
   const shebangLine = await Result.tryPromise({
     try: async () =>
       (await readFile(resolved.value, "utf8")).split("\n", 1)[0] ?? "",
-    catch: asError,
+    catch: failedAs(CccInterpreterMissing),
   });
   if (shebangLine.isErr()) return Result.err(shebangLine.error);
   const py = shebangLine.value.startsWith("#!/")
@@ -317,9 +357,9 @@ export async function cccPython(entry: string): Promise<Result<string, Error>> {
   return /\/python[0-9.]*$/u.test(py)
     ? Result.ok(py)
     : Result.err(
-        new Error(
-          `cannot find ccc's Python interpreter (shebang of ${resolved.value})`,
-        ),
+        new CccInterpreterMissing({
+          message: `cannot find ccc's Python interpreter (shebang of ${resolved.value})`,
+        }),
       );
 }
 
@@ -331,7 +371,7 @@ async function git(project: string, args: string[]): Promise<string | null> {
         15_000,
         false,
       ),
-    catch: asError,
+    catch: failedAs(CatalogFailed),
   });
   return result.match({
     ok: (r) => (r.exitCode === 0 ? r.stdout : null),
@@ -380,16 +420,18 @@ const mdName = (text: string) =>
 async function readJsonOf<S extends z.ZodType>(
   schema: S,
   path: string,
-): Promise<Result<z.output<S>, Error>> {
+): Promise<Result<z.output<S>, RrFailure>> {
   const text = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
-    catch: asError,
+    catch: failedAs(CatalogFailed),
   });
   if (text.isErr()) return Result.err(text.error);
   const parsed = jsonOf(schema).safeParse(text.value);
   return parsed.success
     ? Result.ok(parsed.data)
-    : Result.err(new Error(`${path}: ${parsed.error.message}`));
+    : Result.err(
+        new CatalogFailed({ message: `${path}: ${parsed.error.message}` }),
+      );
 }
 
 const DefsCacheSchema = z.object({
@@ -409,7 +451,7 @@ async function loadDefinitions(cachePath: string): Promise<
       defs: Definition[];
       files: string[];
     },
-    Error
+    RrFailure
   >
 > {
   const cache = await readJsonOf(DefsCacheSchema, cachePath);
@@ -426,7 +468,7 @@ async function loadDefinitions(cachePath: string): Promise<
 const statKey = async (project: string, rel: string): Promise<string> => {
   const result = await Result.tryPromise({
     try: () => stat(join(project, rel)),
-    catch: asError,
+    catch: failedAs(CatalogFailed),
   });
   return result.isOk()
     ? `${result.value.size} ${result.value.mtimeMs}`
@@ -452,7 +494,7 @@ export async function refreshCatalog(
   project: string,
   notes: string[],
   admittedBackend?: string,
-): Promise<Result<Catalog, Error>> {
+): Promise<Result<Catalog, RrFailure>> {
   const dir = await catalogDir(project);
   const metaPath = join(dir, "catalog.json");
   const recordsPath = join(dir, "records.json");
@@ -486,9 +528,10 @@ export async function refreshCatalog(
   if (only?.length === 0 && !pending) return readCatalog(dir);
   if (admittedBackend === undefined)
     return Result.err(
-      new Error(
-        "definition catalog needs refresh; retry the root's admitted indexing operation",
-      ),
+      new CatalogFailed({
+        message:
+          "definition catalog needs refresh; retry the root's admitted indexing operation",
+      }),
     );
   const rebuiltResult = await rebuild(dir, project, only, admittedBackend);
   if (rebuiltResult.isErr()) return Result.err(rebuiltResult.error);
@@ -518,7 +561,7 @@ export async function refreshCatalog(
   return readCatalog(dir);
 }
 
-async function readCatalog(dir: string): Promise<Result<Catalog, Error>> {
+async function readCatalog(dir: string): Promise<Result<Catalog, RrFailure>> {
   const records = await readJsonOf(RecordsSchema, join(dir, "records.json"));
   if (records.isErr()) return Result.err(records.error);
   const byFile = new Map(Object.entries(records.value));
@@ -532,7 +575,7 @@ async function rebuild(
   project: string,
   only: string[] | null,
   backend: string,
-): Promise<Result<{ count: number; files: string[] }, Error>> {
+): Promise<Result<{ count: number; files: string[] }, RrFailure>> {
   const cachePath = join(dir, "defs-cache.json");
   const onlyPath = join(dir, `only.${process.pid}.json`);
   const setup = await Result.tryPromise({
@@ -548,7 +591,7 @@ async function rebuild(
         );
       }
     },
-    catch: asError,
+    catch: failedAs(CatalogFailed),
   });
   if (setup.isErr()) return Result.err(setup.error);
   const onlyArgs =
@@ -564,21 +607,21 @@ async function rebuild(
         600_000,
         false,
       ),
-    catch: asError,
+    catch: failedAs(CatalogFailed),
   });
   if (extract.isErr()) return Result.err(extract.error);
   const cleanup = await Result.tryPromise({
     try: async () => {
       if (only !== null && (await pathExists(onlyPath))) await unlink(onlyPath);
     },
-    catch: asError,
+    catch: failedAs(CatalogFailed),
   });
   if (cleanup.isErr()) return Result.err(cleanup.error);
   if (extract.value.exitCode !== 0)
     return Result.err(
-      new Error(
-        `ccc_defs.py failed: ${extract.value.stderr.trim().slice(-400)}`,
-      ),
+      new CatalogFailed({
+        message: `ccc_defs.py failed: ${extract.value.stderr.trim().slice(-400)}`,
+      }),
     );
   const definitions = await loadDefinitions(cachePath);
   if (definitions.isErr()) return Result.err(definitions.error);
@@ -607,7 +650,7 @@ async function rebuild(
       for (const f of stale) await unlink(join(dir, "defs", f));
       return stale;
     },
-    catch: asError,
+    catch: failedAs(CatalogFailed),
   });
   if (generated.isErr()) return Result.err(generated.error);
   const stale = generated.value;
@@ -621,19 +664,19 @@ async function rebuild(
   if (written + stale.length > 0 || wasPending) {
     const index = await Result.tryPromise({
       try: () => runChildCaptured([backend, "index"], 900_000, false, dir),
-      catch: asError,
+      catch: failedAs(CatalogFailed),
     });
     if (index.isErr()) return Result.err(index.error);
     if (index.value.exitCode !== 0)
       return Result.err(
-        new Error(
-          `catalog index failed: ${index.value.stderr.trim().slice(-400)}`,
-        ),
+        new CatalogFailed({
+          message: `catalog index failed: ${index.value.stderr.trim().slice(-400)}`,
+        }),
       );
   }
   const cleared = await Result.tryPromise({
     try: () => unlink(pendingPath),
-    catch: asError,
+    catch: failedAs(CatalogFailed),
   });
   if (cleared.isErr()) return Result.err(cleared.error);
   return Result.ok({ count: defs.length, files });
@@ -643,14 +686,14 @@ async function rebuild(
 async function writeAtomic(
   path: string,
   text: string,
-): Promise<Result<void, Error>> {
+): Promise<Result<void, RrFailure>> {
   const tmp = `${path}.${process.pid}.tmp`;
   return Result.tryPromise({
     try: async () => {
       await writeFile(tmp, text);
       await rename(tmp, path);
     },
-    catch: asError,
+    catch: failedAs(CatalogFailed),
   });
 }
 
@@ -664,7 +707,7 @@ async function recall(
   dir: string,
   query: string,
   limit: number,
-): Promise<Result<Hit[], Error>> {
+): Promise<Result<Hit[], RrFailure>> {
   const ccc = requireExecutable("ccc");
   if (ccc.isErr()) return Result.err(ccc.error);
   const result = await Result.tryPromise({
@@ -675,21 +718,23 @@ async function recall(
         false,
         dir,
       ),
-    catch: asError,
+    catch: failedAs(RecallFailed),
   });
   if (result.isErr()) return Result.err(result.error);
   const r = result.value;
   if (r.exitCode !== 0)
     return Result.err(
-      new Error(`catalog search failed: ${r.stderr.trim().slice(-400)}`),
+      new RecallFailed({
+        message: `catalog search failed: ${r.stderr.trim().slice(-400)}`,
+      }),
     );
   const found = jsonOf(SearchSchema).safeParse(r.stdout);
   return found.success
     ? Result.ok(found.data.results)
     : Result.err(
-        new Error(
-          `catalog search printed no result list: ${found.error.message}`,
-        ),
+        new RecallFailed({
+          message: `catalog search printed no result list: ${found.error.message}`,
+        }),
       );
 }
 
@@ -779,11 +824,11 @@ export async function rerank(
           },
         },
       }),
-    catch: asError,
+    catch: failedAs(CatalogFailed),
   });
   if (connected.isErr())
     done({
-      reason: `cannot connect to the reranker: ${String(connected.error)}`,
+      reason: `cannot connect to the reranker: ${String(connected.error.cause)}`,
     });
   return promise;
 }
@@ -805,7 +850,7 @@ export async function findDefinitions(
   limit: number,
   exclude?: (d: Definition) => boolean,
   refresh = true,
-): Promise<Result<DefinitionAnswer, Error>> {
+): Promise<Result<DefinitionAnswer, RrFailure>> {
   const notes: string[] = [];
   const catalogPath = await catalogDir(project);
   if (!refresh && !(await pathExists(join(catalogPath, "records.json")))) {
@@ -843,7 +888,7 @@ export async function findDefinitions(
         cfg.value.jevEndpoint,
         notes,
       ),
-    catch: asError,
+    catch: failedAs(DefinitionFailed),
   });
   if (judged.isErr()) return Result.err(judged.error);
   const { judge, result } = judged.value;
@@ -932,10 +977,10 @@ export async function judgeJev(
           body,
           signal: AbortSignal.timeout(JEV_TIMEOUT_MS),
         }),
-      catch: asError,
+      catch: failedAs(CatalogFailed),
     });
     if (response.isErr())
-      return { reason: `request failed: ${String(response.error)}` };
+      return { reason: `request failed: ${String(response.error.cause)}` };
     const res = response.value;
     const status = res.status;
     if ((status === 429 || status === 529) && attempt_ < JEV_RETRIES) {
@@ -954,7 +999,7 @@ export async function judgeJev(
     if (status !== 200) return { reason: `HTTP ${status} at ${provider}` };
     const answerText = await Result.tryPromise({
       try: () => res.text(),
-      catch: asError,
+      catch: failedAs(CatalogFailed),
     });
     const answered = answerText.match({ ok: (text) => text, err: () => "" });
     const json = jsonOf(JevAnswerSchema).safeParse(answered).data;

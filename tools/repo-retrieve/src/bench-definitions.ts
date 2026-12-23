@@ -7,6 +7,7 @@
 //   {"project": "~/Workspace/x", "cases": [{"need": 1, "truth": ["fn!"], "en": "...", "ja": "..."}]}
 // A case with "truth": [] is a NEGATIVE: nothing in the repo does it, so the right answer is
 // NO_DEFINITION (strength "none"); it is counted under "absent".
+import { type RrFailure } from "#src/failures.ts";
 import { homedir } from "node:os";
 import { consola } from "consola";
 import { cli as cleyeCli } from "cleye";
@@ -70,7 +71,7 @@ async function runCase(
   c: Case,
   lang: "en" | "ja",
   q: string,
-): Promise<Result<void, Error>> {
+): Promise<Result<void, RrFailure>> {
   const t0 = performance.now();
   const a = await findDefinitions(project, q, 10);
   if (a.isErr()) return Result.err(a.error);
@@ -111,7 +112,7 @@ for (const { c, lang, q } of runs) {
   const result = await runCase(c, lang, q);
   if (result.isErr()) {
     process.stderr.write(`${result.error.message}\n`);
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
 ms.sort((x, y) => x - y);

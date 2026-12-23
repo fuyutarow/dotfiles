@@ -1,8 +1,11 @@
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { failedAs, type RrFailure } from "#src/failures.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { requireExecutable, runChildCaptured } from "#src/child.ts";
 
-export const asError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error));
+export class GitHeadUnread extends TaggedError("GitHeadUnread")<{
+  message: string;
+  cause?: unknown;
+}> {}
 
 // null means "no usable HEAD" (not a git repo, or an unborn branch with zero commits) -- a real,
 // if rare, project state, not an error condition.
@@ -31,7 +34,7 @@ export const asError = (error: unknown): Error =>
 // HEAD.
 export async function gitHead(
   project: string,
-): Promise<Result<string | null, Error>> {
+): Promise<Result<string | null, RrFailure>> {
   const git = requireExecutable("git");
   if (git.isErr()) return Result.err(git.error);
   const child = await Result.tryPromise({
@@ -41,7 +44,7 @@ export async function gitHead(
         10_000,
         false,
       ),
-    catch: asError,
+    catch: failedAs(GitHeadUnread),
   });
   return child.map((result) =>
     result.exitCode === 0 ? result.stdout.trim() : null,

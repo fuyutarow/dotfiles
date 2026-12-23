@@ -1,8 +1,18 @@
 // A read-only admission gate. The Python bridge owns enumeration; all policy is here.
+import { type RrFailure } from "#src/failures.ts";
 import { join, posix } from "node:path";
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { z, jsonOf } from "@dotfiles/shared/src/zod.ts";
 import { cccPython } from "#src/ccc-scope.ts";
+
+export class IndexPlanRefused extends TaggedError("IndexPlanRefused")<{
+  message: string;
+  cause?: unknown;
+}> {}
 
 // Per-file backstops complement ceil(chars / 800): binary files have zero chunks,
 // and a large dump must not disappear into a source-heavy data-share denominator.
@@ -68,7 +78,21 @@ const FileSchema = z.object({
   // false: an incremental plan found this file unchanged, so ccc reuses its memo entry.
   billed: z.boolean().optional(),
 });
-// Trailer of ccc_plan.py: the ccc it ran under and whether it billed only `changed`.
+// What the next plan compares a file with: recorded in the manifest of the build that embeds it.
+export const ListedFileSchema = z.object({
+  path: z.string(),
+  size: z.number().int().nonnegative(),
+  mtime_ms: z.number().int(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+});
+export type ListedFile = z.infer<typeof ListedFileSchema>;
+const ListedLineSchema = z.object({
+  path: z.string(),
+  listed: ListedFileSchema.omit({ path: true }),
+});
+// The walk's listing, taken before the build starts, under the installed ccc.
+export type Walk = { ccc: string | null; files: ListedFile[] };
+// Trailer of ccc_plan.py: the ccc it ran under and whether it billed only changed content.
 const EnumerationSchema = z.object({
   type: z.literal("enumeration"),
   ccc: z.string(),
@@ -77,7 +101,7 @@ const EnumerationSchema = z.object({
 export type PlanFile = z.infer<typeof FileSchema>;
 // What `rr index` will make ccc embed. ccc memoizes process_file per file (cocoindex memo):
 // a file whose path, content and the logic/embedder fingerprints are unchanged is reused, so a
-// root already indexed at a certified watermark is charged for its changed files only. Anything
+// root with a manifest of its last build is charged for its changed files only. Anything
 // that cannot be ruled out as a memo miss for every file is charged as a full rebuild.
 export type IncrementalBasis =
   | { mode: "full"; reason: string }
@@ -85,10 +109,7 @@ export type IncrementalBasis =
       mode: "incremental";
       since: string;
       recordedCcc: string;
-      changed: readonly string[];
-      // Set when a walk rule changed: the paths ccc's chunk table holds. An included file outside
-      // this list is newly visible and is billed; the others stay memo hits.
-      stored?: readonly string[];
+      previous: readonly ListedFile[];
     };
 export type Charge = {
   mode: "incremental" | "full";
@@ -361,7 +382,7 @@ export async function computeIndexPlan(
   project: string,
   ccc: string,
   options: { validationTimeoutMs?: number; basis?: IncrementalBasis } = {},
-): Promise<Result<IndexPlan, Error>> {
+): Promise<Result<IndexPlan & { walk: Walk }, RrFailure>> {
   const result = await Result.tryPromise({
     try: async () => {
       const configFile = Bun.file(join(project, ".cocoindex_code", "rr.toml"));
@@ -374,11 +395,15 @@ export async function computeIndexPlan(
       const config = configSchema.safeParse(withoutRetiredIndexKeys(raw));
       if (!config.success)
         return Result.err(
-          new Error(`invalid rr.toml: ${config.error.message}`),
+          new IndexPlanRefused({
+            message: `invalid rr.toml: ${config.error.message}`,
+          }),
         );
       const defaults = BudgetSchema.safeParse({});
       if (!defaults.success)
-        return Result.err(new Error(defaults.error.message));
+        return Result.err(
+          new IndexPlanRefused({ message: defaults.error.message }),
+        );
       const budget = config.data.index ?? defaults.data;
       const effective = {
         max_est_chunks: budget.max_est_chunks,
@@ -393,9 +418,9 @@ export async function computeIndexPlan(
       ] as const) {
         if (effective[key] > SHARED_CEILING[key] && !hasReason)
           return Result.err(
-            new Error(
-              `${configFile.name}: ${key} root value ${effective[key]} exceeds the default ${SHARED_CEILING[key]} with no [index] over_ceiling_reason; state why this root needs more, or add excludes to .cocoindex_code/settings.yml and re-plan`,
-            ),
+            new IndexPlanRefused({
+              message: `${configFile.name}: ${key} root value ${effective[key]} exceeds the default ${SHARED_CEILING[key]} with no [index] over_ceiling_reason; state why this root needs more, or add excludes to .cocoindex_code/settings.yml and re-plan`,
+            }),
           );
       }
       const basis: IncrementalBasis = options.basis ?? {
@@ -405,21 +430,19 @@ export async function computeIndexPlan(
       const python = await cccPython(ccc);
       if (python === null)
         return Result.err(
-          new Error(
-            "index plan refused: cannot locate ccc's Python interpreter",
-          ),
+          new IndexPlanRefused({
+            message:
+              "index plan refused: cannot locate ccc's Python interpreter",
+          }),
         );
-      // The limits document carries the changed-path list, which grows with the watermark gap.
+      // The limits document carries the last build's file list, which grows with the root.
       // Linux caps each argv string at MAX_ARG_STRLEN (128 KiB), so it travels on stdin.
       const limits = JSON.stringify({
         ...CONTENT_LIMITS,
         ...aggregateByteLimits(budget),
         file_byte_allowances: budget.file_byte_allowances ?? {},
         ...(basis.mode === "incremental"
-          ? { changed: basis.changed, recorded_ccc: basis.recordedCcc }
-          : {}),
-        ...(basis.mode === "incremental" && basis.stored !== undefined
-          ? { stored: basis.stored }
+          ? { previous: basis.previous, recorded_ccc: basis.recordedCcc }
           : {}),
       });
       const child = Bun.spawn({
@@ -449,10 +472,13 @@ export async function computeIndexPlan(
       ]);
       if (code !== 0)
         return Result.err(
-          new Error(`index plan failed (exit ${code}): ${stderr.trim()}`),
+          new IndexPlanRefused({
+            message: `index plan failed (exit ${code}): ${stderr.trim()}`,
+          }),
         );
       const enumerated: PlanFile[] = [];
       let installedCcc: string | null = null;
+      const listing: ListedFile[] = [];
       for (const line of stdout.split("\n").filter(Boolean)) {
         const trailer = jsonOf(EnumerationSchema).safeParse(line);
         if (trailer.success) {
@@ -462,9 +488,14 @@ export async function computeIndexPlan(
         const file = jsonOf(FileSchema).safeParse(line);
         if (!file.success)
           return Result.err(
-            new Error(`invalid planner output: ${file.error.message}`),
+            new IndexPlanRefused({
+              message: `invalid planner output: ${file.error.message}`,
+            }),
           );
         enumerated.push(file.data);
+        const listed = jsonOf(ListedLineSchema).safeParse(line);
+        if (listed.success)
+          listing.push({ path: listed.data.path, ...listed.data.listed });
       }
       const plan = summarize(enumerated, budget, basis, installedCcc);
       const files = plan.files;
@@ -528,9 +559,9 @@ export async function computeIndexPlan(
         else if (validationCode === 0 && safe.success)
           reason = `validator result count mismatch: expected ${dataPatterns.length}, received ${safe.data.length}`;
         return Result.err(
-          new Error(
-            `cannot validate exclude suggestions: ${reason}; exit ${validationCode}; signal ${validation.signalCode ?? "none"}; stderr=${JSON.stringify(validationErr.slice(0, 2000))}; stdout=${JSON.stringify(validationOut.slice(0, 2000))}`,
-          ),
+          new IndexPlanRefused({
+            message: `cannot validate exclude suggestions: ${reason}; exit ${validationCode}; signal ${validation.signalCode ?? "none"}; stderr=${JSON.stringify(validationErr.slice(0, 2000))}; stdout=${JSON.stringify(validationOut.slice(0, 2000))}`,
+          }),
         );
       }
       const safeByPath = new Map(
@@ -547,14 +578,19 @@ export async function computeIndexPlan(
           .map((file) => `- '${escapeGlob(file.path).replaceAll("'", "''")}'`);
         item.exclude = excludes.length === 0 ? null : excludes.join("\n");
       }
-      return Result.ok(plan);
+      return Result.ok({
+        ...plan,
+        walk: { ccc: installedCcc, files: listing },
+      });
     },
     catch: (error: unknown) => error,
   });
   return result.isOk()
     ? result.value
     : Result.err(
-        new Error(`index plan refused: ${errorMessage(result.error)}`),
+        new IndexPlanRefused({
+          message: `index plan refused: ${errorMessage(result.error)}`,
+        }),
       );
 }
 

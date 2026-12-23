@@ -43,13 +43,18 @@
 // calling convention -- see repo-retrieve.test.ts and driving-cocoindex) can therefore never mistake
 // an unearned pass for an earned one.
 
+import { failedAs, type RrFailure } from "#src/failures.ts";
 import { access, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { cli as cleyeCli, command } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { cccSearchPath } from "#src/ccc-search-path.ts";
 import {
   adaptivePathSearch,
@@ -81,8 +86,22 @@ import {
   findDefinitions,
   refreshCatalog,
   renderCards,
+  CatalogFailed,
 } from "#src/definitions.ts";
 import pkg from "#root/package.json" with { type: "json" };
+
+export class UsageRefused extends TaggedError("UsageRefused")<{
+  message: string;
+  cause?: unknown;
+}> {}
+export class RootRefused extends TaggedError("RootRefused")<{
+  message: string;
+  cause?: unknown;
+}> {}
+export class SearchFailed extends TaggedError("SearchFailed")<{
+  message: string;
+  cause?: unknown;
+}> {}
 
 const cliArgv = () => process.argv.slice(2);
 const cli = standardCli(cleyeCli, pkg, cliArgv);
@@ -148,9 +167,6 @@ function rejectNestedVersion(argv: string[]): boolean {
   );
   return true;
 }
-
-const asError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error));
 
 const ROUTES = [
   "concept",
@@ -245,7 +261,7 @@ function normalizeNegativeNumericValues(argv: string[]): string[] {
   return normalized;
 }
 
-function missingFlagValue(argv: string[]): Error | undefined {
+function missingFlagValue(argv: string[]): UsageRefused | undefined {
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index] ?? "";
     if (token === "--") break;
@@ -256,16 +272,16 @@ function missingFlagValue(argv: string[]): Error | undefined {
       value === undefined ||
       (value.startsWith("-") && !NUMERIC_VALUE_FLAGS.has(token))
     ) {
-      return new Error(`--${name} requires a value`);
+      return new UsageRefused({ message: `--${name} requires a value` });
     }
   }
   return undefined;
 }
 
-let commandResult: Result<number, Error> = Result.ok(0);
+let commandResult: Result<number, RrFailure> = Result.ok(0);
 
 async function recordResult(
-  result: Promise<Result<number, Error>>,
+  result: Promise<Result<number, RrFailure>>,
 ): Promise<void> {
   commandResult = await result;
 }
@@ -273,19 +289,26 @@ async function recordResult(
 function exactlyOneQuery(
   route: string,
   queries: string[],
-): Result<string, Error> {
+): Result<string, RrFailure> {
   const query = queries[0];
   if (queries.length !== 1 || query === undefined || query.trim() === "") {
     return Result.err(
-      new Error(`${route} requires exactly one non-empty --query`),
+      new UsageRefused({
+        message: `${route} requires exactly one non-empty --query`,
+      }),
     );
   }
   return Result.ok(query);
 }
 
-function atMostOnePath(route: string, paths: string[]): Result<void, Error> {
+function atMostOnePath(
+  route: string,
+  paths: string[],
+): Result<void, RrFailure> {
   if (paths.length > 1) {
-    return Result.err(new Error(`${route} accepts at most one --path glob`));
+    return Result.err(
+      new UsageRefused({ message: `${route} accepts at most one --path glob` }),
+    );
   }
   return Result.ok();
 }
@@ -293,7 +316,7 @@ function atMostOnePath(route: string, paths: string[]): Result<void, Error> {
 // --project selects the working directory for the backend. --path remains a filter INSIDE it.
 // Keep the default cwd behavior for callers that do not select another project.
 async function registeredRoots(): Promise<
-  Result<{ existing: string[]; missing: string[] }, Error>
+  Result<{ existing: string[]; missing: string[] }, RrFailure>
 > {
   const ccc = requireExecutable("ccc");
   if (ccc.isErr()) return Result.err(ccc.error);
@@ -306,15 +329,19 @@ async function registeredRoots(): Promise<
         process.cwd(),
         false,
       ),
-    catch: asError,
+    catch: failedAs(RootRefused),
   });
   if (status.isErr()) return Result.err(status.error);
   if (status.value.exitCode !== 0 || status.value.timedOut)
-    return Result.err(new Error("could not read ccc daemon registrations"));
+    return Result.err(
+      new RootRefused({ message: "could not read ccc daemon registrations" }),
+    );
   const parsed = parseDaemonStatus(status.value.stdout);
   if (parsed.kind === "unrecognized")
     return Result.err(
-      new Error("ccc daemon status unknown: unrecognized output"),
+      new RootRefused({
+        message: "ccc daemon status unknown: unrecognized output",
+      }),
     );
   const paths =
     parsed.kind === "projects" ? parsed.projects.map((item) => item.path) : [];
@@ -322,7 +349,7 @@ async function registeredRoots(): Promise<
     paths.map(async (path) => {
       const info = await Result.tryPromise({
         try: () => stat(path),
-        catch: asError,
+        catch: failedAs(RootRefused),
       });
       return { path, exists: info.isOk() && info.value.isDirectory() };
     }),
@@ -336,27 +363,27 @@ async function registeredRoots(): Promise<
 async function targetProject(
   path: string | undefined,
   lexical: boolean,
-): Promise<Result<string, Error>> {
+): Promise<Result<string, RrFailure>> {
   if (path === undefined) return Result.ok(process.cwd());
   if (lexical) {
     const target = await Result.tryPromise({
       try: () => realpath(resolve(path)),
-      catch: asError,
+      catch: failedAs(RootRefused),
     });
     if (target.isOk() && (await hasRootSettings(target.value)))
       return Result.ok(target.value);
     const roots = await registeredRoots();
     if (roots.isErr())
       return Result.err(
-        new Error(
-          `unknown root ${path}; registered roots unknown: ${roots.error.message}`,
-        ),
+        new RootRefused({
+          message: `unknown root ${path}; registered roots unknown: ${roots.error.message}`,
+        }),
       );
     const existing = roots.value.existing;
     return Result.err(
-      new Error(
-        `unknown root ${path}; registered roots that exist: ${existing.length === 0 ? "(none)" : existing.join(", ")}`,
-      ),
+      new RootRefused({
+        message: `unknown root ${path}; registered roots that exist: ${existing.length === 0 ? "(none)" : existing.join(", ")}`,
+      }),
     );
   }
   // A registered root, or a jj workspace of one, is a target whether or not the daemon has it
@@ -364,7 +391,7 @@ async function targetProject(
   // without --project, and the freshness check (not the daemon) decides whether it can answer.
   const named = await Result.tryPromise({
     try: () => realpath(resolve(path)),
-    catch: asError,
+    catch: failedAs(RootRefused),
   });
   if (named.isOk()) {
     const resolution = await resolveRegisteredProject(named.value);
@@ -378,25 +405,27 @@ async function targetProject(
   const roots = await registeredRoots();
   if (roots.isErr()) return Result.err(roots.error);
   if (roots.value.existing.length === 0 && roots.value.missing.length === 0)
-    return Result.err(new Error("ccc daemon has no projects loaded"));
+    return Result.err(
+      new RootRefused({ message: "ccc daemon has no projects loaded" }),
+    );
   const target = await Result.tryPromise({
     try: () => realpath(resolve(path)),
-    catch: asError,
+    catch: failedAs(RootRefused),
   });
   const canonicalRoots = await Promise.all(
     roots.value.existing.map(async (root) => {
       const canonical = await Result.tryPromise({
         try: () => realpath(root),
-        catch: asError,
+        catch: failedAs(RootRefused),
       });
       return canonical.isOk() ? canonical.value : root;
     }),
   );
   if (target.isErr() || !canonicalRoots.includes(target.value))
     return Result.err(
-      new Error(
-        `unknown root ${path}; registered roots that exist: ${roots.value.existing.length === 0 ? "(none)" : roots.value.existing.join(", ")}`,
-      ),
+      new RootRefused({
+        message: `unknown root ${path}; registered roots that exist: ${roots.value.existing.length === 0 ? "(none)" : roots.value.existing.join(", ")}`,
+      }),
     );
   return Result.ok(target.value);
 }
@@ -404,7 +433,7 @@ async function targetProject(
 async function hasRootSettings(path: string): Promise<boolean> {
   const settings = await Result.tryPromise({
     try: () => stat(resolve(path, ".cocoindex_code/settings.yml")),
-    catch: asError,
+    catch: failedAs(SearchFailed),
   });
   return settings.isOk() && settings.value.isFile();
 }
@@ -445,7 +474,9 @@ function rootsCommand() {
     },
     async (parsed) => {
       if (parsed._.length > 0) {
-        commandResult = Result.err(new Error("roots takes no arguments"));
+        commandResult = Result.err(
+          new UsageRefused({ message: "roots takes no arguments" }),
+        );
         return;
       }
       const roots = await registeredRoots();
@@ -525,7 +556,7 @@ async function reportBusySearch(
           project,
           false,
         ),
-      catch: asError,
+      catch: failedAs(SearchFailed),
     });
     if (
       projectStatus.isOk() &&
@@ -583,7 +614,7 @@ async function classifyTimedOutSearch(
   statusOutput: string,
   parsedStatus: DaemonStatus,
   indexPid: number | null,
-): Promise<Result<number, Error>> {
+): Promise<Result<number, RrFailure>> {
   if (indexing) {
     process.stderr.write(
       `DAEMON: indexing observed before search: ${daemonIndexingActivity(parsedStatus)}\n`,
@@ -610,7 +641,7 @@ async function classifyTimedOutSearch(
         project,
         false,
       ),
-    catch: asError,
+    catch: failedAs(SearchFailed),
   });
   const statusAvailable =
     timeoutStatus.isOk() &&
@@ -656,7 +687,7 @@ async function mapBackingResultPaths(
       const workspacePath = resolve(workspace, relativePath);
       const exists = await Result.tryPromise({
         try: () => access(workspacePath),
-        catch: asError,
+        catch: failedAs(SearchFailed),
       });
       return exists.isOk() ? workspacePath : match[0];
     }),
@@ -698,7 +729,7 @@ async function daemonAvailability(project: string): Promise<string> {
   const status = await Result.tryPromise({
     try: () =>
       runChildCaptured([ccc.value, "daemon", "status"], 2_000, false, project),
-    catch: asError,
+    catch: failedAs(SearchFailed),
   });
   if (status.isErr())
     return `ccc daemon status could not be read: ${status.error.message}`;
@@ -789,10 +820,12 @@ function rgFlags(values: {
   limit?: number | undefined;
   multiline?: boolean | undefined;
   multilineDotall?: boolean | undefined;
-}): Result<string[], Error> {
+}): Result<string[], RrFailure> {
   if (values.filesWithMatches === true && values.count === true) {
     return Result.err(
-      new Error("--files-with-matches and --count are mutually exclusive"),
+      new UsageRefused({
+        message: "--files-with-matches and --count are mutually exclusive",
+      }),
     );
   }
 
@@ -862,7 +895,7 @@ async function adaptiveConceptPathSearch(args: {
           args.project,
           false,
         ),
-      catch: asError,
+      catch: failedAs(SearchFailed),
     });
   const langArgs = args.langs.flatMap((lang) => ["--lang", lang]);
   const result = await adaptivePathSearch<string>({
@@ -954,7 +987,7 @@ async function runCccSearch(
   cwd: string,
   explicitProject: boolean,
   json: boolean,
-): Promise<Result<number, Error>> {
+): Promise<Result<number, RrFailure>> {
   const resolution = await resolveRegisteredProject(cwd);
   const project = resolution?.project;
   if (
@@ -963,10 +996,11 @@ async function runCccSearch(
     (explicitProject && project !== cwd && resolution.workspace !== cwd)
   ) {
     return Result.err(
-      new Error(
-        `${route} requested, but ${cwd} is not ccc-registered at that project root; ` +
+      new SearchFailed({
+        message:
+          `${route} requested, but ${cwd} is not ccc-registered at that project root; ` +
           "register it with 'rr index --init', or use an explicitly lexical route",
-      ),
+      }),
     );
   }
 
@@ -1033,7 +1067,7 @@ async function runCccSearch(
         project,
         requestedIndexPid === null,
       ),
-    catch: asError,
+    catch: failedAs(SearchFailed),
   });
   if (statusResult.isErr()) return Result.err(statusResult.error);
   const status = statusResult.value;
@@ -1074,7 +1108,7 @@ async function runCccSearch(
   const cccPath =
     path === undefined ? undefined : await cccSearchPath(project, path);
   let matchedQueries = 0;
-  const conclude = (): Result<number, Error> => {
+  const conclude = (): Result<number, RrFailure> => {
     if (matchedQueries === 0) {
       process.stderr.write(
         `RESULT: NO_MATCH route=${route} engine=ccc queries=${queries.length}; ` +
@@ -1126,7 +1160,8 @@ async function runCccSearch(
       );
     }
     if (outcome.kind === "failed") return Result.ok(outcome.exitCode);
-    if (outcome.kind === "error") return Result.err(new Error(outcome.message));
+    if (outcome.kind === "error")
+      return Result.err(new SearchFailed({ message: outcome.message }));
     if (outcome.text !== "") process.stdout.write(outcome.text);
     if (outcome.count > 0) matchedQueries += 1;
     return conclude();
@@ -1159,7 +1194,7 @@ async function runCccSearch(
           project,
           false,
         ),
-      catch: asError,
+      catch: failedAs(SearchFailed),
     });
     if (searchResult.isErr()) return Result.err(searchResult.error);
     const result = searchResult.value;
@@ -1195,15 +1230,15 @@ async function runRg(
   values: Parameters<typeof rgFlags>[0],
   timeoutMs: number,
   cwd: string,
-): Promise<Result<number, Error>> {
+): Promise<Result<number, RrFailure>> {
   if (
     route !== "files" &&
     paths.some((path) => isOutsideProjectPath(cwd, path))
   ) {
     return Result.err(
-      new Error(
-        `${route} --path must stay inside selected project root ${cwd}`,
-      ),
+      new SearchFailed({
+        message: `${route} --path must stay inside selected project root ${cwd}`,
+      }),
     );
   }
   const rg = requireExecutable("rg");
@@ -1229,7 +1264,7 @@ async function runRg(
   process.stderr.write(`ROUTE: ${route} -> rg project=${cwd}\n`);
   const child = await Result.tryPromise({
     try: () => runChild(rgArgs, timeoutMs, cwd),
-    catch: asError,
+    catch: failedAs(SearchFailed),
   });
   if (child.isErr()) return Result.err(child.error);
   const exitCode = child.value;
@@ -1258,11 +1293,13 @@ async function runCccGrep(
   langs: string[],
   timeoutMs: number,
   cwd: string,
-): Promise<Result<number, Error>> {
+): Promise<Result<number, RrFailure>> {
   const resolution = await resolveRegisteredProject(cwd);
   if (resolution === null)
     return Result.err(
-      new Error(`structural requested, but ${cwd} is not ccc-registered`),
+      new SearchFailed({
+        message: `structural requested, but ${cwd} is not ccc-registered`,
+      }),
     );
   const project = resolution.project;
   const freshness = await catchUpIndex(project, "structural");
@@ -1284,7 +1321,7 @@ async function runCccGrep(
   process.stderr.write(`ROUTE: structural -> ccc grep project=${cwd}\n`);
   const child = await Result.tryPromise({
     try: () => runChildCaptured(grepArgs, timeoutMs, true, cwd),
-    catch: asError,
+    catch: failedAs(SearchFailed),
   });
   if (child.isErr()) return Result.err(child.error);
   const result = child.value;
@@ -1435,24 +1472,28 @@ type RawSearchFlags = Omit<SearchFlags, "limit" | "timeoutMs" | "context"> & {
 function positiveInteger(
   value: string | undefined,
   name: string,
-): Result<number | undefined, Error> {
+): Result<number | undefined, RrFailure> {
   if (value === undefined) return Result.ok(undefined);
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed > 0
     ? Result.ok(parsed)
-    : Result.err(new Error(`--${name} must be a positive integer`));
+    : Result.err(
+        new UsageRefused({ message: `--${name} must be a positive integer` }),
+      );
 }
 
 function validateNonEmpty(
   values: string[] | undefined,
   name: string,
-): Error | undefined {
+): UsageRefused | undefined {
   return values?.some((value) => value === "") === true
-    ? new Error(`--${name} requires a value`)
+    ? new UsageRefused({ message: `--${name} requires a value` })
     : undefined;
 }
 
-function validateSearchFlags(raw: RawSearchFlags): Result<SearchFlags, Error> {
+function validateSearchFlags(
+  raw: RawSearchFlags,
+): Result<SearchFlags, RrFailure> {
   const empty =
     validateNonEmpty(raw.query, "query") ??
     validateNonEmpty(raw.path, "path") ??
@@ -1460,7 +1501,9 @@ function validateSearchFlags(raw: RawSearchFlags): Result<SearchFlags, Error> {
     validateNonEmpty(raw.glob, "glob");
   if (empty !== undefined) return Result.err(empty);
   if (raw.project === "")
-    return Result.err(new Error("--project requires a value"));
+    return Result.err(
+      new UsageRefused({ message: "--project requires a value" }),
+    );
   const limit = positiveInteger(raw.limit, "limit");
   if (limit.isErr()) return Result.err(limit.error);
   const timeoutMs = positiveInteger(raw.timeoutMs, "timeout-ms");
@@ -1545,15 +1588,16 @@ function rgSearchFlags() {
 async function runRoute(
   rawRoute: Route,
   values: SearchFlags,
-): Promise<Result<number, Error>> {
+): Promise<Result<number, RrFailure>> {
   const queries = values.query ?? [];
   const paths = values.path ?? [];
   const timeoutMs = values.timeoutMs ?? 120_000;
   if (values.refresh === true)
     return Result.err(
-      new Error(
-        "--refresh cannot bypass admission; run rr index --plan, then rr index",
-      ),
+      new UsageRefused({
+        message:
+          "--refresh cannot bypass admission; run rr index --plan, then rr index",
+      }),
     );
   const project = await targetProject(
     values.project,
@@ -1590,7 +1634,9 @@ async function runRoute(
   if (rawRoute === "battery") {
     if (queries.length < 3 || queries.some((query) => query.trim() === "")) {
       return Result.err(
-        new Error("battery requires at least 3 non-empty --query values"),
+        new UsageRefused({
+          message: "battery requires at least 3 non-empty --query values",
+        }),
       );
     }
     const pathCount = atMostOnePath(rawRoute, paths);
@@ -1641,7 +1687,7 @@ async function runRouteCommand(
   route: Route,
   positionals: readonly string[],
   flags: RawSearchFlags,
-): Promise<Result<number, Error>> {
+): Promise<Result<number, RrFailure>> {
   const validated = validateSearchFlags(
     withPositionals(route, positionals, flags),
   );
@@ -1786,14 +1832,14 @@ async function runDefinition(
   limit: number,
   cwd: string,
   json: boolean,
-): Promise<Result<number, Error>> {
+): Promise<Result<number, RrFailure>> {
   const resolution = await resolveRegisteredProject(cwd);
   const project = resolution?.project;
   if (resolution === null || project === undefined || project === "") {
     return Result.err(
-      new Error(
-        `definition requested, but ${cwd} is not inside a ccc-registered project`,
-      ),
+      new SearchFailed({
+        message: `definition requested, but ${cwd} is not inside a ccc-registered project`,
+      }),
     );
   }
   if (resolution.workspace !== null) backingIndexNote(project);
@@ -1929,13 +1975,17 @@ function indexCommand() {
     async (parsed) => {
       if (parsed._.length > 0) {
         commandResult = Result.err(
-          new Error(`unexpected positional arguments: ${parsed._.join(" ")}`),
+          new UsageRefused({
+            message: `unexpected positional arguments: ${parsed._.join(" ")}`,
+          }),
         );
         return;
       }
       if (parsed.flags.detach === true && parsed.flags.status === true) {
         commandResult = Result.err(
-          new Error("--detach and --status are mutually exclusive"),
+          new UsageRefused({
+            message: "--detach and --status are mutually exclusive",
+          }),
         );
         return;
       }
@@ -1947,9 +1997,10 @@ function indexCommand() {
         (parsed.flags.status === true && parsed.flags.acceptPlan === true)
       ) {
         commandResult = Result.err(
-          new Error(
-            "--plan requires a read-only foreground invocation; --accept-plan cannot be combined with --plan or --status",
-          ),
+          new UsageRefused({
+            message:
+              "--plan requires a read-only foreground invocation; --accept-plan cannot be combined with --plan or --status",
+          }),
         );
         return;
       }
@@ -1961,7 +2012,11 @@ function indexCommand() {
           parsed.flags.acceptPlan,
         ].some((flag) => flag === true);
         commandResult = others
-          ? Result.err(new Error("--init registers only; run it alone"))
+          ? Result.err(
+              new UsageRefused({
+                message: "--init registers only; run it alone",
+              }),
+            )
           : await runIndexInit();
         return;
       }
@@ -1997,19 +2052,19 @@ function indexCommand() {
         const notes: string[] = [];
         const warmed = await Result.tryPromise({
           try: () => refreshCatalog(admitted.project, notes, admitted.backend),
-          catch: asError,
+          catch: failedAs(CatalogFailed),
         });
         for (const n of notes) process.stderr.write(`NOTE: ${n}\n`);
         warmed.match({
           ok: (result) => {
             if (result.isErr())
               process.stderr.write(
-                `NOTE: definition catalog not refreshed: ${String(result.error)}; retry the root's admitted indexing operation to refresh the catalog\n`,
+                `NOTE: definition catalog not refreshed: Error: ${result.error.message}; retry the root's admitted indexing operation to refresh the catalog\n`,
               );
           },
           err: (error) => {
             process.stderr.write(
-              `NOTE: definition catalog not refreshed: ${String(error)}; retry the root's admitted indexing operation to refresh the catalog\n`,
+              `NOTE: definition catalog not refreshed: Error: ${error.message}; retry the root's admitted indexing operation to refresh the catalog\n`,
             );
           },
         });
@@ -2018,7 +2073,7 @@ function indexCommand() {
   );
 }
 
-async function main(): Promise<Result<number, Error>> {
+async function main(): Promise<Result<number, RrFailure>> {
   const dbEnv = await declaredDbEnv();
   if (dbEnv.isErr()) return Result.err(dbEnv.error);
   process.env[MAPPING_ENV] = dbEnv.value[MAPPING_ENV];
@@ -2048,10 +2103,12 @@ async function main(): Promise<Result<number, Error>> {
     },
     (parsed) => {
       if (parsed._.route === undefined) {
-        commandResult = Result.err(new Error("missing route"));
+        commandResult = Result.err(
+          new UsageRefused({ message: "missing route" }),
+        );
       } else {
         commandResult = Result.err(
-          new Error(`unknown route '${parsed._.route}'`),
+          new UsageRefused({ message: `unknown route '${parsed._.route}'` }),
         );
       }
     },
@@ -2075,24 +2132,31 @@ if (import.meta.main) {
     process.stderr.write(`${message}\n`);
     process.exit(1);
   });
-  const execution = await Result.tryPromise({ try: main, catch: asError });
+  const execution = await Result.tryPromise({
+    try: main,
+    catch: (cause: unknown) => cause,
+  });
   execution.match({
-    ok: (result) =>
+    ok: (result) => {
       result.match({
-        ok: (code) => process.exit(code),
+        // exit, not exitCode: a stopped ccc client or a timed-out child can still hold a pipe open.
+        ok: (code) => {
+          process.exit(code);
+        },
         err: (error) => {
           process.stderr.write(
             `FATAL: ${error.message}\n` +
               "Run 'repo-retrieve --help' for usage.\n",
           );
-          process.exit(2);
+          process.exitCode = 2;
         },
-      }),
+      });
+    },
     err: (error) => {
       process.stderr.write(
-        `FATAL: ${error.message}\nRun 'repo-retrieve --help' for usage.\n`,
+        `FATAL: ${errorMessage(error)}\nRun 'repo-retrieve --help' for usage.\n`,
       );
-      process.exit(2);
+      process.exitCode = 2;
     },
   });
 }

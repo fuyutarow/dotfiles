@@ -1,4 +1,5 @@
 // Machine consumer: one JSON measurement on stdout; failures on stderr, exit 2.
+import { failedAs } from "#src/failures.ts";
 import { constants } from "node:fs";
 import {
   mkdir,
@@ -10,9 +11,18 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { cli } from "cleye";
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 import { plainHelp } from "@dotfiles/shared/src/cli.ts";
+
+export class ViewExportFailed extends TaggedError("ViewExportFailed")<{
+  message: string;
+  cause?: unknown;
+}> {}
 
 const hashSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 const formatSchema = z.object({
@@ -45,14 +55,17 @@ function contains(parent: string, child: string): boolean {
 // Resolve even a not-yet-created output through its closest existing ancestor.
 async function resolvedDestination(
   path: string,
-): Promise<Result<string, string>> {
+): Promise<Result<string, ViewExportFailed>> {
   const found = await Result.tryPromise({
     try: () => realpath(path),
     catch: (error: unknown) => error,
   });
   if (found.isOk()) return Result.ok(found.value);
   const code = z.object({ code: z.literal("ENOENT") }).safeParse(found.error);
-  if (!code.success) return Result.err(errorMessage(found.error));
+  if (!code.success)
+    return Result.err(
+      new ViewExportFailed({ message: errorMessage(found.error) }),
+    );
   const parent = await resolvedDestination(dirname(path));
   return parent.map((value) =>
     join(value, path.slice(dirname(path).length + 1)),
@@ -62,17 +75,23 @@ async function resolvedDestination(
 async function readToml<T>(
   path: string,
   schema: z.ZodType<T>,
-): Promise<Result<T, string>> {
+): Promise<Result<T, ViewExportFailed>> {
   const parsed = await Result.tryPromise({
     try: async () => Bun.TOML.parse(await Bun.file(path).text()),
     catch: (error: unknown) => error,
   });
   if (parsed.isErr())
-    return Result.err(path + ": " + errorMessage(parsed.error));
+    return Result.err(
+      new ViewExportFailed({
+        message: path + ": " + errorMessage(parsed.error),
+      }),
+    );
   const checked = schema.safeParse(parsed.value);
   return checked.success
     ? Result.ok(checked.data)
-    : Result.err(path + ": " + checked.error.message);
+    : Result.err(
+        new ViewExportFailed({ message: path + ": " + checked.error.message }),
+      );
 }
 
 function render(record: z.infer<typeof objectSchema>, source: string): string {
@@ -96,18 +115,30 @@ async function exportInner(options: {
   if (destination.isErr()) return Result.err(destination.error);
   const out = destination.value;
   if (contains(store, out) || contains(out, store))
-    return Result.err("--out must be outside and disjoint from --store");
+    return Result.err(
+      new ViewExportFailed({
+        message: "--out must be outside and disjoint from --store",
+      }),
+    );
   const format = await readToml(join(store, "FORMAT"), formatSchema);
   if (format.isErr()) return Result.err(format.error);
   const kinds = new Set(options.kinds ?? ["statement"]);
   const shards = options.shards ?? 1;
   if (!Number.isInteger(shards) || shards < 1 || shards > 16)
-    return Result.err("--shards must be an integer from 1 to 16");
+    return Result.err(
+      new ViewExportFailed({
+        message: "--shards must be an integer from 1 to 16",
+      }),
+    );
   if (
     kinds.size === 0 ||
     [...kinds].some((kind) => !/^[a-z][a-z0-9_-]*$/u.test(kind))
   )
-    return Result.err("--kinds must be comma-separated object kinds");
+    return Result.err(
+      new ViewExportFailed({
+        message: "--kinds must be comma-separated object kinds",
+      }),
+    );
   await mkdir(out, { recursive: true });
   const directories = Array.from({ length: shards }, (_, index) =>
     shardDirectory(out, index, shards),
@@ -115,7 +146,11 @@ async function exportInner(options: {
   for (const directory of directories) {
     await mkdir(directory, { recursive: true });
     if ((await realpath(directory)) !== directory)
-      return Result.err(`Symlink output directory: ${directory}`);
+      return Result.err(
+        new ViewExportFailed({
+          message: `Symlink output directory: ${directory}`,
+        }),
+      );
   }
   const counts: Record<string, number> = {};
   let fragments = 0;
@@ -128,10 +163,14 @@ async function exportInner(options: {
   const fragmentNames = (await readdir(join(store, "fragments"))).toSorted();
   for (const fragment of fragmentNames) {
     if (!hashSchema.safeParse(fragment).success)
-      return Result.err(`Invalid fragment: ${fragment}`);
+      return Result.err(
+        new ViewExportFailed({ message: `Invalid fragment: ${fragment}` }),
+      );
     const fragmentPath = join(store, "fragments", fragment);
     if ((await realpath(fragmentPath)) !== fragmentPath)
-      return Result.err(`Symlink fragment: ${fragmentPath}`);
+      return Result.err(
+        new ViewExportFailed({ message: `Symlink fragment: ${fragmentPath}` }),
+      );
     const checked = await readToml(
       join(fragmentPath, "MANIFEST"),
       manifestSchema,
@@ -139,15 +178,27 @@ async function exportInner(options: {
     if (checked.isErr()) return Result.err(checked.error);
     const manifest = checked.value;
     if (manifest.fragment_id !== fragment)
-      return Result.err(`MANIFEST fragment mismatch: ${fragmentPath}`);
+      return Result.err(
+        new ViewExportFailed({
+          message: `MANIFEST fragment mismatch: ${fragmentPath}`,
+        }),
+      );
     const declared = new Set(manifest.objects);
     const introduced = new Set(manifest.introduced);
     if ([...introduced].some((hash) => !declared.has(hash)))
-      return Result.err(`Undeclared introduced object in ${fragmentPath}`);
+      return Result.err(
+        new ViewExportFailed({
+          message: `Undeclared introduced object in ${fragmentPath}`,
+        }),
+      );
     fragments++;
     const objectDir = join(fragmentPath, "objects");
     if ((await realpath(objectDir)) !== objectDir)
-      return Result.err(`Symlink objects directory: ${objectDir}`);
+      return Result.err(
+        new ViewExportFailed({
+          message: `Symlink objects directory: ${objectDir}`,
+        }),
+      );
     const processed = await processObjects(
       objectDir,
       declared,
@@ -266,9 +317,15 @@ async function processObjects(
 
 async function readObject(path: string, hash: string, declared: Set<string>) {
   if (!hashSchema.safeParse(hash).success || !declared.has(hash))
-    return Result.err(`Invalid or undeclared object: ${path}`);
+    return Result.err(
+      new ViewExportFailed({
+        message: `Invalid or undeclared object: ${path}`,
+      }),
+    );
   if ((await realpath(path)) !== path)
-    return Result.err(`Symlink object: ${path}`);
+    return Result.err(
+      new ViewExportFailed({ message: `Symlink object: ${path}` }),
+    );
   const digest = new Bun.CryptoHasher("sha256");
   const input = Bun.file(path);
   for await (const chunk of input.stream()) digest.update(chunk);
@@ -280,14 +337,26 @@ async function readObject(path: string, hash: string, declared: Set<string>) {
     catch: (error: unknown) => error,
   });
   if (parsed.isErr())
-    return Result.err(path + ": " + errorMessage(parsed.error));
+    return Result.err(
+      new ViewExportFailed({
+        message: path + ": " + errorMessage(parsed.error),
+      }),
+    );
   const checked = objectSchema.safeParse(parsed.value);
-  if (!checked.success) return Result.err(path + ": " + checked.error.message);
+  if (!checked.success)
+    return Result.err(
+      new ViewExportFailed({ message: path + ": " + checked.error.message }),
+    );
   const record = checked.data;
-  if (record.id !== hash) return Result.err(`Object id mismatch: ${path}`);
+  if (record.id !== hash)
+    return Result.err(
+      new ViewExportFailed({ message: `Object id mismatch: ${path}` }),
+    );
   const canonical = raw.replace(/^id = "[a-f0-9]{64}"\n/mu, "");
   if (new Bun.CryptoHasher("sha256").update(canonical).digest("hex") !== hash)
-    return Result.err(`Canonical hash mismatch: ${path}`);
+    return Result.err(
+      new ViewExportFailed({ message: `Canonical hash mismatch: ${path}` }),
+    );
   return Result.ok({ type: "record" as const, raw, record, path });
 }
 
@@ -300,7 +369,9 @@ async function writeObject(
   if (!kinds.has(record.kind))
     return Result.ok({ selected: 0, bytes: 0, unchanged: 0 });
   if (record.kind === "statement" && record.text === undefined)
-    return Result.err(`Statement missing text: ${path}`);
+    return Result.err(
+      new ViewExportFailed({ message: `Statement missing text: ${path}` }),
+    );
   const markdown = render(record, path);
   const target = join(out, `${record.id}-${record.kind}.md`);
   const file = await open(
@@ -321,9 +392,16 @@ async function writeObject(
     catch: (error: unknown) => error,
   });
   await file.close();
-  if (written.isErr()) return Result.err(errorMessage(written.error));
+  if (written.isErr())
+    return Result.err(
+      new ViewExportFailed({ message: errorMessage(written.error) }),
+    );
   if (written.value === null)
-    return Result.err(`Output must be a regular file with one link: ${target}`);
+    return Result.err(
+      new ViewExportFailed({
+        message: `Output must be a regular file with one link: ${target}`,
+      }),
+    );
   return Result.ok({
     selected: 1,
     bytes: Buffer.byteLength(markdown),
@@ -335,7 +413,7 @@ export async function exportView(options: Parameters<typeof exportInner>[0]) {
   return (
     await Result.tryPromise({
       try: () => Promise.resolve().then(() => exportInner(options)),
-      catch: errorMessage,
+      catch: failedAs(ViewExportFailed),
     })
   ).andThen((result) => result);
 }
@@ -369,7 +447,10 @@ async function main() {
     args.flags.out === undefined
   )
     return Result.err(
-      "Required: --store <root> --out <directory> [--kinds statement,...]",
+      new ViewExportFailed({
+        message:
+          "Required: --store <root> --out <directory> [--kinds statement,...]",
+      }),
     );
   const result = await exportView({
     store: args.flags.store,
@@ -389,9 +470,9 @@ if (import.meta.main) {
   });
   const result = called.isOk()
     ? called.value
-    : Result.err(errorMessage(called.error));
+    : Result.err(new ViewExportFailed({ message: errorMessage(called.error) }));
   if (result.isErr()) {
-    process.stderr.write(`FATAL: ${result.error}\n`);
+    process.stderr.write(`FATAL: ${result.error.message}\n`);
     process.exitCode = 2;
   }
 }

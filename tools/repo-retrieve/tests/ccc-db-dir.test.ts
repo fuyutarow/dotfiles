@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { realpathSync } from "node:fs";
 import type { Result } from "@dotfiles/shared/src/result.ts";
 import { MAPPING_ENV, parseMapping, resolveDbDir } from "#src/ccc-db-dir.ts";
+import type { RrFailure } from "#src/failures.ts";
 
 const env = (value: string | undefined) => ({ [MAPPING_ENV]: value });
-const valueOrError = (result: Result<string, Error>) =>
+const valueOrError = (result: Result<string, RrFailure>) =>
   result.match({
     ok: (value) => value,
     err: (error) => `ERROR: ${error.message}`,

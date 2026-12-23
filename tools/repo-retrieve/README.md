@@ -222,6 +222,15 @@ Historical example — `research-record-v2`: curation reduced the estimate from 
 5,794 chunks and indexing completed in 122.8 seconds. Its former 0.32 data-share limit
 exceeds today's ceiling and must be replaced by exclusions before the next admission.
 
+What a plan charges is decided from one record. A certified build writes
+`INDEXED_MANIFEST.json` beside the watermark: its start and end instant, the embedder digest,
+the ccc version, and the path, size, mtime and SHA-256 of each included file, as listed before
+the build started. The next plan charges each included file whose content the manifest does not
+hold: a file with the same size and mtime is free without being read, another of the same size
+is hashed, and a path the manifest lacks is charged. A missing or unreadable manifest, another
+embedder digest, another ccc version, or a missing ccc memo store charges a full rebuild, and
+the plan prints which. git is not consulted.
+
 These are also the defaults when omitted. Chunks are estimates, `ceil(Unicode characters / 800)`
 per nonblank UTF-8 file; undecodable files remain in the matched file count with zero chunks,
 as ccc skips their content. Directory totals use non-overlapping buckets capped at three levels.

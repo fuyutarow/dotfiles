@@ -4,6 +4,7 @@ Run under ccc's interpreter (as ccc_scope.py is). stdout is JSONL, one file per 
 Unreadable files abort the plan rather than silently undercounting the workload.
 """
 
+import hashlib
 import json
 import math
 import re
@@ -106,7 +107,7 @@ def main() -> None:
     )
     # Policy lives in index-plan.ts. Metadata for every effective candidate is
     # retained, but rejected workloads never require unbounded content reads.
-    # Limits arrive on stdin (`--limits -`): the changed-path list can exceed one argv string.
+    # Limits arrive on stdin (`--limits -`): the last build's file list exceeds one argv string.
     if sys.argv[2:4] != ["--limits", "-"]:
         raise ValueError("planner requires content limits on stdin from index-plan.ts")
     limits = json.load(sys.stdin)
@@ -116,27 +117,13 @@ def main() -> None:
     except PackageNotFoundError:
         installed = "unknown"  # never equals a recorded version: bill everything
     # Incremental charge: ccc re-embeds only files whose memo entry misses, so only
-    # the caller's changed paths are billed (read, classified, counted against the
-    # aggregate caps). Memo hits use extension and stat estimates for corpus share.
-    # A different installed ccc may change process_file's logic
-    # fingerprint, which misses every memo entry: then every file is billed.
-    changed = limits.get("changed")
-    incremental = changed is not None and limits.get("recorded_ccc") == installed
-    changed_exact = set(changed or [])
-    changed_dirs = {c.rstrip("/") for c in changed_exact}
-    # Set after a walk-rule change: a file the chunk table does not hold became visible, and
-    # git cannot show it as changed, so it is billed like a changed file.
-    stored = limits.get("stored")
-    stored_exact = None if stored is None else set(stored)
-
-    def billed(relative: PurePath) -> bool:
-        if not incremental:
-            return True
-        if stored_exact is not None and relative.as_posix() not in stored_exact:
-            return True
-        return relative.as_posix() in changed_exact or any(
-            parent.as_posix() in changed_dirs for parent in relative.parents
-        )
+    # the files whose content the last completed build did not hold are billed (read,
+    # classified, counted against the aggregate caps). Memo hits use extension and stat
+    # estimates for corpus share. A different installed ccc may change process_file's
+    # logic fingerprint, which misses every memo entry: then every file is billed.
+    previous = limits.get("previous")
+    incremental = previous is not None and limits.get("recorded_ccc") == installed
+    held = {entry["path"]: entry for entry in previous or []}
 
     for name in allowances:
         candidate = root / name
@@ -149,10 +136,25 @@ def main() -> None:
         file_limit = allowances.get(relative.as_posix(), limits["max_file_bytes"])
         metadata = absolute.stat()
         size = metadata.st_size
-        is_billed = billed(relative)
+        mtime_ms = metadata.st_mtime_ns // 1_000_000
+        regular = stat.S_ISREG(metadata.st_mode)
+        # The stored hash stands while size and mtime do; a same-size file with
+        # another mtime is hashed to tell a touch from an edit.
+        prior = held.get(relative.as_posix())
+        digest = None
+        if prior is not None and prior["size"] == size:
+            if prior["mtime_ms"] == mtime_ms:
+                digest = prior["sha256"]
+            elif regular and size <= file_limit:
+                with absolute.open("rb") as stream:
+                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        is_billed = not (
+            incremental and prior is not None and digest == prior["sha256"]
+        )
         if is_billed:
             total_bytes += size
-        blob = not stat.S_ISREG(metadata.st_mode)
+        blob = not regular
+        listed_size = size
         category = kind(absolute, "")
         chunks = math.ceil(size / 800)
         if (
@@ -165,6 +167,10 @@ def main() -> None:
                 # One extra byte detects growth after stat without reading a
                 # concurrently growing file to EOF. Oversized files aren't opened.
                 raw = stream.read(min(file_limit, limits["max_total_bytes"]) + 1)
+            # A file left without a digest here exceeds a limit, so no build follows.
+            if len(raw) <= min(file_limit, limits["max_total_bytes"]):
+                digest = hashlib.sha256(raw).hexdigest()
+                listed_size = len(raw)
             size = max(size, len(raw))
             total_bytes += size - metadata.st_size
             try:
@@ -194,6 +200,17 @@ def main() -> None:
                     "kind": category,
                     "blob": blob,
                     **({} if is_billed else {"billed": False}),
+                    **(
+                        {}
+                        if digest is None
+                        else {
+                            "listed": {
+                                "size": listed_size,
+                                "mtime_ms": mtime_ms,
+                                "sha256": digest,
+                            }
+                        }
+                    ),
                 }
             ),
             flush=True,

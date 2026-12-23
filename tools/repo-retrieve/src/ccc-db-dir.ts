@@ -21,6 +21,7 @@
 // project's DB dir as a whole — recursive size, whole-directory rename — therefore sweeps up the
 // nested project's DB. Operate on DB_ARTIFACTS by name instead.
 
+import { failedAs, type RrFailure } from "#src/failures.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -32,12 +33,18 @@ import {
   relative,
   resolve,
 } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 
-const asError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error));
+export class DbMappingRefused extends TaggedError("DbMappingRefused")<{
+  message: string;
+  cause?: unknown;
+}> {}
+
 const resolveRealpath = (path: string) =>
-  Result.tryPromise({ try: () => realpath(path), catch: asError });
+  Result.tryPromise({
+    try: () => realpath(path),
+    catch: failedAs(DbMappingRefused),
+  });
 
 export const MAPPING_ENV = "COCOINDEX_CODE_DB_PATH_MAPPING";
 export const SETTINGS_DIR_NAME = ".cocoindex_code";
@@ -47,17 +54,23 @@ export const DB_ROOT_DECLARATION = join(REPO_ROOT, "config/cocoindex/db-root");
 export async function declaredDbEnv(
   env: Record<string, string | undefined> = process.env,
   declaration = DB_ROOT_DECLARATION,
-): Promise<Result<Record<string, string | undefined>, Error>> {
+): Promise<Result<Record<string, string | undefined>, RrFailure>> {
   const read = await Result.tryPromise({
     try: () => readFile(declaration, "utf8"),
-    catch: asError,
+    catch: failedAs(DbMappingRefused),
   });
   if (read.isErr())
-    return Result.err(new Error(`${declaration}: ${read.error.message}`));
+    return Result.err(
+      new DbMappingRefused({
+        message: `${declaration}: ${read.error.message}`,
+      }),
+    );
   const root = read.value.trim();
   if (root === "" || isAbsolute(root) || root.split("/").includes(".."))
     return Result.err(
-      new Error(`${declaration}: expected a non-empty path relative to $HOME`),
+      new DbMappingRefused({
+        message: `${declaration}: expected a non-empty path relative to $HOME`,
+      }),
     );
   const home = env["HOME"] ?? homedir();
   const declared = `${home}=${join(home, root)}`;
@@ -72,10 +85,15 @@ export async function declaredDbEnv(
   if (expected.isErr()) return Result.err(expected.error);
   if (JSON.stringify(given.value) !== JSON.stringify(expected.value))
     return Result.err(
-      new Error(`${MAPPING_ENV} locates DBs differently from ${declaration}`),
+      new DbMappingRefused({
+        message: `${MAPPING_ENV} locates DBs differently from ${declaration}`,
+      }),
     );
   return Result.ok(env);
 }
+
+// What the last certified build embedded (index-basis.ts), beside the watermark.
+export const MANIFEST_BASENAME = "INDEXED_MANIFEST.json";
 
 // Every file ccc's daemon or repo-retrieve writes into a project's DB dir. `INDEXED_AT` is the
 // house freshness watermark (ccc-index.ts), kept next to the DB it certifies so that moving one
@@ -84,6 +102,7 @@ export const DB_ARTIFACTS = [
   "cocoindex.db",
   "target_sqlite.db",
   "INDEXED_AT",
+  MANIFEST_BASENAME,
 ] as const;
 
 export type PathMapping = { source: string; target: string };
@@ -111,7 +130,7 @@ async function resolveLikePython(path: string): Promise<string> {
 // the daemon also refuses, and guessing past it would split the two apart.
 export async function parseMapping(
   raw: string | undefined,
-): Promise<Result<PathMapping[], Error>> {
+): Promise<Result<PathMapping[], RrFailure>> {
   if (raw === undefined || raw.trim() === "") return Result.ok([]);
   const mappings: PathMapping[] = [];
   for (const piece of raw.split(",")) {
@@ -122,14 +141,16 @@ export async function parseMapping(
     const target = cut < 0 ? "" : entry.slice(cut + 1);
     if (source === "" || target === "") {
       return Result.err(
-        new Error(
-          `${MAPPING_ENV}: invalid entry '${entry}', expected 'source=target'`,
-        ),
+        new DbMappingRefused({
+          message: `${MAPPING_ENV}: invalid entry '${entry}', expected 'source=target'`,
+        }),
       );
     }
     if (!isAbsolute(source) || !isAbsolute(target)) {
       return Result.err(
-        new Error(`${MAPPING_ENV}: paths must be absolute, got '${entry}'`),
+        new DbMappingRefused({
+          message: `${MAPPING_ENV}: paths must be absolute, got '${entry}'`,
+        }),
       );
     }
     mappings.push({
@@ -143,7 +164,7 @@ export async function parseMapping(
 export async function resolveDbDir(
   projectRoot: string,
   env: Record<string, string | undefined> = process.env,
-): Promise<Result<string, Error>> {
+): Promise<Result<string, RrFailure>> {
   const root = await resolveLikePython(projectRoot);
   return (await parseMapping(env[MAPPING_ENV])).map((mappings) => {
     for (const { source, target } of mappings) {

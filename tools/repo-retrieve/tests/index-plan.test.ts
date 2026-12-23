@@ -715,7 +715,7 @@ test("incremental share uses the corpus while cost and byte limits use the delta
     mode: "incremental" as const,
     since: "abc",
     recordedCcc: "1",
-    changed: [],
+    previous: [],
   };
   const changedData = {
     path: "data.json",
@@ -1167,10 +1167,10 @@ test("allowances reject directory and symlink aliases and never add excluded can
   expect(result.value.files.map((file) => file.path)).toEqual(["source.ts"]);
 });
 
-// A changed list grows with the watermark gap; one argv string tops out at 128 KiB on Linux.
-// The limits document therefore travels on stdin, and the plan must not depend on the gap size.
+// The last build's file list grows with the root; one argv string tops out at 128 KiB on Linux.
+// The limits document therefore travels on stdin, and the plan must not depend on the root's size.
 test.skipIf(ccc === null)(
-  "a changed-path list beyond one argv string plans through stdin and keeps incremental charge",
+  "a manifest beyond one argv string plans through stdin and keeps incremental charge",
   async () => {
     if (ccc === null) return;
     const root = fixture();
@@ -1189,17 +1189,24 @@ test.skipIf(ccc === null)(
         ).stdout,
       ).text()
     ).trim();
-    const changed = Array.from(
-      { length: 5000 },
-      (_, i) => `docs/generated/section-${String(i).padStart(6, "0")}/entry.md`,
-    );
-    expect(changed.join("").length).toBeGreaterThan(128 * 1024);
+    // Every file of the root as the last build held it, plus files that are gone now.
+    const gone = Array.from({ length: 5000 }, (_, i) => ({
+      path: `docs/generated/section-${String(i).padStart(6, "0")}/entry.md`,
+      size: 1,
+      mtime_ms: 0,
+      sha256: "0".repeat(64),
+    }));
+    const first = await computeIndexPlan(root, ccc);
+    expect(first.isOk()).toBe(true);
+    if (first.isErr()) return;
+    const previous = [...first.value.walk.files, ...gone];
+    expect(JSON.stringify(previous).length).toBeGreaterThan(128 * 1024);
     const result = await computeIndexPlan(root, ccc, {
       basis: {
         mode: "incremental",
         since: "fixture-watermark",
         recordedCcc: version,
-        changed,
+        previous,
       },
     });
     expect(result.isOk()).toBe(true);

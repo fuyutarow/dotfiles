@@ -22,8 +22,14 @@
 // L2 distance), strictly decreasing in d for float32 distances, so ordering by score descending
 // is ordering by distance ascending.
 
+import { type RrFailure } from "#src/failures.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+
+export class KnnSearchFailed extends TaggedError("KnnSearchFailed")<{
+  message: string;
+  cause?: unknown;
+}> {}
 
 // vec0 rejects `k > 4096` ("k value in knn query too large").
 export const KNN_K_CAP = 4096;
@@ -55,15 +61,19 @@ export interface KnnRow {
 
 // Decodes `ccc search --json` stdout. A failed or malformed response is an error, never an
 // empty result.
-export function parseKnnResponse(stdout: string): Result<KnnRow[], Error> {
+export function parseKnnResponse(stdout: string): Result<KnnRow[], RrFailure> {
   const parsed = jsonOf(responseSchema).safeParse(stdout);
   if (!parsed.success)
     return Result.err(
-      new Error("ccc search --json did not print a search response"),
+      new KnnSearchFailed({
+        message: "ccc search --json did not print a search response",
+      }),
     );
   if (!parsed.data.success)
     return Result.err(
-      new Error(`ccc search failed: ${parsed.data.message ?? "no message"}`),
+      new KnnSearchFailed({
+        message: `ccc search failed: ${parsed.data.message ?? "no message"}`,
+      }),
     );
   return Result.ok(
     parsed.data.results.map((row) => ({

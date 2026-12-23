@@ -1,5 +1,5 @@
 [Unit]
-Description=Collect finished jj workspaces using agx ws safe classes
+Description=Collect finished jj workspaces of the named repositories using agx ws safe classes
 
 [Service]
 Type=oneshot
@@ -9,7 +9,7 @@ Environment=PATH=%h/.bun/bin:%h/.local/bin:%h/.linuxbrew/bin:/home/linuxbrew/.li
 ExecStart=/usr/bin/env bun %h/dotfiles/scripts/ws-gc-log.ts
 StandardOutput=journal
 StandardError=journal
-TimeoutStartSec=30min
+TimeoutStartSec=90min
 # It waits for whoever works at the machine. Reading every workspace filled 38 GB of memory, page cache included.
 Nice=19
 IOSchedulingClass=idle

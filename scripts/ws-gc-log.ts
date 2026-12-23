@@ -1,6 +1,18 @@
 import { mkdir, open, readdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { exists } from "@dotfiles/shared/src/files.ts";
+
+// The repositories whose finished workspaces are removed unattended, home-relative. Named, never "all": a run deletes
+// directories, so a repository is added when its owner agrees. coralbase is left out: its removals need approval.
+const REPOSITORIES = [
+  "dotfiles",
+  "Workspace/firedancer",
+  "Workspace/research-record-v3",
+  "Workspace/retrospectives",
+  "Workspace/soks",
+  "Workspace/standard-skills",
+];
 
 const directory = join(
   process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state"),
@@ -42,29 +54,6 @@ async function main() {
   const path = join(directory, `ws-gc-${timestamp}-${crypto.randomUUID()}.log`);
   await using file = await open(path, "wx", 0o600);
   if (!(await rotate())) return 1;
-  // bounded: systemd's TimeoutStartSec controls the whole service process group.
-  const child = Bun.spawn(
-    [
-      "mise",
-      "-C",
-      join(homedir(), "dotfiles"),
-      "exec",
-      "--",
-      "agx",
-      "ws",
-      "gc",
-      "--all",
-      "--json",
-      "--repo-budget-seconds",
-      "600",
-      "--inventory-budget-seconds",
-      "300",
-      "--all-budget-seconds",
-      "1500",
-      "--apply",
-    ],
-    { stdout: "pipe", stderr: "pipe" },
-  );
   let pending = Promise.resolve();
   const relay = async (
     stream: ReadableStream<Uint8Array>,
@@ -76,12 +65,41 @@ async function main() {
       target.write(chunk);
     }
   };
-  const [, , code] = await Promise.all([
-    relay(child.stdout, process.stdout),
-    relay(child.stderr, process.stderr),
-    child.exited,
-  ]);
-  return code;
+  let worst = 0;
+  for (const name of REPOSITORIES) {
+    const repository = join(homedir(), name);
+    if (!(await exists(repository))) continue;
+    // bounded: systemd's TimeoutStartSec controls the whole service process group.
+    const child = Bun.spawn(
+      [
+        "mise",
+        "-C",
+        join(homedir(), "dotfiles"),
+        "exec",
+        "--",
+        "agx",
+        "ws",
+        "gc",
+        "--repo",
+        repository,
+        "--json",
+        "--repo-budget-seconds",
+        "600",
+        "--inventory-budget-seconds",
+        "300",
+        "--apply",
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    const [, , code] = await Promise.all([
+      relay(child.stdout, process.stdout),
+      relay(child.stderr, process.stderr),
+      child.exited,
+    ]);
+    // One repository that fails does not keep the next from its turn.
+    worst = Math.max(worst, code);
+  }
+  return worst;
 }
 
 process.exitCode = await Promise.try(main).then(

@@ -211,10 +211,17 @@ test("WS-GC-TIMER: wrapper journals both streams and keeps the newest 48 run fil
     );
   }
   await Bun.write(join(logs, "unrelated.log"), "untouched\n");
+  // Two that are named, and one that must be left alone.
+  for (const repository of [
+    "dotfiles",
+    "Workspace/soks",
+    "Workspace/coralbase",
+  ])
+    await mkdir(join(f.home, repository), { recursive: true });
   const mise = join(f.home, "bin/mise");
   await Bun.write(
     mise,
-    `#!${process.execPath}\nawait Bun.write(${JSON.stringify(join(f.home, "gc-args.json"))}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write('{"rows":1}\\n');\nprocess.stderr.write('gc removed /example reason=test\\n');\nprocess.exitCode = 7;\n`,
+    `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(join(f.home, "gc-args.jsonl"))}, JSON.stringify(process.argv.slice(2)) + "\\n");\nprocess.stdout.write('{"rows":1}\\n');\nprocess.stderr.write('gc removed /example reason=test\\n');\nprocess.exitCode = 7;\n`,
   );
   await chmod(mise, 0o755);
   const child = Bun.spawn(
@@ -237,7 +244,7 @@ test("WS-GC-TIMER: wrapper journals both streams and keeps the newest 48 run fil
     child.exited,
   ]);
   expect(code).toBe(7);
-  expect(await Bun.file(join(f.home, "gc-args.json")).text()).toBe(
+  const call = (repository: string): string =>
     JSON.stringify([
       "-C",
       join(f.home, "dotfiles"),
@@ -246,19 +253,21 @@ test("WS-GC-TIMER: wrapper journals both streams and keeps the newest 48 run fil
       "agx",
       "ws",
       "gc",
-      "--all",
+      "--repo",
+      join(f.home, repository),
       "--json",
       "--repo-budget-seconds",
       "600",
       "--inventory-budget-seconds",
       "300",
-      "--all-budget-seconds",
-      "1500",
       "--apply",
-    ]),
-  );
-  expect(out).toBe('{"rows":1}\n');
-  expect(err).toBe("gc removed /example reason=test\n");
+    ]);
+  // Only named repositories that exist, each by itself; the first one failing does not stop the second.
+  expect(
+    (await Bun.file(join(f.home, "gc-args.jsonl")).text()).trim().split("\n"),
+  ).toStrictEqual([call("dotfiles"), call("Workspace/soks")]);
+  expect(out).toBe('{"rows":1}\n'.repeat(2));
+  expect(err).toBe("gc removed /example reason=test\n".repeat(2));
   const { readdir } = await import("node:fs/promises");
   const names = await readdir(logs);
   expect(names.filter((name) => name.startsWith("ws-gc-")).length).toBe(48);
@@ -269,6 +278,8 @@ test("WS-GC-TIMER: wrapper journals both streams and keeps the newest 48 run fil
   expect(current).toBeDefined();
   if (current === undefined) return;
   const contents = await Bun.file(join(logs, current)).text();
-  expect(contents).toContain(out);
-  expect(contents).toContain(err);
+  for (const line of ['{"rows":1}', "gc removed /example reason=test"])
+    expect(contents.split("\n").filter((each) => each === line)).toHaveLength(
+      2,
+    );
 });

@@ -40,8 +40,6 @@ async function remoteWith(files: Record<string, string>) {
       .split("\n");
   return { clone, published, log };
 }
-const session = (title: string, id: string) =>
-  `${title}\n\nClaude-Session: https://example.test/${id}\n`;
 const passes = () => Promise.resolve(true);
 const tag = (result: Awaited<ReturnType<typeof push>>) =>
   result.isErr() ? result.error._tag : undefined;
@@ -135,17 +133,86 @@ test("a conflict with alpha leaves no conflict marker here and nothing on alpha"
   expect(await origin.log()).toStrictEqual(["one", "base"]);
 });
 
-test("another session's unpushed commit is named, not published; put above, it stays", async () => {
+test("in a shared checkout only the pusher's own commits leave", async () => {
   const origin = await remoteWith({ "a.txt": "a\n", "b.txt": "b\n" });
   const at = await origin.clone("shared");
+  const as = (writer: string) => push(at, passes, writer);
   await Bun.write(join(at, "a.txt"), "theirs\n");
-  await commit(at, session("theirs, wrong", "s1"), ["a.txt"]);
+  await commit(at, "theirs, wrong", ["a.txt"], "claude:s1");
+  // Nothing of the pusher's: the newest commit is not taken for theirs.
+  const alone = await as("claude:s2");
+  expect(alone.isErr() && alone.error.message).toContain(
+    "theirs, wrong (claude:s1)",
+  );
   await Bun.write(join(at, "b.txt"), "mine\n");
-  await commit(at, session("mine", "s2"), ["b.txt"]);
-  const refused = await push(at, passes);
-  expect(tag(refused)).toBe("OthersUnpushed");
-  expect(refused.isErr() && refused.error.message).toContain("theirs, wrong");
+  await commit(at, "mine", ["b.txt"], "claude:s2");
+  expect(tag(await as("claude:s2"))).toBe("OthersUnpushed");
   expect(await origin.log()).toStrictEqual(["base"]);
+  // The way out it names: mine go below theirs, and only mine leave.
+  const id = async (title: string): Promise<string> =>
+    $`jj log --no-graph -r ${`description(substring:${JSON.stringify(title)}) & alpha@origin..@`} -T commit_id`
+      .cwd(at)
+      .text();
+  await $`jj rebase -r ${await id("mine")} --insert-after alpha@origin --insert-before ${await id("theirs")}`
+    .cwd(at)
+    .quiet();
+  expect(tag(await as("claude:s2"))).toBeUndefined();
+  expect(await origin.log()).toStrictEqual(["mine", "base"]);
+  expect(await Bun.file(join(at, "a.txt")).text()).toBe("theirs\n");
+  // Their own push still finds it.
+  expect(tag(await as("claude:s1"))).toBeUndefined();
+  expect(await origin.log()).toStrictEqual(["theirs, wrong", "mine", "base"]);
+});
+
+test("a commit nobody signed is refused in a shared checkout, whatever its message claims", async () => {
+  const origin = await remoteWith({ "a.txt": "a\n" });
+  const at = await origin.clone("shared");
+  await Bun.write(join(at, "a.txt"), "by hand\n");
+  await $`jj commit -m ${"by hand\n\nClaude-Session: https://example.test/x\n"}`
+    .cwd(at)
+    .quiet();
+  const result = await push(at, passes, "claude:s1");
+  expect(result.isErr() && result.error.message).toContain("writer unknown");
+});
+
+test("the same session after a new login still owns its commits", async () => {
+  const origin = await remoteWith({ "a.txt": "a\n" });
+  const at = await origin.clone("shared");
+  for (const url of ["one", "two"]) {
+    await Bun.write(join(at, "a.txt"), `${url}\n`);
+    await commit(
+      at,
+      `${url}\n\nClaude-Session: https://example.test/${url}\n`,
+      ["a.txt"],
+      "claude:s1",
+    );
+  }
+  expect(tag(await push(at, passes, "claude:s1"))).toBeUndefined();
+  expect(await origin.log()).toStrictEqual(["two", "one", "base"]);
+});
+
+test("in a workspace of its own a worker's commit leaves, but not one another checkout stands on", async () => {
+  const origin = await remoteWith({ "a.txt": "a\n", "b.txt": "b\n" });
+  const shared = await origin.clone("repo");
+  const own = join(`${shared}.ws`, "ws_task");
+  await mkdir(`${shared}.ws`, { recursive: true });
+  await $`jj workspace add --name ws_task -r alpha@origin ${own}`
+    .cwd(shared)
+    .quiet();
+  await Bun.write(join(own, "a.txt"), "worker\n");
+  await commit(own, "worker", ["."], "claude:worker");
+  expect(tag(await push(own, passes, "claude:coordinator"))).toBeUndefined();
+  expect(await origin.log()).toStrictEqual(["worker", "base"]);
+
+  await $`jj new alpha@origin`.cwd(shared).quiet();
+  await Bun.write(join(shared, "b.txt"), "theirs\n");
+  await commit(shared, "theirs", ["b.txt"], "claude:s1");
+  await $`jj new ${"default@-"}`.cwd(own).quiet();
+  await Bun.write(join(own, "a.txt"), "on top\n");
+  await commit(own, "on top", ["."], "claude:worker");
+  const result = await push(own, passes, "claude:worker");
+  expect(result.isErr() && result.error.message).toContain("theirs");
+  expect(await origin.log()).toStrictEqual(["worker", "base"]);
 });
 
 test("a pending tool change becomes a version in the commit that leaves", async () => {

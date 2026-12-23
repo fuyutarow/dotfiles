@@ -1,4 +1,6 @@
 // What commit.ts and push.ts ask jj. A jj that fails where it has nothing to refuse is a defect and throws.
+import { basename, dirname } from "node:path";
+import { userInfo } from "node:os";
 import { $ } from "bun";
 
 export const jj = (cwd: string, args: string[]): Promise<string> =>
@@ -40,3 +42,19 @@ export const commitId = async (cwd: string, revset: string): Promise<string> =>
       "commit_id",
     ])
   ).trim();
+
+/** `agx ws add` makes <repo>.ws/ws_<slug>, a checkout with one writer. Any other checkout is shared. */
+export const isOwnWorkspace = (root: string): boolean =>
+  dirname(root).endsWith(".ws") && basename(root).startsWith("ws_");
+
+/** Who runs this command: the agent's session, which survives a new login, or the person at the terminal. */
+export function writerId(env: NodeJS.ProcessEnv = process.env): string {
+  const claude = env["CLAUDE_CODE_SESSION_ID"] ?? "";
+  if (claude !== "") return `claude:${claude}`;
+  const codex = env["CODEX_SESSION_ID"] ?? "";
+  if (codex !== "") return `codex:${codex}`;
+  return `person:${userInfo().username}`;
+}
+
+/** The trailer commit.ts writes and push.ts reads; never typed by hand. */
+export const WRITER = "Written-In";

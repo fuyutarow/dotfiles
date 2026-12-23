@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
-// `mise run push`: the only way to the shared alpha. It puts this workspace's commits (up to @-) on the newest
-// alpha@origin, applies pending tool releases, checks that very tree in a checkout of its own, and pushes it.
+// `mise run push`: the only way to the shared alpha. It puts the commits below @ on the newest alpha@origin, takes the
+// pusher's own from the bottom up, applies pending tool releases, checks that very tree in a checkout of its own, and
+// pushes it. Commits of others above them stay here.
 // When someone came first it starts again, up to ATTEMPTS times. No option skips the check.
 // Exit: 0 pushed, or nothing to push; 1 refused, the shared branch untouched; 2 usage.
 import { mkdtemp, rm } from "node:fs/promises";
@@ -9,14 +10,14 @@ import { join } from "node:path";
 import { $ } from "bun";
 import { cli } from "cleye";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
-import { commitId, jj } from "#root/jj.ts";
+import { commitId, isOwnWorkspace, jj, WRITER, writerId } from "#root/jj.ts";
 import { applyToolChangesets } from "#root/land-changesets.ts";
 import { lintToolChangesets } from "#root/lint-tool-changesets.ts";
 
 const ATTEMPTS = 3;
 const REMOTE = "alpha@origin";
 
-/** Another session's commits lie below these; pushing would publish them for it. */
+/** Commits that are not the pusher's, or whose writer is unknown, would leave with this push. */
 class OthersUnpushed extends TaggedError("OthersUnpushed")<{
   message: string;
 }> {}
@@ -48,34 +49,59 @@ const say = (line: string): void => {
   process.stdout.write(`push: ${line}\n`);
 };
 
-type Unpushed = { id: string; session: string; title: string };
-async function unpushed(root: string): Promise<Unpushed[]> {
+type Unpushed = {
+  id: string;
+  change: string;
+  writer: string;
+  title: string;
+};
+async function commitsIn(root: string, revset: string): Promise<Unpushed[]> {
   const text = await jj(root, [
     "log",
     "--no-graph",
     "--reversed",
     "-r",
-    `${REMOTE}..@-`,
+    revset,
     "-T",
-    'commit_id.short() ++ "\\0" ++ trailers.filter(|t| t.key() == "Claude-Session").map(|t| t.value()).join(" ") ++ "\\0" ++ description.first_line() ++ "\\n"',
+    `commit_id.short() ++ "\\0" ++ change_id ++ "\\0" ++ trailers.filter(|t| t.key() == "${WRITER}").map(|t| t.value()).join(" ") ++ "\\0" ++ description.first_line() ++ "\\n"`,
   ]);
   return text
     .split("\n")
     .filter((line) => line !== "")
     .map((line) => {
-      const [id = "", session = "", title = ""] = line.split("\0");
-      return { id, session, title };
+      const [id = "", change = "", writer = "", title = ""] = line.split("\0");
+      return { id, change, writer, title };
     });
 }
 
-/** The session that wrote the last commit pushes; commits of another below it are not its to publish. */
-function othersBelow(commits: Unpushed[]): Result<void, OthersUnpushed> {
-  const own = commits.at(-1)?.session;
-  const others = commits.filter((commit) => commit.session !== own);
-  if (others.length === 0) return Result.ok(undefined);
+/**
+ * The pusher's own commits from the bottom up; refuses when one of theirs rests on another's, or none is theirs. Another's
+ * is, in a workspace of one's own, a commit that another checkout also stands on; in a shared checkout, one that commit.ts
+ * did not sign for this session or person.
+ */
+async function ownCommits(
+  root: string,
+  commits: Unpushed[],
+  writer: string,
+): Promise<Result<Unpushed[], OthersUnpushed>> {
+  const elsewhere = isOwnWorkspace(root)
+    ? await commitsIn(root, `${REMOTE}..@- & ::(working_copies() ~ @)`)
+    : commits.filter((commit) => commit.writer !== writer);
+  const foreign = new Set(elsewhere.map(({ change }) => change));
+  const first = commits.findIndex(({ change }) => foreign.has(change));
+  if (first === -1) return Result.ok(commits);
+  const above = commits.slice(first);
+  if (first > 0 && above.every(({ change }) => foreign.has(change)))
+    return Result.ok(commits.slice(0, first));
+  const list = above
+    .filter(({ change }) => foreign.has(change))
+    .map(
+      ({ id, title, writer: by }) =>
+        `  ${id} ${title} (${by === "" ? "writer unknown" : by})`,
+    );
   return Result.err(
     new OthersUnpushed({
-      message: `these unpushed commits are another session's:\n${others.map(({ id, title }) => `  ${id} ${title}`).join("\n")}\nPut yours below them, then push again: jj rebase -r <yours> --insert-after ${REMOTE} --insert-before ${others[0]?.id ?? ""}`,
+      message: `not yours to publish:\n${list.join("\n")}\nPut your commits below them, then push again: jj rebase -r <yours> --insert-after ${REMOTE} --insert-before ${above[0]?.id ?? ""}`,
     }),
   );
 }
@@ -158,15 +184,19 @@ async function publish(
 async function attempt(
   root: string,
   check: Check,
+  writer: string,
 ): Promise<Result<string | undefined, Refusal>> {
   await jj(root, ["git", "fetch", "--remote", "origin"]);
-  const commits = await unpushed(root);
+  const commits = await commitsIn(root, `${REMOTE}..@-`);
   if (commits.length === 0) return Result.ok(undefined);
-  const own = othersBelow(commits);
+  const own = await ownCommits(root, commits, writer);
   if (own.isErr()) return Result.err(own.error);
+  const top = own.value.at(-1)?.change ?? "@-";
   const fits = await rebaseOnRemote(root);
   if (fits.isErr()) return Result.err(fits.error);
-  for (const { title } of commits) say(title);
+  for (const { title } of own.value) say(title);
+  if (own.value.length < commits.length)
+    say(`${commits.length - own.value.length} commit(s) of others stay here`);
   const scratch = await mkdtemp(join(tmpdir(), "push-"));
   const tree = join(scratch, "tree");
   const name = `push-${crypto.randomUUID().slice(0, 8)}`;
@@ -176,7 +206,7 @@ async function attempt(
       await rm(scratch, { recursive: true, force: true });
     },
   };
-  await jj(root, ["workspace", "add", "--name", name, "-r", "@-", tree]);
+  await jj(root, ["workspace", "add", "--name", name, "-r", top, tree]);
   const released = await release(tree);
   if (released.isErr()) return Result.err(released.error);
   if (!(await check(tree)))
@@ -195,9 +225,9 @@ async function attempt(
     if (released.value.length > 0) await jj(tree, ["abandon", target]);
     return Result.err(published.error);
   }
-  // What is still uncommitted here now rests on what was published.
+  // What stays here now rests on what was published.
   if (released.value.length > 0)
-    await jj(root, ["rebase", "-s", "@", "-d", REMOTE]);
+    await jj(root, ["rebase", "-b", "@", "-d", REMOTE]);
   return Result.ok(target);
 }
 
@@ -205,9 +235,10 @@ async function attempt(
 export async function push(
   root: string,
   check: Check,
+  writer = writerId(),
 ): Promise<Result<string | undefined, Refusal>> {
   for (let left = ATTEMPTS; ; left -= 1) {
-    const result = await attempt(root, check);
+    const result = await attempt(root, check, writer);
     if (result.isOk() || result.error._tag !== "CameSecond" || left <= 1)
       return result;
     say(`${result.error.message}; again on top of it`);

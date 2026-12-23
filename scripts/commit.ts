@@ -2,28 +2,41 @@
 // `mise run commit -- -m "<message>" -- <path>...`: record exactly the named files on this workspace's line of work.
 // Nothing shared moves and nothing is checked: `mise run push` checks the tree that leaves.
 // Exit: 0 recorded; 1 refused, nothing recorded; 2 usage.
-import { basename, dirname } from "node:path";
 import { $ } from "bun";
 import { cli } from "cleye";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
-import { changedFiles, exactly, jj } from "#root/jj.ts";
+import {
+  changedFiles,
+  exactly,
+  isOwnWorkspace,
+  jj,
+  WRITER,
+  writerId,
+} from "#root/jj.ts";
 
 /** The request does not say what to record. */
 class CommitRefused extends TaggedError("CommitRefused")<{ message: string }> {}
-
-/** `agx ws add` makes <repo>.ws/ws_<slug>, a checkout with one writer. Any other checkout is shared. */
-export const isOwnWorkspace = (root: string): boolean =>
-  dirname(root).endsWith(".ws") && basename(root).startsWith("ws_");
 
 const under = (path: string, file: string): boolean =>
   path === "." ||
   file === path ||
   file.startsWith(`${path.replace(/\/$/u, "")}/`);
 
+/** The message with its writer in the last paragraph of trailers, or in one of its own. */
+export function signed(message: string, writer: string): string {
+  const text = message.trimEnd();
+  const last = text.split("\n\n").slice(1).at(-1) ?? "";
+  const trailers =
+    last !== "" &&
+    last.split("\n").every((line) => /^[A-Za-z][\w-]*: \S/u.test(line));
+  return `${text}${trailers ? "\n" : "\n\n"}${WRITER}: ${writer}\n`;
+}
+
 export async function commit(
   cwd: string,
   message: string,
   named: string[],
+  writer = writerId(),
 ): Promise<Result<string, CommitRefused>> {
   const refused = (text: string) =>
     Result.err(new CommitRefused({ message: text }));
@@ -49,7 +62,13 @@ export async function commit(
       ? [from, to]
       : [],
   );
-  await jj(root, ["commit", "-m", message, "--", ...exactly(files)]);
+  await jj(root, [
+    "commit",
+    "-m",
+    signed(message, writer),
+    "--",
+    ...exactly(files),
+  ]);
   return Result.ok(
     (
       await jj(root, [

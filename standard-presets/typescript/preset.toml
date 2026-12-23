@@ -1,16 +1,15 @@
 name = "typescript"
-description = "Strict TypeScript compiler, package, codec, knip, and standard oxlint configuration"
+description = "The shared lint level, the compiler options, and the packages they need; checked by Bun >= 1.5.0"
+# Owned here: apply overwrites them, and .oxlint/SHA256SUMS lets the repository refuse an edited copy without dotfiles.
 files = [
-  { source = "house-plugin.js", destination = "house-plugin.js" },
-  { source = "house.oxlintrc.json", destination = "house.oxlintrc.json" },
-  { source = ".oxlintrc.json", destination = ".oxlintrc.json", createOnly = true },
+  { source = "house.oxlintrc.json", destination = ".oxlint/house.oxlintrc.json" },
+  { source = "house-plugin.js", destination = ".oxlint/house-plugin.js" },
   { source = "tsconfig.json", destination = "tsconfig.json" },
+  { source = "oxlintrc.template.json", destination = ".oxlintrc.json", createOnly = true },
   { source = "tsconfig.vendored.json", destination = "tsconfig.vendored.json", createOnly = true },
-  { source = "package.json", destination = "package.json", createOnly = true, requiredJsonKeys = ["dependencies.consola", "devDependencies.@types/bun", "devDependencies.knip", "devDependencies.oxfmt", "devDependencies.oxlint", "devDependencies.oxlint-plugin-eslint", "devDependencies.oxlint-tsgolint", "engines.bun"] },
+  { source = "package.json", destination = "package.json", createOnly = true },
   { source = "knip.jsonc", destination = "knip.jsonc", createOnly = true },
-  { source = "zod.ts", destination = "zod.ts" },
-  { source = "require-bun.ts", destination = "require-bun.ts" },
-  { source = "lint-oxlint.ts", destination = "lint-oxlint.ts" },
-  { source = "lint-knip.ts", destination = "lint-knip.ts" },
+  { source = "mise.toml", destination = "mise.toml", createOnly = true },
+  { source = "zod.ts", destination = "src/zod.ts", createOnly = true },
 ]
-check = ["bun test standard-presets/tests/presets.test.ts", "bun test standard-presets/tests/cli.test.ts", "bun test standard-presets/tests/knip.test.ts"]
+checksums = ".oxlint/SHA256SUMS"

@@ -50,9 +50,8 @@ Operator tools and repository contract tools have different delivery contracts. 
 used machine-wide (for example `agx`, `rr`, `jex`, `xmsg`, `gpu-sampler`, `agent-resource-run`,
 `statusline`, and `herdr-projector`) are installed with Bun and have one machine version.
 Repository contract tools used by `mise run check` or the repo's commit path (for example
-`jj-commit`, `jj-push`, `jj-precommit`, `fmt-staged`, `mise-contract`, `wiring-check`, and
-`lint-ts-candidate`) are source copied under that repository's `tools/`; updates are explicit
-pulls. A consumer never names a dotfiles path, and a repo gate never calls a machine-wide operator
+`jj-commit`, `jj-push`, `jj-precommit`, `fmt-staged`, `mise-contract` and `wiring-check`)
+are source files under that repository's `tools/`, which it owns. A consumer never names a dotfiles path, and a repo gate never calls a machine-wide operator
 tool. The owner skills define the task bodies and copy-out details.
 
 A rule about a layer's *contents* appearing in this file is a bug.

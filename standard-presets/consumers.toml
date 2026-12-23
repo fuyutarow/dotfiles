@@ -1,9 +1,4 @@
-# Repositories that hold a copy of a preset. `mise run preset -- diff typescript --to <root>` shows a stale copy; an edited
-# copy is refused by the repository's own lint. A copy changes only when its repository syncs, so nothing here runs its checks.
-[[consumers]]
-name = "firedancer"
-root = "~/Workspace/firedancer"
-
+# Repositories that hold a copy of a preset, for `mise run preset -- diff typescript --to <root>` after a change here.
 [[consumers]]
 name = "agx"
 root = "~/Workspace/agx"

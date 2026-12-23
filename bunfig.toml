@@ -7,36 +7,3 @@ preload = ["./tools/shared/src/test-tmp.ts"]
 # Every other *.test.ts of the tree runs in `mise run test`: Bun finds them, no list names them.
 # archives: retired skills, kept as reference; their tests are history.
 pathIgnorePatterns = ["archives/**"]
-
-# Bun's built-in linter (`bun lint`, Bun >= 1.5.0). The house rules and their levels stay in
-# .oxlintrc.json, which it reads as is; this section adds Bun's own bun/* rules beside them.
-# Levels: "error" only for a rule with zero findings here, so every finding is a new one; no "warn",
-# because a warning nobody must act on is noise. Off, with the findings measured on 2026-12-23 and why:
-#   no-side-effects-on-import 1082, no-env-at-module-scope 152, zod-prefer-lazy-schema 443,
-#   no-eager-dynamic-import 4: hooks and CLIs are entry files; running on load is their job.
-#   no-console-window-flash 474, no-unportable-commands 25, no-literal-temp-dir 97: Windows-only
-#   failures; this TypeScript runs on Linux, WSL and macOS.
-#   prefer-url-for-sibling-files 349: for bundlers; these files are not bundled.
-#   no-useless-spread-fallback 193, no-array-just-to-count 15: no wrong result follows.
-#   no-cwd-dependent-path 4, no-negative-repeat-count 2: each site is right as written.
-#   format 24: only JavaScript that fmt:ts does not own; mise's fmt:ts:check is the format gate.
-[lint]
-typeAware = true
-
-[lint.rules]
-"bun/axios-no-unbounded-requests" = "error"
-"bun/consistent-directive-prefix" = "error"
-"bun/fast-check-no-unseeded-random" = "error"
-"bun/jsx-no-forbidden-nesting" = "error"
-"bun/no-cast-to-brand" = "error"
-"bun/no-eager-native-addon" = "error"
-"bun/no-redundant-catch-type" = "error"
-"bun/no-restricted-text" = "error"
-"bun/no-unhandled-emitter-errors" = "error"
-"bun/prefer-builtin-sleep" = "error"
-"bun/prefer-local-module" = "error"
-"bun/prefer-timeout-signal" = "error"
-"bun/react-no-latest-value-ref" = "error"
-"bun/react-no-local-render-helpers" = "error"
-"bun/react-no-namespace-hooks" = "error"
-"bun/react-prefer-updater-function" = "error"

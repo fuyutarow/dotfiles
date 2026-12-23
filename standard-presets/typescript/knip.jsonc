@@ -1,29 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6.42.1/schema-jsonc.json",
-  // Like coralbase, an export used by its own file is not dead code.
   "ignoreExportsUsedInFile": true,
-  "workspaces": {
-    ".": {
-      "entry": [
-        "**/*.{test,spec}.{ts,tsx,js,jsx}",
-        // Preset-managed task scripts are executable roots at default placement.
-        "tools/lint-knip.ts",
-        "tools/lint-oxlint.ts",
-        "tools/require-bun.ts"
-      ],
-      "project": ["**/*.{ts,tsx,js,jsx}"],
-      // These pinned tools are invoked by mise tasks and hooks, not package scripts.
-      "ignoreDependencies": [
-        "knip", // this wrapper invokes Knip directly, outside package scripts.
-        "oxlint", // lint tasks invoke its local CLI.
-        "oxlint-plugin-eslint", // oxlint loads the JavaScript rules plugin.
-        "oxlint-tsgolint", // oxlint's type-aware lint task invokes this backend.
-        "oxfmt" // format tasks invoke its local CLI.
-      ],
-      // mise is pinned and invoked outside npm package scripts.
-      "ignoreBinaries": ["mise"]
-    }
-  }
-  // For a monorepo, add coralbase-style workspace blocks, e.g.:
-  // "packages/*": { "entry": ["**/*.{test,spec}.ts"], "project": ["**/*.ts"] }
+  "entry": ["src/**/*.test.ts", "tests/**/*.test.ts"],
+  "project": ["**/*.ts"],
+  // .oxlint/house-plugin.js loads it; knip does not read lint configuration.
+  "ignoreDependencies": ["oxlint-plugin-eslint"],
 }

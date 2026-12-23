@@ -1,415 +1,168 @@
-import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
-import {
-  access,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+// `mise run preset`: put a language's shared configuration into a repository, or show how its copy differs.
+// Consumer: a person or an agent setting up or updating a repository. Exit: 0 done or equal; 1 differs; 2 usage.
 import { createHash } from "node:crypto";
-import { homedir, tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
-import { isDeepStrictEqual } from "node:util";
+import { lstat, mkdir } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { cli } from "cleye";
-import { consola } from "consola";
-import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
-import { discoverPresets, jsonKey } from "#src/manifests.ts";
-import templateHashes from "#root/template-hashes.json";
-import {
-  DEFAULT_PLACEMENT,
-  Placement,
-  placedContent,
-  placedDestination,
-} from "#src/placement.ts";
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import { discoverPresets, type Preset } from "#src/manifests.ts";
 
-consola.level = 3;
+/** The command names no preset, or no directory to act on. */
+class RequestRefused extends TaggedError("RequestRefused")<{
+  message: string;
+}> {}
 
-const PRESETS = join(REPO_ROOT, "standard-presets");
+/** Writing there would change a file outside the repository. */
+class DestinationIsLink extends TaggedError("DestinationIsLink")<{
+  path: string;
+  message: string;
+}> {}
 
-function exists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
+type Copy = { path: string; content: string; createOnly: boolean };
+
+const say = (line: string): void => {
+  process.stdout.write(`${line}\n`);
+};
+
+async function copies(preset: Preset): Promise<Copy[]> {
+  const files = await Promise.all(
+    preset.files.map(async (file) => ({
+      path: file.destination,
+      content: await Bun.file(join(preset.directory, file.source)).text(),
+      createOnly: file.createOnly ?? false,
+    })),
   );
-}
-
-function fatal(message: string): never {
-  process.stderr.write(`preset: ${message}\n`);
-  process.exit(2);
-}
-
-const argv = cli(
-  {
-    name: "preset",
-    strictFlags: true,
-
-    parameters: ["<action>", "[name]", "[dir]"],
-    help: {
-      description: "Copy a dotfiles preset or show target drift.",
-    },
-    flags: {
-      to: { type: String, description: "target repository" },
-      "dry-run": {
-        type: Boolean,
-        default: false,
-        description: "show writes without applying",
-      },
-    },
-  },
-  undefined,
-  Bun.argv.slice(2),
-);
-
-const [action, name, targetArg] = argv._;
-if (argv._.length > 3) fatal("too many arguments");
-if (!["apply", "sync", "diff", "list", "record-hashes"].includes(action ?? ""))
-  fatal("use list, apply, sync, diff or record-hashes");
-if (action === "record-hashes") {
-  if (
-    name !== undefined ||
-    argv.flags.to !== undefined ||
-    argv.flags["dry-run"]
-  )
-    fatal("record-hashes accepts no name, target or --dry-run");
-  await import("#src/record-hashes.ts");
-  process.exit(0);
-}
-const catalog = await discoverPresets(PRESETS);
-if (!catalog.ok) fatal(catalog.error);
-if (action === "list") {
-  if (
-    name !== undefined ||
-    argv.flags.to !== undefined ||
-    argv.flags["dry-run"]
-  )
-    fatal("list accepts no name, target or --dry-run");
-  const languages = ["typescript", "python", "rust", "julia", "latex"];
-  const rank = (language: string): number => {
-    const index = languages.indexOf(language);
-    return index < 0 ? languages.length : index;
-  };
-  for (const preset of catalog.presets.toSorted((a, b) => {
-    const difference = rank(a.name) - rank(b.name);
-    return difference === 0 ? a.name.localeCompare(b.name) : difference;
-  }))
-    process.stdout.write(`${preset.name}\t${preset.description}\n`);
-  process.exit(0);
-}
-const preset = catalog.presets.find((entry) => entry.name === name);
-if (preset === undefined)
-  fatal(`unknown preset: ${name ?? "(missing name)"}; use preset list`);
-const writes = action === "apply" || action === "sync";
-if (action === "sync" && name !== "typescript")
-  fatal("sync currently supports typescript only");
-if (argv.flags["dry-run"] && !writes)
-  fatal("--dry-run is only valid with apply or sync");
-const targetText = writes ? argv.flags.to : (argv.flags.to ?? targetArg);
-if (targetText === undefined || targetText.length === 0) {
-  fatal(writes ? `${action} needs --to <dir>` : "diff needs <dir>");
-}
-if (writes && targetArg !== undefined)
-  fatal(`${action} accepts --to, not a positional directory`);
-if (action === "diff" && argv.flags.to !== undefined && targetArg !== undefined)
-  fatal("diff accepts one target: positional directory or --to");
-const target = resolve(targetText);
-if (!(await exists(target))) fatal(`target does not exist: ${target}`);
-
-const Registry = z.looseObject({
-  consumers: z
-    .array(
-      z.looseObject({
-        root: z.string(),
-        placement: Placement.optional(),
-        preset_dirs: z
-          .looseObject({ typescript: z.string().optional() })
-          .optional(),
-      }),
-    )
-    .default([]),
-});
-const registryPath = join(PRESETS, "consumers.toml");
-let placement = DEFAULT_PLACEMENT;
-if (name === "typescript" && (await Bun.file(registryPath).exists())) {
-  const raw = await Result.tryPromise({
-    try: async () => Bun.TOML.parse(await Bun.file(registryPath).text()),
-    catch: (e: unknown) => e,
-  });
-  const parsed = raw.isOk() ? Registry.safeParse(raw.value) : undefined;
-  if (parsed?.success !== true)
-    fatal(`invalid consumer registry: ${registryPath}`);
-  const consumer = parsed.data.consumers.find((row) => {
-    const root = row.root.startsWith("~/")
-      ? join(homedir(), row.root.slice(2))
-      : resolve(row.root);
-    return resolve(root, row.preset_dirs?.typescript ?? ".") === target;
-  });
-  placement = consumer?.placement ?? placement;
-}
-const files = preset.files.map((file) => ({
-  createOnly: file.createOnly,
-  source: join(preset.directory, file.source),
-  destination: join(
-    target,
-    placedDestination(preset.name, file.destination, placement),
-  ),
-}));
-
-async function requireOwnedDestination(destination: string): Promise<void> {
-  let current = target;
-  const paths = [target];
-  for (const part of relative(target, destination).split("/")) {
-    current = join(current, part);
-    paths.push(current);
-  }
-  for (const path of paths) {
-    const entry = await Result.tryPromise({
-      try: () => lstat(path),
-      catch: (e: unknown) => e,
-    });
-    if (entry.isOk() && entry.value.isSymbolicLink())
-      fatal(`refusing write through consumer symlink: ${path}`);
-    if (
-      entry.isErr() &&
-      !z.looseObject({ code: z.literal("ENOENT") }).safeParse(entry.error)
-        .success
-    )
-      fatal(`cannot inspect ${path}: ${errorMessage(entry.error)}`);
-  }
-}
-
-// Validate every destination before the first write, including unchanged files and parent paths.
-if (writes)
-  for (const file of files) await requireOwnedDestination(file.destination);
-
-// A legacy file has no recorded base; accept only known template bytes.
-async function migrateLegacy(): Promise<void> {
-  const moves: { from: string; to: string; content: string }[] = [];
-  const conflicts: string[] = [];
-  for (const file of files) {
-    const sourceName = relative(join(PRESETS, "typescript"), file.source);
-    const from = join(target, sourceName);
-    if (from === file.destination) continue;
-    await requireOwnedDestination(from);
-    if (!(await exists(from))) continue;
-    const original = await readFile(file.source, "utf8");
-    const current = await readFile(from);
-    const hash = createHash("sha256").update(current).digest("hex");
-    const known: Record<string, string[]> = templateHashes;
-    if (
-      !current.equals(Buffer.from(original)) &&
-      known[`typescript/${sourceName}`]?.includes(hash) !== true
-    ) {
-      conflicts.push(`${sourceName}: local changes cannot be reconciled`);
-      continue;
-    }
-    if (await exists(file.destination)) {
-      conflicts.push(
-        `${relative(target, file.destination)}: destination already exists`,
-      );
-      continue;
-    }
-    moves.push({
-      from,
-      to: file.destination,
-      content: placedContent("typescript", sourceName, original, placement),
-    });
-  }
-  const wrapper = join(target, ".oxlintrc.json");
-  let wrapperUpdate: string | undefined;
-  if (
-    moves.some((move) => move.from === join(target, "house.oxlintrc.json")) &&
-    (await exists(wrapper))
-  ) {
-    const current = await readFile(wrapper, "utf8");
-    const oldPath = "./house.oxlintrc.json";
-    const newPath = placedContent(
-      "typescript",
-      ".oxlintrc.json",
-      oldPath,
-      placement,
+  if (preset.checksums === undefined) return files;
+  const sums = files
+    .filter((file) => !file.createOnly)
+    .map(
+      ({ path, content }) =>
+        `${createHash("sha256").update(content).digest("hex")}  ${path}\n`,
     );
-    const parsed = jsonOf(
-      z.looseObject({ extends: z.array(z.string()) }),
-    ).safeParse(current);
-    const entries = [...current.matchAll(/"extends"\s*:\s*\[[^\]]*\]/gu)];
-    const entry = entries.length === 1 ? entries[0]?.[0] : undefined;
-    if (
-      parsed.success &&
-      parsed.data.extends.filter((value) => value === oldPath).length === 1 &&
-      !parsed.data.extends.includes(newPath) &&
-      entry?.includes(JSON.stringify(oldPath)) === true
-    )
-      wrapperUpdate = current.replace(
-        entry,
-        entry.replace(JSON.stringify(oldPath), JSON.stringify(newPath)),
+  return [
+    ...files,
+    { path: preset.checksums, content: sums.join(""), createOnly: false },
+  ];
+}
+
+const current = async (path: string): Promise<string | undefined> =>
+  (await Bun.file(path).exists()) ? Bun.file(path).text() : undefined;
+
+/** The first path from `target` down to `path` that is a symlink. */
+async function linkOnTheWay(
+  target: string,
+  path: string,
+): Promise<string | undefined> {
+  let at = target;
+  for (const part of ["", ...path.split("/")]) {
+    at = join(at, part);
+    const entry = await lstat(at).catch(() => null);
+    if (entry?.isSymbolicLink() === true) return at;
+  }
+  return undefined;
+}
+
+async function apply(
+  target: string,
+  files: Copy[],
+): Promise<Result<void, DestinationIsLink>> {
+  for (const { path } of files) {
+    const link = await linkOnTheWay(target, path);
+    if (link !== undefined)
+      return Result.err(
+        new DestinationIsLink({
+          path: link,
+          message: `refusing to write through the symlink ${link}`,
+        }),
       );
-    else if (
-      !parsed.success ||
-      parsed.data.extends.includes(oldPath) ||
-      !parsed.data.extends.includes(newPath)
-    )
-      conflicts.push(".oxlintrc.json: missing managed extends entry");
   }
-  if (conflicts.length > 0) {
-    for (const conflict of conflicts)
-      consola.warn(`preset: conflict ${conflict}`);
-    process.exit(1);
-  }
-  for (const move of moves) {
-    const label = `${relative(target, move.from)} -> ${relative(target, move.to)}`;
-    if (argv.flags["dry-run"]) consola.log(`preset: would move ${label}`);
-    else {
-      await mkdir(dirname(move.to), { recursive: true });
-      await rename(move.from, move.to);
-      await writeFile(move.to, move.content);
-      consola.log(`preset: moved ${label}`);
+  for (const { path, content, createOnly } of files) {
+    const destination = join(target, path);
+    const before = await current(destination);
+    if (before === content) continue;
+    if (before !== undefined && createOnly) {
+      say(`kept ${path}: this repository's own`);
+      continue;
     }
-  }
-  if (wrapperUpdate !== undefined) {
-    if (argv.flags["dry-run"])
-      consola.log("preset: would update .oxlintrc.json");
-    else await writeFile(wrapper, wrapperUpdate);
-  }
-}
-if (action === "sync" && name === "typescript") await migrateLegacy();
-
-const expected = new Map<string, string>();
-for (const file of files) {
-  if (
-    action === "sync" &&
-    ![
-      ".oxlintrc.json",
-      "house.oxlintrc.json",
-      "house-plugin.js",
-      "oxlint-plugin-eslint.d.ts",
-    ].includes(relative(preset.directory, file.source))
-  )
-    continue;
-  if (file.createOnly === true && (await exists(file.destination))) continue;
-  expected.set(
-    file.destination,
-    placedContent(
-      preset.name,
-      relative(preset.directory, file.source),
-      await readFile(file.source, "utf8"),
-      placement,
-    ),
-  );
-}
-
-async function applyOne(destination: string, content: string): Promise<void> {
-  const current = (await exists(destination))
-    ? await readFile(destination, "utf8")
-    : undefined;
-  if (current === content) {
-    consola.log(`preset: current ${relative(target, destination)}`);
-  } else if (argv.flags["dry-run"]) {
-    consola.log(`preset: would write ${relative(target, destination)}`);
-  } else {
     await mkdir(dirname(destination), { recursive: true });
-    await writeFile(destination, content);
-    consola.log(`preset: wrote ${relative(target, destination)}`);
+    await Bun.write(destination, content);
+    say(`${before === undefined ? "wrote" : "updated"} ${path}`);
   }
+  return Result.ok(undefined);
 }
 
-type JsonRequirement = { destination: string; key: string; expected: unknown };
-
-async function checkJsonFile(
-  destination: string,
-  requirements: JsonRequirement[],
-): Promise<boolean> {
-  const path = join(target, destination);
-  const content = await Result.tryPromise({
-    try: () => readFile(path, "utf8"),
-    catch: (e: unknown) => e,
-  });
-  const json = content.isOk()
-    ? jsonOf(z.record(z.string(), z.unknown())).safeParse(content.value)
-    : undefined;
-  if (json === undefined || !json.success) {
-    consola.log(`preset: ${destination}: missing or invalid JSON object`);
-    return true;
-  }
-  let drift = false;
-  for (const requirement of requirements) {
-    const actual = jsonKey(json.data, requirement.key);
-    if (isDeepStrictEqual(actual, requirement.expected)) continue;
-    consola.log(
-      `preset: ${destination}: ${requirement.key}: expected ${JSON.stringify(requirement.expected)}, found ${actual === undefined ? "missing" : JSON.stringify(actual)}`,
+/** Prints a unified diff per owned file that differs; returns whether any did. */
+async function differs(target: string, files: Copy[]): Promise<boolean> {
+  let found = false;
+  for (const { path, content } of files.filter((file) => !file.createOnly)) {
+    const destination = join(target, path);
+    const now = await current(destination);
+    if (now === content) continue;
+    found = true;
+    const diff = Bun.spawn(
+      [
+        "diff",
+        "-u",
+        "--label",
+        `${path} (repository)`,
+        "--label",
+        `${path} (preset)`,
+        "--",
+        now === undefined ? "/dev/null" : destination,
+        "-",
+      ],
+      { stdin: new Blob([content]), stdout: "inherit", stderr: "inherit" },
     );
-    drift = true;
+    await diff.exited;
   }
-  return drift;
+  return found;
 }
 
-async function checkJsonKeys(
-  requirements: JsonRequirement[],
-): Promise<boolean> {
-  let drift = false;
-  for (const destination of new Set(
-    requirements.map((item) => item.destination),
-  )) {
-    const changed = await checkJsonFile(
-      destination,
-      requirements.filter((item) => item.destination === destination),
-    );
-    drift = changed || drift;
+async function run(
+  action: string,
+  name: string | undefined,
+  to: string | undefined,
+): Promise<Result<number, RequestRefused | DestinationIsLink>> {
+  const refused = (message: string) =>
+    Result.err(new RequestRefused({ message }));
+  const catalog = await discoverPresets(join(REPO_ROOT, "standard-presets"));
+  if (!catalog.ok) return refused(catalog.error);
+  if (action === "list") {
+    for (const preset of catalog.presets)
+      say(`${preset.name}\t${preset.description}`);
+    return Result.ok(0);
   }
-  return drift;
+  if (action !== "apply" && action !== "diff")
+    return refused(`unknown action ${action}: list, apply or diff`);
+  const preset = catalog.presets.find((entry) => entry.name === name);
+  if (preset === undefined)
+    return refused(`unknown preset ${name ?? "(none)"}: see list`);
+  if (to === undefined) return refused(`${action} needs --to <directory>`);
+  const target = resolve(to);
+  const directory = await lstat(target).catch(() => null);
+  if (directory?.isDirectory() !== true)
+    return refused(`no directory at ${target}`);
+  const files = await copies(preset);
+  if (action === "apply") return (await apply(target, files)).map(() => 0);
+  if (await differs(target, files)) return Result.ok(1);
+  say(`${to} has the current ${preset.name} preset`);
+  return Result.ok(0);
 }
 
-if (writes) {
-  for (const [destination, content] of expected)
-    await applyOne(destination, content);
-  process.exit(
-    action === "sync" && (await checkJsonKeys(preset.requirements)) ? 1 : 0,
-  );
+const parsed = cli({
+  name: "preset",
+  strictFlags: true,
+  parameters: ["<action>", "[preset]"],
+  help: {
+    description:
+      "list the presets; apply one to a repository (its own files are kept); diff a repository's copy, exit 1 when it differs.",
+  },
+  flags: { to: { type: String, description: "The repository" } },
+});
+const outcome = await run(parsed._.action, parsed._.preset, parsed.flags.to);
+if (outcome.isOk()) process.exitCode = outcome.value;
+else {
+  process.stderr.write(`preset: ${outcome.error.message}\n`);
+  process.exitCode = 2;
 }
-
-let drift = await checkJsonKeys(preset.requirements);
-const scratch = await mkdtemp(join(tmpdir(), `preset-diff-${process.pid}-`));
-for (const [destination, content] of expected) {
-  const destinationExists = await exists(destination);
-  const current = destinationExists ? await readFile(destination, "utf8") : "";
-  if (current === content) continue;
-  drift = true;
-  const label = relative(target, destination);
-  const expectedPath = join(
-    scratch,
-    `${expected.size}-${label.replaceAll("/", "_")}`,
-  );
-  await writeFile(expectedPath, content);
-  const currentPath = destinationExists ? destination : "/dev/null";
-  const diff = Bun.spawn(
-    [
-      "diff",
-      "-u",
-      "--label",
-      `${label} (target)`,
-      "--label",
-      `${label} (preset)`,
-      "--",
-      currentPath,
-      expectedPath,
-    ],
-    { stdout: "pipe", stderr: "pipe" },
-  );
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(diff.stdout).text(),
-    new Response(diff.stderr).text(),
-    diff.exited,
-  ]);
-  if (stdout.length > 0) process.stdout.write(stdout);
-  if (stderr.length > 0) process.stderr.write(stderr);
-  if (exitCode > 1) {
-    await rm(scratch, { recursive: true, force: true });
-    fatal(`diff failed for ${label}: ${stderr}`);
-  }
-}
-await rm(scratch, { recursive: true, force: true });
-if (drift) process.exit(1);
-consola.log(`preset: ${name} is up to date`);

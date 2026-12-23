@@ -103,7 +103,7 @@ function session(cwd: string, activeTab: number) {
   };
 }
 
-async function restartThrice(activeTab: number) {
+async function expectOneBtmAfterRestarts(activeTab: number) {
   const root = await mkdtemp(join(tmpdir(), "btm-restart-"));
   await using _temp = {
     [Symbol.asyncDispose]: async () => {
@@ -229,12 +229,12 @@ async function restartThrice(activeTab: number) {
 // Active tab is a saved btm tab: its `btmp` resume runs; the others stay idle shells.
 test.concurrent(
   "restart with saved btm tabs keeps exactly one btm (btm tab active)",
-  () => restartThrice(1),
+  () => expectOneBtmAfterRestarts(1),
   170000,
 );
 // Active tab is the user's: no btm resumes at all, so ensure must launch one.
 test.concurrent(
   "restart with saved btm tabs keeps exactly one btm (user tab active)",
-  () => restartThrice(0),
+  () => expectOneBtmAfterRestarts(0),
   170000,
 );

@@ -32,7 +32,7 @@ const plain = (text: string) =>
     new RegExp(`${String.fromCodePoint(27)}\\[[0-9;]*m`, "gu"),
     "",
   );
-const check = (text: string) => {
+const expectReason = (text: string) => {
   expect(plain(text)).not.toMatch(/\bn\/a\b(?! \()/u);
   expect(hasBareUnavailable(text)).toBe(false);
 };
@@ -51,15 +51,15 @@ test("unavailable values have one mandatory reason-bearing renderer", () => {
   ];
   expect(plain(roles.unavailable(...required))).toBe("field n/a (timeout)");
   for (const why of ["timeout", "", "  ", "sampler returned n/a"]) {
-    check(renderUnavailable(unavailable(why)));
-    check(renderField("field", observed(undefined, why)));
+    expectReason(renderUnavailable(unavailable(why)));
+    expectReason(renderField("field", observed(undefined, why)));
   }
   for (const state of [
     { kind: "fresh", value: "n/a" },
     { kind: "stale", value: "CPU n/a", age: 1000 },
   ] as const) {
     const rendered = renderField("field", state);
-    check(rendered);
+    expectReason(rendered);
     expect(plain(rendered)).toContain("stored value has no unavailable reason");
   }
   for (const text of [
@@ -130,7 +130,7 @@ test("every unavailable leaf and every layout carries reasons, including retaine
     "snapshot",
   ] as const)
     outputs.push(render(frame, layout === undefined ? {} : { layout }));
-  for (const output of outputs) check(output);
+  for (const output of outputs) expectReason(output);
 });
 
 test.each([false, true])(
@@ -224,7 +224,7 @@ test.each([false, true])(
       if (!decoded.success) return;
       const message = decoded.data.systemMessage;
       for (const row of snapshot) expect(message).toContain(row);
-      check(message);
+      expectReason(message);
       if (!rich) {
         expect(plain(message)).toContain(
           "Ctx: 610k n/a (input has no context percentage)",

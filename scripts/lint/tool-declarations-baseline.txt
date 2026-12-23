@@ -9,7 +9,6 @@ detect-japanese
 disk-reclaim
 herdr-btm
 herdr-projector
-preset
 prompt-archive
 repo-retrieve
 secrets-push

@@ -43,7 +43,18 @@ export function toolChangesetProblems(
     violations.set(tool, reasons);
   };
 
-  for (const { path, status } of entries) {
+  // A deleted tool has no version to move and no reader of its changelog.
+  const deleted = new Set(
+    entries
+      .filter(
+        ({ path, status }) =>
+          status === "D" && /^tools\/[^/]+\/package\.json$/u.test(path),
+      )
+      .map(({ path }) => path.split("/")[1]),
+  );
+  for (const { path, status } of entries.filter(
+    (entry) => !deleted.has(entry.path.split("/")[1]),
+  )) {
     const packageMatch = /^tools\/([^/]+)\/package\.json$/u.exec(path);
     if (packageMatch !== null) {
       const tool = packageMatch[1] ?? "";

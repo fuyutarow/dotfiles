@@ -5,9 +5,6 @@
 //
 // .oxlintrc.json enforces it: `from "zod"` is a restricted import, and JSON.parse is banned
 // outside a zod codec — the one below is the codec everything else uses.
-// This file stays a single-import module: tools/preset copies it alone into consumer repositories
-// (as support/zod.ts beside support/deps.js), so it takes Result from the bundle directly rather
-// than through ./result.ts.
 import { Result, z } from "@dotfiles/hooks/vendor/deps.js";
 
 export { z };

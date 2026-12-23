@@ -132,6 +132,19 @@ test("a new tool's first package.json is not a version change", () => {
   ).toEqual([]);
 });
 
+test("deleting a tool needs no release", () => {
+  expect(
+    lint(
+      [
+        { path: packagePath, status: "D" },
+        { path: "tools/agx/CHANGELOG.md", status: "D" },
+      ],
+      {},
+      { [packagePath]: packageAt("4.7.0") },
+    ),
+  ).toEqual([]);
+});
+
 test("a hand-edited changelog fails and points to a changeset", () => {
   const problems = lint([{ path: changelogPath, status: "M" }], {
     [changelogPath]: "# Changelog\n",

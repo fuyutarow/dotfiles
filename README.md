@@ -143,7 +143,7 @@ Topic-first: one configured tool owns one directory under `config/`; OS variance
 │   └── shared/      # code several tools import (Bash syntax parsing, hook path resolution, zod, attempt, narrow, typesafe-key, jev-client, sockets, model-orders, worker-env)
 ├── scripts/     # plumbing — config-registry.ts, link-dots.ts, check-tools.sh, shared tool lookup;
 │                #   lint/ (lint rules and data), fresh-machine/ (fresh-machine image build)
-├── standard-presets/ # language presets that consumer repos apply and sync
+├── standard-presets/ # language presets applied to other repositories
 ├── archives/    # retired skills and specs, kept as reference
 ├── Brewfile.core      # tools needed on every box
 ├── Brewfile.ondemand  # tools installed when first needed (OS guards stay here)
@@ -173,10 +173,7 @@ There are two tool kinds, with separate install modes:
   package dependencies with `bun install`, then expose its A bins with `bun link`. A machine has
   one installed version of each. Homebrew supplies agx and semlint as described above.
 - **B — repository contract tools** are called by a repository's own commit flow or `mise run
-  check`, and must work on a fresh clone. Copy their source into each consuming repository; that
-  repository pins its copy and updates it with `preset sync <repo>` (repeat `--tool <name>` to
-  select tools; use `--check` to check the recorded source). This differs from `mise run preset --
-  apply|sync ...`, which manages standard presets. Consumers never symlink
+  check`, and must work on a fresh clone, so each repository holds their source and owns it. Consumers never symlink
   to or name a dotfiles path, and repository gates never depend on an A tool.
 
 The root `package.json` bin map is the source inventory. Aliases are listed separately so every
@@ -216,7 +213,6 @@ bin name has a classification.
 | `gate-diagnostics-check` | B | A consumer repository checks its own gate diagnostics. |
 | `script-check` | B | A consumer repository validates its own scripts. |
 | `skill-check` | B | A consumer repository validates its own skills. |
-| `lint-ts-candidate` | B | A consumer repository's TypeScript lint gate uses its pinned checker. |
 
 Each tool change records its release intent in a generated `tools/<name>/.changes/<slug>.md`
 file with a descriptive slug, never a version number. `lint:tool-changesets` rejects worker edits
@@ -327,7 +323,7 @@ Claude and Codex lives in [`AGENTS.md`](AGENTS.md).
 9. **Tools have two kinds and two install modes.** Machine-wide operator tools (A) are installed
    from the pinned root package with `bun install` / `bun link`, one version per machine.
    Repository contract tools (B), used by a repository's commit flow and `mise run check`, are
-   copied into that repository and updated with `preset sync <repo>`. A consumer never symlinks to
+   source files of that repository. A consumer never symlinks to
    or names a dotfiles path; a repository gate never depends on an A tool. The full bin inventory
    and classifications live in _Architecture → Tool installation kinds_.
 

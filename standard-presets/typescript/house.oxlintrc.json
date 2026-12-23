@@ -1,7 +1,15 @@
 // Preset-managed house rules. Keep repository additions in .oxlintrc.json.
 {
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["eslint", "typescript", "unicorn", "oxc", "node"],
+  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "node",
+    "import",
+    "promise"
+  ],
   "jsPlugins": [
     { "name": "house", "specifier": "./house-plugin.js" },
     {
@@ -9,19 +17,132 @@
       "specifier": "oxlint-plugin-eslint"
     }
   ],
+  "options": { "typeAware": true },
   "categories": {
     "correctness": "error",
     "suspicious": "error",
     "pedantic": "error",
     "perf": "error",
-    // Restrictions are opt-in through individual rules below.
+    // Off as categories: every rule of the three in Bun 1.5.0 was looked at on 2026-12-23. Those that prevent a failure are
+    // named below; the rest are spelling. After a Bun upgrade, look at what `bun lint --rules` gained.
     "restriction": "off",
-    // Formatting belongs to oxfmt; naming style alone prevents no failure.
     "style": "off",
-    // Unstable rules are deferred.
     "nursery": "off"
   },
   "rules": {
+    // A test that cannot fail, or that silently does not run.
+    "bun:test/expect-expect": [
+      "error",
+      { "assertFunctionNames": ["expect", "expect*", "assert", "assert*"] }
+    ],
+    "bun:test/no-commented-out-tests": "error",
+    "bun:test/no-disabled-tests": "error",
+    "bun:test/no-done-callback": "error",
+    "bun:test/no-focused-tests": "error",
+    "bun:test/prefer-spy-on": "error",
+    "bun:test/require-to-throw-message": "error",
+    "bun:test/valid-describe-callback": "error",
+    "bun:test/valid-expect": "error",
+    "bun:test/valid-expect-in-promise": "error",
+    // A failure that nobody sees.
+    "eslint/no-console": "error",
+    "eslint/no-empty": "error",
+    "node/callback-return": "error",
+    "node/handle-callback-err": "error",
+    "promise/catch-or-return": ["error", { "allowThen": true }],
+    "promise/no-callback-in-promise": "error",
+    "promise/no-multiple-resolved": "error",
+    "promise/no-promise-in-callback": "error",
+    "promise/no-return-in-finally": "error",
+    "promise/valid-params": "error",
+    "typescript/use-unknown-in-catch-callback-variable": "error",
+    "unicorn/error-message": "error",
+    "unicorn/no-useless-error-capture-stack-trace": "error",
+    "bun/no-unhandled-emitter-errors": "error",
+    // A type the compiler did not check.
+    "typescript/consistent-type-assertions": [
+      "error",
+      { "assertionStyle": "never" }
+    ],
+    "typescript/no-empty-object-type": [
+      "error",
+      { "allowInterfaces": "with-single-extends" }
+    ],
+    "typescript/no-non-null-asserted-nullish-coalescing": "error",
+    "typescript/prefer-reduce-type-parameter": "error",
+    "bun/no-cast-to-brand": "error",
+    "bun/no-redundant-catch-type": "error",
+    // A module whose value depends on how or when it is loaded.
+    "import/default": "error",
+    "import/export": "error",
+    "import/named": "error",
+    "import/namespace": "error",
+    "import/no-absolute-path": "error",
+    "import/no-commonjs": "error",
+    "import/no-cycle": "error",
+    "import/no-dynamic-require": "error",
+    "import/no-mutable-exports": "error",
+    "import/no-named-as-default": "error",
+    "import/no-self-import": "error",
+    "import/unambiguous": "error",
+    "node/no-new-require": "error",
+    "oxc/no-barrel-file": "error",
+    "typescript/consistent-type-exports": "error",
+    "typescript/no-require-imports": "error",
+    "typescript/no-var-requires": "error",
+    "unicorn/prefer-module": "error",
+    "bun/no-eager-native-addon": "error",
+    "bun/prefer-local-module": "error",
+    // A value, an order or a cost other than the reader expects.
+    "eslint/default-param-last": "error",
+    "eslint/guard-for-in": "error",
+    "eslint/no-multi-assign": "error",
+    "eslint/no-new-func": "error",
+    "eslint/no-proto": "error",
+    "eslint/no-regex-spaces": "error",
+    "eslint/no-return-assign": "error",
+    "eslint/no-sequences": "error",
+    "eslint/no-unreachable-loop": "error",
+    "eslint/no-useless-assignment": "error",
+    "eslint/no-var": "error",
+    "node/no-path-concat": "error",
+    "promise/no-new-statics": "error",
+    "promise/spec-only": "error",
+    "unicorn/no-useless-iterator-to-array": "error",
+    "unicorn/prefer-modern-math-apis": "error",
+    "unicorn/prefer-number-properties": "error",
+    "unicorn/prefer-structured-clone": "error",
+    "eslint/no-restricted-properties": [
+      "error",
+      {
+        "object": "Bun",
+        "property": "env",
+        "message": "Read process.env: one name for the environment."
+      }
+    ],
+    "bun/axios-no-unbounded-requests": "error",
+    "bun/consistent-directive-prefix": "error",
+    "bun/fast-check-no-unseeded-random": "error",
+    "bun/jsx-no-forbidden-nesting": "error",
+    "bun/no-restricted-text": "error",
+    "bun/prefer-builtin-sleep": "error",
+    "bun/prefer-timeout-signal": "error",
+    "bun/react-no-latest-value-ref": "error",
+    "bun/react-no-local-render-helpers": "error",
+    "bun/react-no-namespace-hooks": "error",
+    "bun/react-prefer-updater-function": "error",
+    // Digits lost in a number literal; a comma nobody wrote; a timer without its delay.
+    "unicorn/prefer-bigint-literals": "error",
+    "unicorn/require-array-join-separator": "error",
+    "unicorn/explicit-timer-delay": "error",
+    // `|` typed for `||`; null and undefined taken for each other; a default case that is not last.
+    "oxc/bad-bitwise-operator": "error",
+    "eslint/no-eq-null": "error",
+    "eslint/default-case-last": "error",
+    // An overridden hasOwnProperty; a package that shadows a Node module; a whole array walked for one element.
+    "eslint/prefer-object-has-own": "error",
+    "unicorn/prefer-node-protocol": "error",
+    "typescript/prefer-find": "error",
     "house/no-restricted-globals": [
       "error",
       {

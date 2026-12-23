@@ -1,0 +1,7 @@
+// This repository's differences from the shared level (.oxlint/house.oxlintrc.json, which dotfiles owns): a rule it adds, or one
+// it turns off with the failure that cannot happen here.
+{
+  "extends": ["./.oxlint/house.oxlintrc.json"],
+  "ignorePatterns": ["node_modules"],
+  "rules": {}
+}

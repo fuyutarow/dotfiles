@@ -145,6 +145,8 @@ export async function roots(root: string): Promise<string[]> {
     )
       paths.add(normalized);
   };
+  // Generated (scripts/vendor-deps.ts): it carries whole packages, used in part.
+  await add("agents/hooks/vendor/deps.js");
   // This subprocess path is assembled at runtime.
   await add("tools/shared/src/readonly-exec.ts");
   const pkg = readSchema(
@@ -316,14 +318,6 @@ export async function roots(root: string): Promise<string[]> {
     ))
       await add(`${dirname(manifest)}/${row.source}`);
   }
-  // preset sync's source/destination pairs are declared in this tool, not in preset.toml.
-  const preset = await Bun.file(
-    join(root, "tools/preset/src/preset.ts"),
-  ).text();
-  for (const match of preset.matchAll(
-    /["']((?:agents|tools)\/[\w./-]+\.(?:ts|js))["']\s*,\s*["'][\w./-]+\.(?:ts|js)["']/gu,
-  ))
-    await add(match[1] ?? "");
   return [...paths].toSorted();
 }
 

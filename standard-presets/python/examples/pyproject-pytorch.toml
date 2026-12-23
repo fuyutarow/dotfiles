@@ -1,13 +1,20 @@
 [project]
 requires-python = ">=3.13"
-dependencies = ["torch>=2.3.1", "torchvision"]   # torch>=2.3.1: NumPy-2 compatible
+dependencies = [
+  "torch>=2.3.1",
+  "torchvision",
+] # torch>=2.3.1: NumPy-2 compatible
 
 [tool.uv.sources]
 # CUDA exists on Linux AND Windows; only macOS is CPU-only — the marker must say so.
-torch       = [{ index = "pytorch-cpu", marker = "sys_platform == 'darwin'" },
-               { index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
-torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'darwin'" },
-               { index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+torch = [
+  { index = "pytorch-cpu", marker = "sys_platform == 'darwin'" },
+  { index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+torchvision = [
+  { index = "pytorch-cpu", marker = "sys_platform == 'darwin'" },
+  { index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

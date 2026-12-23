@@ -191,7 +191,9 @@ export async function land(
   const committed = await commit(planned.value, message);
   if (committed.isErr()) return Result.err(committed.error);
   for (const { workspace } of planned.value.changes)
-    say(`remove it when done: agx ws rm ${basename(workspace)}`);
+    say(
+      `remove it when done: agx ws rm ${basename(workspace).replace(/^ws_/u, "")}`,
+    );
   return Result.ok(undefined);
 }
 

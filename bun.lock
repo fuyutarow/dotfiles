@@ -316,16 +316,6 @@
         "figures": "6.1.0",
       },
     },
-    "tools/preset": {
-      "name": "@dotfiles/preset",
-      "version": "0.3.5",
-      "bin": {
-        "preset": "src/preset.ts",
-      },
-      "dependencies": {
-        "cleye": "2.6.0",
-      },
-    },
     "tools/prompt-archive": {
       "name": "@dotfiles/prompt-archive",
       "version": "0.1.2",
@@ -499,8 +489,6 @@
     "@dotfiles/macos": ["@dotfiles/macos@workspace:config/macos"],
 
     "@dotfiles/obsidian": ["@dotfiles/obsidian@workspace:config/obsidian"],
-
-    "@dotfiles/preset": ["@dotfiles/preset@workspace:tools/preset"],
 
     "@dotfiles/prompt-archive": ["@dotfiles/prompt-archive@workspace:tools/prompt-archive"],
 

@@ -1,8 +1,8 @@
 # Applying the declarations to this machine and to others.
 
-# The hand-written TS lint config lives in standard-presets/typescript/.oxlintrc.json.
+# The shared TypeScript lint level lives in standard-presets/typescript/house.oxlintrc.json.
 [preset]
-description = "List, apply, sync or compare project configuration presets: mise run preset -- list|apply|sync|diff <name> --to <dir>"
+description = "Shared configuration for other repositories: mise run preset -- list | apply <language> --to <repo> | diff <language> --to <repo>"
 run = "bun standard-presets/src/cli.ts"
 
 # The config registry (scripts/config-registry.ts) is the one table of every configuration surface:

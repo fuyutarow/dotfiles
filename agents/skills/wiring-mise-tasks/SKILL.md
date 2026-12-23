@@ -102,9 +102,15 @@ jj runs no git hooks, so these provide the commit gate, post-merge step, and gua
 
 | Token | Tier | Meaning |
 |---|---|---|
-| `commit` | HARD in a jj repo | record exactly the named files, both names of a rename, on this workspace's line of work; move no bookmark, check nothing. `.` only in a workspace with one writer. dotfiles: `scripts/commit.ts` |
+| `commit` | HARD in a jj repo | record exactly the named files, both names of a rename, on this workspace's line of work; move no bookmark, check nothing. `.` only in a workspace with one writer. |
 | `pull` | HARD in a jj repo | `jj git fetch`, then `jj rebase -b @ -d 'trunk()'`; a repo with `hook:post-merge` runs it last |
-| `push` | HARD in a jj repo | rebase this workspace's commits on the newest `alpha@origin`, apply pending releases, run `push:check` in a checkout that holds only the tree that leaves, then move alpha and push in one step; up to three times when someone came first. Refuse a conflict (taking the rebase back) and another session's unpushed commits (naming them). dotfiles: `scripts/push.ts` |
+| `push` | HARD in a jj repo | rebase this workspace's commits on the newest `alpha@origin`, apply pending releases, run `push:check` in a checkout that holds only the tree that leaves, then move alpha and push in one step; up to three times when someone came first. Refuse a conflict (taking the rebase back) and another session's unpushed commits (naming them). |
+
+Both are one file that needs only Bun, jj and mise: `mise run preset -- apply publishing --to <repo>` from dotfiles writes
+`.publishing/publish.ts` and its checksum. Add the tasks `commit = "bun .publishing/publish.ts commit"` and
+`push = "bun .publishing/publish.ts push"`, and `shasum -a 256 --check --quiet .publishing/SHA256SUMS` to `lint`. What differs
+between repositories goes into two tasks that run in the checkout that leaves, never into the copy: `push:check` (required;
+installs what it needs) and `push:release` (optional; changes files such as versions and prints the title of their commit).
 
 A worker's result leaves from its own workspace: read it, `agx worker judge <run> accept`, then in that workspace
 `mise run commit -- -m '<message>' -- .` and `mise run push`, and `agx ws rm <slug>`. Deployment is separate.

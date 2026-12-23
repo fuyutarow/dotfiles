@@ -1,0 +1,454 @@
+#!/usr/bin/env bun
+// Recording and publishing in a jj repository. Consumer: the tasks `commit` and `push`; dotfiles runs this file, others hold a
+// copy (`mise run preset -- apply publishing --to <repo>`), so it imports nothing but Bun.
+//
+//   publish.ts commit -m "<message>" -- <path>...   record exactly the named files; nothing shared moves, nothing is checked
+//   publish.ts push                                 the only way to the shared alpha: put the commits below @ on the newest
+//     alpha@origin, take the pusher's own from the bottom up, check that very tree in a checkout of its own, and push it.
+//     When someone came first it starts again, up to ATTEMPTS times. No option skips the check.
+//
+// What differs between repositories is in their tasks, run in the tree that leaves:
+//   push:check     required; what must hold. Installs what it needs, since the checkout is new.
+//   push:release   optional; changes files, such as versions, and prints the title of the commit that will hold them.
+// Exit: 0 done, or nothing to push; 1 refused, the shared branch untouched; 2 usage.
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir, userInfo } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { parseArgs } from "node:util";
+import { $ } from "bun";
+
+const ATTEMPTS = 3;
+const REMOTE = "alpha@origin";
+
+/** A refusal is a value with a tag; a jj that fails where it has nothing to refuse is a defect and throws. */
+type Refused<Tag extends string> = { ok: false; tag: Tag; message: string };
+type Outcome<Value, Tag extends string> =
+  | { ok: true; value: Value }
+  | Refused<Tag>;
+const done = <Value>(value: Value): { ok: true; value: Value } => ({
+  ok: true,
+  value,
+});
+const refuse = <Tag extends string>(
+  tag: Tag,
+  message: string,
+): Refused<Tag> => ({ ok: false, tag, message });
+
+type Refusal =
+  /** Commits that are not the pusher's, or whose writer is unknown, would leave with this push. */
+  | "OthersUnpushed"
+  /** The commits do not fit on the newest alpha@origin. */
+  | "DoesNotFit"
+  /** push:release refused. */
+  | "ReleaseRefused"
+  /** The tree that would leave does not pass; the checks printed why. */
+  | "TreeRefused"
+  /** Someone pushed first; the caller starts again. */
+  | "CameSecond"
+  /** The remote refused for another reason. */
+  | "RemoteRefused";
+
+/** What a repository does to the tree that leaves. */
+type Steps = {
+  /** Changes files and returns the title of the commit that will hold them, or "" when it changed none. */
+  release: (tree: string) => Promise<Outcome<string, "ReleaseRefused">>;
+  check: (tree: string) => Promise<boolean>;
+};
+
+const say = (line: string): void => {
+  process.stdout.write(`push: ${line}\n`);
+};
+
+export const jj = (cwd: string, args: string[]): Promise<string> =>
+  $`jj ${args}`.cwd(cwd).quiet().text();
+
+/** Filesets for exactly these files, whatever characters their names have. */
+export const exactly = (files: string[]): string[] =>
+  [...new Set(files)].map((file) => `root-file:${JSON.stringify(file)}`);
+
+/** Both names of each changed file; `--name-only` gives a renamed file's new name alone. */
+export async function changedFiles(
+  cwd: string,
+  range: string[],
+): Promise<{ from: string; to: string }[]> {
+  const text = await jj(cwd, [
+    "diff",
+    ...range,
+    "-T",
+    'source.path() ++ "\\0" ++ target.path() ++ "\\n"',
+  ]);
+  return text
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [from = "", to = ""] = line.split("\0");
+      return { from, to };
+    });
+}
+
+/** The commit id of a revset that names one commit, or "" when it names none. */
+export const commitId = async (cwd: string, revset: string): Promise<string> =>
+  (
+    await jj(cwd, [
+      "log",
+      "--no-graph",
+      "-r",
+      `present(${revset})`,
+      "-T",
+      "commit_id",
+    ])
+  ).trim();
+
+/** `agx ws add` makes <repo>.ws/ws_<slug>, a checkout with one writer. Any other checkout is shared. */
+export const isOwnWorkspace = (root: string): boolean =>
+  dirname(root).endsWith(".ws") && basename(root).startsWith("ws_");
+
+/** Who runs this command: the agent's session, which survives a new login, or the person at the terminal. */
+export function writerId(env: NodeJS.ProcessEnv = process.env): string {
+  const claude = env["CLAUDE_CODE_SESSION_ID"] ?? "";
+  if (claude !== "") return `claude:${claude}`;
+  const codex = env["CODEX_SESSION_ID"] ?? "";
+  if (codex !== "") return `codex:${codex}`;
+  return `person:${userInfo().username}`;
+}
+
+/** The trailer commit.ts writes and push.ts reads; never typed by hand. */
+export const WRITER = "Written-In";
+
+const under = (path: string, file: string): boolean =>
+  path === "." ||
+  file === path ||
+  file.startsWith(`${path.replace(/\/$/u, "")}/`);
+
+/** The message with its writer in the last paragraph of trailers, or in one of its own. */
+export function signed(message: string, writer: string): string {
+  const text = message.trimEnd();
+  const last = text.split("\n\n").slice(1).at(-1) ?? "";
+  const trailers =
+    last !== "" &&
+    last.split("\n").every((line) => /^[A-Za-z][\w-]*: \S/u.test(line));
+  return `${text}${trailers ? "\n" : "\n\n"}${WRITER}: ${writer}\n`;
+}
+
+export async function commit(
+  cwd: string,
+  message: string,
+  named: string[],
+  writer = writerId(),
+): Promise<Outcome<string, "CommitRefused">> {
+  const root = (await jj(cwd, ["root"])).trim();
+  // jj leaves a new file above snapshot.max-new-file-size out with a warning; the commit would lose it silently.
+  const snapshot = await $`jj status`.cwd(root).nothrow().quiet();
+  const warning = snapshot.stderr.toString().trim();
+  if (snapshot.exitCode !== 0 || warning.includes("Refused to snapshot"))
+    return refuse("CommitRefused", `jj did not record every file:\n${warning}`);
+  if (named.includes(".") && !isOwnWorkspace(root))
+    return refuse(
+      "CommitRefused",
+      "`.` takes every change here, and other sessions write in this checkout: name the files",
+    );
+  const changed = await changedFiles(root, ["-r", "@"]);
+  const unknown = named.filter(
+    (path) =>
+      !changed.some((file) => under(path, file.from) || under(path, file.to)),
+  );
+  if (unknown.length > 0)
+    return refuse("CommitRefused", `no change at ${unknown.join(", ")}`);
+  // A rename is one change: both of its names, or the old file stays.
+  const files = changed.flatMap(({ from, to }) =>
+    named.some((path) => under(path, from) || under(path, to))
+      ? [from, to]
+      : [],
+  );
+  await jj(root, [
+    "commit",
+    "-m",
+    signed(message, writer),
+    "--",
+    ...exactly(files),
+  ]);
+  return done(
+    (
+      await jj(root, [
+        "log",
+        "--no-graph",
+        "-r",
+        "@-",
+        "-T",
+        'commit_id.short() ++ " " ++ description.first_line()',
+      ])
+    ).trim(),
+  );
+}
+
+type Unpushed = {
+  id: string;
+  change: string;
+  writer: string;
+  title: string;
+};
+async function commitsIn(root: string, revset: string): Promise<Unpushed[]> {
+  const text = await jj(root, [
+    "log",
+    "--no-graph",
+    "--reversed",
+    "-r",
+    revset,
+    "-T",
+    `commit_id.short() ++ "\\0" ++ change_id ++ "\\0" ++ trailers.filter(|t| t.key() == "${WRITER}").map(|t| t.value()).join(" ") ++ "\\0" ++ description.first_line() ++ "\\n"`,
+  ]);
+  return text
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [id = "", change = "", writer = "", title = ""] = line.split("\0");
+      return { id, change, writer, title };
+    });
+}
+
+/**
+ * The pusher's own commits from the bottom up; refuses when one of theirs rests on another's, or none is theirs. Another's
+ * is, in a workspace of one's own, a commit that another checkout also stands on; in a shared checkout, one that commit.ts
+ * did not sign for this session or person.
+ */
+async function ownCommits(
+  root: string,
+  commits: Unpushed[],
+  writer: string,
+): Promise<Outcome<Unpushed[], "OthersUnpushed">> {
+  const elsewhere = isOwnWorkspace(root)
+    ? await commitsIn(root, `${REMOTE}..@- & ::(working_copies() ~ @)`)
+    : commits.filter((entry) => entry.writer !== writer);
+  const foreign = new Set(elsewhere.map(({ change }) => change));
+  const first = commits.findIndex(({ change }) => foreign.has(change));
+  if (first === -1) return done(commits);
+  const above = commits.slice(first);
+  if (first > 0 && above.every(({ change }) => foreign.has(change)))
+    return done(commits.slice(0, first));
+  const list = above
+    .filter(({ change }) => foreign.has(change))
+    .map(
+      ({ id, title, writer: by }) =>
+        `  ${id} ${title} (${by === "" ? "writer unknown" : by})`,
+    );
+  return refuse(
+    "OthersUnpushed",
+    `not yours to publish:\n${list.join("\n")}\nPut your commits below them, then push again: jj rebase -r <yours> --insert-after ${REMOTE} --insert-before ${above[0]?.id ?? ""}`,
+  );
+}
+
+async function rebaseOnRemote(
+  root: string,
+): Promise<Outcome<void, "DoesNotFit">> {
+  const behind = await commitId(root, `${REMOTE} ~ ::@-`);
+  if (behind === "") return done(undefined);
+  await jj(root, ["rebase", "-b", "@", "-d", REMOTE]);
+  const operation = (
+    await jj(root, ["op", "log", "--no-graph", "-n", "1", "-T", "id.short()"])
+  ).trim();
+  const conflicts = await jj(root, [
+    "log",
+    "--no-graph",
+    "-r",
+    `conflicts() & ${REMOTE}..@`,
+    "-T",
+    'commit_id.short() ++ " " ++ description.first_line() ++ "\\n"',
+  ]);
+  if (conflicts === "") return done(undefined);
+  // A conflict marker in this checkout would be live in every hook that reads it.
+  await jj(root, ["op", "revert", operation]);
+  return refuse(
+    "DoesNotFit",
+    `conflicts with ${REMOTE}, so the rebase was taken back:\n${conflicts}Resolve it in a workspace: jj rebase -b @ -d ${REMOTE}`,
+  );
+}
+
+async function publish(
+  root: string,
+  target: string,
+): Promise<Outcome<void, "CameSecond" | "RemoteRefused">> {
+  const before = await commitId(root, REMOTE);
+  await jj(root, ["bookmark", "set", "alpha", "-r", target]);
+  const pushed = await $`jj git push --remote origin --bookmark alpha`
+    .cwd(root)
+    .nothrow()
+    .quiet();
+  await $`jj git fetch --remote origin`.cwd(root).nothrow().quiet();
+  // The remote decides: a colocated checkout can fail to refresh after the push went through.
+  const now = await commitId(root, REMOTE);
+  if (now === target) return done(undefined);
+  await jj(root, [
+    "bookmark",
+    "set",
+    "alpha",
+    "-r",
+    REMOTE,
+    "--allow-backwards",
+  ]);
+  if (now !== before)
+    return refuse("CameSecond", `${REMOTE} moved to ${now.slice(0, 12)}`);
+  return refuse("RemoteRefused", pushed.stderr.toString().trim());
+}
+
+async function attempt(
+  root: string,
+  steps: Steps,
+  writer: string,
+): Promise<Outcome<string | undefined, Refusal>> {
+  await jj(root, ["git", "fetch", "--remote", "origin"]);
+  const commits = await commitsIn(root, `${REMOTE}..@-`);
+  if (commits.length === 0) return done(undefined);
+  const own = await ownCommits(root, commits, writer);
+  if (!own.ok) return own;
+  const top = own.value.at(-1)?.change ?? "@-";
+  const fits = await rebaseOnRemote(root);
+  if (!fits.ok) return fits;
+  for (const { title } of own.value) say(title);
+  if (own.value.length < commits.length)
+    say(`${commits.length - own.value.length} commit(s) of others stay here`);
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "push-")));
+  const tree = join(scratch, "tree");
+  const name = `push-${crypto.randomUUID().slice(0, 8)}`;
+  // A release belongs to the push that made it; one that did not happen leaves none behind.
+  let unpublished = "none()";
+  await using _tree = {
+    [Symbol.asyncDispose]: async () => {
+      await $`jj workspace forget ${name}`.cwd(root).nothrow().quiet();
+      await $`jj abandon ${unpublished}`.cwd(root).nothrow().quiet();
+      await rm(scratch, { recursive: true, force: true });
+    },
+  };
+  await jj(root, ["workspace", "add", "--name", name, "-r", top, tree]);
+  const released = await steps.release(tree);
+  if (!released.ok) return released;
+  const title = released.value;
+  const changed = await changedFiles(tree, ["-r", "@"]);
+  if (changed.length > 0 !== (title !== ""))
+    return refuse(
+      "ReleaseRefused",
+      title === ""
+        ? `push:release changed ${changed.map(({ to }) => to).join(", ")} without a title`
+        : `push:release changed nothing for "${title}"`,
+    );
+  if (title !== "") {
+    say(title);
+    await jj(tree, ["describe", "-m", title]);
+  }
+  // Fixed before the check: what a check writes into its checkout never leaves.
+  const target = await commitId(tree, title === "" ? "@-" : "@");
+  if (title !== "") unpublished = target;
+  if (!(await steps.check(tree)))
+    return refuse("TreeRefused", "the checks refused this tree");
+  const published = await publish(root, target);
+  if (!published.ok) return published;
+  unpublished = "none()";
+  // What stays here now rests on what was published.
+  if (title !== "") await jj(root, ["rebase", "-b", "@", "-d", REMOTE]);
+  return done(target);
+}
+
+/** Publishes the commits below @ of the checkout at `root`; returns the commit now on alpha, if any was new. */
+export async function push(
+  root: string,
+  steps: Steps,
+  writer = writerId(),
+): Promise<Outcome<string | undefined, Refusal>> {
+  for (let left = ATTEMPTS; ; left -= 1) {
+    const result = await attempt(root, steps, writer);
+    if (result.ok || result.tag !== "CameSecond" || left <= 1) return result;
+    say(`${result.message}; again on top of it`);
+  }
+}
+
+/** mise in a checkout of the repository's own commits, which nobody has trusted by hand. */
+const inTree = (tree: string) => ({
+  ...process.env,
+  MISE_TRUSTED_CONFIG_PATHS: tree,
+});
+
+/** The repository's own tasks, in a checkout that holds nothing but the tree that leaves. */
+const declared: Steps = {
+  release: async (tree) => {
+    const names = await $`mise tasks ls --hidden --no-header`
+      .cwd(tree)
+      .env(inTree(tree))
+      .quiet()
+      .text();
+    if (!/^push:release(?:\s|$)/mu.test(names)) return done("");
+    const run = await $`mise run --quiet push:release`
+      .cwd(tree)
+      .env(inTree(tree))
+      .nothrow()
+      .quiet();
+    return run.exitCode === 0
+      ? done(run.stdout.toString().trim())
+      : refuse("ReleaseRefused", run.stderr.toString().trim());
+  },
+  check: async (tree) => {
+    const run = await $`mise run push:check`
+      .cwd(tree)
+      .env(inTree(tree))
+      .nothrow();
+    return run.exitCode === 0;
+  },
+};
+
+const USAGE = `usage:
+  publish.ts commit (-m <message> | -F <file>) -- <path>...
+  publish.ts push`;
+
+const usage = (problem: string): number => {
+  process.stderr.write(`${problem}\n${USAGE}\n`);
+  return 2;
+};
+
+async function main(argv: string[]): Promise<number> {
+  const parsed = await Promise.try(() =>
+    parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        message: { type: "string", short: "m" },
+        file: { type: "string", short: "F" },
+        help: { type: "boolean", short: "h" },
+      },
+    }),
+  ).catch(String);
+  if (typeof parsed === "string") return usage(parsed);
+  const [action, ...paths] = parsed.positionals;
+  const { message, file, help } = parsed.values;
+  if (help === true) {
+    process.stdout.write(`${USAGE}\n`);
+    return 0;
+  }
+  if (action === "commit") {
+    const text =
+      file === undefined ? (message ?? "") : await Bun.file(file).text();
+    if (text.trim() === "") return usage("commit: no message");
+    if (paths.length === 0) return usage("commit: name the files to record");
+    const recorded = await commit(process.cwd(), text, paths);
+    if (!recorded.ok) {
+      process.stderr.write(`commit: ${recorded.message}\n`);
+      return 1;
+    }
+    process.stdout.write(`${recorded.value}\n`);
+    return 0;
+  }
+  if (action !== "push") return usage(`unknown action ${action ?? "(none)"}`);
+  if (paths.length > 0 || message !== undefined || file !== undefined)
+    return usage("push takes no arguments");
+  const root = (await jj(process.cwd(), ["root"])).trim();
+  const result = await push(root, declared);
+  if (!result.ok) {
+    process.stderr.write(`push: ${result.tag}: ${result.message}\n`);
+    return 1;
+  }
+  say(
+    result.value === undefined
+      ? "nothing to push"
+      : `alpha is ${result.value.slice(0, 12)}, after push:check`,
+  );
+  return 0;
+}
+
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2));

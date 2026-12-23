@@ -12,7 +12,11 @@ import {
   shellRemedy,
   SHELL_LIMIT,
 } from "@dotfiles/shared/src/no-new-bash.ts";
-import { changedFiles, commitId, jj } from "#root/jj.ts";
+import {
+  changedFiles,
+  commitId,
+  jj,
+} from "@dotfiles/standard-presets/publishing/publish.ts";
 
 /** A symlink is its declaration, never its target's text. */
 async function textNow(root: string, path: string): Promise<string | null> {

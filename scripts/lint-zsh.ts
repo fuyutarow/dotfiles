@@ -2,7 +2,6 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { $ } from "bun";
 import { access } from "node:fs/promises";
 import { consola } from "consola";
-import { loadToolDeclarations } from "@dotfiles/shared/src/tool-declaration.ts";
 
 // zsh syntax gate: `zsh -n` parse-only on boot-critical zsh config (MUST use the zsh binary,
 // never bash -n).
@@ -16,11 +15,10 @@ const files = [
   "config/zsh/zprofile.wsl",
 ];
 
-// Shell fragments come from the tool declarations (tools/<name>/tool.toml `shell`), not a list here.
-const { declared } = await loadToolDeclarations(REPO_ROOT);
-for (const { dir, declaration } of declared)
-  if (declaration.shell !== undefined)
-    files.push(`tools/${dir}/${declaration.shell}`);
+for await (const fragment of new Bun.Glob("tools/*/*.zsh").scan({
+  cwd: REPO_ROOT,
+}))
+  files.push(fragment);
 
 let rc = 0;
 for (const f of files) {

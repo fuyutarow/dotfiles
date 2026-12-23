@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { packageBinProblems } from "#root/lint-tool-declarations.ts";
+import { packageBinProblems } from "#root/lint-package-bins.ts";
 
 const temporary: string[] = [];
 afterEach(async () => {

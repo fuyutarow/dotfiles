@@ -19,7 +19,7 @@ run = 'bun scripts/doctor.ts'
 ["doctor:clipboard"]
 hide = true
 description = "OVERWRITES the clipboard: copy a unique token with `smart-copy --status` and read it back (WSL: powershell.exe Get-Clipboard through the desktop-session socket; macOS: pbpaste). PASS/FAIL, or SKIP where no reader exists (the clipboard is then untouched). Not part of `mise run doctor`, which only checks that smart-copy resolves on PATH."
-run = 'bun scripts/tool-probe.ts smart-copy clipboard'
+run = 'bun tools/smart-copy/src/doctor-clipboard.ts'
 
 ["doctor:remote"]
 description = "From the machine you sit at: is an ssh host usable as dotfiles promises? Key reach, the core CLIs on `ssh host cmd` (herdr --remote's bridge), an interactive login AND a herdr pane landing in zsh with the aliases, and the smart-open forward binding on attach — PASS/FAIL/WARN/SKIP with the fix. Usage: mise run doctor:remote -- <host>"

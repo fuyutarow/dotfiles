@@ -15,7 +15,7 @@ depends = [
   "lint:one-writer",
   "lint:hook-slug",
   "lint:config-map",
-  "lint:tool-declarations",
+  "lint:package-bins",
   "lint:reason-network-home",
   "lint:ignore",
   "lint:live-refs",
@@ -122,10 +122,10 @@ hide = true
 description = "Fail when a tracked config-shaped file is registered in no scripts/config-registry.ts row, or a row names a missing source"
 run = "bun scripts/config-map.ts --check"
 
-["lint:tool-declarations"]
+["lint:package-bins"]
 hide = true
-description = "Fail when a tools/<name>/tool.toml disagrees with root package.json bin, the README tool table, the config registry, the zsh fragment list, mise probe tasks or consumers; ratchet: tools without a declaration may only shrink"
-run = "bun scripts/lint-tool-declarations.ts"
+description = "Fail when a command in a package.json bin does not exist, is not executable or has no shebang"
+run = "bun scripts/lint-package-bins.ts"
 
 ["lint:ignore"]
 hide = true

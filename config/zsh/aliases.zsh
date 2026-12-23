@@ -250,9 +250,8 @@ alias hs='atuin search'                 # CLI history search
 alias hst='atuin stats'                 # History statistics
 alias hi='atuin import auto'            # Import existing history
 
-# Tool shell fragments: `copytoclipboard`, `c` and `pwdc` live in tools/smart-copy/shell.zsh. The list
-# is explicit, never a glob; scripts/lint-tool-declarations.ts fails when it disagrees with the
-# `shell` field of tools/*/tool.toml. `pp`, `q` and the bat helper below call `copytoclipboard`.
+# Tool shell fragments: `copytoclipboard`, `c` and `pwdc` live in tools/smart-copy/shell.zsh.
+# `pp`, `q` and the bat helper below call `copytoclipboard`.
 TOOL_SHELL_FRAGMENTS=(
   tools/smart-copy/shell.zsh
 )

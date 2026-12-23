@@ -2,7 +2,6 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { DoctorStatus } from "@dotfiles/shared/src/doctor-record.ts";
 import { miseTaskFiles } from "@dotfiles/shared/src/mise-tasks.ts";
 import { render, type Finding } from "@dotfiles/shared/src/finding.ts";
-import { loadToolDeclarations } from "@dotfiles/shared/src/tool-declaration.ts";
 // `mise run doctor` — does THIS machine realize what the dotfiles declare? READ-ONLY: every check
 // compares a declared source of truth against the live machine and changes nothing. Consumer: a
 // human or agent reading verdict lines; each FAIL carries the command that repairs it.
@@ -835,36 +834,18 @@ export async function missingSkillHelpers(
 }
 
 // `smart-copy` is the one clipboard route of every caller (zsh c/pp/pwdc/q, the /quote hooks,
-// codex-thread-copy). Plain doctor only proves its declared bins resolve; the round trip overwrites
-// the clipboard, so it is the declared probe (tools/smart-copy/tool.toml `probes`), a mise task of
-// its own. Both the bins and the probe tasks named here come from that declaration.
-export async function checkSmartCopy(
-  root: string = REPO_ROOT,
-): Promise<Finding> {
-  const { declared } = await loadToolDeclarations(root);
-  const tool = declared.find(({ dir }) => dir === "smart-copy");
-  if (tool === undefined)
-    return fail(
-      "smart-copy",
-      "tools/smart-copy/tool.toml is missing or invalid",
-      "mise run lint:tool-declarations",
-    );
-  const probes = Object.values(tool.declaration.probes)
-    .map((probe) => `\`mise run ${probe.task}\``)
-    .join(", ");
-  const found = Object.keys(tool.declaration.bins).map(
-    (bin): [string, string | null] => [bin, Bun.which(bin)],
-  );
-  const missing = found.filter(([, path]) => path === null).map(([bin]) => bin);
-  return missing.length > 0
+// codex-thread-copy). Doctor only finds it on PATH; the round trip overwrites the clipboard, so it is a task of its own.
+export function checkSmartCopy(): Finding {
+  const path = Bun.which("smart-copy");
+  return path === null
     ? fail(
         "smart-copy",
-        `${missing.join(", ")} is not on PATH`,
-        `mise run deps  (bun link; then ${probes} proves a copy round-trips)`,
+        "smart-copy is not on PATH",
+        "mise run deps  (then `mise run doctor:clipboard` proves a copy round-trips)",
       )
     : pass(
         "smart-copy",
-        `${found.map(([bin, path]) => `${bin} resolves to ${path}`).join("; ")}; ${probes} proves a round trip`,
+        `smart-copy resolves to ${path}; \`mise run doctor:clipboard\` proves a round trip`,
       );
 }
 
@@ -2538,7 +2519,7 @@ export const CHECKS: Check[] = [
   { name: "bins", run: checkBins, applies: always },
   {
     name: "smart-copy",
-    run: () => checkSmartCopy(),
+    run: () => Promise.resolve(checkSmartCopy()),
     applies: always,
   },
   { name: "skill-helper-paths", run: checkSkillHelperPaths, applies: always },

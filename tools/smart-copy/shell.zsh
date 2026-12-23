@@ -1,6 +1,4 @@
-# smart-copy shell fragment — declared by `shell` in tools/smart-copy/tool.toml and sourced by
-# config/zsh/aliases.zsh from its explicit TOOL_SHELL_FRAGMENTS list (scripts/lint-tool-declarations.ts
-# compares that list with the declarations). Keep it quiet: it runs at every shell start.
+# smart-copy's part of the shell, sourced by config/zsh/aliases.zsh. Keep it quiet: it runs at every shell start.
 #
 # Clipboard function: stdin to the `smart-copy` command (tools/smart-copy), which feeds the terminal
 # (OSC 52) and this machine's native clipboard and decides nothing. `--echo` also writes the text to

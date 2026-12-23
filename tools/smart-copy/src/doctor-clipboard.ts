@@ -1,4 +1,4 @@
-// The `clipboard` probe of tools/smart-copy/tool.toml (`mise run doctor:clipboard`) — does a copy through `smart-copy` come back out of this machine's
+// `mise run doctor:clipboard` — does a copy through `smart-copy` come back out of this machine's
 // clipboard? It OVERWRITES the clipboard with a unique token, so it is a task of its own and never a
 // part of plain `mise run doctor` (which only checks that `smart-copy` resolves on PATH).
 //

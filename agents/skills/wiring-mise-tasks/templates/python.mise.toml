@@ -53,7 +53,7 @@ depends = ["fmt:check", "lint", "test"]
 description = "筋肉記憶トークン契約の検査 (wiring-mise-tasks gate)。mise.toml 編集後に実行"
 run = "bun tools/mise-contract.ts"
 
-# git の各 hook で何が走るかはここで宣言する。.githooks/<event> は `mise run --jobs 1 hook:<event>`
+# git の各 hook で何が走るかはここで宣言する。.githooks/<event> は `mise run hook:<event>`
 # だけを実行する shim(形 = wiring-repositories HOOK-1、mise の実行上の注意 = wiring-mise-tasks
 # recipes.md §8)。gate の task は契約 verb の depends のみで、run 本体を持たない。
 # commit gate は commit される中身だけを見る(HOOK-1c): 木全体の fmt:check ではなく

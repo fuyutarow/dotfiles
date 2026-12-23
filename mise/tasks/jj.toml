@@ -17,7 +17,7 @@ description = "jj gated commit: snapshot, run hook:pre-commit with PRECOMMIT_VCS
 run = "bun agents/skills/wiring-mise-tasks/scripts/jj-commit.ts"
 
 [land]
-description = "Preflight, commit and push an accepted workspace, record its landed disposition and remove it; deployment is a separate mise run deploy task"
+description = "Bring one or more workspaces' changes into this checkout as one commit on alpha and push it: mise run land -- <workspace>... -m '<message>' [--dry-run]. The checks are those of commit."
 run = "bun scripts/land.ts"
 
 [pull]

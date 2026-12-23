@@ -178,7 +178,6 @@ contract verbs) is `wiring-repositories` HOOK-1; this section only says how mise
 | Fact | Consequence | Measured |
 |---|---|---|
 | `mise run a b` passes `b` as an ARGUMENT to `a`; only `:::` starts a second task | a hook written `mise run fmt:check lint` never lints and exits 0 | subtask listing of the run: only `fmt:*:check` ran |
-| With the default parallel scheduler, an aggregate whose dependency fails can hang and ignores SIGTERM | a red gate freezes the commit instead of refusing it | `mise run lint` with failing deps: 3 of 6 runs hung (SIGKILL at 20 s); `--jobs 1`: 0 of 6, and 0 of 5 through the real hook |
 | `raw = true` connects the task to the caller's stdin | the only way git's pre-push ref list reaches the check through `mise run` | a raw task running `cat` echoed the piped ref line |
 
 ### `fmt:staged` — the commit-time formatter (2026-09-25)

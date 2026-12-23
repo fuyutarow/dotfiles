@@ -1,5 +1,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
+import { doctorReport } from "#root/deploy-report.ts";
 import {
   chmodSync,
   mkdtempSync,
@@ -138,4 +139,24 @@ test("deploy relays started and preserved timer/path reports for local and remot
   for (const host of ["local", "sol", "r99-u27"])
     for (const line of [started, startedPath, preserved, preservedPath])
       expect(result.stdout.toString()).toContain(`[deploy] ${host}: ${line}`);
+});
+
+test("a missing or timed-out doctor cannot report healthy counts", () => {
+  expect(doctorReport(undefined)).toMatchObject({
+    pass: 0,
+    fail: 1,
+    status: "ok (doctor FAIL 1)",
+  });
+  expect(doctorReport("__LAND_DOCTOR_EXIT_124__").lines).toContain(
+    "FAIL doctor: timeout after 90s",
+  );
+  expect(
+    doctorReport(
+      "[doctor] FAIL fixture drift\n[doctor] RESULT: FAIL · FAIL 1 · WARN 0 · PASS 2 · SKIP 0\n__LAND_DOCTOR_EXIT_1__",
+    ),
+  ).toMatchObject({
+    pass: 2,
+    fail: 1,
+    lines: ["FAIL fixture drift"],
+  });
 });

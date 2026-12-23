@@ -1,5 +1,6 @@
-// Deploy protocol: doctor findings never fail the landing, but missing/failed proof is visible.
-// No argv boundary; land.ts owns execution and the host summary.
+import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
+
+// What a deploy reads back from a host. Doctor findings never fail the deploy, but missing or failed proof is visible.
 export const DOCTOR_TIMEOUT_S = 90;
 
 export function doctorStep(begin: string, end: string): string {
@@ -42,4 +43,20 @@ export function doctorReport(output: string | undefined): {
     lines,
     status: fail === 0 ? "ok" : `ok (doctor FAIL ${fail})`,
   };
+}
+
+/** Paths another writer has uncommitted, for which the host refused to render its home files. */
+export function foreignWip(output: string): string[] | undefined {
+  for (const line of output.split("\n")) {
+    const marker = line.indexOf("DOTFILES_RENDER_REFUSAL_V1=");
+    if (marker < 0) continue;
+    const decoded = jsonOf(
+      z.strictObject({
+        reason: z.literal("foreign-wip"),
+        paths: z.array(z.string().min(1)).min(1),
+      }),
+    ).safeParse(line.slice(marker + "DOTFILES_RENDER_REFUSAL_V1=".length));
+    if (decoded.success) return decoded.data.paths;
+  }
+  return undefined;
 }

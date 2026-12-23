@@ -1,7 +1,6 @@
 import { cli } from "cleye";
 import { LAND_HOSTS } from "#root/config-registry.ts";
-import { doctorReport, doctorStep } from "#root/land-doctor.ts";
-import { foreignWip } from "#root/land-verdict.ts";
+import { doctorReport, doctorStep, foreignWip } from "#root/deploy-report.ts";
 
 const parsed = cli({
   name: "deploy",

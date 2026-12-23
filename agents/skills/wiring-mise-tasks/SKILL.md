@@ -96,7 +96,7 @@ jj runs no git hooks, so these provide the commit gate, post-merge step, and gua
 | `pull` | HARD in a jj repo | `jj git fetch`, then `jj rebase -b @ -d 'trunk()'`; a repo with `hook:post-merge` runs it last |
 | `push` | HARD in a jj repo | show `alpha@origin..alpha`, refuse divergence or conflicts, then `jj git push -b alpha`; `--dry-run` prints the list without pushing. The consumer owns a copied `tools/jj-push.ts`. |
 
-Dotfiles landing: `mise run land -- <workspace-name> -m '<message>' [--review <run-id>] [--dry-run]` requires every run associated with the workspace to have an existing accept judgment (`agx worker ls --json`), checks overlap, rebases onto alpha, formats the changed paths, commits and pushes, appends the recognized `kind: landed` disposition, then removes the workspace. If judgment is missing, land prints the `agx worker ls --json` and `agx worker judge <run> accept --note <text>` steps. Queue entries preserve the optional review ID and use the same prerequisite. Deployment is separate: coordinators run `mise run deploy [--since <commit>]` after landing; land never deploys or records judgment.
+Dotfiles landing: `mise run land -- <workspace>... -m '<message>' [--dry-run]` rebases each workspace on alpha, refuses a conflict or a path that is also changed in this checkout or in another named workspace, applies pending tool releases, and runs `mise run commit --push` on the paths, so the checks are those of `commit`. A refused commit leaves the checkout as it was. Accept the run first (`agx worker judge`) and remove the workspace after (`agx ws rm`). Deployment is separate: `mise run deploy`.
 
 In an agx-created workspace, `mise run commit` requires an explicit target via `--bookmark <name>` or `BOOKMARK`. It refuses targets that name the trunk (`alpha`, `main`, `trunk`, or a bookmark attached to the repository's configured `trunk()` revision), directing those changes through `mise run land`; non-trunk bookmarks such as `diag/x` and `mod/x` remain publishable by workers. Outside agx workspaces, the default remains `alpha`.
 Defaults live in `scripts/config-registry.ts` (`LAND_HOSTS`); deployment runs pull then deps per host only after push succeeds, and dry-run previews in disposable copies without changing the original checkouts.
@@ -121,7 +121,7 @@ Defaults live in `scripts/config-registry.ts` (`LAND_HOSTS`); deployment runs pu
 ## J1 pre-commit interface — repository-owned copies
 
 Invoke `mise run commit -- -m '<message>' [--push] -- <repo-relative-path>...`.
-The wrapper snapshots the working copy before running `mise run --jobs 1 hook:pre-commit`.
+The wrapper snapshots the working copy before running `mise run hook:pre-commit`.
 The hook receives:
 
 | Variable | Value |
@@ -182,7 +182,7 @@ Missing or malformed jj variables must fail closed; never silently use the Git f
 6. Git hooks: `hook:<event>` is the task a `.githooks/<event>` shim runs. Its name repeats git's
    hook name verbatim — the one place a hyphen is allowed; `mise-contract` exempts exactly those.
    Its shape is `wiring-repositories` HOOK-1. It composes verbs already in `check`, so rule 3
-   holds. The mise facts a hook depends on (`:::`, `--jobs 1`, `raw = true`) are
+   holds. The mise facts a hook depends on (`:::`, `raw = true`) are
    `references/recipes.md` §8. Templates ship `hook:pre-commit = ["fmt:staged", "lint"]`.
    Julia ships `["fmt:staged"]` alone. Its starter `lint` reuses the whole-tree `fmt:check`.
 7. Object first, action after: the first segment names what the task acts on (`web`, `docs`,

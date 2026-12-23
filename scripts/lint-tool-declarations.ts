@@ -20,8 +20,8 @@
 // the list without a declaration, or a listed tool that declares (or is gone), fails.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { miseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
-import { readdir, readFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { readdir, readFile, stat } from "node:fs/promises";
+import { dirname, join, relative, resolve } from "node:path";
 import { consola } from "consola";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
@@ -356,6 +356,68 @@ function report(
   return problems.length === 0 ? 0 : 1;
 }
 
+/** Every `bin` target in the repository can be run: it exists, is executable and starts with a shebang. */
+export async function packageBinProblems(root: string): Promise<string[]> {
+  const problems: string[] = [];
+  for await (const manifest of new Bun.Glob("**/package.json").scan({
+    cwd: root,
+    onlyFiles: true,
+  })) {
+    if (
+      manifest.split("/").includes("node_modules") ||
+      [".jj/", ".git/", "archives/"].some((prefix) =>
+        manifest.startsWith(prefix),
+      )
+    )
+      continue;
+    const source = await Result.tryPromise({
+      try: async () => readFile(join(root, manifest), "utf8"),
+      catch: errorMessage,
+    });
+    if (source.isErr()) continue;
+    const parsed = jsonOf(
+      z.looseObject({
+        bin: z.union([z.string(), z.record(z.string(), z.string())]).optional(),
+      }),
+    ).safeParse(source.value);
+    if (!parsed.success || parsed.data.bin === undefined) continue;
+    const targets =
+      typeof parsed.data.bin === "string"
+        ? [parsed.data.bin]
+        : Object.values(parsed.data.bin);
+    for (const target of targets)
+      problems.push(
+        ...(await packageBinTargetProblems(root, manifest, target)),
+      );
+  }
+  return problems;
+}
+
+async function packageBinTargetProblems(
+  root: string,
+  manifest: string,
+  target: string,
+): Promise<string[]> {
+  const path = resolve(dirname(join(root, manifest)), target);
+  const named = `${manifest.slice(0, -"package.json".length)}${target}`;
+  const info = await Result.tryPromise({
+    try: async () => stat(path),
+    catch: errorMessage,
+  });
+  if (info.isErr()) return [`${named}: target does not exist`];
+  const source = await Result.tryPromise({
+    try: async () => readFile(path, "utf8"),
+    catch: errorMessage,
+  });
+  if (source.isErr()) return [`${named}: target cannot be read`];
+  const problems: string[] = [];
+  if ((info.value.mode & 0o111) === 0)
+    problems.push(`${named}: target is not executable`);
+  if (!source.value.startsWith("#!"))
+    problems.push(`${named}: target has no shebang`);
+  return problems;
+}
+
 if (import.meta.main) {
   const root = REPO_ROOT;
   const result = await Result.tryPromise({
@@ -366,7 +428,10 @@ if (import.meta.main) {
     catch: (e: unknown) => e,
   });
   if (result.isOk())
-    process.exitCode = report(result.value.problems, result.value.undeclared);
+    process.exitCode = report(
+      [...result.value.problems, ...(await packageBinProblems(root))],
+      result.value.undeclared,
+    );
   else {
     consola.error(`lint:tool-declarations: ${errorMessage(result.error)}`);
     process.exitCode = 2;

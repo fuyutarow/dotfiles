@@ -89,13 +89,11 @@ test("generator writes canonical changesets and makes duplicate slugs unique", a
     "patch",
     "Fix an issue",
   );
-  expect(first.isOk()).toBe(true);
-  expect(second.isOk()).toBe(true);
-  if (first.isOk() && second.isOk()) {
-    expect(first.value).toBe("tools/sample/.changes/fix-an-issue.md");
-    expect(second.value).toBe("tools/sample/.changes/fix-an-issue-2.md");
-    expect(await readFile(join(tempRoot, first.value), "utf8")).toBe(
-      "---\nbump: patch\n---\n\nFix an issue\n",
-    );
-  }
+  const firstPath = first.isOk() ? first.value : first.error.message;
+  const secondPath = second.isOk() ? second.value : second.error.message;
+  expect(firstPath).toBe("tools/sample/.changes/fix-an-issue.md");
+  expect(secondPath).toBe("tools/sample/.changes/fix-an-issue-2.md");
+  expect(await readFile(join(tempRoot, firstPath), "utf8")).toBe(
+    "---\nbump: patch\n---\n\nFix an issue\n",
+  );
 });

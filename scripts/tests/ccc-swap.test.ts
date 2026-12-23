@@ -705,13 +705,11 @@ describe("CLI: full build -> cutover -> rollback -> gc lifecycle (fake-ccc)", ()
     expect(gens.length).toBe(1);
     // the parked prev generation IS the original live content, byte for byte
     const [firstGeneration] = gens;
-    if (firstGeneration === undefined) {
-      expect(firstGeneration).toBeDefined();
-      return;
-    }
-    expect(await sha256(join(firstGeneration.path, "target_sqlite.db"))).toBe(
-      preBuildLiveHash,
-    );
+    expect(
+      firstGeneration === undefined
+        ? "no parked prev generation"
+        : await sha256(join(firstGeneration.path, "target_sqlite.db")),
+    ).toBe(preBuildLiveHash);
 
     // rollback dry run: must mutate nothing
     const rollbackDry = await runScript(["rollback", "--home", home]);
@@ -745,12 +743,12 @@ describe("CLI: full build -> cutover -> rollback -> gc lifecycle (fake-ccc)", ()
     expect(genAfterRollback.length).toBe(1);
     // and it is NOT the same generation any more — it is the just-parked post-cutover state
     const [parkedPostCutoverGeneration] = genAfterRollback;
-    if (parkedPostCutoverGeneration === undefined) {
-      expect(parkedPostCutoverGeneration).toBeDefined();
-      return;
-    }
     expect(
-      await sha256(join(parkedPostCutoverGeneration.path, "target_sqlite.db")),
+      parkedPostCutoverGeneration === undefined
+        ? "no parked post-cutover generation"
+        : await sha256(
+            join(parkedPostCutoverGeneration.path, "target_sqlite.db"),
+          ),
     ).not.toBe(preBuildLiveHash);
 
     // gc dry run (keep=0, so the one remaining generation IS a deletion candidate): must delete
@@ -908,22 +906,25 @@ describe("CLI: cutover under a mapping with a nested project (worktree hazard)",
     expect(childGens.length).toBe(1);
     const [parentGen] = parentGens;
     const [childGen] = childGens;
-    if (parentGen === undefined || childGen === undefined) {
-      expect(parentGen).toBeDefined();
-      expect(childGen).toBeDefined();
-      return;
-    }
-    expect(await sha256(join(parentGen.path, "target_sqlite.db"))).toBe(
-      parentPreHash,
-    );
-    expect(await sha256(join(childGen.path, "target_sqlite.db"))).toBe(
-      childPreHash,
-    );
+    expect(
+      parentGen === undefined
+        ? "no parent generation"
+        : await sha256(join(parentGen.path, "target_sqlite.db")),
+    ).toBe(parentPreHash);
+    expect(
+      childGen === undefined
+        ? "no child generation"
+        : await sha256(join(childGen.path, "target_sqlite.db")),
+    ).toBe(childPreHash);
 
     // THE HAZARD CHECK: the parent's parked generation is a SIBLING of parentLiveDbDir
     // (`<mapTarget>/proj-a.prev-<ts>`) and must NOT contain the nested child's subtree — a
     // whole-directory rename/copy of the parent's DB dir would have swept it in.
-    expect(await pathExists(join(parentGen.path, ".claude"))).toBe(false);
+    expect(
+      parentGen === undefined
+        ? "no parent generation"
+        : await pathExists(join(parentGen.path, ".claude")),
+    ).toBe(false);
 
     // And the child's live artifacts are still correctly nested inside the parent's live dir.
     expect(childLiveDbDir.startsWith(`${parentLiveDbDir}/`)).toBe(true);

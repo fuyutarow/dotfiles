@@ -18,7 +18,7 @@ export function changedPaths(diff: string): string[] {
   return paths.values().toArray().toSorted();
 }
 
-if (import.meta.main) {
+async function main(): Promise<number> {
   const args = Bun.argv.slice(2);
   const separator = args.indexOf("--intended");
   const diffPath = args[0];
@@ -27,7 +27,7 @@ if (import.meta.main) {
     process.stderr.write(
       "usage: bun scope.ts <jj-diff-file|-> --intended <path> [...paths]\n",
     );
-    process.exit(2);
+    return 2;
   }
   const diff =
     diffPath === "-"
@@ -37,5 +37,7 @@ if (import.meta.main) {
   const unexplained = changedPaths(diff).filter((path) => !allowed.has(path));
   for (const path of unexplained)
     process.stdout.write(`unexplained: ${path}\n`);
-  if (unexplained.length > 0) process.exitCode = 1;
+  return unexplained.length > 0 ? 1 : 0;
 }
+
+if (import.meta.main) process.exitCode = await main();

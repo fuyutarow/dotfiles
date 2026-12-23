@@ -865,17 +865,16 @@ describe("doctor", () => {
     const xdg = join(home, ".local/share");
     const graveyard = join(xdg, "graveyard");
     mkdirSync(graveyard, { recursive: true });
-    if (!(await inspectRipGraveyard(graveyard)).ramBacked) {
-      const valid = doctor("rip-graveyard", {
-        HOME: home,
-        DOTFILES: REPO_ROOT,
-        GRAVEYARD: "/tmp/doctor-must-ignore-this-inherited-value",
-        RIP_GRAVEYARD: "/tmp/doctor-must-ignore-this-inherited-value",
-        XDG_DATA_HOME: xdg,
-      });
-      expect(valid.code).toBe(0);
-      expect(valid.out).toContain("PASS  rip-graveyard");
-    }
+    const { ramBacked } = await inspectRipGraveyard(graveyard);
+    const valid = doctor("rip-graveyard", {
+      HOME: home,
+      DOTFILES: REPO_ROOT,
+      GRAVEYARD: "/tmp/doctor-must-ignore-this-inherited-value",
+      RIP_GRAVEYARD: "/tmp/doctor-must-ignore-this-inherited-value",
+      XDG_DATA_HOME: xdg,
+    });
+    expect(valid.code).toBe(ramBacked ? 1 : 0);
+    expect(valid.out.includes("PASS  rip-graveyard")).toBe(!ramBacked);
     const oversized = join(graveyard, "over-limit");
     writeFileSync(oversized, "");
     truncateSync(oversized, RIP_GRAVEYARD_MAX_BYTES + 1);
@@ -1148,17 +1147,13 @@ describe("doctor", () => {
       PATH: bin,
     });
     expect(r.code).toBe(0);
-    if (isWslDistro()) {
-      expect(r.out).toContain("SKIP  codex-remote");
-      expect(r.out).toContain(
-        "Windows Desktop owns the native Codex app-server",
-      );
-    } else {
-      expect(r.out).toContain("WARN  codex-remote");
-      expect(r.out).toContain(
-        "restart it as a managed daemon when the desktop session is not in use",
-      );
-    }
+    const wsl = isWslDistro();
+    expect(r.out).toContain(wsl ? "SKIP  codex-remote" : "WARN  codex-remote");
+    expect(r.out).toContain(
+      wsl
+        ? "Windows Desktop owns the native Codex app-server"
+        : "restart it as a managed daemon when the desktop session is not in use",
+    );
   });
   test("codex-remote: non-WSL unmanaged server warns without taking it over", () => {
     const home = tmp("doctor-home-");
@@ -1618,7 +1613,7 @@ network_access = true
       expect(r.code).toBe(version === "1.4.2" ? 1 : 0);
       expect(r.out).toContain(binary);
       expect(r.out).toContain(version);
-      if (version === "1.4.2") expect(r.out).toContain("fix:");
+      expect(r.out.includes("fix:")).toBe(version === "1.4.2");
     },
   );
 

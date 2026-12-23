@@ -26,7 +26,7 @@ async function runHook(
     timeout: 30_000,
   });
   return {
-    code: result.exitCode ?? -1,
+    code: result.exitCode,
     out: result.stdout.toString(),
     err: result.stderr.toString(),
   };

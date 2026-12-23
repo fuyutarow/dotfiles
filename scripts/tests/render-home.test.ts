@@ -294,7 +294,7 @@ const JsonObject = z.record(z.string(), z.unknown());
 /** A JSON object file, decoded with safeParse; a decode failure fails the test right here. */
 function readObject(path: string): Record<string, unknown> {
   const r = jsonOf(JsonObject).safeParse(readFileSync(path, "utf8"));
-  expect(r.error).toBeUndefined();
+  expect(r.error?.message).toBeUndefined();
   return r.success ? r.data : {};
 }
 
@@ -307,9 +307,11 @@ function cleanup(...dirs: string[]): void {
 }
 
 function assertHookCommand(command: string): void {
-  if (command.includes("herdr-agent-state.sh"))
-    expect(command).toStartWith("sh ");
-  else expect(command).toMatch(/^HOOK_SLUG=dotfiles:[a-z][a-z0-9:-]* sh /u);
+  const herdr = command.includes("herdr-agent-state.sh");
+  expect(command.startsWith("sh ")).toBe(herdr);
+  expect(/^HOOK_SLUG=dotfiles:[a-z][a-z0-9:-]* sh /u.test(command)).toBe(
+    !herdr,
+  );
   expect(command).not.toContain("dotfiles:dotfiles:");
 }
 

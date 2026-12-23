@@ -88,7 +88,7 @@ process.exit(code);
   await cleanup(home);
   return {
     out: proc.stdout.toString() + proc.stderr.toString(),
-    code: proc.exitCode ?? -1,
+    code: proc.exitCode,
   };
 }
 

@@ -33,12 +33,13 @@ test("newEntries lists only names absent before", () => {
 test("staticFindings flags literal temp bases that bypass the per-process TMPDIR", () => {
   // Assembled so this file's own source holds no literal temp-path write.
   const name = "tmp";
+  const shm = "shm";
   const tmp = `/${name}`;
   const bad = [
     `mkdtempSync("${tmp}/coordinator-repo-")`,
     `mkdtempSync(join("/var${tmp}", "x-"))`,
     "await mkdtemp(`" + tmp + "/${name}-`)",
-    `writeFileSync("/dev/${name === "tmp" ? "shm" : ""}/probe", "x")`,
+    `writeFileSync("/dev/${shm}/probe", "x")`,
     `mkdirSync('${tmp}/fixture', { recursive: true })`,
   ];
   for (const line of bad)
@@ -203,7 +204,7 @@ test("an unrelated process writing shared /tmp cannot change clean or leaky verd
       stderr: "",
     });
     expect(problems).toHaveLength(leak ? 1 : 0);
-    if (leak) expect(problems[0]).toContain("real-leak");
+    expect(problems.some((p) => p.includes("real-leak"))).toBe(leak);
     expect(problems.join("\n")).not.toContain(noiseEntry);
   }
 });

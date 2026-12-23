@@ -37,7 +37,7 @@ async function run(
     timeout: 20_000,
   });
   return {
-    code: p.exitCode ?? -1,
+    code: p.exitCode,
     out: p.stdout.toString() + p.stderr.toString(),
   };
 }

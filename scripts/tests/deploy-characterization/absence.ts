@@ -52,17 +52,18 @@ export async function findReferences(
   return references;
 }
 
-if (import.meta.main) {
+async function main(): Promise<number> {
   const names = Bun.argv.slice(2);
   if (names.length === 0) {
     process.stderr.write("usage: bun absence.ts <retired-name> [...names]\n");
-    process.exit(2);
+    return 2;
   }
-  const root = REPO_ROOT;
-  const references = await findReferences(root, names);
+  const references = await findReferences(REPO_ROOT, names);
   for (const reference of references)
     process.stdout.write(
       `${reference.path}:${reference.line}: ${reference.name}\n`,
     );
-  if (references.length > 0) process.exitCode = 1;
+  return references.length > 0 ? 1 : 0;
 }
+
+if (import.meta.main) process.exitCode = await main();

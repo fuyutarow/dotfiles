@@ -847,12 +847,10 @@ describe("CLI", () => {
           timeout: 60_000,
         },
       );
-      if (code === "EACCES") {
-        expect(r.exitCode).toBe(2);
-        expect(r.stderr.toString()).toContain("FATAL: stale");
-        return;
-      }
-      expect(r.exitCode, r.stderr.toString()).toBe(1);
+      const fatal = code === "EACCES";
+      expect(r.exitCode, r.stderr.toString()).toBe(fatal ? 2 : 1);
+      expect(r.stderr.toString().includes("FATAL: stale")).toBe(fatal);
+      if (fatal) return;
       expect(r.stderr.toString().trim().split("\n")).toStrictEqual([
         `skip (unreachable ${code}): ${failed}; repair: sudo umount -l /mnt/g && mise run wsl:drive-mount && sudo mount /mnt/g`,
       ]);

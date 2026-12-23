@@ -93,14 +93,15 @@ describe("wsl-audit — host CPU throttling", () => {
       `host_cpu_perf_pct=${perf}\nhost_cpu_pct=${cpu}\nhost_cpu_n=3`,
     );
     const findings = judge(healthyGuest(), h);
-    expect(findings.map((f) => f.key)).toStrictEqual(
-      warns ? ["host-cpu-throttle"] : [],
+    expect(
+      findings.map((f) => ({
+        key: f.key,
+        level: f.level,
+        bounds: f.text.includes("<90%") && f.text.includes(">=50%"),
+      })),
+    ).toStrictEqual(
+      warns ? [{ key: "host-cpu-throttle", level: "WARN", bounds: true }] : [],
     );
-    if (warns) {
-      expect(findings[0]?.level).toBe("WARN");
-      expect(findings[0]?.text).toContain("<90%");
-      expect(findings[0]?.text).toContain(">=50%");
-    }
   });
 
   test("wsl-audit reports performance beside CPU time in text and in --json", async () => {
@@ -134,7 +135,7 @@ process.stdout.write(host ? ${JSON.stringify(host)} : ${JSON.stringify(guest)});
 `,
     );
     await chmod(ssh, 0o755);
-    for (const flags of [[], ["--json"]]) {
+    const runAudit = async (flags: string[]): Promise<string> => {
       const proc = Bun.spawn(
         [
           process.execPath,
@@ -159,36 +160,34 @@ process.stdout.write(host ? ${JSON.stringify(host)} : ${JSON.stringify(guest)});
       ]);
       expect(err).toBe("");
       expect(code).toBe(0);
-      if (flags.length > 0) {
-        const parsed = jsonText.safeParse(out);
-        expect(parsed.success).toBe(true);
-        expect(parsed.data).toMatchObject({
-          host: {
-            host_cpu_pct: "83.33333333333333",
-            host_cpu_perf_pct: "70.66666666666667",
-          },
-          findings: [
-            { key: "guest-disk", level: "WARN" },
-            { key: "host-cpu-throttle", level: "WARN" },
-            { key: "host-cpu", level: "WARN" },
-          ],
-        });
-      } else {
-        expect(out).toContain(
-          "83.3% mean of 3 (max 91.2%)   processor performance 70.7% mean of rated speed",
-        );
-        expect(out).toContain("WARN  host CPU throttling:");
-        expect(out).toContain(
-          "performance 70.7% mean of rated speed (<90.0%) with CPU time 83.3% (>=50.0%)",
-        );
-        expect(out).toContain("worker 12.3% 10MB");
-        expect(out).toContain("(95.0%)");
-        expect(out).toContain("guest / at 95.0% used");
-        const percentages = out.match(/\d+(?:\.\d+)?%/gu) ?? [];
-        expect(percentages.length).toBeGreaterThan(0);
-        expect(percentages.every((pct) => /^\d+\.\d%$/u.test(pct))).toBe(true);
-      }
-    }
+      return out;
+    };
+    const out = await runAudit([]);
+    expect(out).toContain(
+      "83.3% mean of 3 (max 91.2%)   processor performance 70.7% mean of rated speed",
+    );
+    expect(out).toContain("WARN  host CPU throttling:");
+    expect(out).toContain(
+      "performance 70.7% mean of rated speed (<90.0%) with CPU time 83.3% (>=50.0%)",
+    );
+    expect(out).toContain("worker 12.3% 10MB");
+    expect(out).toContain("(95.0%)");
+    expect(out).toContain("guest / at 95.0% used");
+    const percentages = out.match(/\d+(?:\.\d+)?%/gu) ?? [];
+    expect(percentages.length).toBeGreaterThan(0);
+    expect(percentages.every((pct) => /^\d+\.\d%$/u.test(pct))).toBe(true);
+    const parsed = jsonText.safeParse(await runAudit(["--json"]));
+    expect(parsed.success ? parsed.data : parsed.error.message).toMatchObject({
+      host: {
+        host_cpu_pct: "83.33333333333333",
+        host_cpu_perf_pct: "70.66666666666667",
+      },
+      findings: [
+        { key: "guest-disk", level: "WARN" },
+        { key: "host-cpu-throttle", level: "WARN" },
+        { key: "host-cpu", level: "WARN" },
+      ],
+    });
   });
 });
 
@@ -482,13 +481,13 @@ if (process.argv.includes('audit-host')) {
         proc.exited,
       ]);
       expect(code).toBe(expected);
-      if (expected === 0) {
-        expect(out).toContain("/mnt/c/WSL/r99-u26/ext4.vhdx");
-        expect(out).toContain("allocated 586.6GB");
-      } else {
-        expect(err).toContain("r99-u26");
-        expect(err).toContain("Ubuntu-24.04");
-      }
+      expect(
+        out.includes("/mnt/c/WSL/r99-u26/ext4.vhdx") &&
+          out.includes("allocated 586.6GB"),
+      ).toBe(expected === 0);
+      expect(err.includes("r99-u26") && err.includes("Ubuntu-24.04")).toBe(
+        expected !== 0,
+      );
     }
   });
 });

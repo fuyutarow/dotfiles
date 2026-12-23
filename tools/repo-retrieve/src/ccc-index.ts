@@ -120,7 +120,7 @@ export async function resolveRegisteredProject(
   start: string,
 ): Promise<RegisteredProject | null> {
   let current = resolve(start);
-  while (true) {
+  for (;;) {
     const backingRepo = await jjBackingRepo(current);
     if (backingRepo === null) return null;
     if (backingRepo !== undefined) {
@@ -354,6 +354,12 @@ export async function requestAutoReindex(
   return result;
 }
 
+/** How long a finished reindex may take to write the watermark that certifies HEAD. */
+const CERTIFY_GRACE_MS = 15_000;
+
+/** Milliseconds spent waiting for reindexes in catchUpIndex; excluded from workElapsedMs. */
+let waitedMs = 0;
+
 /**
  * A stale index is caught up, not refused: start (or join) the admitted reindex and wait for it,
  * bounded, then answer from the index it certifies. Freshness is still observed through
@@ -427,11 +433,6 @@ export async function lastReindexFailure(
   );
 }
 
-/** How long a finished reindex may take to write the watermark that certifies HEAD. */
-const CERTIFY_GRACE_MS = 15_000;
-
-let waitedMs = 0;
-
 /**
  * Milliseconds this process has spent on its own work, not counting time spent waiting for a
  * reindex in catchUpIndex. Search budgets count from here: measured from process start, a
@@ -458,19 +459,21 @@ export async function waitForIndexChild(
   source: IndexProgressSource,
 ): Promise<IndexWaitResult> {
   let lastProgress = source.now();
-  let settled = false;
-  let exitCode = 0;
+  // The child's exit is written by a callback. Read through a function: control flow cannot see
+  // that write, and would narrow a plain flag to its initial value after the first await.
+  const child = { settled: false, exitCode: 0 };
+  const hasExited = (): boolean => child.settled;
   void childExit.then((code) => {
-    settled = true;
-    exitCode = code;
+    child.settled = true;
+    child.exitCode = code;
   });
   let lastSample = await source.sample();
   for (;;) {
-    if (settled) break;
+    if (hasExited()) break;
     await source.sleep(INDEX_POLL_MS);
-    if (settled) break;
+    if (hasExited()) break;
     const sample = await source.sample();
-    if (settled) break;
+    if (hasExited()) break;
     if (sample !== lastSample) {
       lastSample = sample;
       lastProgress = source.now();
@@ -478,7 +481,7 @@ export async function waitForIndexChild(
     if (source.now() - lastProgress >= stallMs)
       return { exitCode: 124, origin: "stall" };
   }
-  return { exitCode, origin: "ccc" };
+  return { exitCode: child.exitCode, origin: "ccc" };
 }
 
 export function projectDaemonState(
@@ -1271,7 +1274,7 @@ export type IndexOutcome =
 export async function runIndexInit(): Promise<Result<number, RrFailure>> {
   const cwd = process.cwd();
   const existing = await resolveRegisteredProject(cwd);
-  if (existing?.project !== undefined && existing.project !== null)
+  if (existing !== null)
     return Result.err(
       new IndexInitRefused({
         message: `index --init refused: ${cwd} is already inside ccc-registered project ${existing.project}; run 'rr index --plan' there`,
@@ -1307,7 +1310,7 @@ export async function runIndexWrapper(
     );
   }
   const project = resolution?.project;
-  if (project === undefined || project === null || project === "") {
+  if (project === undefined || project === "") {
     return Result.err(
       new IndexRefused({
         message: `index requested, but ${process.cwd()} is not ccc-registered`,
@@ -1499,7 +1502,7 @@ export async function runIndexWrapper(
 export async function runIndexStatus(): Promise<Result<number, RrFailure>> {
   const resolution = await resolveRegisteredProject(process.cwd());
   const project = resolution?.project;
-  if (project === undefined || project === null || project === "")
+  if (project === undefined || project === "")
     return Result.err(
       new IndexStatusFailed({
         message: `index status requested, but ${process.cwd()} is not ccc-registered`,

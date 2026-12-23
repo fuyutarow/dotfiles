@@ -157,10 +157,12 @@ function expectMatchesOracle(
   const returned = new Set(got.map((r) => r.content));
   // (c) every eligible row strictly closer than the worst returned row is returned (this also
   // is (d)'s "no loss": only rows tied with the worst may be exchanged).
-  for (const r of eligible) {
-    if (offset === 0 && distanceOf(r) < worst - 1e-12)
-      expect(returned.has(r.content)).toBe(true);
-  }
+  const mustReturn = eligible
+    .filter((r) => offset === 0 && distanceOf(r) < worst - 1e-12)
+    .map((r) => r.content);
+  expect(mustReturn.filter((content) => !returned.has(content))).toStrictEqual(
+    [],
+  );
   // Rows tied at the boundary are interchangeable: compare distance multisets of the page.
   expect(got.map((r) => r.score.toFixed(12))).toStrictEqual(
     page.map((r) => r.score.toFixed(12)),
@@ -700,8 +702,8 @@ function runAbout(
   ).filter((c) => c.startsWith("ccc search "));
   return {
     code: result.status,
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
+    stdout: result.stdout,
+    stderr: result.stderr,
     calls,
   };
 }

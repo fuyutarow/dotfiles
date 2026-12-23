@@ -696,7 +696,6 @@ async function mapBackingResultPaths(
   let cursor = 0;
   matches.forEach((match, index) => {
     const start = match.index;
-    if (start === undefined) return;
     mapped += output.slice(cursor, start) + (replacements[index] ?? match[0]);
     cursor = start + match[0].length;
   });
@@ -1926,7 +1925,7 @@ function definitionCommand() {
     async (parsed) => {
       // `rr exists '<what it does>'` = `rr exists --query '<what it does>'`.
       const query = exactlyOneQuery("exists", [
-        ...(parsed.flags.query ?? []),
+        ...parsed.flags.query,
         ...parsed._,
       ]);
       if (query.isErr()) {

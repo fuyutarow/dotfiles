@@ -51,7 +51,7 @@ describe("definition cards", () => {
     for (const name of ["residual_add_flag!", "kernelize", "impl_trait_for"])
       expect(isPrivate({ name })).toBe(false);
   });
-  test("test files are recognised by path, not by name", () => {
+  test("recognises test files by path, not by name", () => {
     expect(isTest({ file: "packages/X/test/round.jl" })).toBe(true);
     expect(isTest({ file: "src/a.test.ts" })).toBe(true);
     expect(isTest({ file: "src/testing_utils.jl" })).toBe(false);

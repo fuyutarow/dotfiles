@@ -113,7 +113,7 @@ async function resolveLikePython(path: string): Promise<string> {
   const absolute = resolve(path);
   let head = absolute;
   const tail: string[] = [];
-  while (true) {
+  for (;;) {
     const resolved = await resolveRealpath(head);
     if (resolved.isOk()) {
       return join(resolved.value, ...tail.toReversed());

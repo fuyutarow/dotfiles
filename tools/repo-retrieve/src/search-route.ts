@@ -634,7 +634,7 @@ async function isAllowedStreamFilterPipeline(
   if (rest.length > 0 && rest[0]?.words[0] === "cd") {
     const cd = rest.shift();
     if (cd === undefined || cd.words.length !== 2 || cd.dynamic) return false;
-    if (rest[0]?.sep !== "&&") return false;
+    if (rest.at(0)?.sep !== "&&") return false;
   }
   if (rest.length < 2 || rest[0] === undefined) return false;
   if (!(await isAllowedPipeProducer(rest[0], command))) return false;
@@ -1084,7 +1084,7 @@ async function findAncestorContaining(
   let current = start;
   if (st !== null && !st.isDirectory()) current = dirname(start);
   current = resolve(current);
-  while (true) {
+  for (;;) {
     if (
       await access(join(current, ...marker)).then(
         () => true,

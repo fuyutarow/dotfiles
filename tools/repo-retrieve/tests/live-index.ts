@@ -63,7 +63,7 @@ describe("a real search through this workspace's entry in the indexed root", () 
     expect({ status: result.status, stderr: result.stderr }).toMatchObject({
       status: 0,
     });
-    const languages = resultLanguages(result.stdout ?? "");
+    const languages = resultLanguages(result.stdout);
     expect(languages.length).toBeGreaterThan(0);
     expect(new Set(languages)).toStrictEqual(new Set(["markdown"]));
     expect(result.stdout).toContain("RESULT: PASS route=concept engine=ccc");

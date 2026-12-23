@@ -65,8 +65,7 @@ test("verbatim text, all fields, stable bytes and untouched source", async () =>
   expect(bytes).not.toContain("schema_version");
   expect(bytes).toContain(join(f.dir, "objects", f.hashes[0] ?? ""));
   const second = await exportView(f);
-  expect(second.isOk()).toBe(true);
-  if (second.isOk()) expect(second.value.unchanged).toBe(1);
+  expect(second.isOk() ? second.value.unchanged : undefined).toBe(1);
   expect(await Bun.file(path).text()).toBe(bytes);
   expect(await Bun.file(join(f.dir, "MANIFEST")).text()).toBe(before);
   expect((await readdir(f.store)).toSorted()).toStrictEqual([
@@ -78,8 +77,7 @@ test("verbatim text, all fields, stable bytes and untouched source", async () =>
 test("kind selection counts top-level objects, not nested input kinds", async () => {
   const f = await fixture();
   const result = await exportView({ ...f, kinds: ["citation", "run"] });
-  expect(result.isOk()).toBe(true);
-  if (result.isOk()) expect(result.value.files).toBe(2);
+  expect(result.isOk() ? result.value.files : undefined).toBe(2);
 });
 
 test("shards retain every selected object once, with stable bytes", async () => {
@@ -96,8 +94,7 @@ test("shards retain every selected object once, with stable bytes", async () => 
   ).flat();
   expect(new Set(names).size).toBe(3);
   const second = await exportView({ ...f, kinds, shards: 3 });
-  expect(second.isOk()).toBe(true);
-  if (second.isOk()) expect(second.value.unchanged).toBe(3);
+  expect(second.isOk() ? second.value.unchanged : undefined).toBe(3);
   expect(shardIndex("0", 3)).toBe(0);
   expect(shardIndex("5", 3)).toBe(0);
   expect(shardIndex("6", 3)).toBe(1);

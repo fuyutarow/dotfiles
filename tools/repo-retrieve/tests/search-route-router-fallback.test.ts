@@ -62,11 +62,12 @@ test("router degradation allows lexical search with context and keeps other gate
     const result = run("rg foo");
     expect(result.status).toBe(0);
     const decision = decisionOf(result.stdout);
-    if (mode === "healthy") {
-      expect(decision?.permissionDecision).toBe("deny");
-      expect(decision?.permissionDecisionReason).toContain("Rewrite:");
-      continue;
-    }
+    const healthy = mode === "healthy";
+    expect(decision?.permissionDecision).toBe(healthy ? "deny" : undefined);
+    expect(
+      healthy ? decision?.permissionDecisionReason?.includes("Rewrite:") : true,
+    ).toBe(true);
+    if (healthy) continue;
     expect(decision?.permissionDecision).toBeUndefined();
     expect(decision?.additionalContext).toContain(router);
     expect(decision?.additionalContext).toContain("degraded");

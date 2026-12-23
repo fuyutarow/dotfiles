@@ -154,16 +154,12 @@ function matchClass(
 export function sqliteGlobMatches(pattern: string, text: string): boolean {
   const p = Array.from(pattern);
   const s = Array.from(text);
-  const memo = new Map<number, boolean>();
-  const match = (pi: number, si: number): boolean => {
-    const key = pi * (s.length + 1) + si;
-    const known = memo.get(key);
-    if (known !== undefined) return known;
-    const result = matchFrom(pi, si);
-    memo.set(key, result);
-    return result;
-  };
-  const matchFrom = (pi: number, si: number): boolean => {
+  // The memoized matcher is passed in: the recursion must reach it before it is defined below.
+  const matchFrom = (
+    match: (pi: number, si: number) => boolean,
+    pi: number,
+    si: number,
+  ): boolean => {
     const c = p[pi];
     if (c === undefined) return si === s.length;
     if (c === "*") {
@@ -182,6 +178,15 @@ export function sqliteGlobMatches(pattern: string, text: string): boolean {
       return after !== undefined && match(after, si + 1);
     }
     return c === ch && match(pi + 1, si + 1);
+  };
+  const memo = new Map<number, boolean>();
+  const match = (pi: number, si: number): boolean => {
+    const key = pi * (s.length + 1) + si;
+    const known = memo.get(key);
+    if (known !== undefined) return known;
+    const result = matchFrom(match, pi, si);
+    memo.set(key, result);
+    return result;
   };
   return match(0, 0);
 }

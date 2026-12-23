@@ -32,18 +32,18 @@ not claimed here. The original default-workspace source is untouched by this wor
 
 ## Foreground verification
 
-| Command                                                                                                                                                                   | Exit | Result                                                                                                                               |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `bun tools/xmsg/src/xmsg.ts --version`                                                                                                                                    | 0    | `xmsg 0.2.1`                                                                                                                         |
-| `bun tools/xmsg/src/xmsg.ts --help`                                                                                                                                       | 0    | List/send grammar, timeout and outcome contract match the manual.                                                                    |
-| `SKILLS_LINT_WORKTREE=1 bun scripts/lint-skills-floor.ts && SKILLS_LINT_WORKTREE=1 bun scripts/lint-skills-index.ts`                                                      | 0    | 57 skills, 49,348 name/description characters; index complete. 78 non-failing prose warnings across 41 skills.                       |
-| `bun agents/skills/forging-skills/scripts/skill-check.ts agents/skills/driving-xmsg`                                                                                      | 0    | Structural floor passes; 11 long-sentence prose warnings.                                                                            |
-| `printf '%s\n' '888405e65fd75c2d842abfb0ef371a0de28d0fcade4bb501a8fa0e5f854e9cd6  archives/skills/messaging-codex-sessions/SKILL.md' \| sha256sum -c -`                   | 0    | Archive matches the source hash captured before moving.                                                                              |
-| `test -f archives/skills/messaging-codex-sessions/SKILL.md && test -f agents/skills/driving-xmsg/SKILL.md && test ! -e agents/skills/messaging-codex-sessions/SKILL.md`   | 0    | Archive and successor exist; former active source does not.                                                                          |
-| `rumdl check agents/skills/driving-xmsg/SKILL.md archives/skills/README.md agents/skills/README.md tools/shared/evidence/xmsg-skill-replacement-20261021.md`              | 0    | Config excludes skills and archives, so only evidence was checked. Superseded by explicit checks below.                              |
-| `rumdl check --no-exclude agents/skills/driving-xmsg/SKILL.md archives/skills/README.md agents/skills/README.md tools/shared/evidence/xmsg-skill-replacement-20261021.md` | 1    | Existing archive-index line 61 links to absent `agents/skills/sui-move/LOCAL-NOTES.md`; unchanged and outside this ticket's purpose. |
-| `rumdl check --no-exclude agents/skills/driving-xmsg/SKILL.md agents/skills/README.md tools/shared/evidence/xmsg-skill-replacement-20261021.md`                           | 0    | All three changed documents pass.                                                                                                    |
-| `sed -n '1,12p' archives/skills/README.md \| rumdl check --no-exclude --stdin-filename archives/skills/README.md -`                                                       | 0    | Changed retirement table and its links pass with archive exclusions disabled.                                                        |
+| Command | Exit | Result |
+|---|---|---|
+| `bun tools/xmsg/src/xmsg.ts --version` | 0 | `xmsg 0.2.1` |
+| `bun tools/xmsg/src/xmsg.ts --help` | 0 | List/send grammar, timeout and outcome contract match the manual. |
+| `SKILLS_LINT_WORKTREE=1 bun scripts/lint-skills-floor.ts && SKILLS_LINT_WORKTREE=1 bun scripts/lint-skills-index.ts` | 0 | 57 skills, 49,348 name/description characters; index complete. 78 non-failing prose warnings across 41 skills. |
+| `bun agents/skills/forging-skills/scripts/skill-check.ts agents/skills/driving-xmsg` | 0 | Structural floor passes; 11 long-sentence prose warnings. |
+| `printf '%s\n' '888405e65fd75c2d842abfb0ef371a0de28d0fcade4bb501a8fa0e5f854e9cd6  archives/skills/messaging-codex-sessions/SKILL.md' \| sha256sum -c -` | 0 | Archive matches the source hash captured before moving. |
+| `test -f archives/skills/messaging-codex-sessions/SKILL.md && test -f agents/skills/driving-xmsg/SKILL.md && test ! -e agents/skills/messaging-codex-sessions/SKILL.md` | 0 | Archive and successor exist; former active source does not. |
+| `rumdl check agents/skills/driving-xmsg/SKILL.md archives/skills/README.md agents/skills/README.md tools/shared/evidence/xmsg-skill-replacement-20261021.md` | 0 | Config excludes skills and archives, so only evidence was checked. Superseded by explicit checks below. |
+| `rumdl check --no-exclude agents/skills/driving-xmsg/SKILL.md archives/skills/README.md agents/skills/README.md tools/shared/evidence/xmsg-skill-replacement-20261021.md` | 1 | Existing archive-index line 61 links to absent `agents/skills/sui-move/LOCAL-NOTES.md`; unchanged and outside this ticket's purpose. |
+| `rumdl check --no-exclude agents/skills/driving-xmsg/SKILL.md agents/skills/README.md tools/shared/evidence/xmsg-skill-replacement-20261021.md` | 0 | All three changed documents pass. |
+| `sed -n '1,12p' archives/skills/README.md \| rumdl check --no-exclude --stdin-filename archives/skills/README.md -` | 0 | Changed retirement table and its links pass with archive exclusions disabled. |
 
 Routed lexical inspection: `rr files '**/AGENTS.md'` showed no nearer policy files in the
 affected directories. `rr text 'messaging-codex-sessions'` initially found only the frozen

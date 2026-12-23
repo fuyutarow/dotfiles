@@ -171,15 +171,8 @@ const dir = import.meta.dir;
 const log = `${dir}/events.jsonl`;
 const now = () => Number(process.hrtime.bigint()) / 1e6;
 function emit(event: Record<string, unknown>) {
-  const uptime_ms =
-    Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]) * 1000;
-  const line = JSON.stringify({
-    t_ms: now(),
-    uptime_ms,
-    pid: process.pid,
-    ppid: process.ppid,
-    ...event,
-  });
+  const uptime_ms = Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]) * 1000;
+  const line = JSON.stringify({ t_ms: now(), uptime_ms, pid: process.pid, ppid: process.ppid, ...event });
   appendFileSync(log, `${line}\n`);
   process.stdout.write(`${line}\n`);
 }
@@ -192,78 +185,34 @@ async function leaf() {
 async function wrapper() {
   emit({ event: "wrapper_start" });
   const signal = AbortSignal.timeout(3000);
-  const child = Bun.spawn(
-    [
-      "/bin/sh",
-      "-c",
-      'cd "$1" && shift && exec "$@"',
-      "sh",
-      dir,
-      process.execPath,
-      `${dir}/leaf.ts`,
-    ],
-    {
-      stdio: ["inherit", "inherit", "inherit"],
-      env: process.env,
-      signal,
-      killSignal: "SIGKILL",
-    },
-  );
+  const child = Bun.spawn(["/bin/sh", "-c", 'cd "$1" && shift && exec "$@"', "sh", dir, process.execPath, `${dir}/leaf.ts`], {
+    stdio: ["inherit", "inherit", "inherit"], env: process.env, signal, killSignal: "SIGKILL",
+  });
   emit({ event: "wrapper_spawn", child_pid: child.pid });
   for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
     process.on(sig, () => child.kill(sig));
   emit({ event: "wrapper_await_begin", child_pid: child.pid });
   const code = await child.exited;
-  emit({
-    event: "wrapper_await_end",
-    child_pid: child.pid,
-    code,
-    signalCode: child.signalCode,
-    timeout: signal.aborted,
-  });
-  const signals: Record<string, number> = {
-    SIGHUP: 1,
-    SIGINT: 2,
-    SIGKILL: 9,
-    SIGTERM: 15,
-  };
-  process.exit(
-    child.signalCode === null ? code : 128 + (signals[child.signalCode] ?? 0),
-  );
+  emit({ event: "wrapper_await_end", child_pid: child.pid, code, signalCode: child.signalCode, timeout: signal.aborted });
+  const signals: Record<string, number> = { SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 };
+  process.exit(child.signalCode === null ? code : 128 + (signals[child.signalCode] ?? 0));
 }
 function stat(pid: number) {
   try {
     const raw = readFileSync(`/proc/${pid}/stat`, "utf8").trim();
     const fields = raw.slice(raw.lastIndexOf(")") + 2).split(" ");
-    return {
-      state: fields[0],
-      observed_ppid: Number(fields[1]),
-      start_ticks: fields[19],
-      raw,
-    };
+    return { state: fields[0], observed_ppid: Number(fields[1]), start_ticks: fields[19], raw };
   } catch (e) {
-    if (
-      e !== null &&
-      typeof e === "object" &&
-      "code" in e &&
-      e.code === "ENOENT"
-    )
-      return undefined;
+    if (e !== null && typeof e === "object" && "code" in e && e.code === "ENOENT") return undefined;
     throw e;
   }
 }
 async function run(mode: string) {
   emit({ event: "case_start", mode });
   const signal = AbortSignal.timeout(4000);
-  const child = Bun.spawn(
-    [process.execPath, `${dir}/${mode === "direct" ? "leaf" : "wrapper"}.ts`],
-    {
-      stdio: ["inherit", "inherit", "inherit"],
-      env: { ...process.env, PROBE_MODE: mode },
-      signal,
-      killSignal: "SIGKILL",
-    },
-  );
+  const child = Bun.spawn([process.execPath, `${dir}/${mode === "direct" ? "leaf" : "wrapper"}.ts`], {
+    stdio: ["inherit", "inherit", "inherit"], env: { ...process.env, PROBE_MODE: mode }, signal, killSignal: "SIGKILL",
+  });
   emit({ event: "driver_spawn", mode, child_pid: child.pid });
   const tracked = new Map<number, string | undefined>([[child.pid, undefined]]);
   let maxGap = 0;
@@ -272,108 +221,43 @@ async function run(mode: string) {
   const observations = new Map<number, { t_ms: number; state: string }[]>();
   let done = false;
   function sample() {
-    const t = now();
-    maxGap = Math.max(maxGap, t - last);
-    last = t;
-    samples++;
+    const t = now(); maxGap = Math.max(maxGap, t - last); last = t; samples++;
     if (mode === "extracted") {
       try {
-        const ids = readFileSync(
-          `/proc/${child.pid}/task/${child.pid}/children`,
-          "utf8",
-        ).trim();
-        for (const id of ids.split(/\s+/).filter(Boolean).map(Number))
-          if (!tracked.has(id)) tracked.set(id, undefined);
+        const ids = readFileSync(`/proc/${child.pid}/task/${child.pid}/children`, "utf8").trim();
+        for (const id of ids.split(/\s+/).filter(Boolean).map(Number)) if (!tracked.has(id)) tracked.set(id, undefined);
       } catch (e) {
-        if (
-          !(
-            e !== null &&
-            typeof e === "object" &&
-            "code" in e &&
-            e.code === "ENOENT"
-          )
-        )
-          throw e;
+        if (!(e !== null && typeof e === "object" && "code" in e && e.code === "ENOENT")) throw e;
       }
     }
     for (const [pid, previous] of tracked) {
       const info = stat(pid);
       const state = info?.state ?? "ABSENT";
-      if (state !== previous)
-        emit({
-          event: "proc_transition",
-          mode,
-          observed_pid: pid,
-          ...info,
-          state,
-        });
+      if (state !== previous) emit({ event: "proc_transition", mode, observed_pid: pid, ...info, state });
       const history = observations.get(pid) ?? [];
-      history.push({ t_ms: now(), state });
-      observations.set(pid, history);
+      history.push({ t_ms: now(), state }); observations.set(pid, history);
       tracked.set(pid, state);
     }
   }
   sample();
-  const monitor = (async () => {
-    while (!done) {
-      await Bun.sleep(1);
-      sample();
-    }
-  })();
+  const monitor = (async () => { while (!done) { await Bun.sleep(1); sample(); } })();
   emit({ event: "driver_await_begin", mode, child_pid: child.pid });
   const code = await child.exited;
-  emit({
-    event: "driver_await_end",
-    mode,
-    child_pid: child.pid,
-    code,
-    signalCode: child.signalCode,
-    timeout: signal.aborted,
-  });
+  emit({ event: "driver_await_end", mode, child_pid: child.pid, code, signalCode: child.signalCode, timeout: signal.aborted });
   // Post-await sampling catches persistence beyond successful await.
   await Bun.sleep(50);
-  done = true;
-  await monitor;
-  sample();
+  done = true; await monitor; sample();
   for (const [pid, history] of observations) {
-    const zs = history.filter((x) => x.state === "Z");
+    const zs = history.filter(x => x.state === "Z");
     const firstZ = zs[0]?.t_ms;
     const lastZ = zs.at(-1)?.t_ms;
-    const firstAbsent = history.find((x) => x.state === "ABSENT")?.t_ms;
-    const lastLive = history
-      .filter((x) => x.state !== "Z" && x.state !== "ABSENT")
-      .at(-1)?.t_ms;
-    emit({
-      event: "proc_summary",
-      mode,
-      observed_pid: pid,
-      last_live_ms: lastLive,
-      first_z_ms: firstZ,
-      last_z_ms: lastZ,
-      first_absent_ms: firstAbsent,
-      z_lower_ms:
-        firstZ !== undefined && lastZ !== undefined
-          ? lastZ - firstZ
-          : undefined,
-      z_upper_ms:
-        firstAbsent !== undefined && lastLive !== undefined
-          ? firstAbsent - lastLive
-          : undefined,
-    });
+    const firstAbsent = history.find(x => x.state === "ABSENT")?.t_ms;
+    const lastLive = history.filter(x => x.state !== "Z" && x.state !== "ABSENT").at(-1)?.t_ms;
+    emit({ event: "proc_summary", mode, observed_pid: pid, last_live_ms: lastLive, first_z_ms: firstZ, last_z_ms: lastZ, first_absent_ms: firstAbsent, z_lower_ms: firstZ !== undefined && lastZ !== undefined ? lastZ - firstZ : undefined, z_upper_ms: firstAbsent !== undefined && lastLive !== undefined ? firstAbsent - lastLive : undefined });
   }
   const allAbsent = [...tracked].every(([pid]) => !existsSync(`/proc/${pid}`));
-  const pass =
-    code === 37 && child.signalCode === null && !signal.aborted && allAbsent;
-  emit({
-    event: "case_result",
-    mode,
-    code,
-    allAbsent,
-    tracked_pids: [...tracked.keys()],
-    samples,
-    max_poll_gap_ms: maxGap,
-    pass,
-  });
+  const pass = code === 37 && child.signalCode === null && !signal.aborted && allAbsent;
+  emit({ event: "case_result", mode, code, allAbsent, tracked_pids: [...tracked.keys()], samples, max_poll_gap_ms: maxGap, pass });
   return pass;
 }
 async function main() {
@@ -383,10 +267,7 @@ async function main() {
   const second = await run("extracted");
   process.exitCode = first && second ? 0 : 1;
 }
-main().catch((e) => {
-  process.stderr.write(`FATAL: ${e}\n`);
-  process.exit(2);
-});
+main().catch((e) => { process.stderr.write(`FATAL: ${e}\n`); process.exit(2); });
 ```
 
 ### leaf.ts

@@ -22,7 +22,6 @@ the RTX 3060. It does not report that no display is attached.
 
   `$windows_ps` was the in-memory PowerShell `Add-Type` topology-query script;
   it made no setting, driver, GPU-compute, NVIDIA, NVML, CUDA, or registry write.
-
 - `GetDisplayConfigBufferSizes` returned successfully. `QueryDisplayConfig`
   returned result **5**, after which the script stopped before it could emit any
   active path, source adapter binding, or monitor metadata. Its raw relevant

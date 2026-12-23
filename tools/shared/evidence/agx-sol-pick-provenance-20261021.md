@@ -24,21 +24,21 @@ by projecting only `id`, timestamp, row, continuation parent, `pick_audit` sourc
 probabilities, and route-availability metadata, then taking the last 20 Sol
 `started` events. No ticket, brief, project content, or vendor transcript was read.
 
-| Saved-path class                     | Starts in the 20-record sample | Rows             | Warranted reading                                                                                                |
-| ------------------------------------ | -----------------------------: | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Fresh `pick_audit.source = jev`      |                             17 | all `sol-medium` | Jev selected the recorded row. This is direct saved decision evidence.                                           |
-| Fresh `fallback-*` source            |                              0 | —                | No inspected fresh Sol start attributes itself to fallback. This is not proof about older or uninspected starts. |
-| `continues` parent set, no new audit |                              3 | all `sol-medium` | The row was resumed. The parent chain below identifies its original fresh Jev choice.                            |
-| Fresh source missing/unknown         |                              0 | —                | Within this bounded sample, no fresh Sol start lacks an audit.                                                   |
+| Saved-path class | Starts in the 20-record sample | Rows | Warranted reading |
+| --- | ---: | --- | --- |
+| Fresh `pick_audit.source = jev` | 17 | all `sol-medium` | Jev selected the recorded row. This is direct saved decision evidence. |
+| Fresh `fallback-*` source | 0 | — | No inspected fresh Sol start attributes itself to fallback. This is not proof about older or uninspected starts. |
+| `continues` parent set, no new audit | 3 | all `sol-medium` | The row was resumed. The parent chain below identifies its original fresh Jev choice. |
+| Fresh source missing/unknown | 0 | — | Within this bounded sample, no fresh Sol start lacks an audit. |
 
 Representative saved records:
 
-| Run ID                                 | Started at (UTC)   | Saved provenance                                                                                                  | Relevant terminal fact                                                                                                                        |
-| -------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `24f433f9-a877-4517-87e6-ef514ba6e17e` | 08:10:40.818864155 | Fresh `sol-medium`; `source=jev`; audit probabilities include `sol-medium=0.52`, `sol-high=0.21`, `sol-low=0.03`. | Ended 08:33:37.400767025 with `verify-failed`; it is selection evidence, not an accepted outcome.                                             |
-| `9706e3fb-bab9-49c0-9c6a-af81db910fe7` | 08:34:09.1009471   | `sol-medium`, `continues=24f433f9-a877-4517-87e6-ef514ba6e17e`; no new pick audit.                                | Ended 08:56:59.589346813 with `no-change`; it is a continuation of the prior Jev choice, not a `sol-low` fallback or a new `sol-medium` pick. |
-| `a7608cae-0588-4777-93a2-4e01484b28ae` | 07:45:08.154656436 | Continuation of fresh-Jev `e93b088c-d56f-4173-889a-d9452ac0f653`.                                                 | Row pin only.                                                                                                                                 |
-| `f5ea24c5-cc33-41ca-8983-65c1b885f488` | 07:53:01.667172201 | Continuation of fresh-Jev `b2085586-b1ec-46f8-8867-e09de1dd646d`.                                                 | Row pin only.                                                                                                                                 |
+| Run ID | Started at (UTC) | Saved provenance | Relevant terminal fact |
+| --- | --- | --- | --- |
+| `24f433f9-a877-4517-87e6-ef514ba6e17e` | 08:10:40.818864155 | Fresh `sol-medium`; `source=jev`; audit probabilities include `sol-medium=0.52`, `sol-high=0.21`, `sol-low=0.03`. | Ended 08:33:37.400767025 with `verify-failed`; it is selection evidence, not an accepted outcome. |
+| `9706e3fb-bab9-49c0-9c6a-af81db910fe7` | 08:34:09.1009471 | `sol-medium`, `continues=24f433f9-a877-4517-87e6-ef514ba6e17e`; no new pick audit. | Ended 08:56:59.589346813 with `no-change`; it is a continuation of the prior Jev choice, not a `sol-low` fallback or a new `sol-medium` pick. |
+| `a7608cae-0588-4777-93a2-4e01484b28ae` | 07:45:08.154656436 | Continuation of fresh-Jev `e93b088c-d56f-4173-889a-d9452ac0f653`. | Row pin only. |
+| `f5ea24c5-cc33-41ca-8983-65c1b885f488` | 07:53:01.667172201 | Continuation of fresh-Jev `b2085586-b1ec-46f8-8867-e09de1dd646d`. | Row pin only. |
 
 The specified continuation sidecar is present at
 `/home/fuyu/.local/state/agx-next/runs/9706e3fb-bab9-49c0-9c6a-af81db910fe7/9706e3fb-bab9-49c0-9c6a-af81db910fe7.json`;

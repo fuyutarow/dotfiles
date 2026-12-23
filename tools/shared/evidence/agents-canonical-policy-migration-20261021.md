@@ -6,18 +6,18 @@ publication remains conditional on the coordinator's actual Claude load-path rea
 
 ## Migration traceability
 
-| Old root CLAUDE section           | Maintained destination                                                              |
-| --------------------------------- | ----------------------------------------------------------------------------------- |
-| Introduction and README authority | AGENTS: authority; README: Architecture and Design rationale                        |
-| Development Environment           | AGENTS: portability and managed toolchains; README: Setup details                   |
-| Architecture conventions 1–3      | AGENTS: topic ownership, registry, deployment and consumer ownership                |
-| Architecture conventions 4–7      | AGENTS: shell/runtime rules, toolchain scope, one-writer flow                       |
-| Architecture convention 8         | AGENTS: skill naming and distribution                                               |
-| Setup / Tasks                     | AGENTS: task and verification rules; README: Setup and Tasks; mise declarations     |
-| Key Tools & Aliases               | AGENTS: recoverable removal; README and zsh declarations for alias inventory        |
-| Git → jj                          | AGENTS: publication through jj/mise, English messages, alpha bookmark               |
-| Safety Rules                      | AGENTS: file safety, terminal repair, portable clipboard, workload ownership        |
-| Notes for Claude                  | AGENTS: portable edits, task discovery, language; topic declarations for UI details |
+| Old root CLAUDE section | Maintained destination |
+| --- | --- |
+| Introduction and README authority | AGENTS: authority; README: Architecture and Design rationale |
+| Development Environment | AGENTS: portability and managed toolchains; README: Setup details |
+| Architecture conventions 1–3 | AGENTS: topic ownership, registry, deployment and consumer ownership |
+| Architecture conventions 4–7 | AGENTS: shell/runtime rules, toolchain scope, one-writer flow |
+| Architecture convention 8 | AGENTS: skill naming and distribution |
+| Setup / Tasks | AGENTS: task and verification rules; README: Setup and Tasks; mise declarations |
+| Key Tools & Aliases | AGENTS: recoverable removal; README and zsh declarations for alias inventory |
+| Git → jj | AGENTS: publication through jj/mise, English messages, alpha bookmark |
+| Safety Rules | AGENTS: file safety, terminal repair, portable clipboard, workload ownership |
+| Notes for Claude | AGENTS: portable edits, task discovery, language; topic declarations for UI details |
 
 ## Removed stale claims and retained boundaries
 
@@ -42,17 +42,17 @@ policy, and agents/README distinguishes that policy from global vendor deploymen
 The classified literal search `rr text 'CLAUDE.md' --hidden --limit 150` identified these
 references outside the write set for coordinator triage. None was edited:
 
-| Locator                                                               | Meaning and possible follow-up                                                              |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `config/zsh/aliases.zsh:41`                                           | Comment cites old project policy for disabled rm; repoint to AGENTS if maintained.          |
-| `scripts/wsl-wslconfig.ts:84`                                         | Comment attributes portable-path rule to CLAUDE; repoint to AGENTS.                         |
-| `scripts/wsl-winget.ts:110`                                           | Same project-policy attribution in a comment.                                               |
-| `tools/agx-worker/src/state.ts:81`                                    | Generic CLAUDE dispatch-resource attribution; coordinator should distinguish global policy. |
-| `scripts/tests/deploy-characterization/inventory.path-line.txt:11–15` | Historical root CLAUDE line inventory; assess fixture ownership before updating.            |
-| `tools/agx-worker/docs/suite-callers.md:157,288,304`                  | Historical root CLAUDE caller inventory, not a runtime loader.                              |
-| `tools/shared/GPU-SLOT-RACE-CPU-20261021.md:283`                      | Recorded worker prompt requests root CLAUDE; use AGENTS if reissuing.                       |
-| `tools/shared/GPU-CHILD-REAP-CPU-20261021.md:58`                      | Recorded project-guidance read; preserve historical provenance.                             |
-| `tools/shared/evidence/agents-guidance-distill-20261021.md:10,18–20`  | Prior migration evidence describes the old authority; historical record.                    |
+| Locator | Meaning and possible follow-up |
+| --- | --- |
+| `config/zsh/aliases.zsh:41` | Comment cites old project policy for disabled rm; repoint to AGENTS if maintained. |
+| `scripts/wsl-wslconfig.ts:84` | Comment attributes portable-path rule to CLAUDE; repoint to AGENTS. |
+| `scripts/wsl-winget.ts:110` | Same project-policy attribution in a comment. |
+| `tools/agx-worker/src/state.ts:81` | Generic CLAUDE dispatch-resource attribution; coordinator should distinguish global policy. |
+| `scripts/tests/deploy-characterization/inventory.path-line.txt:11–15` | Historical root CLAUDE line inventory; assess fixture ownership before updating. |
+| `tools/agx-worker/docs/suite-callers.md:157,288,304` | Historical root CLAUDE caller inventory, not a runtime loader. |
+| `tools/shared/GPU-SLOT-RACE-CPU-20261021.md:283` | Recorded worker prompt requests root CLAUDE; use AGENTS if reissuing. |
+| `tools/shared/GPU-CHILD-REAP-CPU-20261021.md:58` | Recorded project-guidance read; preserve historical provenance. |
+| `tools/shared/evidence/agents-guidance-distill-20261021.md:10,18–20` | Prior migration evidence describes the old authority; historical record. |
 
 Global-template/render references, generic skill examples, archives and other-repository
 records are not root-policy callers to rewrite wholesale. The search result is scoped

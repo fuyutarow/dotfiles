@@ -37,14 +37,14 @@
 
 ## Required identity fields
 
-| Field                                 | Result                                            | Bound                                                                  |
-| ------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------- |
-| Timestamped PID observation           | Saved, but individual log lines have no timestamp | collection time above; reported window is unverified here              |
-| TGID / TID                            | UNKNOWN                                           | No saved record for PID 1370300 names either value.                    |
-| `/proc/<pid>/stat` field 22 starttime | UNKNOWN                                           | Target was absent; no saved field-22 value. `/proc/stat` was not used. |
-| cgroup / systemd unit or scope        | UNKNOWN                                           | No saved cgroup or unit maps PID 1370300.                              |
-| minimal command identity              | UNKNOWN                                           | No saved command token maps PID 1370300.                               |
-| D-state placement                     | UNKNOWN as leader-vs-thread                       | Saved logs say only `pid=1370300 state=D`; no task/TGID evidence.      |
+| Field | Result | Bound |
+| --- | --- | --- |
+| Timestamped PID observation | Saved, but individual log lines have no timestamp | collection time above; reported window is unverified here |
+| TGID / TID | UNKNOWN | No saved record for PID 1370300 names either value. |
+| `/proc/<pid>/stat` field 22 starttime | UNKNOWN | Target was absent; no saved field-22 value. `/proc/stat` was not used. |
+| cgroup / systemd unit or scope | UNKNOWN | No saved cgroup or unit maps PID 1370300. |
+| minimal command identity | UNKNOWN | No saved command token maps PID 1370300. |
+| D-state placement | UNKNOWN as leader-vs-thread | Saved logs say only `pid=1370300 state=D`; no task/TGID evidence. |
 
 ## Non-transferable nearby evidence
 

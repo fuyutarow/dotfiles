@@ -37,13 +37,13 @@ receive/acknowledge entry;
 [race.test.ts:81](/tmp/gpu-slot-race-cpu-20261021-measured-abJFxt/race.test.ts:81)
 compares parent timestamps only. The entire executed source is embedded below.
 
-| Parent marker               | Parent monotonic ns |
-| --------------------------- | ------------------: |
-| post-slot-check-pre-spawn   |           261870102 |
-| fake-holder-visible         |           262026802 |
-| delegate-fake-spawn         |           262325102 |
-| parent-received-child-entry |           289065202 |
-| run-return, sampled         |           355023402 |
+| Parent marker | Parent monotonic ns |
+| --- | ---: |
+| post-slot-check-pre-spawn | 261870102 |
+| fake-holder-visible | 262026802 |
+| delegate-fake-spawn | 262325102 |
+| parent-received-child-entry | 289065202 |
+| run-return, sampled | 355023402 |
 
 Observed intervals from this parent clock:
 
@@ -153,31 +153,22 @@ Ran 1 test across 1 file. [555.00ms]
 Raw child-entry notification:
 
 ```json
-{ "event": "child-entry-notification", "held": true }
+{"event":"child-entry-notification","held":true}
 ```
 
 Raw parent acknowledgement:
 
 ```json
-{ "event": "parent-ack" }
+{"event":"parent-ack"}
 ```
 
 ## Repaired executed fixture
 
 ```typescript
 import { test, expect } from "bun:test";
-import {
-  mkdirSync,
-  writeFileSync,
-  appendFileSync,
-  readFileSync,
-  existsSync,
-} from "node:fs";
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import {
-  runGpuSampler,
-  gpuSlotHeld,
-} from "/home/fuyu/dotfiles.ws/ws_gpu-slot-race-cpu/tools/shared/src/gpu-sampler.ts";
+import { runGpuSampler, gpuSlotHeld } from "/home/fuyu/dotfiles.ws/ws_gpu-slot-race-cpu/tools/shared/src/gpu-sampler.ts";
 import { readGpuState } from "/home/fuyu/dotfiles.ws/ws_gpu-slot-race-cpu/tools/shared/src/gpu-samples.ts";
 import { GPU_XML } from "/home/fuyu/dotfiles.ws/ws_gpu-slot-race-cpu/tools/shared/tests/gpu-owner-fixture.ts";
 
@@ -188,14 +179,7 @@ test("deterministic slot snapshot versus pre-spawn admission, with held-slot con
   const slots = join(runtime, "agent-resource", "slots");
   const procRoot = join(root, "proc");
   const bin = join(root, "bin");
-  for (const dir of [
-    slots,
-    procRoot,
-    bin,
-    join(root, "home"),
-    join(root, "state"),
-  ])
-    mkdirSync(dir, { recursive: true });
+  for (const dir of [slots, procRoot, bin, join(root, "home"), join(root, "state")]) mkdirSync(dir, { recursive: true });
   const slot = join(slots, "gpu.0.0");
   writeFileSync(slot, "synthetic slot name only; no flock\n");
   const holderPath = join(root, "holder.json");
@@ -204,42 +188,12 @@ test("deterministic slot snapshot versus pre-spawn admission, with held-slot con
   const ackPath = join(root, "parent-ack.json");
   const lslocksPath = join(bin, "lslocks");
   const binary = join(bin, "nvidia-smi");
-  const marker = (event: string, data = {}) =>
-    appendFileSync(
-      eventsPath,
-      JSON.stringify({
-        event,
-        ns: process.hrtime.bigint().toString(),
-        ...data,
-      }) + "\n",
-    );
+  const marker = (event: string, data = {}) => appendFileSync(eventsPath, JSON.stringify({ event, ns: process.hrtime.bigint().toString(), ...data }) + "\n");
   const childPrelude = `import { appendFileSync, existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";\nconst marker = (event, data = {}) => appendFileSync(${JSON.stringify(eventsPath)}, JSON.stringify({ event, clock: "causal-marker-only", ...data }) + "\\n");\n`;
-  writeFileSync(
-    lslocksPath,
-    `#!${process.execPath}\n${childPrelude}const locks = existsSync(${JSON.stringify(holderPath)}) ? JSON.parse(readFileSync(${JSON.stringify(holderPath)}, "utf8")).locks : [];\nmarker("lslocks-snapshot", { locks });\nprocess.stdout.write(JSON.stringify({ locks }));\n`,
-    { mode: 0o755 },
-  );
-  writeFileSync(
-    binary,
-    `#!${process.execPath}\n${childPrelude}const held = existsSync(${JSON.stringify(holderPath)});\nmarker("fake-executable-start", { held, argv: process.argv.slice(2) });\nif (!held) process.exit(9);\nwriteFileSync(${JSON.stringify(entryPath + ".tmp")}, JSON.stringify({ event: "child-entry-notification", held })); renameSync(${JSON.stringify(entryPath + ".tmp")}, ${JSON.stringify(entryPath)});\nconst deadline = performance.now() + 1000;\nwhile (!existsSync(${JSON.stringify(ackPath)}) && performance.now() < deadline) await Bun.sleep(1);\nif (!existsSync(${JSON.stringify(ackPath)})) process.exit(10);\nprocess.stdout.write(${JSON.stringify(GPU_XML)});\n`,
-    { mode: 0o755 },
-  );
-  const options = {
-    statePath: join(root, "state", "race.json"),
-    path: bin,
-    fallbacks: [],
-    procRoot,
-    slotDirectory: slots,
-    lslocksPath,
-    timeoutMs: 2000,
-    now: () => 1_000_000,
-  };
-  const env = {
-    HOME: join(root, "home"),
-    XDG_RUNTIME_DIR: runtime,
-    XDG_STATE_HOME: join(root, "state"),
-    PATH: bin,
-  };
+  writeFileSync(lslocksPath, `#!${process.execPath}\n${childPrelude}const locks = existsSync(${JSON.stringify(holderPath)}) ? JSON.parse(readFileSync(${JSON.stringify(holderPath)}, "utf8")).locks : [];\nmarker("lslocks-snapshot", { locks });\nprocess.stdout.write(JSON.stringify({ locks }));\n`, { mode: 0o755 });
+  writeFileSync(binary, `#!${process.execPath}\n${childPrelude}const held = existsSync(${JSON.stringify(holderPath)});\nmarker("fake-executable-start", { held, argv: process.argv.slice(2) });\nif (!held) process.exit(9);\nwriteFileSync(${JSON.stringify(entryPath + ".tmp")}, JSON.stringify({ event: "child-entry-notification", held })); renameSync(${JSON.stringify(entryPath + ".tmp")}, ${JSON.stringify(entryPath)});\nconst deadline = performance.now() + 1000;\nwhile (!existsSync(${JSON.stringify(ackPath)}) && performance.now() < deadline) await Bun.sleep(1);\nif (!existsSync(${JSON.stringify(ackPath)})) process.exit(10);\nprocess.stdout.write(${JSON.stringify(GPU_XML)});\n`, { mode: 0o755 });
+  const options = { statePath: join(root, "state", "race.json"), path: bin, fallbacks: [], procRoot, slotDirectory: slots, lslocksPath, timeoutMs: 2000, now: () => 1_000_000 };
+  const env = { HOME: join(root, "home"), XDG_RUNTIME_DIR: runtime, XDG_STATE_HOME: join(root, "state"), PATH: bin };
   const originalSpawn = Bun.spawn;
   const spawns: string[][] = [];
   let phase = "race";
@@ -247,7 +201,7 @@ test("deterministic slot snapshot versus pre-spawn admission, with held-slot con
   let entryObservation: Promise<boolean> | undefined;
   // Scratch-only deterministic scheduler. It delegates the real fake child spawn;
   // no production implementation or imported function is replaced.
-  Bun.spawn = (cmd, spawnOptions) => {
+  Bun.spawn = ((cmd, spawnOptions) => {
     if (!Array.isArray(cmd) || (cmd[0] !== lslocksPath && cmd[0] !== binary)) {
       rejectedSpawns += 1;
       throw new Error("non-fixture child refused");
@@ -258,15 +212,11 @@ test("deterministic slot snapshot versus pre-spawn admission, with held-slot con
       // Arrival here proves runGpuSampler has passed its awaited slot check.
       marker("post-slot-check-pre-spawn");
       expect(existsSync(holderPath)).toBe(false);
-      writeFileSync(
-        holderPath,
-        JSON.stringify({ locks: [{ path: slot, pid: 2468 }] }),
-      );
+      writeFileSync(holderPath, JSON.stringify({ locks: [{ path: slot, pid: 2468 }] }));
       marker("fake-holder-visible", { pid: 2468, slot });
       entryObservation = (async () => {
         const deadline = performance.now() + 1500;
-        while (!existsSync(entryPath) && performance.now() < deadline)
-          await Bun.sleep(1);
+        while (!existsSync(entryPath) && performance.now() < deadline) await Bun.sleep(1);
         if (!existsSync(entryPath)) return false;
         const entry = JSON.parse(readFileSync(entryPath, "utf8"));
         marker("parent-received-child-entry", { held: entry.held });
@@ -276,7 +226,7 @@ test("deterministic slot snapshot versus pre-spawn admission, with held-slot con
       marker("delegate-fake-spawn");
     }
     return originalSpawn(cmd, { ...spawnOptions, env });
-  };
+  });
   try {
     marker("run-start");
     const raceResult = await runGpuSampler(options);
@@ -288,72 +238,24 @@ test("deterministic slot snapshot versus pre-spawn admission, with held-slot con
     expect(raceState?.paused).toBeUndefined();
     phase = "control";
     expect(await gpuSlotHeld(options)).toEqual({ slot: "gpu.0.0", pid: 2468 });
-    const controlResult = await runGpuSampler({
-      ...options,
-      statePath: join(root, "state", "control.json"),
-    });
+    const controlResult = await runGpuSampler({ ...options, statePath: join(root, "state", "control.json") });
     marker("control-return", { result: controlResult });
     expect(controlResult).toBe("probe paused: GPU job admitted");
-    const controlState = await readGpuState(
-      join(root, "state", "control.json"),
-    );
+    const controlState = await readGpuState(join(root, "state", "control.json"));
     expect(controlState?.holder).toEqual({ slot: "gpu.0.0", pid: 2468 });
-    const events = readFileSync(eventsPath, "utf8")
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line));
-    const event = (name: string) => events.find((row) => row.event === name);
-    const ordered = [
-      "post-slot-check-pre-spawn",
-      "fake-holder-visible",
-      "delegate-fake-spawn",
-      "parent-received-child-entry",
-      "run-return",
-    ];
-    for (let i = 1; i < ordered.length; i++)
-      expect(BigInt(event(ordered[i]).ns)).toBeGreaterThan(
-        BigInt(event(ordered[i - 1]).ns),
-      );
+    const events = readFileSync(eventsPath, "utf8").trim().split("\n").map(line => JSON.parse(line));
+    const event = (name: string) => events.find(row => row.event === name);
+    const ordered = ["post-slot-check-pre-spawn", "fake-holder-visible", "delegate-fake-spawn", "parent-received-child-entry", "run-return"];
+    for (let i = 1; i < ordered.length; i++) expect(BigInt(event(ordered[i]).ns)).toBeGreaterThan(BigInt(event(ordered[i - 1]).ns));
     expect(event("lslocks-snapshot").locks).toEqual([]);
     expect(event("fake-executable-start").held).toBe(true);
-    expect(
-      events.filter((row) => row.event === "fake-executable-start").length,
-    ).toBe(1);
-    expect(spawns.filter((cmd) => cmd[0] === binary).length).toBe(1);
-    expect(spawns.filter((cmd) => cmd[0] === lslocksPath).length).toBe(3);
+    expect(events.filter(row => row.event === "fake-executable-start").length).toBe(1);
+    expect(spawns.filter(cmd => cmd[0] === binary).length).toBe(1);
+    expect(spawns.filter(cmd => cmd[0] === lslocksPath).length).toBe(3);
     expect(rejectedSpawns).toBe(0);
     process.stdout.write("RAW_EVENTS\n" + readFileSync(eventsPath, "utf8"));
-    process.stdout.write(
-      "RAW_SUMMARY " +
-        JSON.stringify({
-          options,
-          env,
-          spawns,
-          raceResult,
-          controlResult,
-          raceState,
-          controlState,
-          fakeProbeCalls: 1,
-          nativeGpuToolCalls: 0,
-          rejectedSpawns,
-          postCheckToEntryReceiptNs: (
-            BigInt(event("parent-received-child-entry").ns) -
-            BigInt(event("post-slot-check-pre-spawn").ns)
-          ).toString(),
-          postCheckToDelegationNs: (
-            BigInt(event("delegate-fake-spawn").ns) -
-            BigInt(event("post-slot-check-pre-spawn").ns)
-          ).toString(),
-          delegationToEntryReceiptNs: (
-            BigInt(event("parent-received-child-entry").ns) -
-            BigInt(event("delegate-fake-spawn").ns)
-          ).toString(),
-        }) +
-        "\n",
-    );
-  } finally {
-    Bun.spawn = originalSpawn;
-  }
+    process.stdout.write("RAW_SUMMARY " + JSON.stringify({ options, env, spawns, raceResult, controlResult, raceState, controlState, fakeProbeCalls: 1, nativeGpuToolCalls: 0, rejectedSpawns, postCheckToEntryReceiptNs: (BigInt(event("parent-received-child-entry").ns) - BigInt(event("post-slot-check-pre-spawn").ns)).toString(), postCheckToDelegationNs: (BigInt(event("delegate-fake-spawn").ns) - BigInt(event("post-slot-check-pre-spawn").ns)).toString(), delegationToEntryReceiptNs: (BigInt(event("parent-received-child-entry").ns) - BigInt(event("delegate-fake-spawn").ns)).toString() }) + "\n");
+  } finally { Bun.spawn = originalSpawn; }
 }, 10000);
 ```
 
@@ -362,6 +264,7 @@ test("deterministic slot snapshot versus pre-spawn admission, with held-slot con
 The following is the preserved first-run account. Its source, raw output,
 events and negative timing result remain unchanged; only heading depth is
 adjusted to nest this historical record under the current measured result.
+
 
 The CPU-only fixture discriminated the two admission orderings: a holder visible
 at slot inspection caused a pause; a holder published after the inspection and
@@ -387,13 +290,13 @@ Source receipt: `jj --ignore-working-copy log -r '@|@-' --no-graph`
 (alpha, “Allow VRAM-bounded GPU concurrency and refuse live dxg stalls”).
 No snapshot/commit operation was requested. SHA-256 before and after the experiment:
 
-| File                                    | SHA-256                                                          |
-| --------------------------------------- | ---------------------------------------------------------------- |
-| tools/shared/src/gpu-sampler.ts         | 1c2dd67f32784f2bb2da43ce0df5df2e4481a35207f25a3d532e8125e02a0c6b |
-| tools/shared/tests/gpu-sampler.test.ts  | 5cb0a7b4c625a9ec120a4630c1c6299f1c0955aa1598675feff5b7a2484f3c1c |
+| File | SHA-256 |
+| --- | --- |
+| tools/shared/src/gpu-sampler.ts | 1c2dd67f32784f2bb2da43ce0df5df2e4481a35207f25a3d532e8125e02a0c6b |
+| tools/shared/tests/gpu-sampler.test.ts | 5cb0a7b4c625a9ec120a4630c1c6299f1c0955aa1598675feff5b7a2484f3c1c |
 | tools/shared/tests/gpu-owner-fixture.ts | cd813fc403bac537d4f71a5efa32a35739da666dfddb338e0aa66b4d1df387fd |
-| tools/shared/GPU-STALL-20261021.md      | 93bb6defa8852ece4c6f000331ba6b7bdc835d976a4b28f29259c073dd09d421 |
-| scratch race.test.ts                    | 07ac553408f59588bb6a9880fbf669c18482a585d05ed2e9102b32b09a937eb8 |
+| tools/shared/GPU-STALL-20261021.md | 93bb6defa8852ece4c6f000331ba6b7bdc835d976a4b28f29259c073dd09d421 |
+| scratch race.test.ts | 07ac553408f59588bb6a9880fbf669c18482a585d05ed2e9102b32b09a937eb8 |
 
 The sampler's options provide explicit executable search path, fallback list,
 procRoot, slotDirectory, lslocksPath, statePath and timeout seams
@@ -534,61 +437,19 @@ Raw events.jsonl (all records, unmodified):
 Raw race state:
 
 ```json
-{
-  "schema": 1,
-  "attemptAt": 1000000,
-  "lastProbeAt": 1000000,
-  "sampledAt": 1000000,
-  "consecutiveProbeMisses": 0,
-  "devices": [
-    {
-      "id": 0,
-      "totalMiB": 12288,
-      "usedMiB": 3584,
-      "utilPct": 19,
-      "powerWatts": 25
-    }
-  ],
-  "processes": [{ "pid": 42, "usedMiB": 512 }],
-  "samples": [
-    {
-      "ts": 1000000,
-      "nextTs": 1060000,
-      "utilPct": 19,
-      "memUsedGiB": 3.5,
-      "memTotalGiB": 12
-    }
-  ]
-}
+{"schema":1,"attemptAt":1000000,"lastProbeAt":1000000,"sampledAt":1000000,"consecutiveProbeMisses":0,"devices":[{"id":0,"totalMiB":12288,"usedMiB":3584,"utilPct":19,"powerWatts":25}],"processes":[{"pid":42,"usedMiB":512}],"samples":[{"ts":1000000,"nextTs":1060000,"utilPct":19,"memUsedGiB":3.5,"memTotalGiB":12}]}
 ```
 
 Raw control state:
 
 ```json
-{
-  "schema": 1,
-  "attemptAt": 1000000,
-  "devices": [],
-  "processes": [],
-  "samples": [],
-  "sampledAt": 1000000,
-  "paused": true,
-  "na": true,
-  "holder": { "slot": "gpu.0.0", "pid": 2468 }
-}
+{"schema":1,"attemptAt":1000000,"devices":[],"processes":[],"samples":[],"sampledAt":1000000,"paused":true,"na":true,"holder":{"slot":"gpu.0.0","pid":2468}}
 ```
 
 Raw synthetic holder inventory:
 
 ```json
-{
-  "locks": [
-    {
-      "path": "/tmp/gpu-slot-race-cpu-20261021-goXpb9/runtime/agent-resource/slots/gpu.0.0",
-      "pid": 2468
-    }
-  ]
-}
+{"locks":[{"path":"/tmp/gpu-slot-race-cpu-20261021-goXpb9/runtime/agent-resource/slots/gpu.0.0","pid":2468}]}
 ```
 
 ### Minimum exclusion contract and limits
@@ -642,18 +503,9 @@ been corrected after execution.
 
 ```typescript
 import { test, expect } from "bun:test";
-import {
-  mkdirSync,
-  writeFileSync,
-  appendFileSync,
-  readFileSync,
-  existsSync,
-} from "node:fs";
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import {
-  runGpuSampler,
-  gpuSlotHeld,
-} from "/home/fuyu/dotfiles.ws/ws_gpu-slot-race-cpu/tools/shared/src/gpu-sampler.ts";
+import { runGpuSampler, gpuSlotHeld } from "/home/fuyu/dotfiles.ws/ws_gpu-slot-race-cpu/tools/shared/src/gpu-sampler.ts";
 import { readGpuState } from "/home/fuyu/dotfiles.ws/ws_gpu-slot-race-cpu/tools/shared/src/gpu-samples.ts";
 import { GPU_XML } from "/home/fuyu/dotfiles.ws/ws_gpu-slot-race-cpu/tools/shared/tests/gpu-owner-fixture.ts";
 
@@ -664,63 +516,26 @@ test("deterministic slot snapshot versus pre-spawn admission, with held-slot con
   const slots = join(runtime, "agent-resource", "slots");
   const procRoot = join(root, "proc");
   const bin = join(root, "bin");
-  for (const dir of [
-    slots,
-    procRoot,
-    bin,
-    join(root, "home"),
-    join(root, "state"),
-  ])
-    mkdirSync(dir, { recursive: true });
+  for (const dir of [slots, procRoot, bin, join(root, "home"), join(root, "state")]) mkdirSync(dir, { recursive: true });
   const slot = join(slots, "gpu.0.0");
   writeFileSync(slot, "synthetic slot name only; no flock\n");
   const holderPath = join(root, "holder.json");
   const eventsPath = join(root, "events.jsonl");
   const lslocksPath = join(bin, "lslocks");
   const binary = join(bin, "nvidia-smi");
-  const marker = (event: string, data = {}) =>
-    appendFileSync(
-      eventsPath,
-      JSON.stringify({
-        event,
-        ns: process.hrtime.bigint().toString(),
-        ...data,
-      }) + "\n",
-    );
+  const marker = (event: string, data = {}) => appendFileSync(eventsPath, JSON.stringify({ event, ns: process.hrtime.bigint().toString(), ...data }) + "\n");
   const childPrelude = `import { appendFileSync, existsSync, readFileSync } from "node:fs";\nconst marker = (event, data = {}) => appendFileSync(${JSON.stringify(eventsPath)}, JSON.stringify({ event, ns: process.hrtime.bigint().toString(), ...data }) + "\\n");\n`;
-  writeFileSync(
-    lslocksPath,
-    `#!${process.execPath}\n${childPrelude}const locks = existsSync(${JSON.stringify(holderPath)}) ? JSON.parse(readFileSync(${JSON.stringify(holderPath)}, "utf8")).locks : [];\nmarker("lslocks-snapshot", { locks });\nprocess.stdout.write(JSON.stringify({ locks }));\n`,
-    { mode: 0o755 },
-  );
-  writeFileSync(
-    binary,
-    `#!${process.execPath}\n${childPrelude}const held = existsSync(${JSON.stringify(holderPath)});\nmarker("fake-executable-start", { held, argv: process.argv.slice(2) });\nif (!held) process.exit(9);\nprocess.stdout.write(${JSON.stringify(GPU_XML)});\n`,
-    { mode: 0o755 },
-  );
-  const options = {
-    statePath: join(root, "state", "race.json"),
-    path: bin,
-    fallbacks: [],
-    procRoot,
-    slotDirectory: slots,
-    lslocksPath,
-    timeoutMs: 2000,
-    now: () => 1_000_000,
-  };
-  const env = {
-    HOME: join(root, "home"),
-    XDG_RUNTIME_DIR: runtime,
-    XDG_STATE_HOME: join(root, "state"),
-    PATH: bin,
-  };
+  writeFileSync(lslocksPath, `#!${process.execPath}\n${childPrelude}const locks = existsSync(${JSON.stringify(holderPath)}) ? JSON.parse(readFileSync(${JSON.stringify(holderPath)}, "utf8")).locks : [];\nmarker("lslocks-snapshot", { locks });\nprocess.stdout.write(JSON.stringify({ locks }));\n`, { mode: 0o755 });
+  writeFileSync(binary, `#!${process.execPath}\n${childPrelude}const held = existsSync(${JSON.stringify(holderPath)});\nmarker("fake-executable-start", { held, argv: process.argv.slice(2) });\nif (!held) process.exit(9);\nprocess.stdout.write(${JSON.stringify(GPU_XML)});\n`, { mode: 0o755 });
+  const options = { statePath: join(root, "state", "race.json"), path: bin, fallbacks: [], procRoot, slotDirectory: slots, lslocksPath, timeoutMs: 2000, now: () => 1_000_000 };
+  const env = { HOME: join(root, "home"), XDG_RUNTIME_DIR: runtime, XDG_STATE_HOME: join(root, "state"), PATH: bin };
   const originalSpawn = Bun.spawn;
   const spawns: string[][] = [];
   let phase = "race";
   let rejectedSpawns = 0;
   // Scratch-only deterministic scheduler. It delegates the real fake child spawn;
   // no production implementation or imported function is replaced.
-  Bun.spawn = (cmd, spawnOptions) => {
+  Bun.spawn = ((cmd, spawnOptions) => {
     if (!Array.isArray(cmd) || (cmd[0] !== lslocksPath && cmd[0] !== binary)) {
       rejectedSpawns += 1;
       throw new Error("non-fixture child refused");
@@ -731,15 +546,12 @@ test("deterministic slot snapshot versus pre-spawn admission, with held-slot con
       // Arrival here proves runGpuSampler has passed its awaited slot check.
       marker("post-slot-check-pre-spawn");
       expect(existsSync(holderPath)).toBe(false);
-      writeFileSync(
-        holderPath,
-        JSON.stringify({ locks: [{ path: slot, pid: 2468 }] }),
-      );
+      writeFileSync(holderPath, JSON.stringify({ locks: [{ path: slot, pid: 2468 }] }));
       marker("fake-holder-visible", { pid: 2468, slot });
       marker("delegate-fake-spawn");
     }
     return originalSpawn(cmd, { ...spawnOptions, env });
-  };
+  });
   try {
     marker("run-start");
     const raceResult = await runGpuSampler(options);
@@ -750,68 +562,24 @@ test("deterministic slot snapshot versus pre-spawn admission, with held-slot con
     expect(raceState?.paused).toBeUndefined();
     phase = "control";
     expect(await gpuSlotHeld(options)).toEqual({ slot: "gpu.0.0", pid: 2468 });
-    const controlResult = await runGpuSampler({
-      ...options,
-      statePath: join(root, "state", "control.json"),
-    });
+    const controlResult = await runGpuSampler({ ...options, statePath: join(root, "state", "control.json") });
     marker("control-return", { result: controlResult });
     expect(controlResult).toBe("probe paused: GPU job admitted");
-    const controlState = await readGpuState(
-      join(root, "state", "control.json"),
-    );
+    const controlState = await readGpuState(join(root, "state", "control.json"));
     expect(controlState?.holder).toEqual({ slot: "gpu.0.0", pid: 2468 });
-    const events = readFileSync(eventsPath, "utf8")
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line));
-    const event = (name: string) => events.find((row) => row.event === name);
-    const ordered = [
-      "post-slot-check-pre-spawn",
-      "fake-holder-visible",
-      "delegate-fake-spawn",
-      "fake-executable-start",
-      "run-return",
-    ];
-    for (let i = 1; i < ordered.length; i++)
-      expect(BigInt(event(ordered[i]).ns)).toBeGreaterThan(
-        BigInt(event(ordered[i - 1]).ns),
-      );
+    const events = readFileSync(eventsPath, "utf8").trim().split("\n").map(line => JSON.parse(line));
+    const event = (name: string) => events.find(row => row.event === name);
+    const ordered = ["post-slot-check-pre-spawn", "fake-holder-visible", "delegate-fake-spawn", "fake-executable-start", "run-return"];
+    for (let i = 1; i < ordered.length; i++) expect(BigInt(event(ordered[i]).ns)).toBeGreaterThan(BigInt(event(ordered[i - 1]).ns));
     expect(event("lslocks-snapshot").locks).toEqual([]);
     expect(event("fake-executable-start").held).toBe(true);
-    expect(
-      events.filter((row) => row.event === "fake-executable-start").length,
-    ).toBe(1);
-    expect(spawns.filter((cmd) => cmd[0] === binary).length).toBe(1);
-    expect(spawns.filter((cmd) => cmd[0] === lslocksPath).length).toBe(3);
+    expect(events.filter(row => row.event === "fake-executable-start").length).toBe(1);
+    expect(spawns.filter(cmd => cmd[0] === binary).length).toBe(1);
+    expect(spawns.filter(cmd => cmd[0] === lslocksPath).length).toBe(3);
     expect(rejectedSpawns).toBe(0);
     process.stdout.write("RAW_EVENTS\n" + readFileSync(eventsPath, "utf8"));
-    process.stdout.write(
-      "RAW_SUMMARY " +
-        JSON.stringify({
-          options,
-          env,
-          spawns,
-          raceResult,
-          controlResult,
-          raceState,
-          controlState,
-          fakeProbeCalls: 1,
-          nativeGpuToolCalls: 0,
-          rejectedSpawns,
-          windowNs: (
-            BigInt(event("fake-executable-start").ns) -
-            BigInt(event("post-slot-check-pre-spawn").ns)
-          ).toString(),
-          snapshotToStartNs: (
-            BigInt(event("fake-executable-start").ns) -
-            BigInt(event("lslocks-snapshot").ns)
-          ).toString(),
-        }) +
-        "\n",
-    );
-  } finally {
-    Bun.spawn = originalSpawn;
-  }
+    process.stdout.write("RAW_SUMMARY " + JSON.stringify({ options, env, spawns, raceResult, controlResult, raceState, controlState, fakeProbeCalls: 1, nativeGpuToolCalls: 0, rejectedSpawns, windowNs: (BigInt(event("fake-executable-start").ns) - BigInt(event("post-slot-check-pre-spawn").ns)).toString(), snapshotToStartNs: (BigInt(event("fake-executable-start").ns) - BigInt(event("lslocks-snapshot").ns)).toString() }) + "\n");
+  } finally { Bun.spawn = originalSpawn; }
 }, 10000);
 ```
 

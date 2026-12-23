@@ -13,16 +13,16 @@ Both guidance files now point to their current authorities and preserve operatio
 
 ## Retained rules and authorities
 
-| Retained guidance                                                                                                                     | Authority                                                                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Read nearest/project instructions; `CLAUDE.md` carries detailed dotfiles policy and README explains invariants                        | User-provided repository guidance; `CLAUDE.md`; `README.md` → Design — the invariants                                            |
-| Topic-first ownership, config registration, mise tasks, one-way declaration-to-runtime flow, one writer, no implicit global toolchain | `CLAUDE.md` Conventions to preserve; `scripts/config-registry.ts`; `mise.toml`; README invariants                                |
-| Commands and Codex guidance are linked, skills are copied by the declared sync task                                                   | `CLAUDE.md` Conventions to preserve; `mise.toml` tasks                                                                           |
-| Ordinary `agx` dispatch; no unrequested model/roster pin; claim hook coverage only for actually covered paths                         | User's dispatch correction; current `agx` ticket/capability workflow; actual hook configuration is the authority for enforcement |
-| Skill discovery and retired-skill boundary; personal alias points to its actual definition                                            | User-provided personal guidance; `agents/commands/umada.md`; archived index                                                      |
-| Classified `rr` search and Serena for known symbols; no alternate-tool bypass; empty output is not proof of absence                   | Repository `rr` contract and personal search-routing guidance                                                                    |
-| Continuity only with a locus bound for this run; record reconciliation and writer authority                                           | `continuing-long-running-tasks` contract and run-injected continuation instructions                                              |
-| Narrow verification and reporting                                                                                                     | Repository verification guidance and personal guidance                                                                           |
+| Retained guidance | Authority |
+|---|---|
+| Read nearest/project instructions; `CLAUDE.md` carries detailed dotfiles policy and README explains invariants | User-provided repository guidance; `CLAUDE.md`; `README.md` → Design — the invariants |
+| Topic-first ownership, config registration, mise tasks, one-way declaration-to-runtime flow, one writer, no implicit global toolchain | `CLAUDE.md` Conventions to preserve; `scripts/config-registry.ts`; `mise.toml`; README invariants |
+| Commands and Codex guidance are linked, skills are copied by the declared sync task | `CLAUDE.md` Conventions to preserve; `mise.toml` tasks |
+| Ordinary `agx` dispatch; no unrequested model/roster pin; claim hook coverage only for actually covered paths | User's dispatch correction; current `agx` ticket/capability workflow; actual hook configuration is the authority for enforcement |
+| Skill discovery and retired-skill boundary; personal alias points to its actual definition | User-provided personal guidance; `agents/commands/umada.md`; archived index |
+| Classified `rr` search and Serena for known symbols; no alternate-tool bypass; empty output is not proof of absence | Repository `rr` contract and personal search-routing guidance |
+| Continuity only with a locus bound for this run; record reconciliation and writer authority | `continuing-long-running-tasks` contract and run-injected continuation instructions |
+| Narrow verification and reporting | Repository verification guidance and personal guidance |
 
 ## Verification
 

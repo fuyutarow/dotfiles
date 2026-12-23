@@ -10,19 +10,19 @@ process, session, or home configuration was stopped, restarted, adopted, or
 written during this investigation.
 
 Reader: dotfiles coordinator and machine owner. Register: internal technical
-evidence. Terms: a _managed daemon_ is an app server owned by `codex app-server
-daemon`; an _unmanaged app server_ is a separately launched `codex app-server`
+evidence. Terms: a *managed daemon* is an app server owned by `codex app-server
+daemon`; an *unmanaged app server* is a separately launched `codex app-server`
 process that the daemon does not own.
 
 ## Scoped observations
 
-| Observation                                                                                                                                   | Receipt                                                           | Limit                                                             |
-| --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Declared remote control is enabled.                                                                                                           | `agents/codex/app-server.toml` sets `remote_control = true`.      | Declaration does not establish the active direct server's flags.  |
-| The installed CLI is `codex-cli 0.163.0`.                                                                                                     | Read-only `codex --version`.                                      | It is a local runtime observation, not a release-history claim.   |
-| The daemon CLI says enable/disable affects future starts and a currently running managed daemon.                                              | Read-only `codex app-server daemon --help`.                       | It makes no claim about a separately launched server.             |
-| The read-only source-state query returned persisted `false`, managed `running: null`, and `unmanaged: true`.                                  | `readLive()` and `drift()` from `agents/codex/remote-control.ts`. | The direct server's remote-control flag is intentionally unknown. |
-| `codex app-server daemon version` reported a running controller, CLI `0.163.0`, and app-server `0.162.1`; its managed version field was null. | Read-only CLI JSON.                                               | It does not authorize restarting or replacing either server.      |
+| Observation | Receipt | Limit |
+| --- | --- | --- |
+| Declared remote control is enabled. | `agents/codex/app-server.toml` sets `remote_control = true`. | Declaration does not establish the active direct server's flags. |
+| The installed CLI is `codex-cli 0.163.0`. | Read-only `codex --version`. | It is a local runtime observation, not a release-history claim. |
+| The daemon CLI says enable/disable affects future starts and a currently running managed daemon. | Read-only `codex app-server daemon --help`. | It makes no claim about a separately launched server. |
+| The read-only source-state query returned persisted `false`, managed `running: null`, and `unmanaged: true`. | `readLive()` and `drift()` from `agents/codex/remote-control.ts`. | The direct server's remote-control flag is intentionally unknown. |
+| `codex app-server daemon version` reported a running controller, CLI `0.163.0`, and app-server `0.162.1`; its managed version field was null. | Read-only CLI JSON. | It does not authorize restarting or replacing either server. |
 
 ## Cause and correction
 

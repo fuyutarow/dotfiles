@@ -7,8 +7,8 @@
 `JULIA_CUDA_USE_COMPAT=false` is the exact supported setting for the installed
 `CUDA_Driver_jll` automatic forward-compatibility-driver inspection. It makes
 that JLL return before it spawns `cuda_inspect_driver`; that helper `dlopen`s a
-driver and calls `cuInit`. Therefore it is a supported way to avoid _that
-specific_ inspection and its `dxg` touch.
+driver and calls `cuInit`. Therefore it is a supported way to avoid *that
+specific* inspection and its `dxg` touch.
 
 It is **not** a supported guarantee that importing a CUDA-dependent package is
 CPU-only or performs no CUDA-driver call. The immediately dependent installed
@@ -23,12 +23,12 @@ guarantee.
 
 The relevant environment is `/home/fuyu/Workspace/example-repo/envs/gpu`:
 
-| Item                | Evidence                                                                                                                                                |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CUDA dependency     | `envs/gpu/Project.toml:1-24` declares CUDA `6.4`; `Manifest.toml:184-220` resolves CUDA/CUDACore `6.4.2` and `CUDA_Driver_jll` `13.3.5+0`.              |
-| Driver JLL identity | UUID `4ee394cb-3365-5eb0-8335-949819d2adfc`, tree `e1545697ad04e71fc9d2d95b8f5f54c1244fb607`, version `13.3.5+0` (`envs/gpu/Manifest.toml:215-220`).    |
-| Installed cache     | `/home/fuyu/.julia/packages/CUDA_Driver_jll/NQ7aY/Project.toml:1-16` confirms `13.3.5+0`; this is the source read below, not a guessed current release. |
-| Platform artifact   | Its `Artifacts.toml:1-10` selects x86_64 Linux `tegra=none`, artifact tree `5bf47e8b1f0daf3dafb58ff7f319899fecdd4372`.                                  |
+| Item | Evidence |
+| --- | --- |
+| CUDA dependency | `envs/gpu/Project.toml:1-24` declares CUDA `6.4`; `Manifest.toml:184-220` resolves CUDA/CUDACore `6.4.2` and `CUDA_Driver_jll` `13.3.5+0`. |
+| Driver JLL identity | UUID `4ee394cb-3365-5eb0-8335-949819d2adfc`, tree `e1545697ad04e71fc9d2d95b8f5f54c1244fb607`, version `13.3.5+0` (`envs/gpu/Manifest.toml:215-220`). |
+| Installed cache | `/home/fuyu/.julia/packages/CUDA_Driver_jll/NQ7aY/Project.toml:1-16` confirms `13.3.5+0`; this is the source read below, not a guessed current release. |
+| Platform artifact | Its `Artifacts.toml:1-10` selects x86_64 Linux `tegra=none`, artifact tree `5bf47e8b1f0daf3dafb58ff7f319899fecdd4372`. |
 
 ## Initialization order and effect
 
@@ -87,22 +87,22 @@ that boundary; it proposes no source edit.
 
 ## Primary-source provenance
 
-| Primary source                                                                                                                                                                                                                                     | What it establishes                                                                 |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| [Exact JLL tag](https://github.com/JuliaBinaryWrappers/CUDA_Driver_jll.jl/tree/CUDA_Driver-v13.3.5%2B0) and [generated main source](https://github.com/JuliaBinaryWrappers/CUDA_Driver_jll.jl/blob/CUDA_Driver-v13.3.5%2B0/src/CUDA_Driver_jll.jl) | Versioned generated source corresponding to the installed JLL.                      |
-| [Exact generated x86_64 wrapper](https://github.com/JuliaBinaryWrappers/CUDA_Driver_jll.jl/blob/CUDA_Driver-v13.3.5%2B0/src/wrappers/x86_64-linux-gnu-tegra%2Bnone.jl)                                                                             | Preference branch and automatic inspection order.                                   |
-| [Yggdrasil build commit `13d2256e08414c90468b180b1f5e9c50580601ac`](https://github.com/JuliaPackaging/Yggdrasil/blob/13d2256e08414c90468b180b1f5e9c50580601ac/C/CUDA/CUDA_Driver/build_tarballs.jl)                                                | The installed JLL README's recorded upstream build source.                          |
-| [CUDA.jl installation overview](https://cuda.juliagpu.org/stable/installation/overview/) and [conditional-use documentation](https://cuda.juliagpu.org/stable/installation/conditional/)                                                           | Supported setting semantics, GPU masking limitation, and optional-backend boundary. |
+| Primary source | What it establishes |
+| --- | --- |
+| [Exact JLL tag](https://github.com/JuliaBinaryWrappers/CUDA_Driver_jll.jl/tree/CUDA_Driver-v13.3.5%2B0) and [generated main source](https://github.com/JuliaBinaryWrappers/CUDA_Driver_jll.jl/blob/CUDA_Driver-v13.3.5%2B0/src/CUDA_Driver_jll.jl) | Versioned generated source corresponding to the installed JLL. |
+| [Exact generated x86_64 wrapper](https://github.com/JuliaBinaryWrappers/CUDA_Driver_jll.jl/blob/CUDA_Driver-v13.3.5%2B0/src/wrappers/x86_64-linux-gnu-tegra%2Bnone.jl) | Preference branch and automatic inspection order. |
+| [Yggdrasil build commit `13d2256e08414c90468b180b1f5e9c50580601ac`](https://github.com/JuliaPackaging/Yggdrasil/blob/13d2256e08414c90468b180b1f5e9c50580601ac/C/CUDA/CUDA_Driver/build_tarballs.jl) | The installed JLL README's recorded upstream build source. |
+| [CUDA.jl installation overview](https://cuda.juliagpu.org/stable/installation/overview/) and [conditional-use documentation](https://cuda.juliagpu.org/stable/installation/conditional/) | Supported setting semantics, GPU masking limitation, and optional-backend boundary. |
 
 ## MECE source status
 
-| Class                               | Result                                                                                                         |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Known: installed package provenance | Exact manifest version/tree, cache source, platform wrapper, and local line loci are recorded above.           |
-| Known: JLL automatic inspection     | `JULIA_CUDA_USE_COMPAT=false` returns before helper inspection; preference may override env.                   |
-| Known: full CUDA import             | CUDACore subsequently `dlopen`s and calls `cuInit`; no all-no-touch setting was found in scope.                |
-| Uncertain                           | Whether this host's `dxg` driver call succeeds after the narrow mitigation; runtime was intentionally not run. |
-| Missing                             | A proven existing example-repo CPU-only loader boundary that does not import CUDA.                             |
+| Class | Result |
+| --- | --- |
+| Known: installed package provenance | Exact manifest version/tree, cache source, platform wrapper, and local line loci are recorded above. |
+| Known: JLL automatic inspection | `JULIA_CUDA_USE_COMPAT=false` returns before helper inspection; preference may override env. |
+| Known: full CUDA import | CUDACore subsequently `dlopen`s and calls `cuInit`; no all-no-touch setting was found in scope. |
+| Uncertain | Whether this host's `dxg` driver call succeeds after the narrow mitigation; runtime was intentionally not run. |
+| Missing | A proven existing example-repo CPU-only loader boundary that does not import CUDA. |
 
 ## SOKS distillation packet (not SOKS retention)
 

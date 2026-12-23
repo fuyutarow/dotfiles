@@ -28,9 +28,9 @@ background watch was started.
 
 ## Attempt receipt
 
-| Attempt | Start UTC            | End UTC              | End JST                  | Duration | Exit |
-| ------- | -------------------- | -------------------- | ------------------------ | -------: | ---: |
-| 1       | 2026-10-21T04:52:53Z | 2026-10-21T04:52:53Z | 2026-10-21T13:52:53+0900 |   411 ms |    0 |
+| Attempt | Start UTC | End UTC | End JST | Duration | Exit |
+| --- | --- | --- | --- | ---: | ---: |
+| 1 | 2026-10-21T04:52:53Z | 2026-10-21T04:52:53Z | 2026-10-21T13:52:53+0900 | 411 ms | 0 |
 
 Complete runner diagnostic:
 

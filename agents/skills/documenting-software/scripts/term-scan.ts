@@ -26,7 +26,7 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import { basename, join, relative, resolve, sep, dirname } from "node:path";
 import { cli } from "cleye";
-import { Result } from "better-result";
+import { Result, TaggedError } from "better-result";
 
 export type OccurrenceKind =
   | "body"
@@ -471,33 +471,40 @@ interface Inputs {
   readonly headwords: string[];
 }
 
+/** A directory or file the scan was given cannot be read, or holds no pages. */
+class InputUnreadable extends TaggedError("InputUnreadable")<{
+  message: string;
+}> {}
+const unreadable = (message: string) =>
+  Result.err(new InputUnreadable({ message }));
+
 // Reads every input. A failed check or read is returned as an err value; the entry point prints it and exits 2.
 async function collect(
   docdir: string,
   glossary: string | undefined,
   labels: string | undefined,
   conventions: readonly string[],
-): Promise<Result<Inputs, string>> {
+): Promise<Result<Inputs, InputUnreadable>> {
   const root = resolve(docdir);
   const info = await Result.tryPromise({
     try: () => stat(root),
     catch: (e: unknown) => e,
   });
-  if (info.isErr()) return Result.err(`${docdir}: ${messageOf(info.error)}`);
+  if (info.isErr()) return unreadable(`${docdir}: ${messageOf(info.error)}`);
   if (!info.value.isDirectory())
-    return Result.err(`${docdir} is not a directory`);
+    return unreadable(`${docdir} is not a directory`);
 
   const listed = await Result.tryPromise({
     try: () => listFiles(root, PAGE),
     catch: (e: unknown) => e,
   });
-  if (listed.isErr()) return Result.err(messageOf(listed.error));
+  if (listed.isErr()) return unreadable(messageOf(listed.error));
   const conventionFiles = await Result.tryPromise({
     try: () => conventionFilesOf(conventions),
     catch: (e: unknown) => e,
   });
   if (conventionFiles.isErr())
-    return Result.err(messageOf(conventionFiles.error));
+    return unreadable(messageOf(conventionFiles.error));
 
   const glossaryAbs = glossary === undefined ? undefined : resolve(glossary);
   const labelsAbs = labels === undefined ? undefined : resolve(labels);
@@ -510,14 +517,14 @@ async function collect(
   );
   const pages = listed.value.filter((p) => !excluded.has(resolve(p)));
   if (pages.length === 0)
-    return Result.err(`no Markdown or TOML pages under ${docdir}`);
+    return unreadable(`no Markdown or TOML pages under ${docdir}`);
 
   const read = await Result.tryPromise({
     try: () =>
       readInputs(root, pages, glossaryAbs, labelsAbs, conventionFiles.value),
     catch: (e: unknown) => e,
   });
-  if (read.isErr()) return Result.err(messageOf(read.error));
+  if (read.isErr()) return unreadable(messageOf(read.error));
   return Result.ok(read.value);
 }
 
@@ -614,7 +621,7 @@ async function main(): Promise<number> {
     return usage("--shard needs --max-units");
 
   const loaded = await collect(docdir, glossary, labels, conventions);
-  if (loaded.isErr()) return fail(loaded.error);
+  if (loaded.isErr()) return fail(loaded.error.message);
 
   const { headwords, units: all } = loaded.value;
   const byName = unitsByName(all, headwords);
@@ -649,5 +656,5 @@ function fail(message: string): number {
 }
 
 if (import.meta.main) {
-  process.exit(await main());
+  process.exitCode = await main();
 }

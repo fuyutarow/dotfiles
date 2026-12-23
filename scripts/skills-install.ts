@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir, homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import {
   parseSkillLock,
   pathExists,
@@ -9,6 +9,7 @@ import {
   skillCliArgs,
   toolLockPath,
   type SkillLock,
+  type SkillLockRefused,
 } from "#root/skills-declaration.ts";
 
 export const FETCH_TIMEOUT_MS = 600_000;
@@ -16,6 +17,11 @@ export const FETCH_TIMEOUT_MS = 600_000;
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+/** The lock could not be read or rewritten while removing skills installed by mistake. */
+export class StowawayRemovalRefused extends TaggedError(
+  "StowawayRemovalRefused",
+)<{ message: string }> {}
 
 export async function targetSkillNames(home: string): Promise<Set<string>> {
   const names = new Set<string>();
@@ -130,7 +136,7 @@ export async function removeNewStowaways(
   after: SkillLock,
   requested: readonly string[],
   namesBefore: ReadonlySet<string>,
-): Promise<Result<string[], string>> {
+): Promise<Result<string[], SkillLockRefused | StowawayRemovalRefused>> {
   const stowaways = newlyInstalledStowaways(before, after, requested);
   if (stowaways.length === 0) return Result.ok([]);
 
@@ -148,7 +154,8 @@ export async function removeNewStowaways(
     try: () => readFile(lockPath, "utf8"),
     catch: errorText,
   });
-  if (lockText.isErr()) return Result.err(errorText(lockText.error));
+  if (lockText.isErr())
+    return Result.err(new StowawayRemovalRefused({ message: lockText.error }));
   const parsed = parseSkillLock(lockText.value);
   if (parsed.isErr()) return Result.err(parsed.error);
   const written = await Result.tryPromise({
@@ -159,7 +166,8 @@ export async function removeNewStowaways(
       ),
     catch: errorText,
   });
-  if (written.isErr()) return Result.err(errorText(written.error));
+  if (written.isErr())
+    return Result.err(new StowawayRemovalRefused({ message: written.error }));
   return Result.ok(stowaways);
 }
 

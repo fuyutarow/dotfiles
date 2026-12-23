@@ -14,7 +14,7 @@ import {
 import { open, unlink, stat as fileStat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import {
   loadStorageHeadroom,
   storageLine,
@@ -124,10 +124,32 @@ export type StopTarget =
   | { kind: "unit"; name: string }
   | { kind: "pid"; pid: number; startTicks: string; comm: string };
 
-export function loadRecoveryPolicy(path = POLICY_PATH): Result<Policy, Error> {
+/** The storage policy cannot be read or does not give a usable host C: threshold. */
+export class PolicyRefused extends TaggedError("PolicyRefused")<{
+  message: string;
+}> {}
+
+/** The free bytes of the watched drive cannot be read, or the count is not usable. */
+export class FreeSpaceUnreadable extends TaggedError("FreeSpaceUnreadable")<{
+  message: string;
+}> {}
+
+/** The /tmp tmpfs capacity cannot be read, or its counts are not usable. */
+export class TmpfsCapacityUnreadable extends TaggedError(
+  "TmpfsCapacityUnreadable",
+)<{ message: string }> {}
+
+/** TMPFS_RECLAIM_PERCENT is not an integer from 1 to 84. */
+export class TmpfsThresholdRefused extends TaggedError(
+  "TmpfsThresholdRefused",
+)<{ message: string }> {}
+
+export function loadRecoveryPolicy(
+  path = POLICY_PATH,
+): Result<Policy, PolicyRefused> {
   const loaded = loadStorageHeadroom(path);
   if (loaded.errors.length > 0)
-    return Result.err(new Error(loaded.errors.join("; ")));
+    return Result.err(new PolicyRefused({ message: loaded.errors.join("; ") }));
   const host = loaded.drives.find((drive) => drive.label.startsWith("host C:"));
   if (
     host === undefined ||
@@ -136,7 +158,9 @@ export function loadRecoveryPolicy(path = POLICY_PATH): Result<Policy, Error> {
     host.deny_gib <= host.stop_gib
   ) {
     return Result.err(
-      new Error(`drive.host needs path and 0 < stop_gib < deny_gib in ${path}`),
+      new PolicyRefused({
+        message: `drive.host needs path and 0 < stop_gib < deny_gib in ${path}`,
+      }),
     );
   }
   return Result.ok({
@@ -146,15 +170,24 @@ export function loadRecoveryPolicy(path = POLICY_PATH): Result<Policy, Error> {
   });
 }
 
-async function freeBytes(path: string): Promise<Result<number, Error>> {
+async function freeBytes(
+  path: string,
+): Promise<Result<number, FreeSpaceUnreadable>> {
   const stats = await Result.tryPromise({
     try: () => statfsAsync(path),
     catch: (e: unknown) => e,
   });
-  if (stats.isErr()) return Result.err(new Error(String(stats.error)));
+  if (stats.isErr())
+    return Result.err(
+      new FreeSpaceUnreadable({ message: String(stats.error) }),
+    );
   const value = stats.value.bavail * stats.value.bsize;
   if (!Number.isSafeInteger(value) || value < 0) {
-    return Result.err(new Error(`${path} returned an invalid free-byte count`));
+    return Result.err(
+      new FreeSpaceUnreadable({
+        message: `${path} returned an invalid free-byte count`,
+      }),
+    );
   }
   return Result.ok(value);
 }
@@ -187,7 +220,7 @@ export function tmpfsUsage(
     Awaited<ReturnType<typeof statfsAsync>>,
     "files" | "ffree" | "blocks" | "bavail" | "bsize"
   >,
-): Result<TmpfsUsage, Error> {
+): Result<TmpfsUsage, TmpfsCapacityUnreadable> {
   const total = Number(stats.files);
   const free = Number(stats.ffree);
   const used = total - free;
@@ -208,7 +241,11 @@ export function tmpfsUsage(
     usedBytes < 0 ||
     usedBytes > totalBytes
   ) {
-    return Result.err(new Error("/tmp returned invalid tmpfs capacity counts"));
+    return Result.err(
+      new TmpfsCapacityUnreadable({
+        message: "/tmp returned invalid tmpfs capacity counts",
+      }),
+    );
   }
   return Result.ok({
     inodes: { used, total, percent: (used / total) * 100 },
@@ -220,7 +257,9 @@ export function tmpfsUsage(
   });
 }
 
-export function tmpfsThreshold(raw: string | undefined): Result<number, Error> {
+export function tmpfsThreshold(
+  raw: string | undefined,
+): Result<number, TmpfsThresholdRefused> {
   const percent = Number(raw);
   if (
     raw === undefined ||
@@ -229,7 +268,9 @@ export function tmpfsThreshold(raw: string | undefined): Result<number, Error> {
     percent >= 85
   ) {
     return Result.err(
-      new Error(`TMPFS_RECLAIM_PERCENT must be an integer from 1 to 84`),
+      new TmpfsThresholdRefused({
+        message: `TMPFS_RECLAIM_PERCENT must be an integer from 1 to 84`,
+      }),
     );
   }
   return Result.ok(percent);
@@ -237,7 +278,9 @@ export function tmpfsThreshold(raw: string | undefined): Result<number, Error> {
 
 export async function recoverTmpfsCapacity(options: {
   thresholdPercent: number;
-  measure: () => Result<TmpfsUsage, Error> | Promise<Result<TmpfsUsage, Error>>;
+  measure: () =>
+    | Result<TmpfsUsage, TmpfsCapacityUnreadable>
+    | Promise<Result<TmpfsUsage, TmpfsCapacityUnreadable>>;
   runTarget: () => Promise<{ code: number; timedOut: boolean; output: string }>;
   log: (message: string) => void;
   warn: (message: string) => void;
@@ -254,7 +297,7 @@ export async function recoverTmpfsCapacity(options: {
   }
   if (measuredBefore.value.isErr()) {
     options.warn(
-      `WARN tmpfs capacity measurement failed: ${String(measuredBefore.value.error)}\n`,
+      `WARN tmpfs capacity measurement failed: ${measuredBefore.value.error.message}\n`,
     );
     return;
   }
@@ -286,7 +329,7 @@ export async function recoverTmpfsCapacity(options: {
   }
   if (measuredAfter.value.isErr()) {
     options.warn(
-      `WARN tmpfs post-reclaim measurement failed: ${String(measuredAfter.value.error)}\n`,
+      `WARN tmpfs post-reclaim measurement failed: ${measuredAfter.value.error.message}\n`,
     );
     return;
   }
@@ -303,7 +346,9 @@ export async function recoverTmpfsCapacity(options: {
   else options.log(line);
 }
 
-async function measureTmpfs(): Promise<Result<TmpfsUsage, Error>> {
+async function measureTmpfs(): Promise<
+  Result<TmpfsUsage, TmpfsCapacityUnreadable>
+> {
   return tmpfsUsage(await statfsAsync("/tmp", { bigint: true }));
 }
 
@@ -888,10 +933,12 @@ export async function runReclaimStages(options: {
   free: number;
   denyBytes: number;
   run: (stage: ReclaimStage) => Promise<StageRun>;
-  measure: () => Result<number, Error> | Promise<Result<number, Error>>;
+  measure: () =>
+    | Result<number, FreeSpaceUnreadable>
+    | Promise<Result<number, FreeSpaceUnreadable>>;
   log: (message: string) => void;
   warn: (message: string) => void;
-}): Promise<Result<{ free: number; failures: string[] }, Error>> {
+}): Promise<Result<{ free: number; failures: string[] }, FreeSpaceUnreadable>> {
   let free = options.free;
   const failures: string[] = [];
   for (const stage of options.stages) {
@@ -928,7 +975,7 @@ export async function runReclaimStages(options: {
 
 async function reclaim(
   policy: Policy,
-): Promise<Result<{ free: number; failures: string[] }, Error>> {
+): Promise<Result<{ free: number; failures: string[] }, FreeSpaceUnreadable>> {
   const initial = await freeBytes(policy.path);
   if (initial.isErr()) return Result.err(initial.error);
   await markAttempt();
@@ -1264,7 +1311,7 @@ export async function stopCompute(
 
 async function emergencyBuildReclaim(
   policy: Policy,
-): Promise<Result<number, Error>> {
+): Promise<Result<number, FreeSpaceUnreadable>> {
   // This is a regenerable Cargo target, never research output. It is cleaned only after the
   // emergency stop, and only after every observed Cargo/rustc/clippy process has exited.
   const project = join(homedir(), "Workspace/polysearch-rs");
@@ -1358,7 +1405,7 @@ async function main(): Promise<void> {
   }
   const policyResult = loadRecoveryPolicy(parsed.flags.config);
   if (policyResult.isErr()) {
-    consola.error(`FATAL: ${String(policyResult.error)}`);
+    consola.error(`FATAL: ${policyResult.error.message}`);
     process.exit(2);
   }
   const policy = policyResult.value;
@@ -1368,7 +1415,7 @@ async function main(): Promise<void> {
   }
   const thresholdResult = tmpfsThreshold(process.env["TMPFS_RECLAIM_PERCENT"]);
   if (thresholdResult.isErr()) {
-    process.stderr.write(`FATAL: ${String(thresholdResult.error)}\n`);
+    process.stderr.write(`FATAL: ${thresholdResult.error.message}\n`);
     process.exit(2);
   }
   const expiry = await Result.tryPromise({
@@ -1408,7 +1455,7 @@ async function main(): Promise<void> {
   });
   const initialFree = await freeBytes(policy.path);
   if (initialFree.isErr()) {
-    consola.error(`FATAL: ${String(initialFree.error)}`);
+    consola.error(`FATAL: ${initialFree.error.message}`);
     process.exit(2);
   }
   let free = initialFree.value;
@@ -1549,16 +1596,18 @@ async function main(): Promise<void> {
       await stopCompute(await liveTargets(), decisionContext("disk-emergency"));
     const measured = await freeBytes(policy.path);
     if (measured.isErr()) {
-      process.stderr.write(`FATAL: ${String(measured.error)}\n`);
-      process.exit(2);
+      process.stderr.write(`FATAL: ${measured.error.message}\n`);
+      process.exitCode = 2;
+      return;
     }
     free = measured.value;
   }
   if (runReclaim) {
     const reclaimed = await reclaim(policy);
     if (reclaimed.isErr()) {
-      process.stderr.write(`FATAL: ${String(reclaimed.error)}\n`);
-      process.exit(2);
+      process.stderr.write(`FATAL: ${reclaimed.error.message}\n`);
+      process.exitCode = 2;
+      return;
     }
     free = reclaimed.value.free;
     if (reclaimed.value.failures.length > 0) {
@@ -1572,16 +1621,18 @@ async function main(): Promise<void> {
     await stopCompute(await liveTargets(), decisionContext("disk-emergency"));
     const measured = await freeBytes(policy.path);
     if (measured.isErr()) {
-      process.stderr.write(`FATAL: ${String(measured.error)}\n`);
-      process.exit(2);
+      process.stderr.write(`FATAL: ${measured.error.message}\n`);
+      process.exitCode = 2;
+      return;
     }
     free = measured.value;
   }
   if (diskEmergency && free < policy.denyBytes) {
     const reclaimed = await emergencyBuildReclaim(policy);
     if (reclaimed.isErr()) {
-      process.stderr.write(`FATAL: ${String(reclaimed.error)}\n`);
-      process.exit(2);
+      process.stderr.write(`FATAL: ${reclaimed.error.message}\n`);
+      process.exitCode = 2;
+      return;
     }
     free = reclaimed.value;
   }
@@ -1590,8 +1641,9 @@ async function main(): Promise<void> {
     await stopCompute(await liveTargets(), decisionContext("disk-emergency"));
     const measured = await freeBytes(policy.path);
     if (measured.isErr()) {
-      process.stderr.write(`FATAL: ${String(measured.error)}\n`);
-      process.exit(2);
+      process.stderr.write(`FATAL: ${measured.error.message}\n`);
+      process.exitCode = 2;
+      return;
     }
     free = measured.value;
   }

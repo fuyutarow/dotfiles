@@ -16,7 +16,11 @@
 // missing.
 
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { AgxRosterChoiceSchema } from "@dotfiles/hooks/agx-roster.ts";
 import { strAt } from "@dotfiles/hooks/narrow.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
@@ -56,6 +60,9 @@ const blended = (
     ? undefined
     : row.price_in + row.price_out;
 
+/** The roster command gave no table, so dispatch guidance cannot be verified. */
+class RosterUnread extends TaggedError("RosterUnread")<{ message: string }> {}
+
 async function main(): Promise<void> {
   const payload = readStdinJson();
   const tool = strAt(payload, "tool_name") ?? "";
@@ -64,7 +71,7 @@ async function main(): Promise<void> {
   // The dotfiles pin owns the CLI version regardless of the caller's working directory.
   const command = ROSTER_CLI;
   const timeout = AbortSignal.timeout(ROSTER_TIMEOUT_MS);
-  const loaded = await (async (): Promise<Result<string, unknown>> => {
+  const loaded = await (async (): Promise<Result<string, RosterUnread>> => {
     const spawned = await Result.tryPromise({
       try: async () => {
         const child = Bun.spawn(command, {
@@ -81,19 +88,20 @@ async function main(): Promise<void> {
         ]);
         return { stdout, stderr, code, signal: child.signalCode };
       },
-      catch: (e: unknown) => e,
+      catch: (cause) => new RosterUnread({ message: errorMessage(cause) }),
     });
     if (spawned.isErr()) return Result.err(spawned.error);
+    const unread = (message: string) =>
+      Result.err(new RosterUnread({ message }));
     const child = spawned.value;
     if (timeout.aborted)
-      return Result.err(`ETIMEDOUT after ${ROSTER_TIMEOUT_MS} ms`);
-    if (child.signal !== null)
-      return Result.err(`terminated by ${child.signal}`);
+      return unread(`ETIMEDOUT after ${ROSTER_TIMEOUT_MS} ms`);
+    if (child.signal !== null) return unread(`terminated by ${child.signal}`);
     if (child.code !== 0)
-      return Result.err(`exit ${child.code}: ${child.stderr.trim()}`);
+      return unread(`exit ${child.code}: ${child.stderr.trim()}`);
     const parsed = RosterJson.safeParse(child.stdout);
     if (!parsed.success)
-      return Result.err(`invalid roster JSON: ${parsed.error.message}`);
+      return unread(`invalid roster JSON: ${parsed.error.message}`);
     const roster = parsed.data;
     const rows = roster.choice;
     const prices = rows.flatMap((row) => blended(row) ?? []);
@@ -118,7 +126,7 @@ async function main(): Promise<void> {
     // FATAL: the roster could not be read, so dispatch guidance cannot be verified; fail closed.
     decidePre(
       "deny",
-      `dispatch-contract: cannot read roster with ${command.join(" ")} (${errorMessage(loaded.error)}) — fix it, then re-invoke.`,
+      `dispatch-contract: cannot read roster with ${command.join(" ")} (${loaded.error.message}) — fix it, then re-invoke.`,
     );
   }
 

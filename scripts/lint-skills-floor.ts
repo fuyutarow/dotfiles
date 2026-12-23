@@ -141,7 +141,7 @@ const declaration =
     ? candidateDeclaration
     : await readDeclaration(REPO_ROOT);
 if (declaration.isErr()) {
-  process.stderr.write(`lint-skills-floor: ${declaration.error}\n`);
+  process.stderr.write(`lint-skills-floor: ${declaration.error.message}\n`);
   await rm(tmp, { recursive: true, force: true });
   process.exit(2);
 }

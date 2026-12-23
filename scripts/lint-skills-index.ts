@@ -126,7 +126,7 @@ if (declarationFile.code !== 0) {
 const declaration = parseDeclaration(declarationFile.out);
 if (declaration.isErr()) {
   consola.error(
-    `❌ invalid agents/skills.thirdparty.toml: ${declaration.error}`,
+    `❌ invalid agents/skills.thirdparty.toml: ${declaration.error.message}`,
   );
   process.exit(1);
 }

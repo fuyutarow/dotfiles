@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cli } from "cleye";
 import { consola } from "consola";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { type Kind, type Surface, surfaces } from "#root/config-registry.ts";
 import {
@@ -47,10 +47,25 @@ const LOCAL_TREES = new Set([
   "automatic_backups",
 ]);
 
+/** The working tree's files could not be listed, so the completeness gate cannot judge them. */
+export class InventoryUnreadable extends TaggedError("InventoryUnreadable")<{
+  message: string;
+}> {}
+
+/** The candidate registry could not be evaluated, so its rows are unknown. */
+export class CandidateRegistryUnreadable extends TaggedError(
+  "CandidateRegistryUnreadable",
+)<{ message: string }> {}
+
+/** A command-line argument this tool does not take. */
+export class UsageRefused extends TaggedError("UsageRefused")<{
+  message: string;
+}> {}
+
 /** Files inventory: current, non-ignored paths; never consults a VCS index. */
 export async function workingTreeConfigFiles(
   root: string = REPO_ROOT,
-): Promise<Result<string[], Error>> {
+): Promise<Result<string[], InventoryUnreadable>> {
   // Use the ignore engine for nested/negated .gitignore rules and global/local Git exclusions.
   // --no-require-git also applies these rules in non-colocated jj workspaces.
   // Positive -g globs would override ignores, so filter configuration extensions afterward.
@@ -73,7 +88,9 @@ export async function workingTreeConfigFiles(
   ]);
   if (exitCode !== 0 && exitCode !== 1)
     return Result.err(
-      new Error(`working-tree inventory failed: ${stderr.trim()}`),
+      new InventoryUnreadable({
+        message: `working-tree inventory failed: ${stderr.trim()}`,
+      }),
     );
   const files = (
     await Promise.all(
@@ -145,8 +162,6 @@ const ORDER: readonly Kind[] = [
   "in-place",
   "machine-local",
 ];
-
-class UsageError extends Error {}
 
 const covers = (source: string, path: string): boolean =>
   path === source || path.startsWith(`${source}/`);
@@ -223,11 +238,15 @@ function render(rows: readonly Surface[]): string {
 async function snapshotRows(
   context: JjPrecommit,
   candidate: ReadonlyMap<string, string>,
-): Promise<Result<Surface[], Error>> {
+): Promise<Result<Surface[], CandidateRegistryUnreadable>> {
   const path = "scripts/config-registry.ts";
   const rev = candidate.get(path);
   if (rev === undefined)
-    return Result.err(new Error(`missing candidate registry: ${path}`));
+    return Result.err(
+      new CandidateRegistryUnreadable({
+        message: `missing candidate registry: ${path}`,
+      }),
+    );
   // The registry is a zero-dependency TS declaration. Evaluate its candidate copy, not an
   // unrelated worktree edit, and validate the subprocess result at this boundary.
   const tmp = await mkdtemp(join(tmpdir(), "config-map-jj-"));
@@ -248,7 +267,11 @@ async function snapshotRows(
   ]);
   await rm(tmp, { recursive: true, force: true });
   if (exitCode !== 0)
-    return Result.err(new Error(`candidate registry failed: ${stderr.trim()}`));
+    return Result.err(
+      new CandidateRegistryUnreadable({
+        message: `candidate registry failed: ${stderr.trim()}`,
+      }),
+    );
   const parsed = jsonOf(
     z.array(
       z.object({
@@ -265,11 +288,18 @@ async function snapshotRows(
   return parsed.success
     ? Result.ok(parsed.data)
     : Result.err(
-        new Error(`invalid candidate registry: ${parsed.error.message}`),
+        new CandidateRegistryUnreadable({
+          message: `invalid candidate registry: ${parsed.error.message}`,
+        }),
       );
 }
 
-async function main(): Promise<Result<number, Error>> {
+async function main(): Promise<
+  Result<
+    number,
+    UsageRefused | InventoryUnreadable | CandidateRegistryUnreadable
+  >
+> {
   const parsed = cli(
     {
       name: "config-map.ts",
@@ -297,7 +327,9 @@ async function main(): Promise<Result<number, Error>> {
     Bun.argv.slice(2),
   );
   if (parsed._.length > 0)
-    return Result.err(new UsageError(`unexpected argument: ${parsed._[0]}`));
+    return Result.err(
+      new UsageRefused({ message: `unexpected argument: ${parsed._[0]}` }),
+    );
   if (parsed.flags.check) {
     const context = await jjContext();
     const candidate =
@@ -345,9 +377,9 @@ if (import.meta.main) {
     ok: (value) => value,
     err: (error) => {
       consola.error(
-        `${error instanceof UsageError ? "usage" : "FATAL"}: ${errorMessage(error)}`,
+        `${error._tag === "UsageRefused" ? "usage" : "FATAL"}: ${error.message}`,
       );
-      return error instanceof UsageError ? 2 : 2;
+      return 2;
     },
   });
   process.exitCode = code;

@@ -2,12 +2,20 @@
 import { cp, readdir, stat, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
-import { skillLayoutRefusal } from "#root/skills-declaration.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import {
+  skillLayoutRefusal,
+  type SkillLayoutRefused,
+} from "#root/skills-declaration.ts";
 import { bundleEntry } from "@dotfiles/shared/src/bundle-entry.ts";
 
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+
+/** A skill cannot be copied or bundled into its deployed form. */
+export class SkillCopyRefused extends TaggedError("SkillCopyRefused")<{
+  message: string;
+}> {}
 
 /** Hash resources and the last successful bundler's resolved inputs before preparing a copy.
  * Missing inputs force preparation; the bundler then discovers the new dependency graph.
@@ -76,7 +84,9 @@ export async function skillEntries(skill: string): Promise<string[]> {
 export async function prepareSkillCopy(
   source: string,
   target: string,
-): Promise<Result<{ inputs: string[] }, string>> {
+): Promise<
+  Result<{ inputs: string[] }, SkillLayoutRefused | SkillCopyRefused>
+> {
   const prepared = await Result.tryPromise({
     try: async () => {
       const sourceRefusal = await skillLayoutRefusal(source);
@@ -92,13 +102,14 @@ export async function prepareSkillCopy(
       for (const entry of await skillEntries(source)) {
         const path = join(source, entry);
         const build = await bundleEntry(path);
-        if (!build.ok) return Result.err(build.error);
+        if (!build.ok)
+          return Result.err(new SkillCopyRefused({ message: build.error }));
         for (const input of build.inputs) inputs.add(input);
         await writeFile(join(target, entry), build.text);
       }
       return Result.ok({ inputs: [...inputs].toSorted() });
     },
-    catch: errorText,
+    catch: (cause) => new SkillCopyRefused({ message: errorText(cause) }),
   });
   return prepared.isErr() ? Result.err(prepared.error) : prepared.value;
 }

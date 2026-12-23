@@ -31,7 +31,7 @@ import {
 } from "node:path";
 import { cli } from "cleye";
 import { consola } from "consola";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
   homePathRefusals,
@@ -60,6 +60,16 @@ const USAGE =
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+/** The Claude plugin uninstall failed, or answered in a form this sync cannot read. */
+class PluginUninstallRefused extends TaggedError("PluginUninstallRefused")<{
+  message: string;
+}> {}
+
+/** The in-house state file cannot be read, or does not match its schema. */
+class InHouseStateRefused extends TaggedError("InHouseStateRefused")<{
+  message: string;
+}> {}
 
 function print(line: string): void {
   consola.info(line);
@@ -212,14 +222,18 @@ function jsonLastLine<T>(
   if (result.code !== 0) {
     const detail = result.err.trim();
     return Result.err(
-      `${label} exited ${result.code}: ${detail.length > 0 ? detail : result.out.trim()}`,
+      new PluginUninstallRefused({
+        message: `${label} exited ${result.code}: ${detail.length > 0 ? detail : result.out.trim()}`,
+      }),
     );
   }
   const line = result.out.trim().split(/\r?\n/u).at(-1) ?? "";
   const checked = jsonOf(schema).safeParse(line);
   if (!checked.success)
     return Result.err(
-      `${label} returned invalid JSON: ${checked.error.message}`,
+      new PluginUninstallRefused({
+        message: `${label} returned invalid JSON: ${checked.error.message}`,
+      }),
     );
   return Result.ok(checked.data);
 }
@@ -233,14 +247,22 @@ async function loadInHouseState(home: string) {
   if (raw.isErr()) {
     const code = z.object({ code: z.literal("ENOENT") }).safeParse(raw.error);
     if (!code.success)
-      return Result.err(`cannot read ${path}: ${errorText(raw.error)}`);
+      return Result.err(
+        new InHouseStateRefused({
+          message: `cannot read ${path}: ${errorText(raw.error)}`,
+        }),
+      );
     const empty: InHouseState = { version: 1, skills: {} };
     return Result.ok(empty);
   }
   const checked = jsonOf(InHouseStateSchema).safeParse(raw.value);
   return checked.success
     ? Result.ok(checked.data)
-    : Result.err(`invalid ${path}: ${checked.error.message}`);
+    : Result.err(
+        new InHouseStateRefused({
+          message: `invalid ${path}: ${checked.error.message}`,
+        }),
+      );
 }
 
 async function writeInHouseState(
@@ -336,7 +358,7 @@ async function uninstallDotfilesPlugin(
       z.object({ outcome: z.string(), message: z.string() }),
       "claude plugin uninstall",
     );
-    if (removed.isErr()) return removed.error;
+    if (removed.isErr()) return removed.error.message;
     if (removed.value.outcome !== "ok")
       return `claude plugin uninstall failed: ${removed.value.message}`;
   }
@@ -409,7 +431,7 @@ async function syncInHouseCodex(
   prepared: PreparedSkills = resolve(root, "agents/skills"),
 ): Promise<string | undefined> {
   const loaded = await loadInHouseState(home);
-  if (loaded.isErr()) return loaded.error;
+  if (loaded.isErr()) return loaded.error.message;
   const previous = new Set([
     ...Object.keys(loaded.value.skills),
     ...(await codexInHouseNamesFromLock(home, root)),
@@ -759,7 +781,7 @@ async function main(): Promise<void> {
   }
   const declaration = parseDeclaration(text.value);
   if (declaration.isErr()) {
-    fail(`FATAL: ${declaration.error}`);
+    fail(`FATAL: ${declaration.error.message}`);
     process.exitCode = 1;
     return;
   }
@@ -768,7 +790,7 @@ async function main(): Promise<void> {
     resolve(dotfiles, "agents/skills"),
   );
   if (layoutRefusals.length > 0) {
-    for (const refusal of layoutRefusals) fail(`FATAL: ${refusal}`);
+    for (const refusal of layoutRefusals) fail(`FATAL: ${refusal.message}`);
     process.exitCode = 1;
     return;
   }
@@ -888,7 +910,7 @@ async function main(): Promise<void> {
     };
     const loaded = await loadInHouseState(home);
     if (loaded.isErr()) {
-      fail(`FATAL: ${loaded.error}`);
+      fail(`FATAL: ${loaded.error.message}`);
       process.exitCode = 1;
       return;
     }
@@ -927,7 +949,7 @@ async function main(): Promise<void> {
         target,
       );
       if (built.isErr()) {
-        fail(`FATAL: ${built.error}`);
+        fail(`FATAL: ${built.error.message}`);
         process.exitCode = 1;
         return;
       }
@@ -1114,7 +1136,7 @@ async function main(): Promise<void> {
       );
       if (cleanup.isErr()) {
         fail(
-          `FATAL: could not remove new unrequested skills: ${cleanup.error}`,
+          `FATAL: could not remove new unrequested skills: ${cleanup.error.message}`,
         );
         process.exitCode = 1;
         return;

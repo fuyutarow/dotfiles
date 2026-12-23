@@ -9,6 +9,7 @@ import { registry } from "@dotfiles/disk-reclaim/src/targets/index.ts";
 import {
   controllerCalls,
   diskReclaimArgv,
+  FreeSpaceUnreadable,
   reclaimStages,
   runReclaimStages,
   type ReclaimStage,
@@ -212,7 +213,8 @@ describe("WSL capacity recovery names only commands that exist", () => {
       free: 10 * GiB,
       denyBytes: 60 * GiB,
       run: () => Promise.resolve({ code: 0, timedOut: false, output: "" }),
-      measure: () => Result.err(new Error("statfs failed")),
+      measure: () =>
+        Result.err(new FreeSpaceUnreadable({ message: "statfs failed" })),
       log: () => {},
       warn: () => {},
     });

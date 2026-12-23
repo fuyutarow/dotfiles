@@ -1,6 +1,6 @@
 import { lstat, readFile, readlink, readdir, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
 const SkillName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/u);
@@ -27,37 +27,67 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The skills declaration cannot be read, parsed or validated. */
+export class DeclarationRefused extends TaggedError("DeclarationRefused")<{
+  message: string;
+}> {}
+
+/** The skills lock cannot be read, parsed or validated. */
+export class SkillLockRefused extends TaggedError("SkillLockRefused")<{
+  message: string;
+}> {}
+
+/** An in-house skill carries a vendor UI scaffold (a nested agents/ entry). */
+export class SkillLayoutRefused extends TaggedError("SkillLayoutRefused")<{
+  message: string;
+}> {}
+
 export function parseDeclaration(
   text: string,
-): Result<ThirdPartySkill, string> {
+): Result<ThirdPartySkill, DeclarationRefused> {
   const toml = Result.try({
     try: () => ((source: string) => Bun.TOML.parse(source))(text),
     catch: (e: unknown) => e,
   });
-  if (toml.isErr()) return Result.err(`invalid TOML: ${errorText(toml.error)}`);
+  if (toml.isErr())
+    return Result.err(
+      new DeclarationRefused({
+        message: `invalid TOML: ${errorText(toml.error)}`,
+      }),
+    );
 
   const parsed = DeclarationSchema.safeParse(toml.value);
   if (!parsed.success)
     return Result.err(
-      `invalid declaration: ${parsed.error.issues.map((issue) => issue.message).join("; ")}`,
+      new DeclarationRefused({
+        message: `invalid declaration: ${parsed.error.issues.map((issue) => issue.message).join("; ")}`,
+      }),
     );
 
   const names = parsed.data.skills.map((entry) => entry.skill);
   if (new Set(names).size !== names.length)
-    return Result.err("invalid declaration: skill names must be unique");
+    return Result.err(
+      new DeclarationRefused({
+        message: "invalid declaration: skill names must be unique",
+      }),
+    );
 
   return Result.ok(parsed.data);
 }
 
 export async function readDeclaration(
   root: string,
-): Promise<Result<ThirdPartySkill, string>> {
+): Promise<Result<ThirdPartySkill, DeclarationRefused>> {
   const file = await Result.tryPromise({
     try: () => readFile(resolve(root, DECLARATION_PATH), "utf8"),
     catch: errorText,
   });
   return file.isErr()
-    ? Result.err(`${DECLARATION_PATH}: ${errorText(file.error)}`)
+    ? Result.err(
+        new DeclarationRefused({
+          message: `${DECLARATION_PATH}: ${errorText(file.error)}`,
+        }),
+      )
     : parseDeclaration(file.value);
 }
 
@@ -71,11 +101,15 @@ export function formatDeclaration(declaration: ThirdPartySkill): string {
   return `cli_version = ${JSON.stringify(declaration.cli_version)}\n${rows}\n`;
 }
 
-export function parseSkillLock(text: string): Result<SkillLock, string> {
+export function parseSkillLock(
+  text: string,
+): Result<SkillLock, SkillLockRefused> {
   const parsed = jsonOf(SkillLockSchema).safeParse(text);
   if (!parsed.success)
     return Result.err(
-      `invalid skills lock: ${parsed.error.issues.map((issue) => issue.message).join("; ")}`,
+      new SkillLockRefused({
+        message: `invalid skills lock: ${parsed.error.issues.map((issue) => issue.message).join("; ")}`,
+      }),
     );
   return Result.ok(parsed.data);
 }
@@ -111,16 +145,18 @@ export async function isInstallResidue(directory: string): Promise<boolean> {
 /** In-house skills have no vendor-specific agents/ scaffold, including links or empty entries. */
 export async function skillLayoutRefusal(
   skill: string,
-): Promise<string | undefined> {
+): Promise<SkillLayoutRefused | undefined> {
   const path = resolve(skill, "agents");
   return (await pathExists(path))
-    ? `${path}: nested agents/ entries are forbidden in in-house skills; remove the vendor UI scaffold`
+    ? new SkillLayoutRefused({
+        message: `${path}: nested agents/ entries are forbidden in in-house skills; remove the vendor UI scaffold`,
+      })
     : undefined;
 }
 
 export async function inHouseLayoutRefusals(
   skillsDir: string,
-): Promise<string[]> {
+): Promise<SkillLayoutRefused[]> {
   const listing = await Result.tryPromise({
     try: () => readdir(skillsDir, { withFileTypes: true }),
     catch: (e: unknown) => e,
@@ -329,7 +365,7 @@ export function toolLockPath(home: string): string {
 
 export async function readToolLock(
   home: string,
-): Promise<Result<SkillLock, string>> {
+): Promise<Result<SkillLock, SkillLockRefused>> {
   const path = toolLockPath(home);
   // Keep the raw error: mapping it to text first erased `code`, so a fresh machine's missing
   // lock was reported as unreadable instead of empty.
@@ -341,5 +377,9 @@ export async function readToolLock(
   const code = z.object({ code: z.string() }).safeParse(contents.error);
   return code.success && code.data.code === "ENOENT"
     ? Result.ok({ skills: {} })
-    : Result.err(`${path}: ${errorText(contents.error)}`);
+    : Result.err(
+        new SkillLockRefused({
+          message: `${path}: ${errorText(contents.error)}`,
+        }),
+      );
 }

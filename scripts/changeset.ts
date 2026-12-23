@@ -1,5 +1,9 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import { access as accessPath } from "node:fs/promises";
 
 import { mkdir, stat, writeFile } from "node:fs/promises";
@@ -30,7 +34,19 @@ export const ChangesetSchema = z.strictObject({
 
 export type Changeset = z.infer<typeof ChangesetSchema>;
 
-export function parseChangeset(text: string): Result<Changeset, Error> {
+/** A changeset file does not follow the canonical form; the message says which line. */
+export class ChangesetMalformed extends TaggedError("ChangesetMalformed")<{
+  message: string;
+}> {}
+
+/** A changeset could not be written: its tool, bump, entry or target is refused. */
+export class ChangesetNotWritten extends TaggedError("ChangesetNotWritten")<{
+  message: string;
+}> {}
+
+export function parseChangeset(
+  text: string,
+): Result<Changeset, ChangesetMalformed> {
   const lines = text.replaceAll("\r\n", "\n").split("\n");
   if (lines.at(-1) === "") lines.pop();
 
@@ -39,13 +55,23 @@ export function parseChangeset(text: string): Result<Changeset, Error> {
 
   const bumpLine = lines.shift();
   if (bumpLine === undefined || !bumpLine.startsWith("bump: "))
-    return Result.err(new Error("expected bump: patch|minor|major"));
+    return Result.err(
+      new ChangesetMalformed({ message: "expected bump: patch|minor|major" }),
+    );
   const bump = BumpSchema.safeParse(bumpLine.slice("bump: ".length));
   if (!bump.success)
-    return Result.err(new Error("bump must be patch, minor, or major"));
+    return Result.err(
+      new ChangesetMalformed({
+        message: "bump must be patch, minor, or major",
+      }),
+    );
 
   if (hasOpeningDelimiter && lines.shift() !== "---")
-    return Result.err(new Error("expected closing --- delimiter after bump"));
+    return Result.err(
+      new ChangesetMalformed({
+        message: "expected closing --- delimiter after bump",
+      }),
+    );
   if (lines[0] === "") lines.shift();
 
   const checked = ChangesetSchema.safeParse({
@@ -54,7 +80,11 @@ export function parseChangeset(text: string): Result<Changeset, Error> {
   });
   if (!checked.success) {
     const issue = checked.error.issues[0];
-    return Result.err(new Error(issue?.message ?? "invalid changeset"));
+    return Result.err(
+      new ChangesetMalformed({
+        message: issue?.message ?? "invalid changeset",
+      }),
+    );
   }
   return Result.ok(checked.data);
 }
@@ -95,26 +125,40 @@ export async function writeChangeset(
   tool: string,
   bump: string,
   entry: string,
-): Promise<Result<string, Error>> {
+): Promise<Result<string, ChangesetNotWritten>> {
   if (!/^[a-z0-9][a-z0-9-]*$/u.test(tool))
-    return Result.err(new Error(`invalid tool name: ${tool}`));
+    return Result.err(
+      new ChangesetNotWritten({ message: `invalid tool name: ${tool}` }),
+    );
   const checked = ChangesetSchema.safeParse({ bump, entry });
   if (!checked.success) {
     const issue = checked.error.issues[0];
-    return Result.err(new Error(issue?.message ?? "invalid changeset"));
+    return Result.err(
+      new ChangesetNotWritten({
+        message: issue?.message ?? "invalid changeset",
+      }),
+    );
   }
 
   const toolsRoot = join(root, "tools");
   const toolPath = join(toolsRoot, tool);
   if (!(await pathExists(toolPath)))
-    return Result.err(new Error(`unknown tool directory: tools/${tool}`));
+    return Result.err(
+      new ChangesetNotWritten({
+        message: `unknown tool directory: tools/${tool}`,
+      }),
+    );
   const toolInfo = await Result.tryPromise({
     try: async () => stat(toolPath),
-    catch: (error) => new Error(errorMessage(error)),
+    catch: (error) => new ChangesetNotWritten({ message: errorMessage(error) }),
   });
   if (toolInfo.isErr()) return Result.err(toolInfo.error);
   if (!toolInfo.value.isDirectory())
-    return Result.err(new Error(`unknown tool directory: tools/${tool}`));
+    return Result.err(
+      new ChangesetNotWritten({
+        message: `unknown tool directory: tools/${tool}`,
+      }),
+    );
 
   const changesDir = join(toolPath, ".changes");
   const written = await Result.tryPromise({
@@ -125,7 +169,7 @@ export async function writeChangeset(
       await writeFile(path, formatChangeset(checked.data), { flag: "wx" });
       return `tools/${tool}/.changes/${slug}.md`;
     },
-    catch: (error) => new Error(errorMessage(error)),
+    catch: (error) => new ChangesetNotWritten({ message: errorMessage(error) }),
   });
   if (written.isErr()) return Result.err(written.error);
   return Result.ok(written.value);
@@ -153,7 +197,7 @@ if (import.meta.main) {
     );
 }
 
-function writeResult(result: Result<string, Error>): void {
+function writeResult(result: Result<string, ChangesetNotWritten>): void {
   if (result.isErr()) {
     process.stderr.write(`FATAL: ${result.error.message}\n`);
     process.exitCode = 2;

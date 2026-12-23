@@ -218,7 +218,7 @@ async function main(): Promise<void> {
     parsed.flags.dotfiles ?? process.env["DOTFILES"] ?? REPO_ROOT;
   const declaration = await readDeclaration(dotfiles);
   if (declaration.isErr()) {
-    fail(`cannot migrate skills: ${declaration.error}`);
+    fail(`cannot migrate skills: ${declaration.error.message}`);
     process.exitCode = 1;
     return;
   }

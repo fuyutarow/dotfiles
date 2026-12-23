@@ -33,7 +33,9 @@ const violations: string[] = [];
 
 const declaration = await readDeclaration(root);
 if (declaration.isErr()) {
-  violations.push(`agents/skills.thirdparty.toml: ${declaration.error}`);
+  violations.push(
+    `agents/skills.thirdparty.toml: ${declaration.error.message}`,
+  );
 } else {
   violations.push(
     ...thirdPartySkillFiles(

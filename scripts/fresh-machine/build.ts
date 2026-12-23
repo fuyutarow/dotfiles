@@ -10,7 +10,14 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+
+/** A command the build needs to read its input (tracked files, a Windows path) exited nonzero. */
+export class ContextInputUnreadable extends TaggedError(
+  "ContextInputUnreadable",
+)<{
+  message: string;
+}> {}
 
 const say = (line: string): void => {
   process.stdout.write(`test:fresh: ${line}\n`);
@@ -31,7 +38,11 @@ async function capture(argv: string[], cwd: string) {
   ]);
   return code === 0
     ? Result.ok(out)
-    : Result.err(`${argv.join(" ")} exited ${code}: ${err.trim()}`);
+    : Result.err(
+        new ContextInputUnreadable({
+          message: `${argv.join(" ")} exited ${code}: ${err.trim()}`,
+        }),
+      );
 }
 
 async function main(): Promise<number> {
@@ -48,7 +59,7 @@ async function main(): Promise<number> {
     REPO_ROOT,
   );
   if (tracked.isErr()) {
-    say(tracked.error);
+    say(tracked.error.message);
     return 2;
   }
   const context = await mkdtemp(join(tmpdir(), "dotfiles-fresh-"));
@@ -75,7 +86,7 @@ async function main(): Promise<number> {
   if (runner === "wslc.exe") {
     const windows = await capture(["wslpath", "-w", context], REPO_ROOT);
     if (windows.isErr()) {
-      say(windows.error);
+      say(windows.error.message);
       return 2;
     }
     where = windows.value.trim();

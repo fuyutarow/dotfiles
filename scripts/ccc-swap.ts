@@ -84,7 +84,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { Database } from "bun:sqlite";
 import { cli, command } from "cleye";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { match } from "ts-pattern";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
@@ -463,11 +463,26 @@ export function readEmbeddingModel(yamlText: string): string | null {
   return null;
 }
 
+/** The global settings have no `embedding: / model:` block this tool can rewrite. */
+export class EmbeddingModelNotReplaced extends TaggedError(
+  "EmbeddingModelNotReplaced",
+)<{ message: string }> {}
+
+/** A DB artifact copied across filesystems does not have the source's byte total. */
+export class DbArtifactCopyMismatch extends TaggedError(
+  "DbArtifactCopyMismatch",
+)<{ message: string }> {}
+
+/** A project's DB directory, or the path mapping that locates it, cannot be resolved. */
+export class DbDirRefused extends TaggedError("DbDirRefused")<{
+  message: string;
+}> {}
+
 /** Same targeted scan as {@link readEmbeddingModel}, replacing the value instead of reading it. */
 export function replaceEmbeddingModel(
   yamlText: string,
   newModel: string,
-): Result<string, string> {
+): Result<string, EmbeddingModelNotReplaced> {
   let inEmbeddingBlock = false;
   let replaced = false;
   const out = yamlText.split("\n").map((line) => {
@@ -487,7 +502,10 @@ export function replaceEmbeddingModel(
   });
   if (!replaced) {
     return Result.err(
-      "no 'embedding: / model:' block found in global_settings.yml — refusing to guess its shape",
+      new EmbeddingModelNotReplaced({
+        message:
+          "no 'embedding: / model:' block found in global_settings.yml — refusing to guess its shape",
+      }),
     );
   }
   return Result.ok(out.join("\n"));
@@ -829,7 +847,9 @@ export async function moveDbArtifact(
       const dstBytes = await pathSizeBytes(dst);
       if (dstBytes !== srcBytes) {
         return Result.err(
-          `byte mismatch after cross-device copy: src=${srcBytes} dst=${dstBytes}`,
+          new DbArtifactCopyMismatch({
+            message: `byte mismatch after cross-device copy: src=${srcBytes} dst=${dstBytes}`,
+          }),
         );
       }
       await removeDir(src);
@@ -845,7 +865,7 @@ export async function moveDbArtifact(
     };
   }
   if (copyResult.value.isErr())
-    return { ok: false, error: copyResult.value.error };
+    return { ok: false, error: copyResult.value.error.message };
   return { ok: true };
 }
 
@@ -887,7 +907,7 @@ interface Ctx {
   // (which fully replaces the subprocess's env — see ccc-swap.test.ts's `runScript`) is the same
   // code path as production, never a separate branch that could drift.
   env: Record<string, string | undefined>;
-  dbDirError: Error | undefined;
+  dbDirError: DbDirRefused | undefined;
 }
 
 async function dbDirForCommand(
@@ -897,7 +917,7 @@ async function dbDirForCommand(
   return (await resolveDbDir(project, ctx.env)).match({
     ok: (directory) => directory,
     err: (error) => {
-      ctx.dbDirError = error;
+      ctx.dbDirError = new DbDirRefused({ message: error.message });
       return null;
     },
   });
@@ -1000,7 +1020,7 @@ async function cmdBuild(
   const shadowYamlResult = replaceEmbeddingModel(liveYaml, flags.model);
   if (shadowYamlResult.isErr()) {
     const error = shadowYamlResult.error;
-    process.stderr.write(`FATAL: ${error}\n`);
+    process.stderr.write(`FATAL: ${error.message}\n`);
     return 2;
   }
   const shadowYaml = shadowYamlResult.value;
@@ -1352,12 +1372,12 @@ async function cmdCutover(ctx: Ctx, flags: { yes: boolean }): Promise<number> {
   );
   const updatedYaml = replaceEmbeddingModel(liveYaml, newModel);
   if (updatedYaml.isErr()) {
-    process.stderr.write(`FATAL: ${updatedYaml.error}\n`);
+    process.stderr.write(`FATAL: ${updatedYaml.error.message}\n`);
     return 2;
   }
   await writeFile(liveGlobalSettingsPath, updatedYaml.value, "utf8");
   process.stdout.write(
-    `CUTOVER: ${liveGlobalSettingsPath} embedding.model -> ${newModel} (was ${previousModel ?? "unknown"})\n`,
+    `CUTOVER:${liveGlobalSettingsPath} embedding.model -> ${newModel} (was ${previousModel ?? "unknown"})\n`,
   );
 
   const liveEnv = { ...baseEnv(), COCOINDEX_CODE_DIR: ctx.liveSettingsDir };
@@ -1545,7 +1565,7 @@ async function cmdRollback(
     const liveYaml = await readFile(liveGlobalSettingsPath, "utf8");
     const updatedYaml = replaceEmbeddingModel(liveYaml, previousModel);
     if (updatedYaml.isErr()) {
-      process.stderr.write(`FATAL: ${updatedYaml.error}\n`);
+      process.stderr.write(`FATAL: ${updatedYaml.error.message}\n`);
       return 2;
     }
     await writeFile(liveGlobalSettingsPath, updatedYaml.value, "utf8");
@@ -1655,7 +1675,7 @@ async function cmdGc(
 async function cmdRelocate(ctx: Ctx, flags: { yes: boolean }): Promise<number> {
   const mappingResult = await parseMapping(ctx.env[MAPPING_ENV]);
   if (mappingResult.isErr()) {
-    ctx.dbDirError = mappingResult.error;
+    ctx.dbDirError = new DbDirRefused({ message: mappingResult.error.message });
     return 2;
   }
   const mappings = mappingResult.value;
@@ -1832,7 +1852,7 @@ type SwapFlags = {
 async function runVerb(
   verb: Verb,
   flags: SwapFlags,
-): Promise<Result<number, Error>> {
+): Promise<Result<number, DbDirRefused>> {
   const keep = flags.keep;
   if (keep === null || !Number.isFinite(keep) || keep < 0) {
     process.stderr.write("FATAL: --keep must be a non-negative number\n");
@@ -1961,7 +1981,8 @@ async function main(): Promise<number> {
 }
 
 if (import.meta.main) {
-  const exitCode = await Promise.try(main).then(
+  // No process.exit: it would cut off output still in a pipe's buffer (>64 KiB, measured on Bun 1.5.0).
+  process.exitCode = await Promise.try(main).then(
     (code) => code,
     (error: unknown) => {
       process.stderr.write(
@@ -1970,5 +1991,4 @@ if (import.meta.main) {
       return 2;
     },
   );
-  process.exit(exitCode);
 }

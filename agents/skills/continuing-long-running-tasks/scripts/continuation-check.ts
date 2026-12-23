@@ -7,7 +7,7 @@
 import { stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { cli } from "cleye";
-import { Result } from "better-result";
+import { Result, TaggedError } from "better-result";
 import {
   bindContinuationSlot,
   continuationProjectRoot,
@@ -15,9 +15,13 @@ import {
   inspectContinuationRecord,
 } from "#scripts/continuation-record.ts";
 
-class UsageError extends Error {}
+/** The check gave no verdict on the record: bad arguments, or the check itself failed. */
+class CheckNotRun extends TaggedError("CheckNotRun")<{ message: string }> {}
 
-type CheckResult<T> = Result<T, UsageError>;
+type CheckResult<T> = Result<T, CheckNotRun>;
+
+const notRun = (message: string): CheckResult<never> =>
+  Result.err(new CheckNotRun({ message }));
 
 function inside(root: string, candidate: string): boolean {
   const pathFromRoot = relative(root, candidate);
@@ -63,22 +67,18 @@ async function main(): Promise<CheckResult<number>> {
     Bun.argv.slice(2),
   );
   if (parsed._.length > 0) {
-    return Result.err(
-      new UsageError(`unexpected positional argument: ${parsed._[0]}`),
-    );
+    return notRun(`unexpected positional argument: ${parsed._[0]}`);
   }
   const path = parsed.flags.path;
   if (path === undefined) {
-    return Result.err(
-      new UsageError("required option: --path <TASK-CONTINUATION.md>"),
-    );
+    return notRun("required option: --path <TASK-CONTINUATION.md>");
   }
   if (path === "") {
-    return Result.err(new UsageError("--path requires a non-empty value"));
+    return notRun("--path requires a non-empty value");
   }
   const bindSlot = parsed.flags.bindSlot;
   if (bindSlot === "") {
-    return Result.err(new UsageError("--path requires a non-empty value"));
+    return notRun("--path requires a non-empty value");
   }
 
   const absolutePath = resolve(path);
@@ -140,16 +140,20 @@ const mainResult = (
   await Result.tryPromise({
     try: main,
     catch: (error: unknown) =>
-      new UsageError(error instanceof Error ? error.message : String(error)),
+      new CheckNotRun({
+        message: error instanceof Error ? error.message : String(error),
+      }),
   })
 ).andThen((result) => result);
 mainResult.match({
-  ok: (code) => process.exit(code),
+  ok: (code) => {
+    process.exitCode = code;
+  },
   err: (error) => {
     process.stderr.write(
       `FATAL: ${error.message}\n` +
         "usage: bun continuation-check.ts --path <TASK-CONTINUATION.md> [--bind-slot <ACTIVE>]\n",
     );
-    process.exit(2);
+    process.exitCode = 2;
   },
 });

@@ -4,12 +4,31 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { cli } from "cleye";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/hooks/zod.ts";
 import { JJ_READ_ARGS } from "@dotfiles/shared/src/jj-read.ts";
 import { readonlyCommand } from "@dotfiles/shared/src/readonly-command.ts";
 
 const TYPESCRIPT = /\.(?:[cm]?ts|tsx)$/u;
+
+/** A command the gate needs could not be started, timed out, or threw. */
+export class CommandNotRun extends TaggedError("CommandNotRun")<{
+  message: string;
+}> {}
+
+/** A read command (git or jj) ran and exited nonzero. */
+export class ReadFailed extends TaggedError("ReadFailed")<{
+  message: string;
+}> {}
+
+/** The gate cannot select or check its files; it refuses to run and exits 2. */
+export class ChangedGateRefused extends TaggedError("ChangedGateRefused")<{
+  message: string;
+}> {}
 
 type Output = { stdout: string; stderr: string; exit: number };
 
@@ -17,9 +36,11 @@ async function command(
   cmd: string[],
   cwd: string,
   env = process.env,
-): Promise<Result<Output, unknown>> {
+): Promise<Result<Output, CommandNotRun>> {
   if (Bun.which(cmd[0] ?? "") === null)
-    return Result.err(`command unavailable: ${cmd[0]}`);
+    return Result.err(
+      new CommandNotRun({ message: `command unavailable: ${cmd[0]}` }),
+    );
   const signal = AbortSignal.timeout(180_000);
   const result = await Result.tryPromise({
     try: async () => {
@@ -37,9 +58,12 @@ async function command(
       ]);
       return { stdout, stderr, exit };
     },
-    catch: (e: unknown) => e,
+    catch: (cause) => new CommandNotRun({ message: errorMessage(cause) }),
   });
-  if (signal.aborted) return Result.err(`timed out: ${cmd.join(" ")}`);
+  if (signal.aborted)
+    return Result.err(
+      new CommandNotRun({ message: `timed out: ${cmd.join(" ")}` }),
+    );
   return result;
 }
 
@@ -47,12 +71,14 @@ async function commandOutput(
   cmd: string[],
   root: string,
   env = process.env,
-): Promise<Result<string, unknown>> {
+): Promise<Result<string, CommandNotRun | ReadFailed>> {
   const result = await command(cmd, root, env);
   if (!result.isOk()) return Result.err(result.error);
   if (result.value.exit !== 0)
     return Result.err(
-      `read failed (${result.value.exit}): ${result.value.stderr}`,
+      new ReadFailed({
+        message: `read failed (${result.value.exit}): ${result.value.stderr}`,
+      }),
     );
   return Result.ok(result.value.stdout);
 }
@@ -63,7 +89,7 @@ async function liveChanges(
   fork: string,
   snapshot: string,
   temporary: string,
-): Promise<Result<string[], unknown>> {
+): Promise<Result<string[], CommandNotRun | ReadFailed>> {
   // The private index supplies tracked paths from @. Git compares live contents
   // and applies nested/global ignore rules and info/exclude for new files.
   const env = {
@@ -139,7 +165,7 @@ async function liveChanges(
 /** Compare the fork point with live files without updating the shared store. */
 export async function changedFiles(
   root: string,
-): Promise<Result<string[], unknown>> {
+): Promise<Result<string[], CommandNotRun | ReadFailed | ChangedGateRefused>> {
   const read = (args: string[]) => {
     const invocation = readonlyCommand(["jj", ...JJ_READ_ARGS, ...args], root);
     return commandOutput(invocation.cmd, root, invocation.env);
@@ -161,10 +187,14 @@ export async function changedFiles(
   if (!snapshot.isOk()) return Result.err(snapshot.error);
   // Multiple merge bases have no unique fork point. Never silently select one.
   if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(fork.value.trim()))
-    return Result.err("expected exactly one fork point between trunk() and @");
+    return Result.err(
+      new ChangedGateRefused({
+        message: "expected exactly one fork point between trunk() and @",
+      }),
+    );
   const temporary = await Result.tryPromise({
     try: () => mkdtemp(join(tmpdir(), "gate-changed-index-")),
-    catch: (e: unknown) => e,
+    catch: (cause) => new ChangedGateRefused({ message: errorMessage(cause) }),
   });
   if (!temporary.isOk()) return Result.err(temporary.error);
   const result = await Result.tryPromise({
@@ -176,17 +206,19 @@ export async function changedFiles(
         snapshot.value.trim(),
         temporary.value,
       ),
-    catch: (e: unknown) => e,
+    catch: (cause) => new ChangedGateRefused({ message: errorMessage(cause) }),
   });
   const cleanup = await Result.tryPromise({
     try: () => rm(temporary.value, { recursive: true, force: true }),
-    catch: (e: unknown) => e,
+    catch: (cause) => new ChangedGateRefused({ message: errorMessage(cause) }),
   });
   if (!cleanup.isOk()) return Result.err(cleanup.error);
   return result.isOk() ? result.value : Result.err(result.error);
 }
 
-async function existingFile(path: string): Promise<Result<boolean, unknown>> {
+async function existingFile(
+  path: string,
+): Promise<Result<boolean, ChangedGateRefused>> {
   const entry = await Result.tryPromise({
     try: () => stat(path),
     catch: (e: unknown) => e,
@@ -195,17 +227,25 @@ async function existingFile(path: string): Promise<Result<boolean, unknown>> {
   const missing = z
     .object({ code: z.literal("ENOENT") })
     .safeParse(entry.error);
-  return missing.success ? Result.ok(false) : Result.err(entry.error);
+  return missing.success
+    ? Result.ok(false)
+    : Result.err(
+        new ChangedGateRefused({ message: errorMessage(entry.error) }),
+      );
 }
 
 async function existingFiles(
   root: string,
   paths: readonly string[],
-): Promise<Result<string[], unknown>> {
+): Promise<Result<string[], ChangedGateRefused>> {
   const files: string[] = [];
   for (const path of new Set(paths)) {
     if (isAbsolute(path) || path.split("/").includes(".."))
-      return Result.err(`invalid repo-relative path: ${path}`);
+      return Result.err(
+        new ChangedGateRefused({
+          message: `invalid repo-relative path: ${path}`,
+        }),
+      );
     const entry = await existingFile(join(root, path));
     if (!entry.isOk()) return Result.err(entry.error);
     if (entry.value) files.push(path);
@@ -259,13 +299,13 @@ export async function gateChanged(
     const start = performance.now();
     const attempted = await Result.tryPromise({
       try: check.run,
-      catch: (e: unknown) => e,
+      catch: (cause) => new CommandNotRun({ message: errorMessage(cause) }),
     });
     const result = attempted.isOk()
       ? attempted.value
       : Result.err(attempted.error);
     if (!result.isOk()) {
-      process.stderr.write(`${check.name}: ${errorMessage(result.error)}\n`);
+      process.stderr.write(`${check.name}: ${result.error.message}\n`);
       failed = true;
       continue;
     }
@@ -284,8 +324,8 @@ export async function gateChanged(
   return failed ? 1 : 0;
 }
 
-function fatal(error: unknown): number {
-  process.stderr.write(`FATAL: ${errorMessage(error)}\n`);
+function fatal(error: CommandNotRun | ReadFailed | ChangedGateRefused): number {
+  process.stderr.write(`FATAL: ${error.message}\n`);
   return 2;
 }
 
@@ -295,7 +335,12 @@ async function main(): Promise<number> {
     parameters: [],
     strictFlags: true,
   });
-  if (argv._.length > 0) return fatal(`unexpected argument: ${argv._[0]}`);
+  if (argv._.length > 0)
+    return fatal(
+      new ChangedGateRefused({
+        message: `unexpected argument: ${argv._[0]}`,
+      }),
+    );
   return gateChanged();
 }
 

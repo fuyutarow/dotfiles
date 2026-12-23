@@ -9,7 +9,7 @@ import { constants } from "node:fs";
 import { lstat, open, rename, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { cli } from "cleye";
-import { Result } from "better-result";
+import { Result, TaggedError } from "better-result";
 import {
   continuationProjectRoot,
   continuationWorkspaceRootFromSlot,
@@ -27,27 +27,28 @@ type Snapshot = Readonly<{
   writer: string;
 }>;
 
-class TransactionError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly exitCode = 1,
-  ) {
-    super(message);
-  }
-}
+/** The checkpoint was not taken; `code` is the TCR finding and `exitCode` the process status. */
+class CheckpointRefused extends TaggedError("CheckpointRefused")<{
+  code: string;
+  exitCode: number;
+  message: string;
+}> {}
 
-type TransactionResult<T> = Result<T, TransactionError>;
+type TransactionResult<T> = Result<T, CheckpointRefused>;
 
 const failure = (
   code: string,
   message: string,
   exitCode = 1,
 ): TransactionResult<never> =>
-  Result.err(new TransactionError(code, message, exitCode));
+  Result.err(new CheckpointRefused({ code, message, exitCode }));
 
-const unexpectedFailure = (): TransactionError =>
-  new TransactionError("TCR51", "checkpoint transaction failed", 2);
+const unexpectedFailure = (): CheckpointRefused =>
+  new CheckpointRefused({
+    code: "TCR51",
+    message: "checkpoint transaction failed",
+    exitCode: 2,
+  });
 
 const captureAsync = async <T>(
   operation: () => Promise<T> | T,
@@ -118,7 +119,12 @@ async function readRegularText(
         ? { safe: true, text: await handle.readFile("utf8") }
         : { safe: false };
     },
-    catch: () => new TransactionError(code, "file could not be read safely"),
+    catch: () =>
+      new CheckpointRefused({
+        code,
+        message: "file could not be read safely",
+        exitCode: 1,
+      }),
   });
   if (read.isErr()) return Result.err(read.error);
   return read.value.safe
@@ -377,7 +383,7 @@ async function applyCheckpoint(
   });
   if (outcome.isErr()) {
     return Result.err(
-      outcome.error instanceof TransactionError
+      outcome.error instanceof CheckpointRefused
         ? outcome.error
         : unexpectedFailure(),
     );
@@ -649,14 +655,18 @@ async function dispatchCheckpoint(args: {
 
 const mainResult: TransactionResult<void> = await main().catch(
   (error: unknown) =>
-    Result.err(error instanceof TransactionError ? error : unexpectedFailure()),
+    Result.err(
+      error instanceof CheckpointRefused ? error : unexpectedFailure(),
+    ),
 );
 mainResult.match({
-  ok: () => process.exit(0),
+  ok: () => {
+    process.exitCode = 0;
+  },
   err: (error) => {
     process.stderr.write(
       `${JSON.stringify({ code: error.code, message: error.message, status: "error" })}\n`,
     );
-    process.exit(error.exitCode);
+    process.exitCode = error.exitCode;
   },
 });

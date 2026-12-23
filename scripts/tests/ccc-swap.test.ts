@@ -321,7 +321,7 @@ describe("readEmbeddingModel / replaceEmbeddingModel", () => {
     );
     expect(result.isErr()).toBe(true);
     if (result.isErr())
-      expect(result.error).toContain("refusing to guess its shape");
+      expect(result.error.message).toContain("refusing to guess its shape");
   });
 });
 

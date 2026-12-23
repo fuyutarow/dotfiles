@@ -203,6 +203,19 @@ async function firstFailedConfig(
   return undefined;
 }
 
+// The compiler's output goes to stderr as it is; other refusals are a FAIL line of the report.
+function assetsFailure(
+  error: Extract<
+    Awaited<ReturnType<typeof deployWindowsAssets>>,
+    { status: "error" }
+  >["error"],
+): { code: number; lines: string[] } {
+  if (error._tag !== "ConptyBridgeUncompiled")
+    return { code: 2, lines: [`FAIL native assets ${error.message}`] };
+  process.stderr.write(`${error.message}\n`);
+  return { code: 2, lines: [] };
+}
+
 async function converge(
   dotfiles: string,
   checkOnly: boolean,
@@ -274,11 +287,7 @@ async function converge(
       home,
       distro,
     );
-    if (assets.isErr())
-      return {
-        code: 2,
-        lines: [`FAIL native assets ${errorMessage(assets.error)}`],
-      };
+    if (assets.isErr()) return assetsFailure(assets.error);
     const configFailure = await firstFailedConfig(config, [
       runtime.home,
       desktop.home,
@@ -358,7 +367,8 @@ if (import.meta.main) {
   });
   if (result.isErr()) {
     process.stderr.write(`codex-runtime: ${errorMessage(result.error)}\n`);
-    process.exit(2);
+    process.exitCode = 2;
+  } else {
+    process.exitCode = result.value;
   }
-  process.exit(result.value);
 }

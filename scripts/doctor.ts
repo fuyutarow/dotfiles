@@ -2119,7 +2119,7 @@ export async function checkCodexRuntime(ctx: Ctx): Promise<Finding> {
   if (provider.isErr())
     return fail(
       "codex-runtime",
-      `invalid runtime declaration: ${provider.error}`,
+      `invalid runtime declaration: Error: ${provider.error.message}`,
       "repair agents/codex/runtime.toml",
     );
   if (provider.value !== "standalone")

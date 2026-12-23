@@ -1,10 +1,25 @@
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { lstat, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { obj } from "@dotfiles/hooks/narrow.ts";
 import { jsonText } from "@dotfiles/hooks/zod.ts";
 import { windowsPath } from "#root/runtime.ts";
+
+/** The native Windows Codex assets cannot be written from this checkout. */
+class WindowsAssetsNotDeployed extends TaggedError("WindowsAssetsNotDeployed")<{
+  message: string;
+}> {}
+/** csc.exe did not produce the ConPTY bridge; its output is the message. */
+class ConptyBridgeUncompiled extends TaggedError("ConptyBridgeUncompiled")<{
+  message: string;
+}> {}
+const notDeployed = (cause: unknown) =>
+  new WindowsAssetsNotDeployed({ message: errorMessage(cause) });
 
 const MANIFEST = "dotfiles-wsl-assets.json";
 const BEGIN = "<!-- dotfiles-wsl-codex:begin -->";
@@ -107,7 +122,7 @@ async function copyEntry(
 async function conptyBridge(
   dotfiles: string,
   nativeHome: string,
-): Promise<string> {
+): Promise<Result<string, ConptyBridgeUncompiled>> {
   const source = join(dotfiles, "agents/codex", CONPTY_SOURCE);
   const sourceHash = await entryDigest(source);
   const cache = join(nativeHome, "runtime/conpty");
@@ -122,7 +137,7 @@ async function conptyBridge(
     currentHash.value.trim() === sourceHash &&
     (await exists(executable))
   )
-    return entryDigest(executable);
+    return Result.ok(await entryDigest(executable));
   await mkdir(cache, { recursive: true });
   const compiler =
     "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe";
@@ -176,13 +191,14 @@ async function conptyBridge(
     proc.exited,
   ]);
   if (signal.aborted || code !== 0) {
-    process.stderr.write(
-      `codex: ConPTY bridge compile failed${signal.aborted ? " (timed out)" : ""}: ${(stdout + stderr).trim()}\n`,
+    return Result.err(
+      new ConptyBridgeUncompiled({
+        message: `codex: ConPTY bridge compile failed${signal.aborted ? " (timed out)" : ""}: ${(stdout + stderr).trim()}`,
+      }),
     );
-    process.exit(2);
   }
   await writeFile(sourceHashPath, `${sourceHash}\n`, "utf8");
-  return entryDigest(executable);
+  return Result.ok(await entryDigest(executable));
 }
 
 export function nativeGuidance(
@@ -272,21 +288,25 @@ export async function deployWindowsAssets(
   home: string,
   linuxHome: string,
   distro: string,
-): Promise<Result<void, unknown>> {
+): Promise<Result<void, WindowsAssetsNotDeployed | ConptyBridgeUncompiled>> {
   const guidance = await Result.tryPromise({
     try: () => Bun.file(join(dotfiles, "agents/codex/AGENTS.md")).text(),
-    catch: (e: unknown) => e,
+    catch: notDeployed,
   });
   if (guidance.isErr()) return Result.err(guidance.error);
   const sourceHooks = await Result.tryPromise({
     try: () => Bun.file(join(linuxHome, ".codex/hooks.json")).text(),
-    catch: (e: unknown) => e,
+    catch: notDeployed,
   });
   if (sourceHooks.isErr()) return Result.err(sourceHooks.error);
   const decoded = jsonText.safeParse(sourceHooks.value);
   if (!decoded.success)
-    return Result.err("Linux Codex hooks.json is invalid JSON");
-  return Result.tryPromise({
+    return Result.err(
+      new WindowsAssetsNotDeployed({
+        message: "Linux Codex hooks.json is invalid JSON",
+      }),
+    );
+  const deployed = await Result.tryPromise({
     try: async () => {
       const user = userInfo().username;
       const nativeHome = join(home, ".codex");
@@ -317,7 +337,9 @@ export async function deployWindowsAssets(
         `${JSON.stringify(adapted, null, 2)}\n`,
         home,
       );
-      assets["runtime/conpty"] = await conptyBridge(dotfiles, nativeHome);
+      const bridge = await conptyBridge(dotfiles, nativeHome);
+      if (bridge.isErr()) return Result.err(bridge.error);
+      assets["runtime/conpty"] = bridge.value;
       // Mirror only repo-owned skill names. Plugin and user skill names remain alongside them.
       const source = join(dotfiles, "agents/skills");
       const target = join(home, ".agents/skills");
@@ -344,7 +366,9 @@ export async function deployWindowsAssets(
         `${JSON.stringify({ schema: 1, assets }, null, 2)}\n`,
         home,
       );
+      return Result.ok(undefined);
     },
-    catch: (e: unknown) => e,
+    catch: notDeployed,
   });
+  return deployed.andThen((outcome) => outcome);
 }

@@ -23,7 +23,9 @@ async function repoFindings(
   dotfiles: string,
 ): Promise<{ count: number; findings: string[] }> {
   const skillRoot = resolve(dotfiles, "agents/skills");
-  const findings = await inHouseLayoutRefusals(skillRoot);
+  const findings = (await inHouseLayoutRefusals(skillRoot)).map(
+    (refusal) => refusal.message,
+  );
   const directories = (
     await readdir(skillRoot, { withFileTypes: true })
   ).filter((entry) => entry.isDirectory() && !entry.name.startsWith("."));
@@ -55,7 +57,7 @@ async function repoFindings(
 
   const declaration = await readDeclaration(dotfiles);
   if (declaration.isErr()) {
-    findings.push(`DECLARATION: ${declaration.error}`);
+    findings.push(`DECLARATION: ${declaration.error.message}`);
   } else {
     for (const { path, skill } of thirdPartySkillFiles(
       await skillFiles(skillRoot),
@@ -93,7 +95,7 @@ async function copyFinding(
   if (!state.isDirectory()) return `${root}/${name} is not a directory`;
   const installedSkill = resolve(target, "SKILL.md");
   const invalid = await skillLayoutRefusal(target);
-  if (invalid !== undefined) return invalid;
+  if (invalid !== undefined) return invalid.message;
   const contents = await Result.tryPromise({
     try: () => readFile(installedSkill, "utf8"),
     catch: (e: unknown) => e,
@@ -212,6 +214,8 @@ async function main(): Promise<void> {
   }
 }
 
+// Keep process.exit here: an uncaught exception can leave child handles alive, which would keep
+// the process running after the handler returns.
 process.on("uncaughtException", (error) => {
   process.stderr.write(
     `FATAL: ${error instanceof Error ? error.message : String(error)}\n`,
@@ -220,4 +224,3 @@ process.on("uncaughtException", (error) => {
 });
 
 await main();
-process.exit(process.exitCode ?? 0);

@@ -1,4 +1,4 @@
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { homedir } from "node:os";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { join, resolve } from "node:path";
@@ -32,36 +32,38 @@ export function hostKind(
   return wsl ? "wsl" : "linux";
 }
 
+/** The Codex provider of this host cannot be taken from agents/codex/runtime.toml. */
+export class ProviderUndeclared extends TaggedError("ProviderUndeclared")<{
+  path: string;
+  message: string;
+}> {}
+
 export async function declaredProvider(
   dotfiles: string,
   kind = hostKind(),
-): Promise<Result<RuntimeProvider, Error>> {
+): Promise<Result<RuntimeProvider, ProviderUndeclared>> {
   const path = join(dotfiles, "agents/codex/runtime.toml");
+  const undeclared = (message: string) =>
+    Result.err(new ProviderUndeclared({ path, message }));
   if (!(await Bun.file(path).exists()))
-    return Result.err(new Error(`${path}: missing runtime declaration`));
+    return undeclared(`${path}: missing runtime declaration`);
   const source = await Result.tryPromise({
     try: () => Bun.file(path).text(),
     catch: (e: unknown) => e,
   });
   if (source.isErr())
-    return Result.err(
-      new Error(`${path}: invalid TOML: ${String(source.error)}`),
-    );
+    return undeclared(`${path}: invalid TOML: ${String(source.error)}`);
   const decoded = Result.try({
     try: () => Bun.TOML.parse(source.value),
     catch: (e: unknown) => e,
   });
   if (decoded.isErr())
-    return Result.err(
-      new Error(`${path}: invalid TOML: ${String(decoded.error)}`),
-    );
+    return undeclared(`${path}: invalid TOML: ${String(decoded.error)}`);
   const parsed = Declaration.safeParse(decoded.value);
   return parsed.success
     ? Result.ok(parsed.data.providers[kind])
-    : Result.err(
-        new Error(
-          `${path}: invalid runtime declaration: ${parsed.error.message}`,
-        ),
+    : undeclared(
+        `${path}: invalid runtime declaration: ${parsed.error.message}`,
       );
 }
 

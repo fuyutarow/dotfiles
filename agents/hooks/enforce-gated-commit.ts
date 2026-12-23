@@ -16,7 +16,10 @@
 import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
 import { stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { miseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
+import {
+  miseTasks,
+  type MiseTasksUnreadable,
+} from "@dotfiles/shared/src/mise-tasks.ts";
 import { parseShell } from "@dotfiles/shared/src/shell-syntax.ts";
 import { bashCwd, decidePre, readStdinJson } from "#root/lib.ts";
 import { strAt } from "#root/narrow.ts";
@@ -75,7 +78,9 @@ async function isFile(path: string): Promise<boolean> {
   return result.isOk() && result.value.isFile();
 }
 
-async function gatedRoot(start: string): Promise<Result<string | null, Error>> {
+async function gatedRoot(
+  start: string,
+): Promise<Result<string | null, MiseTasksUnreadable>> {
   let current = resolve(start);
   while (true) {
     if (await isFile(join(current, "mise.toml"))) {

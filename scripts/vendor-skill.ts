@@ -159,7 +159,7 @@ async function main(): Promise<void> {
   }
   const declaration = parseDeclaration(declarationText.value);
   if (declaration.isErr()) {
-    fail(`FATAL: ${declaration.error}`);
+    fail(`FATAL: ${declaration.error.message}`);
     process.exitCode = 1;
     return;
   }
@@ -221,7 +221,9 @@ async function main(): Promise<void> {
     namesBefore,
   );
   if (cleanup.isErr()) {
-    fail(`FATAL: could not remove new unrequested skills: ${cleanup.error}`);
+    fail(
+      `FATAL: could not remove new unrequested skills: ${cleanup.error.message}`,
+    );
     process.exitCode = 1;
     return;
   }

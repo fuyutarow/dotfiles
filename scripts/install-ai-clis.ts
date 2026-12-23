@@ -91,7 +91,9 @@ async function main(): Promise<number | Error> {
     join(homedir(), "dotfiles");
   const provider = await declaredProvider(dotfiles, hostKind());
   if (provider.isErr())
-    return new Error(`invalid runtime declaration: ${provider.error}`);
+    return new Error(
+      `invalid runtime declaration: Error: ${provider.error.message}`,
+    );
   const kind = hostKind();
   if (kind === "wsl" && provider.value !== "standalone")
     return new Error(

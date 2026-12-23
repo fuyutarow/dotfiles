@@ -37,7 +37,7 @@
     "scope-check": "scripts/harness/scope-check.ts",
     "gate-diagnostics-check": "scripts/harness/gate-diagnostics-check.ts",
     "diagnostic-card-check": "agents/skills/designing-cli-contracts/scripts/diagnostic-card-check.ts",
-    "lint-level": "agents/skills/wiring-typescript-projects/scripts/lint-level.ts",
+    "lint-level": "agents/skills/configuring-typescript-projects/scripts/lint-level.ts",
     "script-check": "agents/skills/writing-bun-scripts/scripts/script-check.ts",
     "skill-check": "tools/skill-check/src/skill-check.ts",
     "lint-ts-candidate": "agents/skills/wiring-mise-tasks/scripts/lint-ts-candidate.ts",

@@ -45,3 +45,6 @@ TP-N1 to TP-N4 went to their own skills in all four runs. In TP-8 both readers o
 repository's `bunfig.toml`, as its text told them. TP-8 and TP-9 are material rows, so they show only that the text now says
 what was decided. After the runs the body gained the paragraph on what is not built; the description did not change.
 None of these runs measures whether the repositories have become level.
+
+The skill was named `wiring-typescript-projects` in these runs. It was renamed to `configuring-typescript-projects` before its first installation; its
+description is unchanged. The new name was not tested with readers.

@@ -169,8 +169,8 @@
         "cleye": "2.6.0",
       },
     },
-    "agents/skills/wiring-typescript-projects": {
-      "name": "@dotfiles/skill-wiring-typescript-projects",
+    "agents/skills/configuring-typescript-projects": {
+      "name": "@dotfiles/skill-configuring-typescript-projects",
       "version": "0.0.0",
       "dependencies": {
         "cleye": "2.6.0",
@@ -563,7 +563,7 @@
 
     "@dotfiles/skill-wiring-repositories": ["@dotfiles/skill-wiring-repositories@workspace:agents/skills/wiring-repositories"],
 
-    "@dotfiles/skill-wiring-typescript-projects": ["@dotfiles/skill-wiring-typescript-projects@workspace:agents/skills/wiring-typescript-projects"],
+    "@dotfiles/skill-configuring-typescript-projects": ["@dotfiles/skill-configuring-typescript-projects@workspace:agents/skills/configuring-typescript-projects"],
 
     "@dotfiles/skill-writing-bun-scripts": ["@dotfiles/skill-writing-bun-scripts@workspace:agents/skills/writing-bun-scripts"],
 

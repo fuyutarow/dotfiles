@@ -1,4 +1,4 @@
-# Scenarios: wiring-typescript-projects
+# Scenarios: configuring-typescript-projects
 
 Root: agents call a TypeScript project's checks adopted because they exit 0, and nobody sees which rules, packages
 or gates are missing. On 2026-12-23 three house repositories all passed `bun lint`; of the 351 rules enabled in at

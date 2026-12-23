@@ -6,14 +6,14 @@ description: >-
   `_tag`, `throw` only for defects. Also: inference or `satisfies` over `as`; `??` not `||`;
   `undefined`/`null` before `""` sentinels; `ts-pattern` over `switch`; zod `safeParse` over
   hand-written guards. Use when writing or reviewing TypeScript. Project setup, tsconfig, lint level →
-  wiring-typescript-projects; prose → linting-prose; Bun script/runtime craft — spawn,
+  configuring-typescript-projects; prose → linting-prose; Bun script/runtime craft — spawn,
   bunx, deps, script anatomy (→ writing-bun-scripts).
 paths: "**/*.{ts,tsx}"
 ---
 
 # Writing TypeScript — house style
 
-> **Version**: v2612.2.0 (2026-12-23) — project setup and adding lint rules moved to `wiring-typescript-projects`.
+> **Version**: v2612.2.0 (2026-12-23) — project setup and adding lint rules moved to `configuring-typescript-projects`.
 > A lean per-filetype style floor; extend as house TS conventions accrete.
 
 ## Failures: UGP-1 and UGP-2 in TypeScript

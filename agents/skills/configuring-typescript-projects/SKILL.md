@@ -1,12 +1,12 @@
 ---
-name: wiring-typescript-projects
+name: configuring-typescript-projects
 description: >-
   Use to set up, migrate, audit or level the checks of a TypeScript project: lint rules, type check, workspaces, import boundaries, knip, commit gate. Invariant: every difference between a repository's checks and the shared level is written in that repository with a reason. Exit 0 does not show it. (1) The level is one shared rules file that repositories extend, not a document and not a full list copied into each; a repository holds only its differences, and a check refuses a stale copy. (2) Before calling a setup or migration done, compare the rules in force with the shared level (`lint-level`) and account for each missing one. Remove the old linter's config before counting findings. (3) A rule belongs in the level when its failure can be named in one sentence, even with no finding so far; an `off` needs a wrong finding or a failure that cannot happen here. The number of findings is never a reason; what is left is reported as remaining work. (4) Order: real workspace packages with `#src/*` and `exports`, then the ban on relative imports. Files copied into other repositories cannot use this repository's aliases. (5) Fix the cause: break a cycle by moving the shared part out, not by `z.lazy`, dynamic import or a disable comment. (6) Write a gate of your own only for what types and lint cannot refuse. Not for code style (writing-typescript), task names (wiring-mise-tasks), one script (writing-bun-scripts), or repository layers (wiring-repositories).
 ---
 
-# Wiring TypeScript projects
+# Configuring TypeScript projects
 
-> **Version**: v2612.2.1 (2026-12-23)
+> **Version**: v2612.2.2 (2026-12-23)
 
 **Every difference between a repository's checks and the shared level is written in that repository, with a reason.**
 The linter, its file format and the kind of project may change; this does not. It applies `base-usecase-grounding`

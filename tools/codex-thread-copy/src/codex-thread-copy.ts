@@ -5,8 +5,7 @@ import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import { newestThread } from "#src/threads.ts";
 import pkg from "#root/package.json" with { type: "json" };
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, pkg, cliArgv);
+const cli = standardCli(cleyeCli, pkg);
 
 // A failure reason, or null when the id reached a clipboard route.
 export type Copy = (id: string) => Promise<string | null>;

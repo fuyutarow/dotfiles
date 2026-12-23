@@ -2,7 +2,6 @@ import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { cli } from "cleye";
 import type { Dirent } from "node:fs";
 import {
-  access,
   cp,
   lstat,
   mkdir,
@@ -14,6 +13,7 @@ import {
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 // Bring EVERY registered Obsidian vault in line with this directory (single source):
 //   app.json     — keys merged into each vault's .obsidian/app.json
@@ -139,13 +139,6 @@ async function readJsonObject(
       }),
     );
   return Result.ok(record.data);
-}
-
-async function exists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
 }
 
 // Replace JSON files as one sibling rename so readers never observe a partial write.
@@ -596,32 +589,28 @@ async function applyFixes(
 }
 
 async function main(): Promise<Result<void, ApplyError>> {
-  const parsed = cli(
-    {
-      name: "apply.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "apply.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
+    parameters: [],
+    help: {
+      description:
+        "Merge config/obsidian/app.json and install config/obsidian/plugins.json into every registered Obsidian vault.",
+    },
+    flags: {
+      vault: {
+        type: String,
         description:
-          "Merge config/obsidian/app.json and install config/obsidian/plugins.json into every registered Obsidian vault.",
+          "apply only to this vault directory (create .obsidian if needed)",
       },
-      flags: {
-        vault: {
-          type: String,
-          description:
-            "apply only to this vault directory (create .obsidian if needed)",
-        },
-        check: {
-          type: Boolean,
-          default: false,
-          description: "report drift only; write nothing (exit 1 on drift)",
-        },
+      check: {
+        type: Boolean,
+        default: false,
+        description: "report drift only; write nothing (exit 1 on drift)",
       },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   if (parsed._.length > 0)
     return Result.err(
       new ArgumentRejected({

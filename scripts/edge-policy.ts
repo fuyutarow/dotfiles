@@ -20,28 +20,24 @@ const die = (msg: string, code = 2): number => {
   consola.error(`edge-policy: ${msg}`);
   return code;
 };
-const argv = cli(
-  {
-    name: "edge-policy",
-    strictFlags: true,
+const argv = cli({
+  name: "edge-policy",
+  strictFlags: true,
 
-    parameters: [],
-    help: {
+  parameters: [],
+  help: {
+    description:
+      "Deploy config/edge/policy.plist.mac as Microsoft Edge's managed policy (needs sudo), or --check it.",
+  },
+  flags: {
+    check: {
+      type: Boolean,
+      default: false,
       description:
-        "Deploy config/edge/policy.plist.mac as Microsoft Edge's managed policy (needs sudo), or --check it.",
-    },
-    flags: {
-      check: {
-        type: Boolean,
-        default: false,
-        description:
-          "only compare the live policy with the repo's; change nothing",
-      },
+        "only compare the live policy with the repo's; change nothing",
     },
   },
-  undefined,
-  Bun.argv.slice(2),
-);
+});
 const SRC = join(REPO_ROOT, "config/edge/policy.plist.mac");
 const OVERRIDE = process.env["EDGE_POLICY_DST"];
 const MANAGED_DIR = "/Library/Managed Preferences";

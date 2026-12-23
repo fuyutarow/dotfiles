@@ -4,10 +4,9 @@ import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import cliPackage from "#root/package.json" with { type: "json" };
 import { archiveHistories } from "#src/archive.ts";
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, cliPackage, cliArgv);
+const cli = standardCli(cleyeCli, cliPackage);
 
-export async function main(argv = cliArgv()): Promise<number> {
+export async function main(argv = process.argv.slice(2)): Promise<number> {
   const parsed = cli(
     {
       strictFlags: true,

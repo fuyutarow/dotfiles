@@ -38,6 +38,7 @@ import {
   CLIPBOARD_TURN_LIMIT,
   MAX_QUOTE_TURNS as MAX_TURNS,
 } from "#hooks/quote.config.ts";
+import { shellQuote } from "@dotfiles/shared/src/shell-text.ts";
 
 const HOME = process.env["HOME"] ?? "";
 const HOOKS = `${HOME}/.claude/hooks`;
@@ -131,10 +132,6 @@ async function copyToClipboard(text: string): Promise<CopyResult> {
   return result.value.ok
     ? { ok: true }
     : { ok: false, reason: result.value.reason };
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
 function downloadCommand(file: string): string | undefined {

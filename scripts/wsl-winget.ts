@@ -1,4 +1,4 @@
-import { copyFile, stat } from "node:fs/promises";
+import { copyFile } from "node:fs/promises";
 import { cli } from "cleye";
 import { createConsola } from "consola";
 import {
@@ -8,6 +8,7 @@ import {
 } from "@dotfiles/shared/src/result.ts";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 const consola = createConsola({ level: 4 });
 
@@ -70,12 +71,6 @@ type WingetRefusal =
   | DumpRefused
   | RestoreRefused
   | ImportFailed;
-
-async function exists(path: string): Promise<boolean> {
-  return (
-    await Result.tryPromise({ try: () => stat(path), catch: (e: unknown) => e })
-  ).isOk();
-}
 
 async function run(
   cmd: string[],
@@ -364,21 +359,17 @@ async function restore(
 }
 
 async function main(): Promise<Result<void, WingetRefusal>> {
-  const parsed = cli(
-    {
-      name: "wsl-winget.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "wsl-winget.ts",
+    strictFlags: true,
 
-      parameters: ["<verb>"],
-      help: {
-        description:
-          "dump: capture the Windows host's winget packages into config/wsl/winget.win.json. restore: install what that file lists.",
-      },
-      flags: { dryRun: { type: Boolean, default: false } },
+    parameters: ["<verb>"],
+    help: {
+      description:
+        "dump: capture the Windows host's winget packages into config/wsl/winget.win.json. restore: install what that file lists.",
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+    flags: { dryRun: { type: Boolean, default: false } },
+  });
   if (parsed._.length > 1)
     return Result.err(
       new UsageRefused({

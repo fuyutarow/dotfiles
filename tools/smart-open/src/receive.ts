@@ -78,67 +78,61 @@ import { OBSIDIAN_OPEN_MS } from "#src/protocol.ts";
 
 const consola = createConsola({ level: 4 });
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, cliPackage, cliArgv);
+const cli = standardCli(cleyeCli, cliPackage);
 
-const argv = cli(
-  {
-    name: "receive",
-    strictFlags: true,
+const argv = cli({
+  name: "receive",
+  strictFlags: true,
 
-    parameters: [],
-    help: {
-      description:
-        "Listen for smart-open requests forwarded over ssh: open http(s) URLs and remote directories in VS Code or Obsidian Remote SSH.",
+  parameters: [],
+  help: {
+    description:
+      "Listen for smart-open requests forwarded over ssh: open http(s) URLs and remote directories in VS Code or Obsidian Remote SSH.",
+  },
+  flags: {
+    socket: {
+      type: String,
+      default: receiverSocket(homedir()),
+      description: "unix socket to listen on",
     },
-    flags: {
-      socket: {
-        type: String,
-        default: receiverSocket(homedir()),
-        description: "unix socket to listen on",
-      },
-      burst: {
-        type: Number,
-        default: 10,
-        description: "opens allowed back to back before the rate limit bites",
-      },
-      refillMs: {
-        type: Number,
-        default: 2_000,
-        description:
-          "milliseconds to earn one more open once the burst is spent",
-      },
-      maxConnections: {
-        type: Number,
-        default: 64,
-        description: "connections held at once; further ones are told busy",
-      },
-      idleMs: {
-        type: Number,
-        default: 5_000,
-        description:
-          "milliseconds a connection has to deliver its whole request line",
-      },
-      openTimeoutMs: {
-        type: Number,
-        default: 15_000,
-        description: "milliseconds an opener may run before it is killed",
-      },
-      sshConfig: {
-        type: String,
-        description:
-          "ssh config file `ssh -G` reads to vouch for a path request's host (default: ssh's own)",
-      },
-      settleMs: {
-        type: Number,
-        default: SETTLE_MS,
-        description: `milliseconds to wait for the opener before answering ok anyway (must be below the client's ${ACK_MS} ms patience)`,
-      },
+    burst: {
+      type: Number,
+      default: 10,
+      description: "opens allowed back to back before the rate limit bites",
+    },
+    refillMs: {
+      type: Number,
+      default: 2_000,
+      description: "milliseconds to earn one more open once the burst is spent",
+    },
+    maxConnections: {
+      type: Number,
+      default: 64,
+      description: "connections held at once; further ones are told busy",
+    },
+    idleMs: {
+      type: Number,
+      default: 5_000,
+      description:
+        "milliseconds a connection has to deliver its whole request line",
+    },
+    openTimeoutMs: {
+      type: Number,
+      default: 15_000,
+      description: "milliseconds an opener may run before it is killed",
+    },
+    sshConfig: {
+      type: String,
+      description:
+        "ssh config file `ssh -G` reads to vouch for a path request's host (default: ssh's own)",
+    },
+    settleMs: {
+      type: Number,
+      default: SETTLE_MS,
+      description: `milliseconds to wait for the opener before answering ok anyway (must be below the client's ${ACK_MS} ms patience)`,
     },
   },
-  undefined,
-  cliArgv(),
-);
+});
 // 2^31-1 is the largest delay setTimeout honours; a bigger one fires after ~1 ms, which would turn
 // "wait a long time" into "do not wait at all".
 const MAX_FLAG = 2_147_483_647;

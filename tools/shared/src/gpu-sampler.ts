@@ -392,7 +392,6 @@ function collectUnknownFlag(type: string, flag: string): boolean {
   unknownFlags.push(flag);
   return true;
 }
-const cliArgv = () => process.argv.slice(2);
 
 function processState(statText: string): string | undefined {
   // comm is parenthesized and may itself contain spaces or closing parentheses.
@@ -727,7 +726,7 @@ export async function runGpuSampler(
   return sampled.unwrapOr("unresponsive");
 }
 async function main(): Promise<void> {
-  const argv = cliArgv();
+  const argv = process.argv.slice(2);
   if (printVersion(pkg, "gpu-sampler", argv)) process.exit(0);
   const parsed = cli(
     {

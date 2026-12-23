@@ -12,7 +12,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { cli } from "cleye";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/hooks/zod.ts";
 import {
   formatDeclaration,
@@ -35,10 +35,6 @@ const USAGE =
   "[--dry-run] [--dotfiles <path>] [--home <path>]\n";
 const SourceName = z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u);
 const SkillName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/u);
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function print(line: string): void {
   process.stdout.write(`${line}\n`);
@@ -88,26 +84,22 @@ async function addRefusals(
 }
 
 async function main(): Promise<void> {
-  const parsed = cli(
-    {
-      name: "vendor-skill.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "vendor-skill.ts",
+    strictFlags: true,
 
-      parameters: ["[source]"],
-      help: {
-        description:
-          "Install third-party skills from the repo declaration into tool-owned global directories.",
-      },
-      flags: {
-        skill: { type: [String] },
-        dryRun: { type: Boolean, default: false },
-        dotfiles: { type: String },
-        home: { type: String },
-      },
+    parameters: ["[source]"],
+    help: {
+      description:
+        "Install third-party skills from the repo declaration into tool-owned global directories.",
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+    flags: {
+      skill: { type: [String] },
+      dryRun: { type: Boolean, default: false },
+      dotfiles: { type: String },
+      home: { type: String },
+    },
+  });
 
   const source = parsed._.source;
   const names = parsed.flags.skill.filter((name) => name !== "");
@@ -150,10 +142,10 @@ async function main(): Promise<void> {
   const declarationPath = resolve(dotfiles, "agents/skills.thirdparty.toml");
   const declarationText = await Result.tryPromise({
     try: () => readFile(declarationPath, "utf8"),
-    catch: errorText,
+    catch: errorMessage,
   });
   if (declarationText.isErr()) {
-    fail(`FATAL: ${declarationPath}: ${errorText(declarationText.error)}`);
+    fail(`FATAL: ${declarationPath}: ${errorMessage(declarationText.error)}`);
     process.exitCode = 1;
     return;
   }

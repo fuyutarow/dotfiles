@@ -133,49 +133,45 @@ export async function managedDistrosFromConfig(
 }
 
 async function main(): Promise<number | Error> {
-  const parsed = cli(
-    {
-      name: "wsl-keepalive.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "wsl-keepalive.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
-        description:
-          "Install or check startup and logon keepalive tasks for managed WSL distros on the Windows host.",
+    parameters: [],
+    help: {
+      description:
+        "Install or check startup and logon keepalive tasks for managed WSL distros on the Windows host.",
+    },
+    flags: {
+      host: {
+        type: String,
+        default: "r99",
+        description: "Windows SSH alias",
       },
-      flags: {
-        host: {
-          type: String,
-          default: "r99",
-          description: "Windows SSH alias",
-        },
-        dryRun: {
-          type: Boolean,
-          default: false,
-          description: "print the decoded PowerShell script without running it",
-        },
-        check: {
-          type: Boolean,
-          default: false,
-          description:
-            "verify task principal, triggers, and distro state without installing",
-        },
-        alias: {
-          type: String,
-          default: "",
-          description: "limit installation or check to one managed SSH alias",
-        },
-        pressureOnly: {
-          type: Boolean,
-          default: false,
-          description:
-            "install or check only the host pressure recorder without invoking WSL",
-        },
+      dryRun: {
+        type: Boolean,
+        default: false,
+        description: "print the decoded PowerShell script without running it",
+      },
+      check: {
+        type: Boolean,
+        default: false,
+        description:
+          "verify task principal, triggers, and distro state without installing",
+      },
+      alias: {
+        type: String,
+        default: "",
+        description: "limit installation or check to one managed SSH alias",
+      },
+      pressureOnly: {
+        type: Boolean,
+        default: false,
+        description:
+          "install or check only the host pressure recorder without invoking WSL",
       },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   if (parsed._.length > 0)
     return new Error(`Unexpected argument '${String(parsed._[0])}'`);
   if (parsed.flags.pressureOnly) {

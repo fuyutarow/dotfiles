@@ -1,21 +1,15 @@
 #!/usr/bin/env bun
-import { access, readdir } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import pkg from "#root/package.json" with { type: "json" };
 import { jsonText, z } from "@dotfiles/hooks/zod.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 const cli = standardCli(cleyeCli, pkg, () => process.argv.slice(2));
 
 const BudgetSchema = z.object({ maxListingChars: z.unknown() });
-
-async function exists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
-}
 
 let failures = 0;
 
@@ -433,25 +427,20 @@ async function reportListingBudget(
 }
 
 async function main(): Promise<void> {
-  const parsed = cli(
-    {
-      name: "skill-check",
-      version: pkg.version,
-      parameters: ["[directories...]"],
-      strictFlags: true,
+  const parsed = cli({
+    name: "skill-check",
+    version: pkg.version,
+    parameters: ["[directories...]"],
+    strictFlags: true,
 
-      flags: {
-        budget: { type: String },
-        quiet: {
-          type: Boolean,
-          description:
-            "count WARNs instead of printing them; FAILs always print",
-        },
+    flags: {
+      budget: { type: String },
+      quiet: {
+        type: Boolean,
+        description: "count WARNs instead of printing them; FAILs always print",
       },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   quiet = parsed.flags.quiet === true;
   const directories = parsed._;
   for (const directory of directories.length === 0

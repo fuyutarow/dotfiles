@@ -213,6 +213,29 @@
     ],
     // `any` switches type checking off at the trust boundary; parse with zod instead.
     "typescript/no-explicit-any": "error",
+    // process.exit() after output cuts a pipe at 65,536 bytes: set process.exitCode, or deliver the output first.
+    "unicorn/no-process-exit": "error",
+    // A condition that always has one value hides a wrong comparison: Bun.which(x) === undefined was never true, seven times.
+    "typescript/no-unnecessary-condition": "error",
+    // An expect that did not run passes; toEqual ignores a field that is undefined; a title that is no string names nothing.
+    "bun:test/no-conditional-expect": "error",
+    "bun:test/prefer-strict-equal": "error",
+    "bun:test/valid-title": "error",
+    // A const read before its line runs throws when the module loads.
+    "eslint/no-use-before-define": ["error", { "functions": false, "classes": true, "variables": true }],
+    "eslint/no-param-reassign": "error",
+    "eslint/prefer-const": ["error", { "ignoreReadBeforeAssign": true }],
+    // A package resolved by hoisting alone is missing in a fresh install of the one that imports it.
+    "import/no-extraneous-dependencies": "error",
+    "typescript/no-import-type-side-effects": "error",
+    "bun/no-array-just-to-count": "error",
+    "bun/no-cwd-dependent-path": "error",
+    "bun/no-negative-repeat-count": "error",
+    // Looked at on 2026-12-23 with Bun 1.5.0 and left off: require-atomic-updates (reports local variables updated in turn),
+    // no-standalone-expect (reports an expect in a helper that tests call), throw-new-error (takes TaggedError("X") for a
+    // forgotten new), no-conditional-in-test (no-conditional-expect covers the failure), no-empty-function and no-dynamic-delete
+    // (name no failure), import/no-duplicates (a type import beside a value import), bun/no-useless-spread-fallback
+    // (style), zod-prefer-lazy-schema (saves 0.04 to 0.08 ms for each schema at start).
     // Narrow nullable values explicitly so missing data cannot hide behind an assertion.
     "typescript/no-non-null-assertion": "error",
     "eslint-js/no-restricted-syntax": [
@@ -231,7 +254,7 @@
       },
       {
         "selector": "ThrowStatement",
-        "message": "throw is banned: no-try left nothing to catch it, so a throw is a crash path no type shows. Return the failure as a value the caller cannot mistake for success — better-result's Result.err(...) (Result.ok(...) for success), with a TaggedError class when callers must tell failures apart; an async function returns Promise<Result<T, E>>. Never return a default or the input itself in place of the failure. A lookup that finds nothing is absence, not failure: return undefined. The entry point matches the result, prints the message and calls process.exit(code). Code that throws (a library, JSON.parse) is wrapped once with Result.try/Result.tryPromise."
+        "message": "throw is banned: no-try left nothing to catch it, so a throw is a crash path no type shows. Return the failure as a value the caller cannot mistake for success — better-result's Result.err(...) (Result.ok(...) for success), with a TaggedError class when callers must tell failures apart; an async function returns Promise<Result<T, E>>. Never return a default or the input itself in place of the failure. A lookup that finds nothing is absence, not failure: return undefined. The entry point matches the result, prints the message and sets process.exitCode. Code that throws (a library, JSON.parse) is wrapped once with Result.try/Result.tryPromise."
       },
       {
         "selector": "CallExpression[callee.object.name='Promise'][callee.property.name='reject']",

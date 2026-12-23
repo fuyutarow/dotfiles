@@ -16,8 +16,7 @@ import {
 } from "@dotfiles/agent-resource-run/src/index.ts";
 import pkg from "#root/package.json" with { type: "json" };
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, pkg, cliArgv);
+const cli = standardCli(cleyeCli, pkg);
 
 const GiB = 1024 ** 3;
 export const SERENA_COMMIT = "29d07d4f6b7a04a0db3981d6c6be6f736cfb44d2";
@@ -136,46 +135,42 @@ async function existingProject(path: string): Promise<string | UsageError> {
 }
 
 async function main(): Promise<void> {
-  const parsed = cli(
-    {
-      name: "serena-foreground",
-      version: pkg.version,
-      strictFlags: true,
+  const parsed = cli({
+    name: "serena-foreground",
+    version: pkg.version,
+    strictFlags: true,
 
-      parameters: [],
-      help: {
-        description:
-          "Run one pinned, bounded Serena HTTP service in the foreground.",
+    parameters: [],
+    help: {
+      description:
+        "Run one pinned, bounded Serena HTTP service in the foreground.",
+    },
+    flags: {
+      project: { type: nonEmptyString("--project") },
+      context: {
+        type: nonEmptyString("--context"),
+        default: SERENA_DEFAULT_CONTEXT,
       },
-      flags: {
-        project: { type: nonEmptyString("--project") },
-        context: {
-          type: nonEmptyString("--context"),
-          default: SERENA_DEFAULT_CONTEXT,
-        },
-        port: { type: integerFlag("--port", 1_024, 65_535), default: 9_121 },
-        cpuThreads: {
-          type: integerFlag("--cpu-threads", 1, 8),
-          default: 2,
-        },
-        ramGib: { type: integerFlag("--ram-gib", 1, 16), default: 4 },
-        processes: {
-          type: integerFlag("--processes", 3, 32),
-          default: 12,
-        },
-        scratchGib: {
-          type: integerFlag("--scratch-gib", 0, 32),
-          default: 2,
-        },
-        walltimeSeconds: {
-          type: integerFlag("--walltime-seconds", 60, 86_400),
-          default: 14_400,
-        },
+      port: { type: integerFlag("--port", 1_024, 65_535), default: 9_121 },
+      cpuThreads: {
+        type: integerFlag("--cpu-threads", 1, 8),
+        default: 2,
+      },
+      ramGib: { type: integerFlag("--ram-gib", 1, 16), default: 4 },
+      processes: {
+        type: integerFlag("--processes", 3, 32),
+        default: 12,
+      },
+      scratchGib: {
+        type: integerFlag("--scratch-gib", 0, 32),
+        default: 2,
+      },
+      walltimeSeconds: {
+        type: integerFlag("--walltime-seconds", 60, 86_400),
+        default: 14_400,
       },
     },
-    undefined,
-    cliArgv(),
-  );
+  });
   if (parsed._.length > 0) {
     process.stderr.write(`USAGE: unexpected argument '${parsed._[0]}'\n`);
     process.exitCode = 2;

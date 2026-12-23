@@ -153,24 +153,20 @@ export async function declareRentedCodexHost(
 }
 
 async function main(): Promise<void> {
-  const parsed = cli(
-    {
-      name: "agx-host.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "agx-host.ts",
+    strictFlags: true,
 
-      parameters: [],
-      flags: {
-        rented: {
-          type: Boolean,
-          description: "declare this owner's rented box",
-        },
-        check: { type: Boolean, description: "check for a valid declaration" },
+    parameters: [],
+    flags: {
+      rented: {
+        type: Boolean,
+        description: "declare this owner's rented box",
       },
-      help: { description: "Write or check agx's Linux host declaration." },
+      check: { type: Boolean, description: "check for a valid declaration" },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+    help: { description: "Write or check agx's Linux host declaration." },
+  });
   if (
     parsed._.length > 0 ||
     (parsed.flags.check === true && parsed.flags.rented === true)

@@ -568,20 +568,16 @@ function render(host: string, findings: Finding[]): string {
 }
 
 async function main(): Promise<void> {
-  const parsed = cli(
-    {
-      name: "doctor-remote.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "doctor-remote.ts",
+    strictFlags: true,
 
-      parameters: ["<host>"],
-      help: {
-        description:
-          "Check, from this machine, that an ssh host is usable as dotfiles promises.",
-      },
+    parameters: ["<host>"],
+    help: {
+      description:
+        "Check, from this machine, that an ssh host is usable as dotfiles promises.",
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   if (parsed._.length > 1) {
     process.stderr.write(
       `one host only; unexpected: ${parsed._.slice(1).join(" ")}\nUsage: bun scripts/doctor-remote.ts <host>\n`,

@@ -620,9 +620,8 @@ test("the standard Cleye adapter retains the strictFlags floor check", async () 
   const source = `
     import { cli as cleyeCli } from "cleye";
     import { standardCli } from "../../shared/src/cli.ts";
-    const cliArgv = () => Bun.argv.slice(2);
-    const cli = standardCli(cleyeCli, { version: "1.0.0" }, cliArgv);
-    const parsed = cli({ name: "fixture", parameters: [], strictFlags: true }, undefined, cliArgv());
+    const cli = standardCli(cleyeCli, { version: "1.0.0" });
+    const parsed = cli({ name: "fixture", parameters: [], strictFlags: true });
     if (parsed._.length > 0) process.exitCode = 2;
   `;
   expect((await runFloor(source, "fixture.ts", { cleye: "2.6.0" })).code).toBe(

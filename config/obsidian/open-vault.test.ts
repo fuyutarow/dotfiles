@@ -1,7 +1,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
-  access,
   mkdir,
   mkdtemp,
   readFile,
@@ -14,18 +13,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 const homes: string[] = [];
 afterEach(async () => {
   for (const home of homes.splice(0))
     await rm(home, { recursive: true, force: true });
 });
-async function exists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
-}
 const ObjectJson = jsonOf(z.record(z.string(), z.unknown()));
 async function object(path: string): Promise<Record<string, unknown>> {
   const parsed = ObjectJson.safeParse(await readFile(path, "utf8"));

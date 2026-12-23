@@ -1,7 +1,11 @@
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir, homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import {
   parseSkillLock,
   pathExists,
@@ -13,10 +17,6 @@ import {
 } from "#root/skills-declaration.ts";
 
 export const FETCH_TIMEOUT_MS = 600_000;
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /** The lock could not be read or rewritten while removing skills installed by mistake. */
 export class StowawayRemovalRefused extends TaggedError(
@@ -152,7 +152,7 @@ export async function removeNewStowaways(
   const lockPath = toolLockPath(home);
   const lockText = await Result.tryPromise({
     try: () => readFile(lockPath, "utf8"),
-    catch: errorText,
+    catch: errorMessage,
   });
   if (lockText.isErr())
     return Result.err(new StowawayRemovalRefused({ message: lockText.error }));
@@ -164,7 +164,7 @@ export async function removeNewStowaways(
         lockPath,
         `${JSON.stringify({ ...parsed.value, skills }, null, 2)}\n`,
       ),
-    catch: errorText,
+    catch: errorMessage,
   });
   if (written.isErr())
     return Result.err(new StowawayRemovalRefused({ message: written.error }));

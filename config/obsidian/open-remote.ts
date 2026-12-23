@@ -3,11 +3,12 @@
 // and vaultNaming.ts. Identity lives in autoConnectProfileId, not the directory name.
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { createHash } from "node:crypto";
-import { access, mkdir, readdir, rename } from "node:fs/promises";
+import { mkdir, readdir, rename } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import plugins from "#root/plugins.json";
 import { openVault } from "#root/open-vault.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 export const RemoteRequest = z.object({
   alias: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/u),
@@ -45,11 +46,6 @@ class ShadowNotOpened extends TaggedError("ShadowNotOpened")<{
 
 const ObjectJson = jsonOf(z.record(z.string(), z.unknown()));
 const home = () => process.env["HOME"] ?? "";
-const exists = (path: string): Promise<boolean> =>
-  access(path).then(
-    () => true,
-    () => false,
-  );
 export const profileId = (alias: string, path: string): string =>
   `so-${createHash("sha256").update(`${alias}\0${path}`).digest("hex").slice(0, 16)}`;
 const segment = (raw: string): string => {

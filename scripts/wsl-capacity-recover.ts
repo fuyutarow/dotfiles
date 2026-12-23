@@ -1376,24 +1376,20 @@ async function earlyCacheDrop(memory: HostMemory): Promise<MemoryRecovery> {
 
 async function main(): Promise<number> {
   let exitCode = 0;
-  const parsed = cli(
-    {
-      name: "wsl-capacity-recover.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "wsl-capacity-recover.ts",
+    strictFlags: true,
 
-      parameters: [],
-      flags: {
-        dryRun: Boolean,
-        config: { type: String, default: POLICY_PATH },
-      },
-      help: {
-        description:
-          "Check WSL host C: and memory once; reclaim safe caches and contain compute before exhaustion.",
-      },
+    parameters: [],
+    flags: {
+      dryRun: Boolean,
+      config: { type: String, default: POLICY_PATH },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+    help: {
+      description:
+        "Check WSL host C: and memory once; reclaim safe caches and contain compute before exhaustion.",
+    },
+  });
   if (parsed._.length > 0) {
     process.stderr.write(`FATAL: Unexpected argument '${parsed._[0]}'\n`);
     return 2;

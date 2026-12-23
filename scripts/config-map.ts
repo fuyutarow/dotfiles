@@ -225,32 +225,28 @@ function render(rows: readonly Surface[]): string {
 async function main(): Promise<
   Result<number, UsageRefused | InventoryUnreadable>
 > {
-  const parsed = cli(
-    {
-      name: "config-map.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "config-map.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
-        description:
-          "Print every configuration surface from scripts/config-registry.ts, or --check it for completeness.",
+    parameters: [],
+    help: {
+      description:
+        "Print every configuration surface from scripts/config-registry.ts, or --check it for completeness.",
+    },
+    flags: {
+      json: {
+        type: Boolean,
+        default: false,
+        description: "print the rows as JSON",
       },
-      flags: {
-        json: {
-          type: Boolean,
-          default: false,
-          description: "print the rows as JSON",
-        },
-        check: {
-          type: Boolean,
-          default: false,
-          description: "completeness gate",
-        },
+      check: {
+        type: Boolean,
+        default: false,
+        description: "completeness gate",
       },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   if (parsed._.length > 0)
     return Result.err(
       new UsageRefused({ message: `unexpected argument: ${parsed._[0]}` }),

@@ -56,8 +56,7 @@ import {
   summarizeProcessFailures,
 } from "#src/lib/procs.ts";
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, cliPackage, cliArgv);
+const cli = standardCli(cleyeCli, cliPackage);
 
 const flags = {
   on: { type: String, description: "Target host, such as windows" },
@@ -549,7 +548,7 @@ function outputPlan(
 }
 
 export async function main(
-  argv = cliArgv(),
+  argv = process.argv.slice(2),
   targets: Target[] = registry,
   dependencies: Pick<EngineOptions, "captureLiveness"> = {},
 ): Promise<number> {

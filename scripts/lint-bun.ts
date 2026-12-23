@@ -1,11 +1,11 @@
 // Production Bun script floor: selected jj snapshot bytes, or local production-surface scan.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { access } from "node:fs/promises";
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { lintTmpLeaks } from "#root/lint-tmp-leaks.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 const PATTERNS = [
   "scripts/*.ts",
@@ -205,13 +205,6 @@ async function floor(): Promise<number> {
     }),
   );
   return check([...new Set(paths.flat())].toSorted(), process.cwd());
-}
-
-async function exists(path: string): Promise<boolean> {
-  return Promise.try(() => access(path)).then(
-    () => true,
-    () => false,
-  );
 }
 
 process.exitCode = await main().catch((error: unknown) => {

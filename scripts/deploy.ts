@@ -6,6 +6,7 @@ import { cli } from "cleye";
 import { commitId, jj } from "@dotfiles/standard-presets/publishing/publish.ts";
 import { LAND_HOSTS } from "#root/config-registry.ts";
 import { doctorReport, doctorStep, foreignWip } from "#root/deploy-report.ts";
+import { shellQuote } from "@dotfiles/shared/src/shell-text.ts";
 
 const emit = (line: string) => process.stdout.write(`[deploy] ${line}\n`);
 function reportTimers(host: string, output: string): void {
@@ -13,7 +14,6 @@ function reportTimers(host: string, output: string): void {
     if (/^(started|left inactive): \S+\.(timer|path) \(/u.test(line))
       emit(`${host}: ${line}`);
 }
-const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const mise = process.env["DEPLOY_MISE"] ?? "mise";
 const begin = `__DEPLOY_SMOKE_BEGIN_${process.pid}__`;
 const end = `__DEPLOY_SMOKE_END_${process.pid}__`;

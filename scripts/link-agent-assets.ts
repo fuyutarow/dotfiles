@@ -113,24 +113,20 @@ async function activatePostMergeHook(
 }
 
 async function main(): Promise<void> {
-  const parsed = cli(
-    {
-      name: "link-agent-assets.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "link-agent-assets.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
-        description: "Link agent commands and Codex guidance into tool homes.",
-      },
-      flags: {
-        dryRun: { type: Boolean, default: false },
-        dotfiles: { type: String },
-        home: { type: String },
-      },
+    parameters: [],
+    help: {
+      description: "Link agent commands and Codex guidance into tool homes.",
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+    flags: {
+      dryRun: { type: Boolean, default: false },
+      dotfiles: { type: String },
+      home: { type: String },
+    },
+  });
   if (parsed._.length > 0) {
     consola.error(`unexpected positional argument: ${parsed._[0]}\n${USAGE}`);
     process.exitCode = 2;

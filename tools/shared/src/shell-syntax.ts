@@ -25,7 +25,8 @@
 // `err`, every loop stops once it is set, and parseShell turns it into `undefined`.
 
 import { homedir } from "node:os";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, resolve } from "node:path";
+import { expandHome } from "#src/shell-text.ts";
 
 export type Redirect = { readonly op: string; readonly target: string };
 
@@ -102,12 +103,6 @@ type Pending = { delim: string; quoted: boolean; strip: boolean };
 type Operator = { op: string; len: number };
 /** The command being read, shared with the helpers that replace it at an operator. */
 type Slot = { cur: ShellCommand };
-
-function expandHome(path: string): string {
-  if (path === "~") return homedir();
-  if (path.startsWith("~/")) return join(homedir(), path.slice(2));
-  return path;
-}
 
 /** Index of the `)` that closes the `(` at `open`, or -1. */
 function matchParen(s: string, open: number): number {

@@ -455,31 +455,28 @@ export async function run(
     return 1;
   });
 }
-const cliArgv = () => process.argv.slice(2);
 async function main() {
   if (process.platform !== "linux" && process.platform !== "darwin") {
     process.stderr.write("agent-cpu: unsupported platform\n");
     return 1;
   }
   // The shared CLI surface: -V/--version, plain --help, and a typed error for an unknown flag.
-  const parsed = standardCli(
-    cleyeCli,
-    cliPackage,
-    cliArgv,
-  )({
-    strictFlags: true,
-    name: "agent-cpu",
-    parameters: [],
-    flags: {
-      out: {
-        type: String,
-        description: "Path the sample is written to (atomically)",
+  const parsed = standardCli(cleyeCli, cliPackage, () => process.argv.slice(2))(
+    {
+      strictFlags: true,
+      name: "agent-cpu",
+      parameters: [],
+      flags: {
+        out: {
+          type: String,
+          description: "Path the sample is written to (atomically)",
+        },
+      },
+      help: {
+        description: "Sample per-agent CPU use and write one snapshot file",
       },
     },
-    help: {
-      description: "Sample per-agent CPU use and write one snapshot file",
-    },
-  });
+  );
   const out = parsed.flags.out;
   if (out === undefined || out === "" || parsed._.length > 0) {
     process.stderr.write("usage: agent-cpu --out <path>\n");

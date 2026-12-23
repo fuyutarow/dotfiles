@@ -3,12 +3,13 @@ import {
   Result,
   TaggedError,
 } from "@dotfiles/shared/src/result.ts";
-import { lstat, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { obj } from "@dotfiles/hooks/narrow.ts";
 import { jsonText } from "@dotfiles/hooks/zod.ts";
 import { windowsPath } from "#root/runtime.ts";
+import { entryExists } from "@dotfiles/shared/src/files.ts";
 
 /** The native Windows Codex assets cannot be written from this checkout. */
 class WindowsAssetsNotDeployed extends TaggedError("WindowsAssetsNotDeployed")<{
@@ -33,14 +34,6 @@ const quote = (value: string) =>
 const digest = (value: string | Uint8Array) =>
   new Bun.CryptoHasher("sha256").update(value).digest("hex");
 
-const exists = async (path: string): Promise<boolean> =>
-  (
-    await Result.tryPromise({
-      try: () => lstat(path),
-      catch: (e: unknown) => e,
-    })
-  ).isOk();
-
 async function copyContents(source: string, target: string): Promise<void> {
   const sourceStats = await stat(source);
   if (!sourceStats.isDirectory()) {
@@ -54,7 +47,7 @@ async function copyContents(source: string, target: string): Promise<void> {
 }
 
 async function backup(target: string, home: string): Promise<void> {
-  if (!(await exists(target))) return;
+  if (!(await entryExists(target))) return;
   const stamp = Temporal.Now.instant()
     .toString({ fractionalSecondDigits: 3 })
     .replaceAll(/[:.]/gu, "-");
@@ -110,7 +103,10 @@ async function copyEntry(
   home: string,
 ): Promise<string> {
   const sourceDigest = await entryDigest(source);
-  if ((await exists(target)) && (await entryDigest(target)) === sourceDigest)
+  if (
+    (await entryExists(target)) &&
+    (await entryDigest(target)) === sourceDigest
+  )
     return sourceDigest;
   await backup(target, home);
   await rm(target, { recursive: true, force: true });
@@ -135,7 +131,7 @@ async function conptyBridge(
   if (
     currentHash.isOk() &&
     currentHash.value.trim() === sourceHash &&
-    (await exists(executable))
+    (await entryExists(executable))
   )
     return Result.ok(await entryDigest(executable));
   await mkdir(cache, { recursive: true });
@@ -225,7 +221,7 @@ export async function windowsAssetsDrift(home: string): Promise<string[]> {
   const hooks = join(nativeHome, "hooks.json");
   const conpty = join(nativeHome, "runtime/conpty", CONPTY_EXE);
   const drift: string[] = [];
-  if (!(await exists(manifest))) drift.push(`${manifest} is missing`);
+  if (!(await entryExists(manifest))) drift.push(`${manifest} is missing`);
   const currentGuidance = await Result.tryPromise({
     try: () => Bun.file(guidance).text(),
     catch: (e: unknown) => e,
@@ -243,7 +239,7 @@ export async function windowsAssetsDrift(home: string): Promise<string[]> {
   if (currentHooks.isErr()) drift.push(`${hooks} is missing`);
   if (currentHooks.isOk() && !jsonText.safeParse(currentHooks.value).success)
     drift.push(`${hooks} is invalid JSON`);
-  if (!(await exists(conpty))) drift.push(`${conpty} is missing`);
+  if (!(await entryExists(conpty))) drift.push(`${conpty} is missing`);
   return drift;
 }
 
@@ -345,7 +341,7 @@ export async function deployWindowsAssets(
       const target = join(home, ".agents/skills");
       await mkdir(target, { recursive: true });
       for (const name of await readdir(source)) {
-        if (!(await exists(join(source, name, "SKILL.md")))) continue;
+        if (!(await entryExists(join(source, name, "SKILL.md")))) continue;
         assets[`skills/${name}`] = await copyEntry(
           join(source, name),
           join(target, name),

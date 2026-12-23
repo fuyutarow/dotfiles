@@ -4,18 +4,11 @@ import {
   TaggedError,
   errorMessage,
 } from "@dotfiles/shared/src/result.ts";
-import { access as accessPath } from "node:fs/promises";
-
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cli } from "cleye";
 import { z } from "@dotfiles/hooks/zod.ts";
-
-const pathExists = (path: Parameters<typeof accessPath>[0]) =>
-  accessPath(path).then(
-    () => true,
-    () => false,
-  );
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 const BumpSchema = z.enum(["patch", "minor", "major"]);
 
@@ -113,7 +106,7 @@ function slugOf(entry: string): string {
 async function uniqueSlug(changesDir: string, base: string): Promise<string> {
   let slug = base;
   let suffix = 2;
-  while (await pathExists(join(changesDir, `${slug}.md`))) {
+  while (await exists(join(changesDir, `${slug}.md`))) {
     slug = `${base}-${suffix}`;
     suffix++;
   }
@@ -142,7 +135,7 @@ export async function writeChangeset(
 
   const toolsRoot = join(root, "tools");
   const toolPath = join(toolsRoot, tool);
-  if (!(await pathExists(toolPath)))
+  if (!(await exists(toolPath)))
     return Result.err(
       new ChangesetNotWritten({
         message: `unknown tool directory: tools/${tool}`,

@@ -6,8 +6,7 @@ import packageJson from "#root/package.json" with { type: "json" };
 import { newFailures, render } from "#src/data.ts";
 import { record } from "#src/record.ts";
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, packageJson, cliArgv);
+const cli = standardCli(cleyeCli, packageJson);
 
 function fatal(message: string): void {
   process.stderr.write(`FATAL: baseline: ${message}\n`);

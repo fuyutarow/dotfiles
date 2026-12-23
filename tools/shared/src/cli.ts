@@ -105,7 +105,7 @@ function surface(options: Options, argv: string[], version: string): Options {
 export function standardCli(
   parser: Parser,
   pkg: Package,
-  readArgv: () => string[],
+  readArgv = (): string[] => process.argv.slice(2),
 ): Parser {
   return new Proxy(parser, {
     apply(target, _receiver, [options, callback, input]: Parameters<Parser>) {

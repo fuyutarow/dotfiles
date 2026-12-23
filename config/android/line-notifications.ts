@@ -450,24 +450,20 @@ async function applyPolicy(serial: string): Promise<Result<void, ApplyError>> {
 async function main(): Promise<
   Result<void, AuditNotStarted | DeviceNotSelected | ApplyError>
 > {
-  const parsed = cli(
-    {
-      name: "line-notifications.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "line-notifications.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
-        description:
-          "Audit or safely apply the Pixel 9a LINE-only vibration policy.",
-      },
-      flags: {
-        apply: { type: Boolean, default: false },
-        serial: { type: String },
-      },
+    parameters: [],
+    help: {
+      description:
+        "Audit or safely apply the Pixel 9a LINE-only vibration policy.",
     },
-    undefined,
-    process.argv.slice(2),
-  );
+    flags: {
+      apply: { type: Boolean, default: false },
+      serial: { type: String },
+    },
+  });
   if (parsed._.length > 0)
     return Result.err(
       new AuditNotStarted({ message: "unexpected positional argument" }),

@@ -51,27 +51,23 @@ const normalizeRuntimeBanner = (text: string): string =>
   text.replace(/^(.*; Bun@)[^\s;]+/u, "$1<runtime>");
 
 async function main(): Promise<number> {
-  const argv = cli(
-    {
-      name: "vendor-deps",
-      strictFlags: true,
+  const argv = cli({
+    name: "vendor-deps",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
-        description:
-          "Generate (or --check) the committed zod+better-result bundle in agents/hooks/vendor.",
-      },
-      flags: {
-        check: {
-          type: Boolean,
-          default: false,
-          description: "compare only; exit 1 on drift",
-        },
+    parameters: [],
+    help: {
+      description:
+        "Generate (or --check) the committed zod+better-result bundle in agents/hooks/vendor.",
+    },
+    flags: {
+      check: {
+        type: Boolean,
+        default: false,
+        description: "compare only; exit 1 on drift",
       },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
 
   if (argv._.length > 0) {
     consola.error(

@@ -189,29 +189,24 @@ async function spawn(argv: readonly string[], input?: string): Promise<Ran> {
 }
 
 async function main(): Promise<void> {
-  const parsed = cli(
-    {
-      name: "auth-push.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "auth-push.ts",
+    strictFlags: true,
 
-      parameters: ["<host>"],
-      flags: {
-        only: { type: String, description: "comma-separated CLI names" },
-        force: {
-          type: Boolean,
-          description: "overwrite different target credentials",
-        },
-      },
-      help: {
-        description:
-          "Transfer this machine's agent CLI logins to an ssh host over stdin.",
-        usage:
-          "mise run auth:push -- <host> [--only codex,claude,gh] [--force]",
+    parameters: ["<host>"],
+    flags: {
+      only: { type: String, description: "comma-separated CLI names" },
+      force: {
+        type: Boolean,
+        description: "overwrite different target credentials",
       },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+    help: {
+      description:
+        "Transfer this machine's agent CLI logins to an ssh host over stdin.",
+      usage: "mise run auth:push -- <host> [--only codex,claude,gh] [--force]",
+    },
+  });
   const host = parsed._.host;
   if (parsed._.length > 1 || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(host)) {
     process.stderr.write(

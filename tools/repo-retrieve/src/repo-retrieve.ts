@@ -103,8 +103,7 @@ export class SearchFailed extends TaggedError("SearchFailed")<{
   cause?: unknown;
 }> {}
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, pkg, cliArgv);
+const cli = standardCli(cleyeCli, pkg);
 
 const INDEX_BOOLEAN_FLAGS = new Set([
   "--detach",
@@ -1282,8 +1281,7 @@ function isOutsideProjectPath(project: string, path: string): boolean {
   const candidate = resolve(root, path);
   const fromRoot = relative(root, candidate);
   return (
-    (fromRoot === ".." || fromRoot.startsWith(`..${sep}`)) ??
-    isAbsolute(fromRoot)
+    fromRoot === ".." || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot)
   );
 }
 
@@ -2078,7 +2076,7 @@ async function main(): Promise<Result<number, RrFailure>> {
   if (dbEnv.isErr()) return Result.err(dbEnv.error);
   process.env[MAPPING_ENV] = dbEnv.value[MAPPING_ENV];
   commandResult = Result.ok(0);
-  const argv = normalizeNegativeNumericValues(cliArgv());
+  const argv = normalizeNegativeNumericValues(process.argv.slice(2));
   if (rejectUnknownIndexFlags(argv) || rejectNestedVersion(argv))
     return Result.ok(1);
   const missing = missingFlagValue(argv);

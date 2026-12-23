@@ -16,8 +16,7 @@ import cliPackage from "#root/package.json" with { type: "json" };
 import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, cliPackage, cliArgv);
+const cli = standardCli(cleyeCli, cliPackage);
 
 const DEFAULT_CONFIG_DIR = "~/.sui/sui_config";
 const ED25519_FLAG = 0;
@@ -230,7 +229,7 @@ function renderCounts(label: string, counts: Counts): string {
 }
 
 async function main(): Promise<void> {
-  const parsed = cli(SUI_KEYSTORE_MERGE_CLI_OPTIONS, undefined, cliArgv());
+  const parsed = cli(SUI_KEYSTORE_MERGE_CLI_OPTIONS);
   if (parsed._.length > 0) {
     process.stderr.write(
       "sui-keystore-merge accepts no positional arguments\n",

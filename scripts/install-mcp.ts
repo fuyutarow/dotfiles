@@ -437,29 +437,25 @@ async function printDriftReport(
 }
 
 async function main(): Promise<AbortError | UsageError | undefined> {
-  const parsed = cli(
-    {
-      name: "install-mcp.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "install-mcp.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
-        description:
-          "Install the declarative MCP configuration into Claude Code and Codex.",
-      },
-      flags: {
-        dryRun: { type: Boolean, default: false },
-        dotfiles: { type: nonEmptyString("--dotfiles") },
-        home: { type: nonEmptyString("--home") },
-        claudeBin: { type: nonEmptyString("--claude-bin") },
-        codexBin: { type: nonEmptyString("--codex-bin") },
-        uvBin: { type: nonEmptyString("--uv-bin") },
-        cccBin: { type: nonEmptyString("--ccc-bin") },
-      },
+    parameters: [],
+    help: {
+      description:
+        "Install the declarative MCP configuration into Claude Code and Codex.",
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+    flags: {
+      dryRun: { type: Boolean, default: false },
+      dotfiles: { type: nonEmptyString("--dotfiles") },
+      home: { type: nonEmptyString("--home") },
+      claudeBin: { type: nonEmptyString("--claude-bin") },
+      codexBin: { type: nonEmptyString("--codex-bin") },
+      uvBin: { type: nonEmptyString("--uv-bin") },
+      cccBin: { type: nonEmptyString("--ccc-bin") },
+    },
+  });
   // Cleye owns generated help/strict ordinary flags. The explicit [] positional schema does not
   // consume arguments, so reject any excess operand before side effects begin.
   if (parsed._.length > 0) {

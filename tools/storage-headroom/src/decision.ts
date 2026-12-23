@@ -43,14 +43,7 @@ import {
 } from "@dotfiles/shared/src/storage-headroom.ts";
 import { readSnapshot, storeSnapshot } from "#src/last-known-good.ts";
 import { readReclaimPlanCache } from "@dotfiles/shared/src/reclaim-plan-cache.ts";
-import {
-  access,
-  mkdir,
-  readFile,
-  stat,
-  statfs,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, readFile, stat, statfs, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
@@ -71,12 +64,7 @@ import {
   str,
   strAt,
 } from "@dotfiles/shared/src/narrow.ts";
-
-const exists = (path: string): Promise<boolean> =>
-  access(path).then(
-    () => true,
-    () => false,
-  );
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 const GiB = 1024 ** 3;
 const MAX_SCRATCHPAD_WRITE_BYTES = 64 * 1024;

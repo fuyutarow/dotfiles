@@ -60,30 +60,26 @@ async function wslRootSteps(): Promise<void> {
 }
 
 async function main(): Promise<number> {
-  const parsed = cli(
-    {
-      name: "linux-init.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "linux-init.ts",
+    strictFlags: true,
 
-      parameters: [],
-      flags: {
-        migrateBrew: {
-          type: Boolean,
-          description: "migrate existing core installs to Homebrew",
-        },
-        dryRun: {
-          type: Boolean,
-          description: "print the migration plan without any writes",
-        },
-        rented: {
-          type: Boolean,
-          description: "declare this owner's rented box for agx",
-        },
+    parameters: [],
+    flags: {
+      migrateBrew: {
+        type: Boolean,
+        description: "migrate existing core installs to Homebrew",
+      },
+      dryRun: {
+        type: Boolean,
+        description: "print the migration plan without any writes",
+      },
+      rented: {
+        type: Boolean,
+        description: "declare this owner's rented box for agx",
       },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   if (parsed._.length > 0) {
     process.stderr.write(`unexpected argument(s): ${parsed._.join(" ")}\n`);
     return 2;

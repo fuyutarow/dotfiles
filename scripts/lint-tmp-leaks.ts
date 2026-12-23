@@ -219,21 +219,17 @@ async function runAround(command: string[]): Promise<number> {
 }
 
 if (import.meta.main) {
-  const argv = cli(
-    {
-      name: "lint-tmp-leaks",
-      strictFlags: true,
+  const argv = cli({
+    name: "lint-tmp-leaks",
+    strictFlags: true,
 
-      help: {
-        description:
-          "Fail when tests leak temp entries. No arguments: static scan + private TMPDIR preload probe. After `--`: run that command and fail on any new /tmp top-level entry.",
-        usage: "lint-tmp-leaks [-- <command> [args…]]",
-      },
-      parameters: ["--", "[command...]"],
+    help: {
+      description:
+        "Fail when tests leak temp entries. No arguments: static scan + private TMPDIR preload probe. After `--`: run that command and fail on any new /tmp top-level entry.",
+      usage: "lint-tmp-leaks [-- <command> [args…]]",
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+    parameters: ["--", "[command...]"],
+  });
   const command = argv._.command;
   process.exitCode =
     command.length === 0

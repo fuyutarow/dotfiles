@@ -31,13 +31,14 @@
 //   - Stop-event detectors (`detect-*.ts`), which block through exit 2 + stderr rather than
 //     decidePre. They are single-finding by construction today; if that changes, widen GATE_GLOB.
 
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 // Bare specifier, not pinned inline: this check runs from the repository source tree, whose
 // package.json + bun.lock govern the dependency. Claude loads the skill from that same in-place
 // local plugin path; the installed Codex copy is for skill guidance, not this repository check.
 import { cli } from "cleye";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 // PreToolUse gates only — the decidePre JSON channel. See the header note on detect-*.ts.
 const GATE = /^enforce-.*\.ts$/u;
@@ -57,13 +58,6 @@ const BATCH_TEST = "ONE deny";
 
 type Kind = "FATAL" | "SINGLE-AXIS" | "BATCHED";
 type Finding = { file: string; line: number; problem: string };
-
-async function exists(p: string): Promise<boolean> {
-  return stat(p).then(
-    () => true,
-    () => false,
-  );
-}
 
 // A deny site is `decidePre(` whose FIRST argument is the literal "deny". Both the one-line and
 // the formatter's exploded form are matched; `decidePre("allow", …)` is not a gate decision.
@@ -155,15 +149,11 @@ async function scan(file: string, testsDir: string): Promise<Finding[]> {
 }
 
 async function main(): Promise<number> {
-  const parsed = cli(
-    {
-      name: "gate-diagnostics-check.ts",
-      parameters: ["[hooks-dir]"],
-      strictFlags: true,
-    },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  const parsed = cli({
+    name: "gate-diagnostics-check.ts",
+    parameters: ["[hooks-dir]"],
+    strictFlags: true,
+  });
   if (parsed._.length > 1) {
     process.stderr.write(`FATAL: unexpected argument '${parsed._[1]}'\n`);
     return 2;

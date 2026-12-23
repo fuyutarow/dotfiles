@@ -195,28 +195,24 @@ async function probe(host: string) {
 }
 
 async function main(): Promise<number | { error: string }> {
-  const parsed = cli(
-    {
-      name: "wsl-reap.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "wsl-reap.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
-        description:
-          "Reap orphaned per-connection sshd processes (sshd.exe or sshd-session.exe with -R, no child, no socket) on the Windows host. READ-ONLY plan by default; --execute stops them.",
-      },
-      flags: {
-        host: { type: String, default: HOST_DEFAULT },
-        execute: {
-          type: Boolean,
-          default: false,
-          description: "stop the orphans (default is a read-only plan)",
-        },
+    parameters: [],
+    help: {
+      description:
+        "Reap orphaned per-connection sshd processes (sshd.exe or sshd-session.exe with -R, no child, no socket) on the Windows host. READ-ONLY plan by default; --execute stops them.",
+    },
+    flags: {
+      host: { type: String, default: HOST_DEFAULT },
+      execute: {
+        type: Boolean,
+        default: false,
+        description: "stop the orphans (default is a read-only plan)",
       },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   if (parsed._.length > 0) {
     return { error: `Unexpected argument '${parsed._[0]}'` };
   }

@@ -52,18 +52,12 @@ import {
   resolveShadowDir,
   snapshotDir,
 } from "#root/ccc-swap.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 const SCRIPT = join(REPO_ROOT, "scripts/ccc-swap.ts");
 const FAKE_CCC = join(import.meta.dir, "fake-ccc.ts");
 
 setDefaultTimeout(30_000);
-
-async function pathExists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
-}
 
 // mise ships a `bun` SHIM (a symlink to the mise binary itself, dispatched by argv[0]) ahead of
 // the real bun on PATH. Bun.spawnSync's `env` option REPLACES rather than merges the child's
@@ -115,7 +109,7 @@ renameSync(target, join(graveyard, "removed"));
     else process.env["PATH"] = priorPath;
   });
 
-  expect(await pathExists(target)).toBe(false);
+  expect(await exists(target)).toBe(false);
   expect((await readdir(graveyard)).length).toBeGreaterThan(0);
   await rm(root, { recursive: true, force: true });
 });
@@ -480,7 +474,7 @@ describe("CLI: build dry run mutates nothing", () => {
     ]);
     expect(code).toBe(0);
     expect(out).toContain("dry run");
-    expect(await pathExists(shadowDir)).toBe(false);
+    expect(await exists(shadowDir)).toBe(false);
   });
 });
 
@@ -514,9 +508,7 @@ describe("CLI: cutover refuses on missing/empty shadow", () => {
 
     // and definitely did not touch the live directory
     expect(
-      await pathExists(
-        join(projectRoot, ".cocoindex_code", "target_sqlite.db"),
-      ),
+      await exists(join(projectRoot, ".cocoindex_code", "target_sqlite.db")),
     ).toBe(true);
   });
 });
@@ -566,7 +558,7 @@ describe("CLI: full build -> cutover -> rollback -> gc lifecycle (fake-ccc)", ()
       mirrorShadowDbDir(join(home, ".cache", "ccc-shadow"), projectRoot),
       "target_sqlite.db",
     );
-    expect(await pathExists(shadowDb)).toBe(true);
+    expect(await exists(shadowDb)).toBe(true);
     expect(await sha256(shadowDb)).not.toBe(before.dbHash);
   });
 
@@ -675,7 +667,7 @@ describe("CLI: full build -> cutover -> rollback -> gc lifecycle (fake-ccc)", ()
     const cutoverDry = await runScript(["cutover", "--home", home]);
     expect(cutoverDry.code).toBe(0);
     expect(cutoverDry.out).toContain("dry run");
-    expect(await pathExists(liveCcDir)).toBe(true);
+    expect(await exists(liveCcDir)).toBe(true);
     expect(await sha256(join(liveCcDir, "target_sqlite.db"))).toBe(
       preBuildLiveHash,
     );
@@ -828,9 +820,7 @@ describe("CLI: discover under a DB path mapping", () => {
     expect(out).toContain("status=OK");
     // never read from the unmapped fallback location — nothing was ever written there
     expect(
-      await pathExists(
-        join(projectRoot, ".cocoindex_code", "target_sqlite.db"),
-      ),
+      await exists(join(projectRoot, ".cocoindex_code", "target_sqlite.db")),
     ).toBe(false);
   });
 });
@@ -923,14 +913,12 @@ describe("CLI: cutover under a mapping with a nested project (worktree hazard)",
     expect(
       parentGen === undefined
         ? "no parent generation"
-        : await pathExists(join(parentGen.path, ".claude")),
+        : await exists(join(parentGen.path, ".claude")),
     ).toBe(false);
 
     // And the child's live artifacts are still correctly nested inside the parent's live dir.
     expect(childLiveDbDir.startsWith(`${parentLiveDbDir}/`)).toBe(true);
-    expect(await pathExists(join(childLiveDbDir, "target_sqlite.db"))).toBe(
-      true,
-    );
+    expect(await exists(join(childLiveDbDir, "target_sqlite.db"))).toBe(true);
   }, 30_000);
 });
 
@@ -956,11 +944,9 @@ describe("CLI: relocate", () => {
     expect(code).toBe(0);
     expect(out).toContain("dry run");
     expect(out).toContain(`PLAN ${projectRoot}: RELOCATE`);
-    expect(await pathExists(to)).toBe(false);
+    expect(await exists(to)).toBe(false);
     expect(
-      await pathExists(
-        join(projectRoot, ".cocoindex_code", "target_sqlite.db"),
-      ),
+      await exists(join(projectRoot, ".cocoindex_code", "target_sqlite.db")),
     ).toBe(true);
   });
 
@@ -979,10 +965,10 @@ describe("CLI: relocate", () => {
     );
     expect(code).toBe(0);
     expect(out).toContain("RESULT: relocate moved 1 project(s)");
-    expect(await pathExists(join(to, "target_sqlite.db"))).toBe(true);
+    expect(await exists(join(to, "target_sqlite.db"))).toBe(true);
     expect(await sha256(join(to, "target_sqlite.db"))).toBe(preHash);
-    expect(await pathExists(join(from, "target_sqlite.db"))).toBe(false);
-    expect(await pathExists(join(from, "settings.yml"))).toBe(true);
+    expect(await exists(join(from, "target_sqlite.db"))).toBe(false);
+    expect(await exists(join(from, "settings.yml"))).toBe(true);
     expect(await readdir(from)).toStrictEqual(["settings.yml"]);
   });
 
@@ -1023,13 +1009,11 @@ describe("CLI: relocate", () => {
     expect(code).toBe(1);
     expect(out).toContain("REFUSE");
     expect(out.toLowerCase()).toContain("daemon");
+    expect(await exists(join(mapTarget, "proj-a", "target_sqlite.db"))).toBe(
+      false,
+    );
     expect(
-      await pathExists(join(mapTarget, "proj-a", "target_sqlite.db")),
-    ).toBe(false);
-    expect(
-      await pathExists(
-        join(projectRoot, ".cocoindex_code", "target_sqlite.db"),
-      ),
+      await exists(join(projectRoot, ".cocoindex_code", "target_sqlite.db")),
     ).toBe(true);
   });
 });

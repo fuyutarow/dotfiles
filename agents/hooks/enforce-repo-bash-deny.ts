@@ -26,17 +26,11 @@ import { dirname, join, resolve } from "node:path";
 import { bashCwd, decidePre, readStdinJson } from "#root/lib.ts";
 import { arr, at, str, strAt } from "#root/narrow.ts";
 import { jsonOf, z } from "#root/zod.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 type Rule = { text: string; prefix: string; exact: boolean };
 
 const SEGMENT_SPLIT = /&&|\|\||[;|\n]|\$\(|`|\(|\)/u;
-
-async function exists(path: string): Promise<boolean> {
-  return stat(path).then(
-    () => true,
-    () => false,
-  );
-}
 
 async function settingsRoot(start: string): Promise<string | null | Error> {
   const result = await Result.tryPromise({

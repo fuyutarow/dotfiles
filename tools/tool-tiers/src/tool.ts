@@ -12,8 +12,7 @@ import {
   type ToolDeclaration,
 } from "#src/tool-tiers.ts";
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, cliPackage, cliArgv);
+const cli = standardCli(cleyeCli, cliPackage);
 
 function auditCommand(declaration: ToolDeclaration): boolean {
   const installed = Bun.which(declaration.command) !== null;
@@ -25,20 +24,16 @@ function auditCommand(declaration: ToolDeclaration): boolean {
 }
 
 async function main(): Promise<void> {
-  const parsed = cli(
-    {
-      name: "tool",
-      strictFlags: true,
+  const parsed = cli({
+    name: "tool",
+    strictFlags: true,
 
-      parameters: ["<action>", "[command]"],
-      help: {
-        description:
-          "Look up declared Homebrew tools or install one declared formula or cask on first need.",
-      },
+    parameters: ["<action>", "[command]"],
+    help: {
+      description:
+        "Look up declared Homebrew tools or install one declared formula or cask on first need.",
     },
-    undefined,
-    cliArgv(),
-  );
+  });
   if (parsed._.length > 2) {
     process.stderr.write(
       "FATAL: tool accepts an action and at most one command\n",

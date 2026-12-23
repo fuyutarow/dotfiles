@@ -461,8 +461,9 @@ describe.skipIf(ccc === null)(
         "include_patterns: ['**/*.ts', '**/*.txt']\nexclude_patterns: []\n",
       );
       const allowed = await computeIndexPlan(normal, ccc);
-      expect(allowed.isOk()).toBe(true);
-      if (allowed.isOk()) expect(allowed.value.violations).toStrictEqual([]);
+      expect(
+        allowed.isOk() ? allowed.value.violations : allowed.error.message,
+      ).toStrictEqual([]);
     }, 30_000);
 
     test("bulk JSON is refused before any ccc command; its suggested exclude fixes the plan and retains text", async () => {
@@ -1098,9 +1099,9 @@ test("invalid allowance paths and limits fail through production config before e
   ]) {
     const f = allowanceFixture(allowanceConfig(path, 2_000_000), {});
     const result = await f.plan();
-    expect(result.isErr()).toBe(true);
-    if (result.isErr())
-      expect(result.error.message).toContain("invalid rr.toml");
+    expect(result.isErr() ? result.error.message : "accepted").toContain(
+      "invalid rr.toml",
+    );
   }
   for (const cap of [
     0,

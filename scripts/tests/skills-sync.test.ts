@@ -17,14 +17,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { prepareSkillCopy, sourceDigester } from "#root/skills-copy.ts";
 import { parseSkillLock } from "#root/skills-declaration.ts";
+import { shellQuote } from "@dotfiles/shared/src/shell-text.ts";
 
 const SCRIPT = join(REPO_ROOT, "scripts/skills-sync.ts");
 const FAKE = join(import.meta.dir, "fake-skills.ts");
 const FAKE_CLAUDE = join(import.meta.dir, "fake-claude.ts");
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
-}
 
 function fakeBin(): string {
   const bin = mkdtempSync(join(tmpdir(), "skills-sync-bin-"));

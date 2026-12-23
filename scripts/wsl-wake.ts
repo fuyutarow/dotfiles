@@ -201,29 +201,25 @@ async function wakeOne(
 }
 
 async function main(): Promise<number | Error> {
-  const parsed = cli(
-    {
-      name: "wsl-wake.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "wsl-wake.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
-        description:
-          "Start every managed WSL distro and leave each guest ssh-reachable. Tries the LAN alias then the tailnet alias.",
-      },
-      flags: {
-        host: {
-          type: String,
-          default: "",
-          description:
-            "pin ONE ssh alias for the host; default tries r99-lan then r99",
-        },
-        status: { type: Boolean, default: false },
-      },
+    parameters: [],
+    help: {
+      description:
+        "Start every managed WSL distro and leave each guest ssh-reachable. Tries the LAN alias then the tailnet alias.",
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+    flags: {
+      host: {
+        type: String,
+        default: "",
+        description:
+          "pin ONE ssh alias for the host; default tries r99-lan then r99",
+      },
+      status: { type: Boolean, default: false },
+    },
+  });
   if (parsed._.length > 0) {
     return new UsageError(`Unexpected argument '${parsed._[0]}'`);
   }

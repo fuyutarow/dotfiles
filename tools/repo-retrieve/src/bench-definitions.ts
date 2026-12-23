@@ -17,8 +17,7 @@ import { Result } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { findDefinitions } from "#src/definitions.ts";
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, cliPackage, cliArgv);
+const cli = standardCli(cleyeCli, cliPackage);
 
 const CaseSchema = z.object({
   need: z.union([z.number(), z.string()]),
@@ -33,19 +32,15 @@ const SpecSchema = z.object({
 });
 
 async function main(): Promise<number> {
-  const argv = cli(
-    {
-      name: "bench-definitions",
-      strictFlags: true,
+  const argv = cli({
+    name: "bench-definitions",
+    strictFlags: true,
 
-      parameters: [],
-      flags: {
-        cases: { type: String, description: "case file (JSON)", default: "" },
-      },
+    parameters: [],
+    flags: {
+      cases: { type: String, description: "case file (JSON)", default: "" },
     },
-    undefined,
-    cliArgv(),
-  );
+  });
   if (argv._.length > 0 || argv.flags.cases === "") {
     consola.error("usage: bench-definitions --cases <file.json>");
     return 2;

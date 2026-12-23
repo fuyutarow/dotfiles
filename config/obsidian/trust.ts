@@ -5,9 +5,10 @@ import {
 } from "@dotfiles/shared/src/result.ts";
 import { $ } from "bun";
 import { cli } from "cleye";
-import { access, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { jsonOf, jsonText, z } from "@dotfiles/hooks/zod.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 // Turn Obsidian's "Restricted mode" OFF for every registered vault, so the plugins apply.ts
 // installs actually load. Run via `mise run mac:obsidian:trust`. Consumer: human, verdict lines.
@@ -71,13 +72,6 @@ class RestrictedModeNotOff extends TaggedError("RestrictedModeNotOff")<{
 class ArgumentRejected extends TaggedError("ArgumentRejected")<{
   message: string;
 }> {}
-
-async function exists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
-}
 
 async function vaultIds(): Promise<string[]> {
   if (!(await exists(REGISTRY))) return [];
@@ -240,19 +234,15 @@ type MainError =
   | DevToolsFailed;
 
 async function main(): Promise<Result<void, MainError>> {
-  const parsed = cli(
-    {
-      name: "trust.ts",
-      strictFlags: true,
-      parameters: [],
-      help: {
-        description:
-          "Turn Obsidian's Restricted mode off for every registered vault (restarts Obsidian).",
-      },
+  const parsed = cli({
+    name: "trust.ts",
+    strictFlags: true,
+    parameters: [],
+    help: {
+      description:
+        "Turn Obsidian's Restricted mode off for every registered vault (restarts Obsidian).",
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   if (parsed._.length > 0)
     return Result.err(
       new ArgumentRejected({

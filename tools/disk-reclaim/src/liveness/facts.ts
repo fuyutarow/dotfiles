@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve, isAbsolute, sep } from "node:path";
 import { homedir } from "node:os";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import {
   collectProcesses,
@@ -50,16 +50,14 @@ export type LivenessProbes = {
 };
 
 const ok = <T>(value: T): Probe<T> => ({ ok: true, value });
-const errorText = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 const fail = (error: unknown): Probe<never> => ({
   ok: false,
-  error: errorText(error),
+  error: errorMessage(error),
 });
 const capture = <T>(operation: () => Awaited<T>): Probe<T> => {
   const result = Result.try<T, string>({
     try: () => operation(),
-    catch: errorText,
+    catch: errorMessage,
   });
   return result.isOk() ? ok(result.value) : fail(result.error);
 };

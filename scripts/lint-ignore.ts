@@ -1,7 +1,6 @@
 // IGNORE-DECLARED: declared ignore sources, no ignored tracked files, and no fresh-clone leftovers.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
-  access,
   cp,
   lstat,
   mkdir,
@@ -13,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { LINKS } from "#root/config-registry.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 export const ROOT = REPO_ROOT;
 
@@ -111,7 +111,7 @@ export async function ignoreFindings(root = ROOT): Promise<string[]> {
     findings.push(
       `config/git/gitconfig must declare core.excludesfile = ${expected}`,
     );
-  if (!(await fileExists(join(root, "config/git/ignore"))))
+  if (!(await exists(join(root, "config/git/ignore"))))
     findings.push("missing declared global ignore source: config/git/ignore");
   if (
     !LINKS.some(
@@ -287,13 +287,6 @@ export async function freshCloneGateFindings(root = ROOT): Promise<string[]> {
       (path) => `fresh clone has an untracked or changed path: ${path}`,
     );
   });
-}
-
-async function fileExists(path: string): Promise<boolean> {
-  return Promise.try(() => access(path)).then(
-    () => true,
-    () => false,
-  );
 }
 
 if (import.meta.main) {

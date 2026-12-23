@@ -9,9 +9,9 @@ import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import cliPackage from "#root/package.json" with { type: "json" };
 import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import { shellQuote } from "@dotfiles/shared/src/shell-text.ts";
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, cliPackage, cliArgv);
+const cli = standardCli(cleyeCli, cliPackage);
 
 const SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"];
 const TARGET_CONFIG = '"$HOME/.config/fnox/config.toml"';
@@ -107,10 +107,6 @@ function storedValue(bytes: Uint8Array): Uint8Array {
       .decode(bytes)
       .replaceAll(/^\p{White_Space}+|\p{White_Space}+$/gu, ""),
   );
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
 function sourceFileCommand(path: string): string {
@@ -237,7 +233,7 @@ async function targetConfig(host: string): Promise<string> {
 }
 
 async function main(): Promise<void> {
-  const parsed = cli(SECRETS_PUSH_CLI_OPTIONS, undefined, cliArgv());
+  const parsed = cli(SECRETS_PUSH_CLI_OPTIONS);
   const host = parsed._.target;
   const source = parsed.flags.from;
   if (parsed._.length !== (host === undefined ? 0 : 1) || host === undefined) {

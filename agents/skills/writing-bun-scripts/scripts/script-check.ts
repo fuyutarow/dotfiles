@@ -653,6 +653,9 @@ async function checkFile(file: string): Promise<void> {
     ? (executable.match(/\bcommand\s*\(/gu)?.length ?? 0)
     : 0;
   const cleyeBoundaries = cliCalls + commandCalls;
+  // An adapter that takes Cleye's own cli as a value hands argv to it once.
+  const adapters =
+    source.match(/\btypeof import\("cleye"\)\.cli\b/gu)?.length ?? 0;
   const forwarding =
     /^\s*\/\/\s*argv-forwarding:\s*[A-Za-z0-9_.:/-]+\s*$/mu.test(source);
   if (parseArgsCall.test(executable)) {
@@ -703,9 +706,9 @@ async function checkFile(file: string): Promise<void> {
       );
     }
   }
-  if (argvReads > 0 && cleyeBoundaries === 0 && !forwarding) {
+  if (argvReads > adapters && cleyeBoundaries === 0 && !forwarding) {
     fail(file, "Bun.argv/process.argv read without a Cleye boundary (BG1)");
-  } else if (!forwarding && argvReads > cliCalls) {
+  } else if (!forwarding && argvReads > cliCalls + adapters) {
     fail(
       file,
       `more argv reads than Cleye calls (${argvReads}/${cliCalls}) — parse positionals through the same schema; do not reopen argv (BG1)`,

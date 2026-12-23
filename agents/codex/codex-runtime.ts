@@ -325,21 +325,17 @@ async function converge(
 }
 
 async function main(): Promise<number> {
-  const parsed = cli(
-    {
-      name: "codex-runtime.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "codex-runtime.ts",
+    strictFlags: true,
 
-      parameters: ["[mode]"],
-      flags: { check: { type: Boolean, default: false } },
-      help: {
-        description:
-          "Deploy or check WSL native codex plus explicit Windows codex.exe wiring.",
-      },
+    parameters: ["[mode]"],
+    flags: { check: { type: Boolean, default: false } },
+    help: {
+      description:
+        "Deploy or check WSL native codex plus explicit Windows codex.exe wiring.",
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   if (
     parsed._.length > 1 ||
     (parsed._[0] !== undefined && parsed._[0] !== "deploy")

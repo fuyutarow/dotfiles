@@ -1,6 +1,10 @@
 import { lstat, readFile, readlink, readdir, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
 const SkillName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/u);
@@ -22,10 +26,6 @@ export type SkillLock = z.infer<typeof SkillLockSchema>;
 export type SkillFile = { path: string; content: string };
 
 export const DECLARATION_PATH = "agents/skills.thirdparty.toml";
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /** The skills declaration cannot be read, parsed or validated. */
 export class DeclarationRefused extends TaggedError("DeclarationRefused")<{
@@ -52,7 +52,7 @@ export function parseDeclaration(
   if (toml.isErr())
     return Result.err(
       new DeclarationRefused({
-        message: `invalid TOML: ${errorText(toml.error)}`,
+        message: `invalid TOML: ${errorMessage(toml.error)}`,
       }),
     );
 
@@ -80,12 +80,12 @@ export async function readDeclaration(
 ): Promise<Result<ThirdPartySkill, DeclarationRefused>> {
   const file = await Result.tryPromise({
     try: () => readFile(resolve(root, DECLARATION_PATH), "utf8"),
-    catch: errorText,
+    catch: errorMessage,
   });
   return file.isErr()
     ? Result.err(
         new DeclarationRefused({
-          message: `${DECLARATION_PATH}: ${errorText(file.error)}`,
+          message: `${DECLARATION_PATH}: ${errorMessage(file.error)}`,
         }),
       )
     : parseDeclaration(file.value);
@@ -379,7 +379,7 @@ export async function readToolLock(
     ? Result.ok({ skills: {} })
     : Result.err(
         new SkillLockRefused({
-          message: `${path}: ${errorText(contents.error)}`,
+          message: `${path}: ${errorMessage(contents.error)}`,
         }),
       );
 }

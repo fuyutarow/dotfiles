@@ -22,8 +22,7 @@ class TargetRefused extends TaggedError("TargetRefused")<{
   message: string;
 }> {}
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, pkg, cliArgv);
+const cli = standardCli(cleyeCli, pkg);
 
 const parsed = cli({
   name: "coredev",

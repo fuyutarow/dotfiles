@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -23,9 +22,9 @@ budget = []
 [drive.host]
 label = "fixture drive"
 path = "/"
-deny_gib = 10
+deny_gib = 1000000
 deny_pct = 100
-warn_gib = 20
+warn_gib = 1000000
 warn_pct = 100
 [tmp]
 inode_warn_pct = 85
@@ -40,17 +39,9 @@ du_timeout_seconds = 1
 cache_minutes = 1
 `,
 );
-const now = Temporal.Now.instant().epochMilliseconds;
-const cache = join(home, ".cache/claude-hooks/storage-headroom");
-mkdirSync(cache, { recursive: true });
-writeFileSync(
-  join(cache, `${createHash("sha1").update("/").digest("hex")}.statfs.json`),
-  JSON.stringify({ free: 5 * 1024 ** 3, total: 100 * 1024 ** 3, at: now }),
-);
 const env = {
   HOME: home,
   STORAGE_HEADROOM_CONFIG: policy,
-  STORAGE_HEADROOM_NOW_MS: String(now),
   CLAUDE_BASH_DURATIONS_DIR: join(home, "durations"),
 };
 const payload = (command: string, background = false) => ({

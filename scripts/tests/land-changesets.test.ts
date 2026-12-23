@@ -1,18 +1,11 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { access as accessPath } from "node:fs/promises";
-
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { applyToolChangesets } from "#root/land-changesets.ts";
 import { lintChangesets } from "#root/lint-changesets.ts";
-
-const pathExists = (path: Parameters<typeof accessPath>[0]) =>
-  accessPath(path).then(
-    () => true,
-    () => false,
-  );
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 const temporary: string[] = [];
 afterEach(async () => {
@@ -74,8 +67,8 @@ test("two changesets produce one highest bump and retain both entries", async ()
   expect(await readFile(join(tool, "CHANGELOG.md"), "utf8")).toBe(
     "# Changelog\n\n## 1.3.0 — 2026-10-14\n\n- Fix first issue\n- Add second feature\n\n## 1.2.3 — 2026-10-01\n\n- Existing entry\n",
   );
-  expect(await pathExists(join(changes, "one.md"))).toBe(false);
-  expect(await pathExists(join(changes, "two.md"))).toBe(false);
+  expect(await exists(join(changes, "one.md"))).toBe(false);
+  expect(await exists(join(changes, "two.md"))).toBe(false);
 });
 
 test("the repo Markdown formatter output parses as one changeset entry", async () => {

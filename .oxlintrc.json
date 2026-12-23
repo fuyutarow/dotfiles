@@ -140,6 +140,14 @@
       }
     },
     {
+      // leave() is the one that ends a program early, after its output is delivered; the CLI adapter answers --version before
+      // the program starts; a test's preload stands in for a program that exits.
+      "files": ["tools/shared/src/leave.ts", "tools/shared/src/cli.ts", "tools/statusline/tests/no-process-preload.ts"],
+      "rules": {
+        "unicorn/no-process-exit": "off"
+      }
+    },
+    {
       // The one file that climbs: every other path starts from its REPO_ROOT.
       "files": ["tools/shared/src/repo-root.ts"],
       "rules": {
@@ -156,7 +164,8 @@
         "typescript/no-require-imports": "off",
         "typescript/no-var-requires": "off",
         "typescript/use-unknown-in-catch-callback-variable": "off",
-        "eslint/no-console": "off"
+        "eslint/no-console": "off",
+        "eslint/no-use-before-define": "off"
       }
     },
     {

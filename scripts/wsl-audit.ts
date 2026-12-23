@@ -2,6 +2,7 @@ import { readdir, stat } from "node:fs/promises";
 
 import { cli } from "cleye";
 import { consola } from "consola";
+import { shellQuote } from "@dotfiles/shared/src/shell-text.ts";
 consola.options.formatOptions = { colors: false, compact: true, date: false };
 consola.level = 5;
 consola.setReporters([
@@ -336,10 +337,6 @@ export function distroFromRoot(path: string): string | undefined {
   )?.[1];
 }
 
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'"'"'`)}'`;
-}
-
 function gb(bytes: number): string {
   return `${(bytes / 1024 ** 3).toFixed(1)}GB`;
 }
@@ -646,40 +643,36 @@ function report(
 }
 
 async function main(): Promise<void> {
-  const parsed = cli(
-    {
-      name: "wsl-audit.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "wsl-audit.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
-        description:
-          "READ-ONLY resource evidence for a WSL2 guest and the Windows host under it, with a threshold verdict.",
+    parameters: [],
+    help: {
+      description:
+        "READ-ONLY resource evidence for a WSL2 guest and the Windows host under it, with a threshold verdict.",
+    },
+    flags: {
+      guest: {
+        type: String,
+        default: GUEST_DEFAULT,
+        description: "ssh alias for the WSL guest; 'local' to run here",
       },
-      flags: {
-        guest: {
-          type: String,
-          default: GUEST_DEFAULT,
-          description: "ssh alias for the WSL guest; 'local' to run here",
-        },
-        host: {
-          type: String,
-          default: HOST_DEFAULT,
-          description:
-            "ssh alias for the Windows host; 'local' to use interop powershell.exe",
-        },
-        distro: { type: String, description: "expected guest distro name" },
-        json: { type: Boolean, default: false },
-        strict: {
-          type: Boolean,
-          default: false,
-          description: "exit 1 when a threshold is breached (for monitoring)",
-        },
+      host: {
+        type: String,
+        default: HOST_DEFAULT,
+        description:
+          "ssh alias for the Windows host; 'local' to use interop powershell.exe",
+      },
+      distro: { type: String, description: "expected guest distro name" },
+      json: { type: Boolean, default: false },
+      strict: {
+        type: Boolean,
+        default: false,
+        description: "exit 1 when a threshold is breached (for monitoring)",
       },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   if (parsed._.length > 0) {
     consola.error(`FATAL: Unexpected argument '${parsed._[0]}'`);
     process.exitCode = 2;

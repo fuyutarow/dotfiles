@@ -100,19 +100,15 @@ const SETTINGS: Setting[] = [
 const RESTART = ["Finder", "Dock", "ControlCenter"];
 
 async function main(): Promise<void> {
-  const parsed = cli(
-    {
-      name: "defaults.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "defaults.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
-        description: "Apply declarative macOS system defaults (idempotent).",
-      },
+    parameters: [],
+    help: {
+      description: "Apply declarative macOS system defaults (idempotent).",
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   if (parsed._.length > 0) {
     process.stderr.write(`FATAL: unexpected argument: ${parsed._.join(" ")}\n`);
     process.exitCode = 2;

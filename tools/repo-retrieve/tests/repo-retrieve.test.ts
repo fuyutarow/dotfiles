@@ -415,8 +415,8 @@ function run(
   const log = existsSync(tools.log) ? readFileSync(tools.log, "utf8") : "";
   return {
     code: result.status,
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? "",
+    stdout: result.stdout,
+    stderr: result.stderr,
     log,
   };
 }
@@ -1382,7 +1382,7 @@ describe("repo-retrieve route contract", () => {
       },
     ];
     for (const c of cases) {
-      test(c.name, () => {
+      test(`--path: ${c.name}`, () => {
         const { dir } = registerFreshGitProject();
         mkdirSync(join(dir, "knowledge", "b"), { recursive: true });
         mkdirSync(join(dir, "knowledge space"));
@@ -1410,8 +1410,9 @@ describe("repo-retrieve route contract", () => {
         expect(result.log).not.toContain("--path");
         expect(result.log).toContain("--json");
         expect(result.code).toBe(c.expected.length === 0 ? 1 : 0);
-        if (c.expected.length === 0)
-          expect(result.stderr).toContain("RESULT: NO_MATCH route=concept");
+        expect(result.stderr.includes("RESULT: NO_MATCH route=concept")).toBe(
+          c.expected.length === 0,
+        );
       });
     }
   });
@@ -2074,8 +2075,10 @@ describe("repo-retrieve route contract", () => {
       const request = { head, requestedAt: "old", state: "pending" };
       writeFileSync(path, JSON.stringify(request));
       const result = run(dir, ["index"], env);
-      if (env.FAKE_CCC_MUTATE_GIT_DURING_INDEX !== "1")
-        expect(result.code).not.toBe(0);
+      // A build that outlived its HEAD is no failure of the command; the request stays open.
+      expect(result.code === 0).toBe(
+        env.FAKE_CCC_MUTATE_GIT_DURING_INDEX === "1",
+      );
       expect(
         decodedJson(
           z.object({

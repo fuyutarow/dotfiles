@@ -2,15 +2,16 @@
 import { cp, readdir, stat, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import {
   skillLayoutRefusal,
   type SkillLayoutRefused,
 } from "#root/skills-declaration.ts";
 import { bundleEntry } from "@dotfiles/shared/src/bundle-entry.ts";
-
-const errorText = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 /** A skill cannot be copied or bundled into its deployed form. */
 export class SkillCopyRefused extends TaggedError("SkillCopyRefused")<{
@@ -62,7 +63,7 @@ export function sourceDigester() {
         }
         return hash.digest("hex");
       },
-      catch: errorText,
+      catch: errorMessage,
     });
     return result.unwrapOr(undefined);
   };
@@ -109,7 +110,7 @@ export async function prepareSkillCopy(
       }
       return Result.ok({ inputs: [...inputs].toSorted() });
     },
-    catch: (cause) => new SkillCopyRefused({ message: errorText(cause) }),
+    catch: (cause) => new SkillCopyRefused({ message: errorMessage(cause) }),
   });
   return prepared.isErr() ? Result.err(prepared.error) : prepared.value;
 }

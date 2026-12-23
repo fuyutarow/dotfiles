@@ -21,8 +21,7 @@ import { copyNative, type NativeResult } from "#src/native.ts";
 import { echoTerminal, osc52, writeTerminal } from "#src/terminal.ts";
 import type { TerminalResult } from "#src/terminal.ts";
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, pkg, cliArgv);
+const cli = standardCli(cleyeCli, pkg);
 
 const die = (msg: string, code = 2): never => {
   process.stderr.write(`smart-copy: ${msg}\n`);
@@ -66,53 +65,49 @@ export function statusLine(
 }
 
 if (import.meta.main) {
-  const argv = cli(
-    {
-      name: "smart-copy",
-      version: pkg.version,
-      strictFlags: true,
-      parameters: [],
-      ignoreArgv: refuseUnknownFlag,
-      help: {
-        description: [
-          "Copy stdin to the clipboard of the screen you are at — by doing both routes, every time.",
-          "",
-          "  printf 'text' | smart-copy",
-          "  git diff | smart-copy --status",
-          "  pbpaste | smart-copy --echo",
-          "",
-          "Terminal: an OSC 52 escape goes to /dev/tty, or, with no controlling terminal, to the terminal of the",
-          "nearest ancestor process that has one. 'written' means the bytes left this process for a terminal",
-          "device; it does NOT mean the terminal accepted them (OSC 52 may be disabled; tmux needs",
-          "`set -g set-clipboard on`) — delivery is not observable from here.",
-          "Native: this machine's clipboard tool is fed too — clip.exe (WSL, UTF-16LE), pbcopy, xclip, xsel —",
-          "bounded to 5 s; a tool still running then is stopped and reported.",
-          "No SSH_*, HERDR_* or smart-open state is read, and no environment variable selects a route.",
-          "",
-          "stdin is the text (UTF-8, kept byte for byte, trailing newline included); empty stdin is an error.",
-          "Exit 0: at least one route succeeded. Exit 1: none did, one stderr line per route. Exit 2: usage error.",
-          "",
-          "Test seams (not route switches): SMART_COPY_TTY pins the terminal device, SMART_COPY_NATIVE_MS",
-          "shortens the 5 s bound, SMART_COPY_INTEROP_HELPER replaces the WSL interop helper command.",
-        ].join("\n"),
+  const argv = cli({
+    name: "smart-copy",
+    version: pkg.version,
+    strictFlags: true,
+    parameters: [],
+    ignoreArgv: refuseUnknownFlag,
+    help: {
+      description: [
+        "Copy stdin to the clipboard of the screen you are at — by doing both routes, every time.",
+        "",
+        "  printf 'text' | smart-copy",
+        "  git diff | smart-copy --status",
+        "  pbpaste | smart-copy --echo",
+        "",
+        "Terminal: an OSC 52 escape goes to /dev/tty, or, with no controlling terminal, to the terminal of the",
+        "nearest ancestor process that has one. 'written' means the bytes left this process for a terminal",
+        "device; it does NOT mean the terminal accepted them (OSC 52 may be disabled; tmux needs",
+        "`set -g set-clipboard on`) — delivery is not observable from here.",
+        "Native: this machine's clipboard tool is fed too — clip.exe (WSL, UTF-16LE), pbcopy, xclip, xsel —",
+        "bounded to 5 s; a tool still running then is stopped and reported.",
+        "No SSH_*, HERDR_* or smart-open state is read, and no environment variable selects a route.",
+        "",
+        "stdin is the text (UTF-8, kept byte for byte, trailing newline included); empty stdin is an error.",
+        "Exit 0: at least one route succeeded. Exit 1: none did, one stderr line per route. Exit 2: usage error.",
+        "",
+        "Test seams (not route switches): SMART_COPY_TTY pins the terminal device, SMART_COPY_NATIVE_MS",
+        "shortens the 5 s bound, SMART_COPY_INTEROP_HELPER replaces the WSL interop helper command.",
+      ].join("\n"),
+    },
+    flags: {
+      status: {
+        type: Boolean,
+        default: false,
+        description: "print one line naming each route's result on stdout",
       },
-      flags: {
-        status: {
-          type: Boolean,
-          default: false,
-          description: "print one line naming each route's result on stdout",
-        },
-        echo: {
-          type: Boolean,
-          default: false,
-          description:
-            "also write the text to the controlling terminal, like tee (never to an ancestor's)",
-        },
+      echo: {
+        type: Boolean,
+        default: false,
+        description:
+          "also write the text to the controlling terminal, like tee (never to an ancestor's)",
       },
     },
-    undefined,
-    cliArgv(),
-  );
+  });
 
   if (argv._.length > 0) die("takes no arguments; the text is stdin");
   if (process.stdin.isTTY)

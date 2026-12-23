@@ -69,15 +69,15 @@ import {
   stat as statPath,
   statfs,
   writeFile,
-  access,
 } from "node:fs/promises";
 import {
   DRIVE_MOUNT_REPAIR,
   STALE_DRIVE_MOUNT_REPAIR,
 } from "@dotfiles/wsl/drive-mount.ts";
-import { constants, type Stats } from "node:fs";
+import type { Stats } from "node:fs";
 import { consola } from "consola";
 import { bunRequirement, checkBunRuntime } from "#root/bun-runtime.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 export { checkBunRuntime } from "#root/bun-runtime.ts";
 import { ownerlessRefLocks } from "@dotfiles/shared/src/ref-locks.ts";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
@@ -303,7 +303,7 @@ export async function checkGoogleDrive(ctx: Ctx): Promise<Finding> {
   if (ctx.isWsl) {
     const mountInfo =
       ctx.mountInfo ??
-      ((await fileExists("/proc/self/mountinfo"))
+      ((await exists("/proc/self/mountinfo"))
         ? await readFile("/proc/self/mountinfo", "utf8")
         : "");
     const mounted = mountInfo
@@ -367,14 +367,6 @@ export async function checkGoogleDrive(ctx: Ctx): Promise<Finding> {
       );
 }
 
-async function fileExists(path: string): Promise<boolean> {
-  return (
-    await Result.tryPromise({
-      try: () => access(path, constants.F_OK),
-      catch: (e: unknown) => e,
-    })
-  ).isOk();
-}
 async function lstatOrUndefined(
   path: string,
 ): Promise<Result<Stats | null, unknown>> {
@@ -515,7 +507,7 @@ async function renderedDiff(
   live: string,
   want: string,
 ): Promise<string[]> {
-  if (!(await fileExists(live)) || (await lstat(live)).isSymbolicLink())
+  if (!(await exists(live)) || (await lstat(live)).isSymbolicLink())
     return [`${rel}: missing, or still a symlink into the repo`];
   if (!json)
     return (await readFile(live, "utf8")) === (await readFile(want, "utf8"))
@@ -536,7 +528,7 @@ export async function checkRendered(ctx: Ctx): Promise<Finding> {
     rel: r.dest,
     json: r.dest.endsWith(".json"),
   }));
-  if (!(await fileExists(join(ctx.dotfiles, "scripts/render-home.ts")))) {
+  if (!(await exists(join(ctx.dotfiles, "scripts/render-home.ts")))) {
     return skip("rendered", "no scripts/render-home.ts in this checkout");
   }
   const scratch = await mkdtemp(join(tmpdir(), "doctor-rendered-"));
@@ -547,7 +539,7 @@ export async function checkRendered(ctx: Ctx): Promise<Finding> {
   // Let the renderer apply its own allowlist to the deployed settings in the scratch home.
   // Copy bytes, never a symlink; renderedDiff still reports a deployed symlink as drift.
   const deployedSettings = join(ctx.home, ".claude/settings.json");
-  if (await fileExists(deployedSettings)) {
+  if (await exists(deployedSettings)) {
     const seeded = await Result.tryPromise({
       try: async () => {
         await mkdir(join(scratch, ".claude"), { recursive: true });
@@ -750,7 +742,7 @@ export async function checkBins(ctx: Ctx): Promise<Finding> {
   if (pkg === null) return skip("bins", "no package.json in this checkout");
   const binDir = join(ctx.home, ".bun", "bin");
   const problems: string[] = [];
-  // fileExists already swallows every access failure (missing path, dangling symlink target,
+  // exists already swallows every access failure (missing path, dangling symlink target,
   // permission error) and reports false, so a prior real path is safe to resolve unconditionally.
   const bins = obj(obj(pkg)?.["bin"]) ?? {};
   const declaredBins = Object.entries(bins).flatMap(
@@ -825,7 +817,7 @@ export async function missingSkillHelpers(
             .replaceAll("{{config_root}}", repo)
             .replace(/^~/u, home),
         );
-        if (await fileExists(target)) return [];
+        if (await exists(target)) return [];
         const script = match[2] ?? "";
         return [{ repo, rawPath, bin: script.replace(/\.ts$/u, "") }];
       }),
@@ -857,7 +849,7 @@ export async function checkSkillHelperPaths(ctx: Ctx): Promise<Finding> {
   const missing = (
     await Promise.all(
       repos.map(async (repo) => {
-        if (!(await fileExists(join(repo, "mise.toml")))) return [];
+        if (!(await exists(join(repo, "mise.toml")))) return [];
         const files = await miseTaskFiles(repo);
         // An unreadable task file is that repository's own lint finding; mise.toml is still checked.
         const sources = files
@@ -890,7 +882,7 @@ export async function checkSkillHelperPaths(ctx: Ctx): Promise<Finding> {
 }
 
 async function resolveExisting(path: string): Promise<string | null> {
-  return (await fileExists(path)) ? realpath(path) : null;
+  return (await exists(path)) ? realpath(path) : null;
 }
 
 export async function checkGitHooks(ctx: Ctx): Promise<Finding> {
@@ -1232,7 +1224,7 @@ export async function checkWslconfig(ctx: Ctx): Promise<Finding> {
   }
   const w = await run(["wslpath", "-u", profile], { ms: 10_000 });
   const dst = join(w.out.trim(), ".wslconfig");
-  if (!(await fileExists(dst)))
+  if (!(await exists(dst)))
     return fail("wslconfig", `${dst} does not exist`, "mise run wsl:wslconfig");
   const [haveText, wantText] = await Promise.all([
     readFile(dst, "utf8"),
@@ -1283,8 +1275,8 @@ export async function checkCccDaemon(
     return warn("ccc-daemon", `check crashed: ${errorMessage(unitStat.error)}`);
   const installed = unitStat.value?.isFile() ?? false;
   const [wantsExists, unitExists] = await Promise.all([
-    fileExists(wants),
-    fileExists(unit),
+    exists(wants),
+    exists(unit),
   ]);
   const edge =
     wantsExists &&
@@ -1588,8 +1580,8 @@ export async function checkCapacityGuard(ctx: Ctx): Promise<Finding> {
     "config/wsl/wsl-capacity-recover.timer.wsl",
   );
   const [wantsExists, sourceExists] = await Promise.all([
-    fileExists(wants),
-    fileExists(source),
+    exists(wants),
+    exists(source),
   ]);
   const enabled =
     wantsExists &&
@@ -1869,7 +1861,7 @@ async function discoverRegisteredRepos(searchRoot: string): Promise<{
       return;
     }
     visitedDirectories += 1;
-    if (await fileExists(join(dir, PROJECT_SETTINGS))) {
+    if (await exists(join(dir, PROJECT_SETTINGS))) {
       roots.push(dir);
       const nestedRoots = [
         join(dir, ".claude", "worktrees"),
@@ -1878,7 +1870,7 @@ async function discoverRegisteredRepos(searchRoot: string): Promise<{
       ];
       const nestedExisting = await Promise.all(
         nestedRoots.map(async (nested) =>
-          (await fileExists(nested)) ? nested : null,
+          (await exists(nested)) ? nested : null,
         ),
       );
       for (const nested of nestedExisting.flatMap((path) =>
@@ -2108,7 +2100,7 @@ export async function checkCodexRuntime(ctx: Ctx): Promise<Finding> {
       'set providers.wsl = "standalone" in agents/codex/runtime.toml',
     );
   const runtime = join(ctx.dotfiles, "agents/codex/codex-runtime.ts");
-  if (!(await fileExists(runtime)))
+  if (!(await exists(runtime)))
     return fail(
       "codex-runtime",
       "WSL dual Codex runtime deployment script is missing",
@@ -2161,7 +2153,7 @@ export async function checkCodexSandboxNetwork(ctx: Ctx): Promise<Finding> {
       "mise run codex:runtime",
     );
   const home = configuredHome.value;
-  if (!(await fileExists(join(home, ".codex"))))
+  if (!(await exists(join(home, ".codex"))))
     return skip("codex-config", "~/.codex does not exist yet");
   const declared = await readSandboxNetworkDeclared(ctx.dotfiles);
   if (declared instanceof Error)
@@ -2189,7 +2181,7 @@ export async function checkCodexSandboxNetwork(ctx: Ctx): Promise<Finding> {
 
 // Delegates to scripts/edge-policy.ts --check, which owns the destination and the comparison.
 export async function checkEdgePolicy(ctx: Ctx): Promise<Finding> {
-  if (!(await fileExists("/Applications/Microsoft Edge.app")))
+  if (!(await exists("/Applications/Microsoft Edge.app")))
     return skip("edge-policy", "Microsoft Edge is not installed");
   const r = await run(
     ["bun", join(ctx.dotfiles, "scripts/edge-policy.ts"), "--check"],
@@ -2220,7 +2212,7 @@ export async function checkEdgePolicy(ctx: Ctx): Promise<Finding> {
 const SMART_OPEN_HOST = "r99-u24";
 export async function checkSmartOpen(ctx: Ctx): Promise<Finding> {
   const config = join(ctx.dotfiles, "ssh", "config");
-  if (!(await fileExists(config)))
+  if (!(await exists(config)))
     return skip("smart-open", "no config/ssh/config in this checkout");
   const r = await run(["ssh", "-G", "-F", config, SMART_OPEN_HOST], {
     ms: 10_000,
@@ -2345,7 +2337,7 @@ async function loginShellPath(ctx: Ctx): Promise<string | undefined> {
 // Probe a login shell in HOME so a doctor launched via mise does not mistake its repo toolchain
 // PATH for the owner's core environment. SSH command reach is additionally tested by migration.
 export async function checkCoreTools(ctx: Ctx): Promise<Finding> {
-  if (!(await fileExists(join(ctx.dotfiles, "Brewfile.core"))))
+  if (!(await exists(join(ctx.dotfiles, "Brewfile.core"))))
     return fail(
       "core-tools",
       "no Brewfile.core in this checkout",

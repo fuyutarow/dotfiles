@@ -17,6 +17,7 @@ import { cli } from "cleye";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { LINKS, type When } from "#root/config-registry.ts";
+import { expandHome } from "@dotfiles/shared/src/shell-text.ts";
 
 type Os = "mac" | "wsl" | "linux";
 type Roots = { repo: string; home: string; os: Os };
@@ -97,12 +98,6 @@ async function resolveMissingPath(path: string): Promise<string> {
   const parent = dirname(path);
   if (parent === path) return path;
   return join(await resolveMissingPath(parent), path.slice(parent.length + 1));
-}
-
-function expandHome(path: string, home: string): string {
-  if (path === "~") return home;
-  if (path.startsWith("~/")) return join(home, path.slice(2));
-  return path;
 }
 
 async function checkRepoPath(
@@ -410,16 +405,12 @@ function systemOs(): Os | undefined {
 }
 
 async function main(): Promise<void> {
-  const parsed = cli(
-    {
-      name: "live-refs.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "live-refs.ts",
+    strictFlags: true,
 
-      parameters: [],
-    },
-    undefined,
-    Bun.argv.slice(2),
-  );
+    parameters: [],
+  });
   if (parsed._.length > 0) {
     process.stderr.write(`unexpected positional argument: ${parsed._[0]}\n`);
     process.exitCode = 2;

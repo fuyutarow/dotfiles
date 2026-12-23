@@ -56,14 +56,7 @@
 // Exit: 0 rendered or already current · 1 an input is missing or invalid (nothing written).
 
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import {
-  access,
-  lstat,
-  mkdir,
-  readFile,
-  rename,
-  unlink,
-} from "node:fs/promises";
+import { lstat, mkdir, readFile, rename, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -89,6 +82,7 @@ import {
   wire,
   commandFor,
 } from "#root/hook-registry.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 // A render that must write nothing. `lines` are printed to stderr in order; the exit code is 1.
 class RenderRefused extends TaggedError("RenderRefused")<{
@@ -103,12 +97,6 @@ function refuse(...lines: string[]): number {
   for (const line of lines) process.stderr.write(`${line}\n`);
   return 1;
 }
-
-const exists = (path: string): Promise<boolean> =>
-  access(path).then(
-    () => true,
-    () => false,
-  );
 
 const home = process.env["HOME"] ?? homedir();
 const commandTargetHome = process.env["COMMAND_TARGET_HOME"] ?? home;

@@ -18,6 +18,7 @@ import { hostname, homedir, userInfo } from "node:os";
 import { basename, join } from "node:path";
 import { cli } from "cleye";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
+import { shellQuote } from "@dotfiles/shared/src/shell-text.ts";
 
 const MAX_TURNS = 1024;
 const CLIPBOARD_TURN_LIMIT = 50;
@@ -65,30 +66,26 @@ class QuoteFailed extends TaggedError("QuoteFailed")<{
 
 const refuse = (message: string) => Result.err(new QuoteFailed({ message }));
 
-const parsedArgs = cli(
-  {
-    name: "codex-quote",
-    strictFlags: true,
+const parsedArgs = cli({
+  name: "codex-quote",
+  strictFlags: true,
 
-    parameters: [],
-    help: {
-      description:
-        "Copy completed assistant replies from one explicit Codex thread.",
+  parameters: [],
+  help: {
+    description:
+      "Copy completed assistant replies from one explicit Codex thread.",
+  },
+  flags: {
+    thread: {
+      type: String,
+      description: "Exact Codex thread UUID (required).",
     },
-    flags: {
-      thread: {
-        type: String,
-        description: "Exact Codex thread UUID (required).",
-      },
-      count: {
-        type: Number,
-        description: `Number of final replies (1-${MAX_TURNS}, default 1).`,
-      },
+    count: {
+      type: Number,
+      description: `Number of final replies (1-${MAX_TURNS}, default 1).`,
     },
   },
-  undefined,
-  Bun.argv.slice(2),
-);
+});
 
 function invocation(): Result<{ thread: string; count: number }, QuoteFailed> {
   if (parsedArgs._.length > 0)
@@ -178,10 +175,6 @@ async function completedFinals(
 function quoteTimestamp(): string {
   const now = Temporal.Now.zonedDateTimeISO();
   return `${twoDigits(now.month)}-${twoDigits(now.day)} ${twoDigits(now.hour)}:${twoDigits(now.minute)}${now.offset.replace(":", "")}`;
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
 function downloadCommand(file: string): string | null {

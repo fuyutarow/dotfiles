@@ -10,7 +10,6 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   chmod,
-  lstat,
   mkdir,
   mkdtemp,
   readFile,
@@ -28,17 +27,11 @@ import {
   unlinkIfSame,
 } from "@dotfiles/shared/src/sockets.ts";
 import pkg from "#root/package.json" with { type: "json" };
+import { entryExists } from "@dotfiles/shared/src/files.ts";
 
 const TOOL = join(REPO_ROOT, "tools/smart-open");
 const RECEIVE = join(TOOL, "src", "receive.ts");
 const SMART_OPEN = join(TOOL, "src", "smart-open.ts");
-const exists = async (path: string): Promise<boolean> =>
-  (
-    await Result.tryPromise({
-      try: () => lstat(path),
-      catch: (error: unknown) => error,
-    })
-  ).isOk();
 // The sockets.ts helpers are sync until their own unit makes them async; awaiting through this keeps
 // each call correct either way.
 const settled = <T>(value: T | PromiseLike<T>): Promise<T> =>
@@ -123,8 +116,9 @@ async function startReceiver(
     Bun.sleep(5_000),
   ]);
   expect(typeof ready === "object" && !ready.done).toBe(true);
-  for (let i = 0; i < 200 && !(await exists(sock)); i++) await Bun.sleep(25);
-  expect(await exists(sock)).toBe(true);
+  for (let i = 0; i < 200 && !(await entryExists(sock)); i++)
+    await Bun.sleep(25);
+  expect(await entryExists(sock)).toBe(true);
   return { sock, opened };
 }
 
@@ -198,8 +192,9 @@ async function silentListener(sock: string): Promise<void> {
     proc.kill();
     await proc.exited;
   });
-  for (let i = 0; i < 200 && !(await exists(sock)); i++) await Bun.sleep(25);
-  expect(await exists(sock)).toBe(true);
+  for (let i = 0; i < 200 && !(await entryExists(sock)); i++)
+    await Bun.sleep(25);
+  expect(await entryExists(sock)).toBe(true);
 }
 
 type Run = { code: number; out: string; err: string };
@@ -427,10 +422,11 @@ describe("client routing", () => {
       holder.kill();
       await holder.exited;
     });
-    for (let i = 0; i < 200 && !(await exists(sock)); i++) await Bun.sleep(25);
+    for (let i = 0; i < 200 && !(await entryExists(sock)); i++)
+      await Bun.sleep(25);
     holder.kill("SIGKILL"); // leaves the socket file behind, nobody listening
     await holder.exited;
-    expect(await exists(sock)).toBe(true);
+    expect(await entryExists(sock)).toBe(true);
     const [local, localOpened] = await recorder(dir, "local-opened");
     const r = await client(["https://probe.invalid/stale"], {
       SMART_OPEN_SOCKET: sock,
@@ -438,7 +434,7 @@ describe("client routing", () => {
     });
     expect(r.code).toBe(0);
     expect(await localOpened()).toStrictEqual(["https://probe.invalid/stale"]);
-    expect(await exists(sock)).toBe(false);
+    expect(await entryExists(sock)).toBe(false);
     // The anomaly is said out loud: this used to fall through with no trace at all.
     expect(r.err).toContain("had no listener");
     expect(r.err).toContain("removed it");
@@ -760,7 +756,8 @@ describe("paths over a live forward", () => {
       holder.kill();
       await holder.exited;
     });
-    for (let i = 0; i < 200 && !(await exists(stale)); i++) await Bun.sleep(25);
+    for (let i = 0; i < 200 && !(await entryExists(stale)); i++)
+      await Bun.sleep(25);
     holder.kill("SIGKILL");
     await holder.exited;
     await Bun.sleep(20);
@@ -993,7 +990,8 @@ describe("paths over a live forward", () => {
       old.kill();
       await old.exited;
     });
-    for (let i = 0; i < 200 && !(await exists(sock)); i++) await Bun.sleep(25);
+    for (let i = 0; i < 200 && !(await entryExists(sock)); i++)
+      await Bun.sleep(25);
     const [local, localOpened] = await recorder(dir, "local-opened");
     const r = await client([dir], {
       SMART_OPEN_SOCKET: sock,
@@ -1021,7 +1019,8 @@ describe("paths over a live forward", () => {
       holder.kill();
       await holder.exited;
     });
-    for (let i = 0; i < 200 && !(await exists(sock)); i++) await Bun.sleep(25);
+    for (let i = 0; i < 200 && !(await entryExists(sock)); i++)
+      await Bun.sleep(25);
     holder.kill("SIGKILL");
     await holder.exited;
     const [local, localOpened] = await recorder(dir, "local-opened");
@@ -1141,7 +1140,8 @@ async function deadBind(dir: string, name: string): Promise<string> {
     holder.kill();
     await holder.exited;
   });
-  for (let i = 0; i < 200 && !(await exists(sock)); i++) await Bun.sleep(25);
+  for (let i = 0; i < 200 && !(await entryExists(sock)); i++)
+    await Bun.sleep(25);
   holder.kill("SIGKILL");
   await holder.exited;
   return sock;
@@ -1538,7 +1538,7 @@ describe("unlinkIfSame (R6: remove the dead bind we probed, never a live one re-
     expect(seen).toBeDefined();
     if (seen === undefined) return;
     expect(await unlinkIfSame(path, seen)).toBe(true);
-    expect(await exists(path)).toBe(false);
+    expect(await entryExists(path)).toBe(false);
   });
 
   test("leaves a different file that now sits at the path (a newer connection re-bound it)", async () => {
@@ -1548,7 +1548,7 @@ describe("unlinkIfSame (R6: remove the dead bind we probed, never a live one re-
     const seen = await settled(fileKey(path));
     expect(seen).toBeDefined();
     if (seen === undefined) return;
-    // Atomic replacement: the new file exists before the old one is released, so inodes differ.
+    // Atomic replacement: the new file entryExists before the old one is released, so inodes differ.
     await writeFile(join(dir, "newer"), "live");
     await rename(join(dir, "newer"), path);
     expect(await unlinkIfSame(path, seen)).toBe(false);
@@ -1573,7 +1573,7 @@ describe("unlinkIfSame (R6: remove the dead bind we probed, never a live one re-
     expect(seen).toBeDefined();
     if (seen === undefined) return;
     expect(await unlinkIfSame(dir, seen)).toBe(false);
-    expect(await exists(dir)).toBe(true);
+    expect(await entryExists(dir)).toBe(true);
   });
 });
 
@@ -1623,7 +1623,8 @@ const until = (event: Promise<void>, ms = 10_000) =>
 /** The pid await recorder() wrote for the opener the receiver spawned, once it has started. */
 async function pidOf(dir: string, name: string): Promise<number> {
   const file = join(dir, `${name}.pid`);
-  for (let i = 0; i < 200 && !(await exists(file)); i++) await Bun.sleep(25);
+  for (let i = 0; i < 200 && !(await entryExists(file)); i++)
+    await Bun.sleep(25);
   return Number((await readFile(file, "utf8")).trim());
 }
 const alive = (pid: number): Promise<boolean> =>

@@ -1,5 +1,4 @@
 import {
-  access,
   lstat,
   mkdir,
   readFile,
@@ -11,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 export const CCC_UNIT = "ccc-daemon.service";
 export type SystemctlResult = { code: number; out: string };
@@ -28,13 +28,6 @@ export async function systemctl(args: string[]): Promise<SystemctlResult> {
     child.exited,
   ]);
   return { code, out: `${out}${err}`.trim() };
-}
-
-async function exists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
 }
 
 async function lstatOrUndefined(path: string) {

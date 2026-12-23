@@ -1,13 +1,8 @@
-import { access, readdir } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 /** The shared repo set used by repos:audit and the helper-path doctor check. */
-async function exists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
-}
 
 export async function registeredRepos(
   home: string,

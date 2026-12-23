@@ -109,32 +109,28 @@ ${checks}
 }
 
 async function main(): Promise<number | Error> {
-  const parsed = cli(
-    {
-      name: "wsl-host-pressure.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "wsl-host-pressure.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
-        description:
-          "Read the tail of the Windows-host WSL pressure recorder log.",
+    parameters: [],
+    help: {
+      description:
+        "Read the tail of the Windows-host WSL pressure recorder log.",
+    },
+    flags: {
+      host: {
+        type: String,
+        default: "r99",
+        description: "Windows SSH alias",
       },
-      flags: {
-        host: {
-          type: String,
-          default: "r99",
-          description: "Windows SSH alias",
-        },
-        tail: {
-          type: Number,
-          default: 120,
-          description: "number of JSONL samples",
-        },
+      tail: {
+        type: Number,
+        default: 120,
+        description: "number of JSONL samples",
       },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   if (parsed._.length > 0)
     return new Error(`Unexpected argument '${String(parsed._[0])}'`);
   if (

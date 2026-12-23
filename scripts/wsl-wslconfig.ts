@@ -1,7 +1,8 @@
-import { copyFile, stat } from "node:fs/promises";
+import { copyFile } from "node:fs/promises";
 import { createConsola } from "consola";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 const consola = createConsola({ level: 4 });
 
@@ -17,12 +18,6 @@ const consola = createConsola({ level: 4 });
 // drive that reached 1,134,592 bytes free twice in one week. Copy failures are caught so ENOSPC
 // is reported as an operational error, not an unhandled stack trace.
 const INTEROP_MS = 20_000;
-
-async function exists(path: string): Promise<boolean> {
-  return (
-    await Result.tryPromise({ try: () => stat(path), catch: (e: unknown) => e })
-  ).isOk();
-}
 
 // Same rule as scripts/reclaim-system.ts: no subprocess runs unbounded. Bun.$ has no timeout, so
 // interop goes through Bun.spawn with a native AbortSignal, and the overrun is read off the

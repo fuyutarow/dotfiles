@@ -1,7 +1,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import {
-  access,
   lstat,
   mkdir,
   mkdtemp,
@@ -16,14 +15,10 @@ import { join } from "node:path";
 import { deployCccDaemon } from "@dotfiles/cocoindex/deploy-daemon.ts";
 import { checkCccDaemon } from "#root/doctor.ts";
 import { z } from "@dotfiles/hooks/zod.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 const deploy = (...args: Parameters<typeof deployCccDaemon>) =>
   deployCccDaemon(...args);
-const pathExists = async (path: string) =>
-  access(path).then(
-    () => true,
-    () => false,
-  );
 async function fixture(enabled = "disabled", active = "inactive") {
   const home = await mkdtemp(join(tmpdir(), "ccc-systemd-"));
   const state = { enabled, active };
@@ -78,7 +73,7 @@ async function fixture(enabled = "disabled", active = "inactive") {
         };
       },
     );
-  return { home, ctx, run, doctor, calls, pathExists, enableEdge, state };
+  return { home, ctx, run, doctor, calls, exists, enableEdge, state };
 }
 
 test("deploy migrates the suffix alias, enables default.target without activation; repeated deploy preserves the process and file", async () => {
@@ -93,7 +88,7 @@ test("deploy migrates the suffix alias, enables default.target without activatio
   expect((await f.doctor()).verdict).toBe("FAIL");
   expect(await deploy(f.ctx, f.run, true)).toBeUndefined();
   if (
-    !(await f.pathExists(
+    !(await f.exists(
       join(
         f.home,
         ".config/systemd/user/default.target.wants/ccc-daemon.service",
@@ -213,7 +208,7 @@ test("macOS, check mode and hosts without systemd skip without writes or command
       await deploy({ ...f.ctx, ...variant }, f.run, variant.available),
     ).toBeUndefined();
     expect(f.calls).toStrictEqual([]);
-    expect(await f.pathExists(join(f.home, ".config"))).toBe(false);
+    expect(await f.exists(join(f.home, ".config"))).toBe(false);
   }
 });
 

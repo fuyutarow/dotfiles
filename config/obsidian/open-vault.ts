@@ -4,17 +4,10 @@ import {
   TaggedError,
 } from "@dotfiles/shared/src/result.ts";
 import { cli } from "cleye";
-import {
-  access,
-  mkdir,
-  realpath,
-  rename,
-  rmdir,
-  stat,
-  unlink,
-} from "node:fs/promises";
+import { mkdir, realpath, rename, rmdir, stat, unlink } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 // Consumer: human, verdict lines. Register an unregistered directory, then open it on macOS.
 // Evidence: obsidian-1.14.4.asar main.js (2026-10-15), C=ee("obsidian"),
@@ -77,13 +70,6 @@ type VaultError =
   | RegistrationLocked
   | VaultNotOpened
   | VaultRegistrationFailed;
-
-async function exists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
-}
 
 export async function readRegistry(): Promise<
   Result<
@@ -272,7 +258,7 @@ async function register<P = never, B = never>(
   }
   // Read AFTER graceful quit: Obsidian flushes its latest entries while exiting.
   // Restore the app even if validation, disk writes, or plugin application fail.
-  let launched = false;
+  const relaunch = { launched: false };
   const outcome = await Promise.try(async () => {
     const latest = await readRegistry();
     if (latest.isErr()) return Result.err(latest.error);
@@ -326,7 +312,7 @@ async function register<P = never, B = never>(
           message: `could not relaunch Obsidian: ${launch.stderr}`,
         }),
       );
-    launched = true;
+    relaunch.launched = true;
     if (beforeOpen !== undefined) {
       const ready = await beforeOpen();
       if (ready.isErr()) return ready;
@@ -337,7 +323,8 @@ async function register<P = never, B = never>(
     (error: unknown): Result<void, VaultRegistrationFailed> =>
       Result.err(new VaultRegistrationFailed({ message: errorMessage(error) })),
   );
-  if (active.value && !launched) await command(["open", "-a", "Obsidian"]);
+  if (active.value && !relaunch.launched)
+    await command(["open", "-a", "Obsidian"]);
   return outcome;
 }
 

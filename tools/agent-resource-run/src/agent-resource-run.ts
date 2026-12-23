@@ -33,8 +33,7 @@ import {
 
 const consola = createConsola({ level: 4 });
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, pkg, cliArgv);
+const cli = standardCli(cleyeCli, pkg);
 // Each tag is a refusal a caller acts on differently; `message` is the text printed for it.
 // RequestRefused exits 2 (USAGE); every other refusal exits 70 (ERROR).
 class RequestRefused extends TaggedError("RequestRefused")<{
@@ -1569,29 +1568,25 @@ async function status(): Promise<
   return Result.ok(undefined);
 }
 async function main() {
-  const parsed = cli(
-    {
-      name: "agent-resource-run",
-      version: pkg.version,
-      strictFlags: true,
+  const parsed = cli({
+    name: "agent-resource-run",
+    version: pkg.version,
+    strictFlags: true,
 
-      parameters: ["[command...]"],
-      commands: [statusCommand],
-      flags: {
-        manifest: { type: String },
-        jobId: { type: String },
-        slot: { type: String },
-        checkOnly: { type: Boolean, default: false },
-        recoveryWaitSeconds: {
-          type: Number,
-          description:
-            "Maximum seconds to wait for a fresh recovery OK (default: min walltime, 1800)",
-        },
+    parameters: ["[command...]"],
+    commands: [statusCommand],
+    flags: {
+      manifest: { type: String },
+      jobId: { type: String },
+      slot: { type: String },
+      checkOnly: { type: Boolean, default: false },
+      recoveryWaitSeconds: {
+        type: Number,
+        description:
+          "Maximum seconds to wait for a fresh recovery OK (default: min walltime, 1800)",
       },
     },
-    undefined,
-    cliArgv(),
-  );
+  });
   if (parsed.command === "status") {
     if (statusHasOperands(parsed))
       return Result.err(

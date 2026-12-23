@@ -694,53 +694,49 @@ async function runCommand(
 }
 
 async function main(): Promise<number | Error> {
-  const parsed = cli(
-    {
-      name: "wsl-distro.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "wsl-distro.ts",
+    strictFlags: true,
 
-      parameters: ["[action]"],
-      help: {
+    parameters: ["[action]"],
+    help: {
+      description:
+        "Create or adopt a named WSL distro and add its SSH alias. The alias reaches the guest by ProxyJump through the Windows host's Tailscale node and WSL localhost forwarding (the block pins HostName 127.0.0.1 with a per-alias HostKeyAlias), so no in-VM tailscaled and no other distro is needed.",
+    },
+    flags: {
+      name: { type: String, description: "WSL distro registration name" },
+      image: {
+        type: String,
         description:
-          "Create or adopt a named WSL distro and add its SSH alias. The alias reaches the guest by ProxyJump through the Windows host's Tailscale node and WSL localhost forwarding (the block pins HostName 127.0.0.1 with a per-alias HostKeyAlias), so no in-VM tailscaled and no other distro is needed.",
+          "image listed by wsl --list --online (only to install a distro that is absent)",
       },
-      flags: {
-        name: { type: String, description: "WSL distro registration name" },
-        image: {
-          type: String,
-          description:
-            "image listed by wsl --list --online (only to install a distro that is absent)",
-        },
-        port: { type: Number, description: "guest sshd port" },
-        alias: {
-          type: String,
-          description: "SSH alias to add to ~/.ssh/config.local",
-        },
-        user: {
-          type: String,
-          description:
-            "guest login user; required unless the distro's /etc/wsl.conf already sets [user] default, which is then used",
-        },
-        host: {
-          type: String,
-          description:
-            "Windows SSH alias to provision through and ProxyJump via: r99 (default) or r99-lan",
-        },
-        dryRun: {
-          type: Boolean,
-          default: false,
-          description: "print every planned command without running it",
-        },
-        check: {
-          type: Boolean,
-          default: false,
-          description: "show pending config repairs without writing",
-        },
+      port: { type: Number, description: "guest sshd port" },
+      alias: {
+        type: String,
+        description: "SSH alias to add to ~/.ssh/config.local",
+      },
+      user: {
+        type: String,
+        description:
+          "guest login user; required unless the distro's /etc/wsl.conf already sets [user] default, which is then used",
+      },
+      host: {
+        type: String,
+        description:
+          "Windows SSH alias to provision through and ProxyJump via: r99 (default) or r99-lan",
+      },
+      dryRun: {
+        type: Boolean,
+        default: false,
+        description: "print every planned command without running it",
+      },
+      check: {
+        type: Boolean,
+        default: false,
+        description: "show pending config repairs without writing",
       },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   if (parsed._.length > 0) {
     if (parsed._.length !== 1 || parsed._[0] !== "repair-config")
       return new Error(`Unexpected argument '${String(parsed._[0])}'`);

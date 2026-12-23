@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -32,6 +31,8 @@ const payload = (command = "touch output") => ({
   cwd: "/tmp",
 });
 
+/** Limits in GiB against the real free space: 0 is never reached, ALWAYS is below any disk. */
+const ALWAYS = 1_000_000;
 function fixture(deny: number, warn: number) {
   const home = mkdtempSync(join(tmpdir(), "storage-adapter-"));
   const policy = join(home, "policy.toml");
@@ -60,17 +61,9 @@ du_timeout_seconds = 1
 cache_minutes = 1
 `,
   );
-  const cache = join(home, ".cache/claude-hooks/storage-headroom");
-  mkdirSync(cache, { recursive: true });
-  const now = Temporal.Now.instant().epochMilliseconds;
-  writeFileSync(
-    join(cache, `${createHash("sha1").update("/").digest("hex")}.statfs.json`),
-    JSON.stringify({ free: 5 * 1024 ** 3, total: 100 * 1024 ** 3, at: now }),
-  );
   return {
     HOME: home,
     STORAGE_HEADROOM_CONFIG: policy,
-    STORAGE_HEADROOM_NOW_MS: String(now),
   };
 }
 
@@ -81,7 +74,7 @@ function guestDenyFixture() {
     policy,
     readFileSync(policy, "utf8").replace(
       "[deny]",
-      `[drive.guest]\nlabel = "guest /"\npath = "/"\ndeny_gib = 10\ndeny_pct = 100\n[deny]`,
+      `[drive.guest]\nlabel = "guest /"\npath = "/"\ndeny_gib = ${ALWAYS}\ndeny_pct = 100\n[deny]`,
     ),
   );
   return env;
@@ -149,7 +142,7 @@ test.each([
       stdout: "",
       stderr: "",
     });
-    const result = runHook(HOOK, payload(command), fixture(10, 20));
+    const result = runHook(HOOK, payload(command), fixture(ALWAYS, ALWAYS));
     const out = decodedJson(envelope, result.stdout).hookSpecificOutput;
     expect(out.permissionDecision).toBe("deny");
     expect(out.permissionDecisionReason).toContain("fixture drive free");
@@ -159,21 +152,21 @@ test.each([
 );
 
 test("warning maps to additionalContext without a permission decision", () => {
-  const result = runHook(HOOK, payload(), fixture(0, 10));
+  const result = runHook(HOOK, payload(), fixture(0, ALWAYS));
   expect(result.code).toBe(0);
   expect(result.stderr).toBe("");
   const out = decodedJson(envelope, result.stdout).hookSpecificOutput;
   expect(out.permissionDecision).toBeUndefined();
   expect(out.permissionDecisionReason).toBeUndefined();
   // With TMPDIR set (sandboxed runs) the gate appends a "tmp /tmp free ..." clause.
-  expect(out.additionalContext).toStartWith(
-    "[dotfiles:storage-headroom] WARNING fixture drive free 5.0 GiB (< 10.0 GiB);",
+  expect(out.additionalContext).toMatch(
+    /^\[dotfiles:storage-headroom\] WARNING fixture drive free [\d.]+ GiB \(< [\d.]+ GiB\);/u,
   );
   expect(out.additionalContext).toEndWith("run disk-reclaim plan.");
 });
 
 test("deny emits one namespaced permission envelope and exits zero", () => {
-  const result = runHook(HOOK, payload(), fixture(10, 20));
+  const result = runHook(HOOK, payload(), fixture(ALWAYS, ALWAYS));
   expect(result.code).toBe(0);
   expect(result.stderr).toBe("");
   const out = decodedJson(envelope, result.stdout).hookSpecificOutput;
@@ -181,13 +174,13 @@ test("deny emits one namespaced permission envelope and exits zero", () => {
   expect(out.permissionDecisionReason?.split("\n")[0]).toBe(
     "[dotfiles:storage-headroom] free space: disk-reclaim run --tier blind --yes",
   );
-  expect(out.permissionDecisionReason).toContain(
-    "fixture drive free 5368709120 bytes (5.0 GiB)",
+  expect(out.permissionDecisionReason).toMatch(
+    /fixture drive free \d+ bytes \([\d.]+ GiB\)/u,
   );
 });
 
 test("launcher denial keeps warning context in the same envelope", () => {
-  const result = runHook(HOOK, payload("cargo build"), fixture(0, 10));
+  const result = runHook(HOOK, payload("cargo build"), fixture(0, ALWAYS));
   expect(result.code).toBe(0);
   const out = decodedJson(envelope, result.stdout).hookSpecificOutput;
   expect(out.permissionDecision).toBe("deny");
@@ -209,7 +202,7 @@ test("explicit scratchpad allow maps its reason to the permission envelope", () 
         content: "x",
       },
     },
-    fixture(10, 20),
+    fixture(ALWAYS, ALWAYS),
   );
   expect(result.code).toBe(0);
   const out = decodedJson(envelope, result.stdout).hookSpecificOutput;
@@ -240,7 +233,7 @@ function guestFixture(recoverGib: number, tmpPct?: number) {
       `[drive.guest]
 label = "guest /"
 path = "/"
-deny_gib = 1
+deny_gib = 0
 deny_pct = 100
 recover_gib = ${recoverGib}
 recover_pct = 100
@@ -264,7 +257,7 @@ function queuedCalls(file: string): string[] {
 }
 
 test("guest / below its recover line queues the recovery unit exactly once per episode", () => {
-  const { calls, ...env } = guestFixture(10);
+  const { calls, ...env } = guestFixture(ALWAYS);
   for (let i = 0; i < 3; i++) runHook(HOOK, payload(), env);
   expect(queuedCalls(calls)).toStrictEqual([
     "--user --no-block start guest-capacity-recover.service",
@@ -272,26 +265,26 @@ test("guest / below its recover line queues the recovery unit exactly once per e
 });
 
 test("guest / above its recover line queues nothing", () => {
-  const { calls, ...env } = guestFixture(2);
+  const { calls, ...env } = guestFixture(0);
   const result = runHook(HOOK, payload(), env);
   expect(result.code).toBe(0);
   expect(queuedCalls(calls)).toStrictEqual([]);
 });
 
 test("a /tmp pressure line crossing queues the unit without any drive pressure", () => {
-  const { calls, ...env } = guestFixture(2, 0);
+  const { calls, ...env } = guestFixture(0, 0);
   runHook(HOOK, payload(), env);
   expect(queuedCalls(calls)).toHaveLength(1);
 });
 
 test("the queue never changes the verdict: a failing systemctl still allows", () => {
-  const { calls, PATH: _PATH, ...env } = guestFixture(10);
+  const { calls, PATH: _PATH, ...env } = guestFixture(ALWAYS);
   const result = runHook(HOOK, payload(), { ...env, PATH: "/nonexistent" });
   expect(result.code).toBe(0);
   expect(queuedCalls(calls)).toStrictEqual([]);
 });
 
-// Below the deny line (5 GiB free, 10 GiB line): read-only Bash is silent; file output and
+// Below the deny line: read-only Bash is silent; file output and
 // disk-growing commands are denied. Decided by effect, see tools/shared/src/storage-headroom.ts.
 test.each([
   "cat /proc/1/cmdline | tr '\\0' ' '",
@@ -303,7 +296,9 @@ test.each([
   "agx worker ls --running | rg x",
   "agx worker judge some-id accept --note n",
 ])("read-only Bash below the deny line passes silently: %s", (command) => {
-  expect(runHook(HOOK, payload(command), fixture(10, 20))).toStrictEqual({
+  expect(
+    runHook(HOOK, payload(command), fixture(ALWAYS, ALWAYS)),
+  ).toStrictEqual({
     code: 0,
     stdout: "",
     stderr: "",
@@ -321,7 +316,7 @@ test.each([
 ])(
   "file output or disk growth below the deny line is denied: %s",
   (command) => {
-    const result = runHook(HOOK, payload(command), fixture(10, 20));
+    const result = runHook(HOOK, payload(command), fixture(ALWAYS, ALWAYS));
     expect(result.code).toBe(0);
     const out = decodedJson(envelope, result.stdout).hookSpecificOutput;
     expect(out.permissionDecision).toBe("deny");

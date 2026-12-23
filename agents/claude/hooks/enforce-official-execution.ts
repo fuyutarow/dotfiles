@@ -37,7 +37,7 @@
 
 import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
 import { readonlyCommand } from "@dotfiles/shared/src/readonly-command.ts";
-import { access, realpath } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { strAt } from "@dotfiles/hooks/narrow.ts";
@@ -47,6 +47,8 @@ import {
   type ShellCommand,
 } from "@dotfiles/hooks/shell-syntax.ts";
 import { decidePre, findExe, readStdinJson } from "#hooks/lib.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
+import { expandHome } from "@dotfiles/shared/src/shell-text.ts";
 
 const OFFICIAL_ROUTE =
   "scratch execution is banned in example-research: measure through " +
@@ -62,15 +64,6 @@ const JULIA_WORD = /(?:^|[\s;&|(`'"])(?:\S*\/)?julia(?:-[\d.]+)?(?=[\s'")]|$)/u;
 // example-research working copies
 
 const rootOf = new Map<string, string | null>();
-
-async function exists(path: string): Promise<boolean> {
-  return (
-    await Result.tryPromise({
-      try: () => access(path),
-      catch: (e: unknown) => e,
-    })
-  ).isOk();
-}
 
 async function isWorkingCopyRoot(dir: string): Promise<boolean> {
   return (
@@ -434,11 +427,6 @@ function parseLongJuliaOption(
 // judgment
 
 const hasVar = (s: string): boolean => /[$`]/u.test(s);
-
-function expandHome(path: string): string {
-  if (path === "~") return homedir();
-  return path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
-}
 
 /** Is example-research in play for this launch: cwd or --project/JULIA_PROJECT inside a working copy? */
 async function inWorkingCopy(l: Launch, a: JuliaArgs): Promise<boolean> {

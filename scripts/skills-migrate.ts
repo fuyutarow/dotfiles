@@ -17,7 +17,7 @@ import { consola } from "consola";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { cli } from "cleye";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
 import {
   readDeclaration,
   resolvesIntoRepository,
@@ -33,10 +33,6 @@ consola.options.reporters = [
     },
   },
 ];
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 const print = (line: string): void => {
   consola.info(line);
@@ -63,10 +59,10 @@ async function migrateLink(
   }
   const source = await Result.tryPromise({
     try: () => realpath(path),
-    catch: errorText,
+    catch: errorMessage,
   });
   if (source.isErr()) {
-    fail(`cannot migrate ${path}: ${errorText(source.error)}`);
+    fail(`cannot migrate ${path}: ${errorMessage(source.error)}`);
     process.exitCode = 1;
     return false;
   }
@@ -95,10 +91,10 @@ async function migrateLink(
 
   const temp = await Result.tryPromise({
     try: () => mkdtemp(join(dirname(path), ".skills-migrate-")),
-    catch: errorText,
+    catch: errorMessage,
   });
   if (temp.isErr()) {
-    fail(`cannot migrate ${path}: ${errorText(temp.error)}`);
+    fail(`cannot migrate ${path}: ${errorMessage(temp.error)}`);
     process.exitCode = 1;
     return false;
   }
@@ -112,41 +108,41 @@ async function migrateLink(
         force: false,
         errorOnExist: true,
       }),
-    catch: errorText,
+    catch: errorMessage,
   });
   if (copied.isErr()) {
     await rm(temp.value, { recursive: true, force: true });
-    fail(`cannot migrate ${path}: copy failed: ${errorText(copied.error)}`);
+    fail(`cannot migrate ${path}: copy failed: ${errorMessage(copied.error)}`);
     process.exitCode = 1;
     return false;
   }
 
   const moved = await Result.tryPromise({
     try: () => rename(path, backup),
-    catch: errorText,
+    catch: errorMessage,
   });
   if (moved.isErr()) {
     await rm(temp.value, { recursive: true, force: true });
     fail(
-      `cannot migrate ${path}: could not stage old link: ${errorText(moved.error)}`,
+      `cannot migrate ${path}: could not stage old link: ${errorMessage(moved.error)}`,
     );
     process.exitCode = 1;
     return false;
   }
   const installed = await Result.tryPromise({
     try: () => rename(copy, path),
-    catch: errorText,
+    catch: errorMessage,
   });
   if (installed.isErr()) {
     const restored = await Result.tryPromise({
       try: () => rename(backup, path),
-      catch: errorText,
+      catch: errorMessage,
     });
     await rm(temp.value, { recursive: true, force: true });
     fail(
-      `cannot migrate ${path}: could not install copy: ${errorText(installed.error)}` +
+      `cannot migrate ${path}: could not install copy: ${errorMessage(installed.error)}` +
         (restored.isErr()
-          ? `; restoring old link failed: ${errorText(restored.error)}`
+          ? `; restoring old link failed: ${errorMessage(restored.error)}`
           : ""),
     );
     process.exitCode = 1;
@@ -189,25 +185,21 @@ async function migrateThirdPartyLinks(
 }
 
 async function main(): Promise<void> {
-  const parsed = cli(
-    {
-      name: "skills-migrate.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "skills-migrate.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
-        description:
-          "Detach the Codex skills root and declared third-party links from repository paths.",
-      },
-      flags: {
-        dryRun: { type: Boolean, default: false },
-        dotfiles: { type: String },
-        home: { type: String },
-      },
+    parameters: [],
+    help: {
+      description:
+        "Detach the Codex skills root and declared third-party links from repository paths.",
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+    flags: {
+      dryRun: { type: Boolean, default: false },
+      dotfiles: { type: String },
+      home: { type: String },
+    },
+  });
   if (parsed._.length > 0) {
     fail(`unexpected positional argument: ${parsed._[0]}\n${USAGE}`);
     process.exitCode = 2;

@@ -1175,38 +1175,34 @@ export async function deployStatuslineOwners(
 }
 
 async function main(): Promise<Error | void> {
-  const parsed = cli(
-    {
-      name: "link-dots.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "link-dots.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
+    parameters: [],
+    help: {
+      description:
+        "Create the dotfile symlinks this repo declares (SAFE by default).",
+    },
+    flags: {
+      fromWorkingCopy: {
+        type: Boolean,
+        default: false,
         description:
-          "Create the dotfile symlinks this repo declares (SAFE by default).",
+          "explicitly render local working-copy inputs (refused during deploy)",
       },
-      flags: {
-        fromWorkingCopy: {
-          type: Boolean,
-          default: false,
-          description:
-            "explicitly render local working-copy inputs (refused during deploy)",
-        },
-        force: {
-          type: Boolean,
-          default: false,
-          description: "replace a regular file with its symlink",
-        },
-        check: {
-          type: Boolean,
-          default: false,
-          description: "read-only: print drift, exit 1 if any",
-        },
+      force: {
+        type: Boolean,
+        default: false,
+        description: "replace a regular file with its symlink",
+      },
+      check: {
+        type: Boolean,
+        default: false,
+        description: "read-only: print drift, exit 1 if any",
       },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   if (parsed._.length > 0)
     return new Error(`unexpected positional argument: ${parsed._[0]}`);
   if (parsed.flags.force && parsed.flags.check)

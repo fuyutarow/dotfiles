@@ -19,13 +19,14 @@
 // Scope of the walk is deliberately narrow — `settings*.json` plus `hooks/` — so the check
 // never wanders into `~/.claude/skills` (tool-owned plugin/discovery data) and never scans itself.
 
-import { access, readdir, readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 // Bare specifier, not pinned inline: this check is run from the repository source tree, whose
 // package.json + bun.lock govern the dependency. Claude loads the skill from that same in-place
 // local plugin path; the installed Codex copy is for skill guidance, not this repository check.
 import { cli } from "cleye";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 const HOME = homedir();
 
@@ -36,13 +37,6 @@ const HOME = homedir();
 const HOME_ABS = /(?:\/Users|\/home)\/[^/\s"']+\/[^\s"'`)\]}]+/gu;
 
 type Finding = { file: string; line: number; path: string };
-
-function exists(p: string): Promise<boolean> {
-  return access(p).then(
-    () => true,
-    () => false,
-  );
-}
 
 // Files whose realpath lands inside the user-scope root are that root's OWN plumbing —
 // `~/.claude` is commonly a symlink into a dotfiles repo, so its realpath is legitimate.
@@ -100,15 +94,11 @@ async function scan(file: string, allowed: string[]): Promise<Finding[]> {
 }
 
 async function main(): Promise<number> {
-  const parsed = cli(
-    {
-      name: "scope-check.ts",
-      parameters: ["[user-scope-root]"],
-      strictFlags: true,
-    },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  const parsed = cli({
+    name: "scope-check.ts",
+    parameters: ["[user-scope-root]"],
+    strictFlags: true,
+  });
   if (parsed._.length > 1) {
     process.stderr.write(`FATAL: unexpected argument '${parsed._[1]}'\n`);
     return 2;

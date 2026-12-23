@@ -69,54 +69,50 @@ import { z } from "@dotfiles/shared/src/zod.ts";
 import pkg from "#root/package.json" with { type: "json" };
 import { desktopInterop, helperCommand } from "#src/desktop-interop.ts";
 import { OBSIDIAN_ACK_MS } from "#src/protocol.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 const consola = createConsola({ level: 4 });
 const progress = createConsola({ level: 4, stdout: process.stderr });
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, pkg, cliArgv);
+const cli = standardCli(cleyeCli, pkg);
 
 const die = (msg: string, code = 2): never => {
   consola.error(`smart-open: ${msg}`);
   process.exit(code);
 };
-const argv = cli(
-  {
-    name: "smart-open",
-    version: pkg.version,
-    strictFlags: true,
+const argv = cli({
+  name: "smart-open",
+  version: pkg.version,
+  strictFlags: true,
 
-    parameters: ["[targets...]"],
-    help: {
-      description:
-        "Open URLs or paths on the screen you are in front of (client over ssh/herdr, else this machine).",
+  parameters: ["[targets...]"],
+  help: {
+    description:
+      "Open URLs or paths on the screen you are in front of (client over ssh/herdr, else this machine).",
+  },
+  flags: {
+    app: {
+      type: String,
+      default: "vscode",
+      description: "remote path app: vscode or obsidian (directories only)",
     },
-    flags: {
-      app: {
-        type: String,
-        default: "vscode",
-        description: "remote path app: vscode or obsidian (directories only)",
-      },
-      forget: {
-        type: Boolean,
-        default: false,
-        description: "forget the remote Obsidian shadow vault (recoverable)",
-      },
-      here: {
-        type: Boolean,
-        default: false,
-        description: "never forward to the client; open on this machine",
-      },
-      dryRun: {
-        type: Boolean,
-        default: false,
-        description: "print where each target would open; open nothing",
-      },
+    forget: {
+      type: Boolean,
+      default: false,
+      description: "forget the remote Obsidian shadow vault (recoverable)",
+    },
+    here: {
+      type: Boolean,
+      default: false,
+      description: "never forward to the client; open on this machine",
+    },
+    dryRun: {
+      type: Boolean,
+      default: false,
+      description: "print where each target would open; open nothing",
     },
   },
-  undefined,
-  cliArgv(),
-);
+});
 if (!["vscode", "obsidian"].includes(argv.flags.app))
   die("--app must be vscode or obsidian");
 if (argv.flags.app === "obsidian" && argv.flags.here)
@@ -125,13 +121,6 @@ if (argv.flags.app === "obsidian" && argv.flags.here)
 if (argv.flags.forget && argv.flags.app !== "obsidian")
   die("--forget requires --app obsidian");
 
-const pathExists = async (path: string): Promise<boolean> =>
-  (
-    await Result.tryPromise({
-      try: () => stat(path),
-      catch: (error: unknown) => error,
-    })
-  ).isOk();
 // The forward to use, and the client alias its socket name carries (sockets.ts, remoteSocket):
 // SMART_OPEN_SOCKET pins one (tests, a hand-bound forward); otherwise the newest bound in
 // SMART_OPEN_SOCKET_DIR (default /tmp). With none bound, SOCKET names the pattern, for messages.
@@ -143,9 +132,7 @@ async function pickForward(): Promise<{ socket: string; alias: string }> {
     return { socket: pinned, alias: named?.[1] ?? "" };
   }
   const dir = process.env["SMART_OPEN_SOCKET_DIR"] ?? "/tmp";
-  const newest = (await pathExists(dir))
-    ? remoteForwards(user, dir)[0]
-    : undefined;
+  const newest = (await exists(dir)) ? remoteForwards(user, dir)[0] : undefined;
   return newest ?? { socket: remoteSocket(user, "<alias>", dir), alias: "" };
 }
 const FORWARD = await pickForward();
@@ -544,7 +531,7 @@ async function openOne(raw: string): Promise<boolean> {
     return landHere(raw, routed.why, routed.stale === true);
   }
   const path = resolve(raw);
-  if (!(await pathExists(path))) {
+  if (!(await exists(path))) {
     consola.error(`smart-open: no such file or directory: ${raw}`);
     return false;
   }

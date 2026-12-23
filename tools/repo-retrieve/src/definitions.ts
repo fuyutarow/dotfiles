@@ -28,7 +28,6 @@ import { failedAs, type RrFailure } from "#src/failures.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { createHash } from "node:crypto";
 import {
-  access,
   mkdir,
   readdir,
   readFile,
@@ -45,6 +44,8 @@ import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { typesafeKey } from "@dotfiles/shared/src/typesafe-key.ts";
 import { requireExecutable, runChildCaptured } from "#src/child.ts";
 import { cccBackend } from "#src/ccc-entry.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
+import { expandHome } from "@dotfiles/shared/src/shell-text.ts";
 
 export class RetrievalConfigInvalid extends TaggedError(
   "RetrievalConfigInvalid",
@@ -134,21 +135,12 @@ const TableSchema = z.record(z.string(), z.unknown());
 const asTable = (v: unknown): Table | undefined =>
   TableSchema.safeParse(v).data;
 const NoEgressSchema = z.array(z.string());
-const expandHome = (value: string): string =>
-  value.startsWith("~/") ? join(homedir(), value.slice(2)) : value;
 const definitionId = (index: number): string =>
   `C${String(index).padStart(2, "0")}`;
 const clampProbability = (p: number): number =>
   Math.min(1 - 1e-4, Math.max(1e-4, p));
 
 // retrieval.toml, validated: a wrong value names the key and stops, never a guessed default.
-const pathExists = async (path: string): Promise<boolean> =>
-  (
-    await Result.tryPromise({
-      try: () => access(path),
-      catch: failedAs(CatalogFailed),
-    })
-  ).isOk();
 
 export async function loadRetrievalConfig(
   path = CONFIG,
@@ -499,7 +491,7 @@ export async function refreshCatalog(
   const metaPath = join(dir, "catalog.json");
   const recordsPath = join(dir, "records.json");
   const pendingPath = join(dir, "index-pending");
-  const pending = await pathExists(pendingPath);
+  const pending = await exists(pendingPath);
   const meta = (await readJsonOf(MetaSchema, metaPath)).match({
     ok: (value) => value,
     err: () => null,
@@ -508,7 +500,7 @@ export async function refreshCatalog(
   const now = Temporal.Now.instant().epochMilliseconds;
   const recent =
     meta !== null &&
-    (await pathExists(recordsPath)) &&
+    (await exists(recordsPath)) &&
     meta.head === head &&
     now - meta.checkedAt < SCAN_EVERY_MS;
 
@@ -522,7 +514,7 @@ export async function refreshCatalog(
     );
     only = scanned.flatMap((rel) => (rel === null ? [] : [rel]));
     checkedAt = meta.checkedAt;
-  } else if (meta !== null && (await pathExists(recordsPath))) {
+  } else if (meta !== null && (await exists(recordsPath))) {
     only = await changedSince(project, meta.head);
   }
   if (only?.length === 0 && !pending) return readCatalog(dir);
@@ -584,7 +576,7 @@ async function rebuild(
       await mkdir(join(dir, "defs"), { recursive: true });
       await mkdir(join(dir, ".cocoindex_code"), { recursive: true });
       const settings = join(dir, ".cocoindex_code/settings.yml");
-      if (!(await pathExists(settings))) {
+      if (!(await exists(settings))) {
         await writeFile(
           settings,
           "include_patterns:\n- 'defs/**/*.md'\nexclude_patterns:\n- '**/.cocoindex_code'\n",
@@ -595,7 +587,7 @@ async function rebuild(
   });
   if (setup.isErr()) return Result.err(setup.error);
   const onlyArgs =
-    only !== null && (await pathExists(cachePath)) ? ["--only", onlyPath] : [];
+    only !== null && (await exists(cachePath)) ? ["--only", onlyPath] : [];
   const executable = requireExecutable("ccc");
   if (executable.isErr()) return Result.err(executable.error);
   const python = await cccPython(executable.value);
@@ -612,7 +604,7 @@ async function rebuild(
   if (extract.isErr()) return Result.err(extract.error);
   const cleanup = await Result.tryPromise({
     try: async () => {
-      if (only !== null && (await pathExists(onlyPath))) await unlink(onlyPath);
+      if (only !== null && (await exists(onlyPath))) await unlink(onlyPath);
     },
     catch: failedAs(CatalogFailed),
   });
@@ -630,7 +622,7 @@ async function rebuild(
   let written = 0;
   // Set before touching generated entries: interruption or failed indexing must survive a retry.
   const pendingPath = join(dir, "index-pending");
-  const wasPending = await pathExists(pendingPath);
+  const wasPending = await exists(pendingPath);
   const marked = await writeAtomic(pendingPath, "pending\n");
   if (marked.isErr()) return Result.err(marked.error);
   const generated = await Result.tryPromise({
@@ -640,7 +632,7 @@ async function rebuild(
         const name = mdName(text);
         wanted.set(name, [...(wanted.get(name) ?? []), d]);
         const path = join(dir, "defs", name);
-        if (await pathExists(path)) continue;
+        if (await exists(path)) continue;
         await writeFile(path, text);
         written += 1;
       }
@@ -765,7 +757,7 @@ export async function rerank(
   query: string,
   docs: string[],
 ): Promise<RerankResult> {
-  if (!(await pathExists(rerankSocket())))
+  if (!(await exists(rerankSocket())))
     return { reason: "reranker socket absent (enable: mise run wsl:rerank)" };
   const { promise, resolve } = Promise.withResolvers<RerankResult>();
   let reply = "";
@@ -853,7 +845,7 @@ export async function findDefinitions(
 ): Promise<Result<DefinitionAnswer, RrFailure>> {
   const notes: string[] = [];
   const catalogPath = await catalogDir(project);
-  if (!refresh && !(await pathExists(join(catalogPath, "records.json")))) {
+  if (!refresh && !(await exists(join(catalogPath, "records.json")))) {
     return Result.ok({
       cards: [],
       strength: "none",

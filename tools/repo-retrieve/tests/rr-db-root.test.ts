@@ -96,22 +96,25 @@ test("watermark and every ccc child use the declared mapping", async () => {
       .trim()
       .split("\n")
       .filter(Boolean);
-    if (mode === "different") {
-      expect(code).toBe(2);
-      expect(stderr).toContain("differently");
-      expect(calls).toStrictEqual([]);
-    } else {
-      expect({ code, stdout, stderr }).toMatchObject({ code: 0 });
-      expect(calls.length).toBeGreaterThan(0);
-      expect(calls.every((value) => value === mapping)).toBe(true);
-      expect(await Bun.file(join(db, "INDEX_REQUEST.json")).exists()).toBe(
-        false,
-      );
-      expect(
-        await Bun.file(
-          join(root, ".cocoindex_code", "INDEX_REQUEST.json"),
-        ).exists(),
-      ).toBe(false);
-    }
+    const requests = await Promise.all(
+      [db, join(root, ".cocoindex_code")].map((at) =>
+        Bun.file(join(at, "INDEX_REQUEST.json")).exists(),
+      ),
+    );
+    const refused = mode === "different";
+    expect(
+      {
+        code,
+        saysWhy: stderr.includes("differently"),
+        mappings: [...new Set(calls)],
+        requested: requests.includes(true),
+      },
+      `${mode}: ${stdout}${stderr}`,
+    ).toStrictEqual({
+      code: refused ? 2 : 0,
+      saysWhy: refused,
+      mappings: refused ? [] : [mapping],
+      requested: false,
+    });
   }
 });

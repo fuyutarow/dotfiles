@@ -1,21 +1,14 @@
-import { access as accessPath } from "node:fs/promises";
-
 import { readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { changesetDiagnostic, parseChangeset } from "#root/changeset.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 /** The pending changesets cannot be applied as a release: the message says which file and why. */
 export class ReleaseRefused extends TaggedError("ReleaseRefused")<{
   message: string;
 }> {}
-
-const pathExists = (path: Parameters<typeof accessPath>[0]) =>
-  accessPath(path).then(
-    () => true,
-    () => false,
-  );
 
 type Bump = "patch" | "minor" | "major";
 type Change = { path: string; bump: Bump; entry: string };
@@ -47,7 +40,7 @@ async function readToolChanges(
   tool: string,
 ): Promise<Result<Change[], ReleaseRefused>> {
   const changesDir = join(toolsRoot, tool, ".changes");
-  if (!(await pathExists(changesDir))) return Result.ok([]);
+  if (!(await exists(changesDir))) return Result.ok([]);
   const changeFiles = (
     await readdir(changesDir, { withFileTypes: true })
   ).filter((entry) => entry.isFile() && entry.name.endsWith(".md"));
@@ -93,7 +86,7 @@ export async function applyToolChangesets(
       new ReleaseRefused({ message: `invalid release date: ${date}` }),
     );
   const toolsRoot = join(root, "tools");
-  if (!(await pathExists(toolsRoot)))
+  if (!(await exists(toolsRoot)))
     return Result.ok({
       paths: [],
       consumedChangesets: [],
@@ -148,7 +141,7 @@ export async function applyToolChangesets(
       );
     const next = bumpedVersion(packageJson.data.version, bump);
     if (next.isErr()) return Result.err(next.error);
-    const changelogText = (await pathExists(changelogPath))
+    const changelogText = (await exists(changelogPath))
       ? await readFile(changelogPath, "utf8")
       : "# Changelog\n";
     if (!changelogText.startsWith("# Changelog\n"))

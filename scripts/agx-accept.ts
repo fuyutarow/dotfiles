@@ -1,15 +1,8 @@
 import { Result } from "@dotfiles/shared/src/result.ts";
-import { access as accessPath } from "node:fs/promises";
-
 import { cli } from "cleye";
 import { readFile } from "node:fs/promises";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
-
-const pathExists = (path: Parameters<typeof accessPath>[0]) =>
-  accessPath(path).then(
-    () => true,
-    () => false,
-  );
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 const parsed = cli(
   {
@@ -103,7 +96,7 @@ const printDiff = async (
   accepted: boolean,
 ): Promise<number | undefined> => {
   process.stdout.write("DIFF\n");
-  if (!(await pathExists(workspace))) {
+  if (!(await exists(workspace))) {
     const message = accepted
       ? `  workspace removed after land: ${workspace}; diff unavailable\n`
       : `  workspace path missing: ${workspace}; diff unavailable\n`;

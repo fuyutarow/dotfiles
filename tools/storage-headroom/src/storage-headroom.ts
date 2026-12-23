@@ -6,15 +6,14 @@ import { Result } from "@dotfiles/shared/src/result.ts";
 import { headroom } from "#src/headroom.ts";
 import type { StorageMeasurement } from "@dotfiles/shared/src/storage-headroom.ts";
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, cliPackage, cliArgv);
+const cli = standardCli(cleyeCli, cliPackage);
 
 const usageExit = (code: number) => {
   if (code === 1) process.exitCode = 2;
 };
 
 export async function main(
-  argv = cliArgv(),
+  argv = process.argv.slice(2),
   measure?: (path: string) => StorageMeasurement | null,
 ): Promise<number> {
   process.on("exit", usageExit);

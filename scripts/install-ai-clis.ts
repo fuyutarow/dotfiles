@@ -65,21 +65,17 @@ async function runInstaller(installer: Installer): Promise<number> {
 }
 
 async function main(): Promise<number | Error> {
-  const parsed = cli(
-    {
-      name: "install-ai-clis.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "install-ai-clis.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: { description: "Install the declared native AI CLI providers." },
-      flags: {
-        dryRun: { type: Boolean, default: false },
-        dotfiles: { type: String },
-      },
+    parameters: [],
+    help: { description: "Install the declared native AI CLI providers." },
+    flags: {
+      dryRun: { type: Boolean, default: false },
+      dotfiles: { type: String },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+  });
   if (parsed._.length > 0)
     return new Error("This command does not take positional arguments");
   if (parsed.flags.dotfiles === "")

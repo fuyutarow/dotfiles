@@ -38,8 +38,6 @@ class CodexSelectorFailed extends TaggedError("CodexSelectorFailed")<{
   message: string;
 }> {}
 
-const cliArgv = () => process.argv.slice(2);
-
 async function listSessions(cwd: string): Promise<void> {
   for (const session of await discoverSessions(cwd))
     process.stdout.write(`${JSON.stringify(session)}\n`);
@@ -253,7 +251,7 @@ async function codexSessionFromFlags(
   return Result.ok(selected.session);
 }
 function parseArguments(argv: string[]) {
-  const cli = standardCli(cleyeCli, cliPackage, cliArgv);
+  const cli = standardCli(cleyeCli, cliPackage);
   return cli(
     {
       name: "statusline",
@@ -319,7 +317,7 @@ const emptyFlags: Awaited<ReturnType<typeof parseArguments>>["flags"] = {
 
 /** Runs one statusline invocation and returns its exit code. */
 async function main(): Promise<number> {
-  const argv = cliArgv();
+  const argv = process.argv.slice(2);
   const args =
     argv.length === 0
       ? {

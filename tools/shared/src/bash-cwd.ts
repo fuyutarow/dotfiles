@@ -1,18 +1,12 @@
-import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { strAt } from "#src/shape.ts";
 import { parseShell } from "#src/shell-syntax.ts";
+import { expandHome } from "#src/shell-text.ts";
 
 // The directory a Bash command ends up in: the payload cwd, then each plain `cd <dir>` the
 // command itself runs (quoted or bare, after start / && / ;). Not a shell: `cd "$X"` and
 // `pushd` are not followed. Shared by the gates that judge a command by where it runs.
 const SIMPLE_CD = /(?:^|&&|;)\s*cd\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))/gu;
-
-function expandHome(path: string): string {
-  if (path === "~") return homedir();
-  if (path.startsWith("~/")) return join(homedir(), path.slice(2));
-  return path;
-}
 
 export function bashCwd(payload: unknown): string {
   const cwd = strAt(payload, "cwd");

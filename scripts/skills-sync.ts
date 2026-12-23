@@ -32,7 +32,11 @@ import {
 import { cli } from "cleye";
 import { consola } from "consola";
 import { leave } from "@dotfiles/shared/src/leave.ts";
-import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
   homePathRefusals,
@@ -57,10 +61,6 @@ import {
 
 const USAGE =
   "Usage: bun scripts/skills-sync.ts [--dry-run] [--in-house-only] [--dotfiles <path>] [--home <path>]\n";
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /** The Claude plugin uninstall failed, or answered in a form this sync cannot read. */
 class PluginUninstallRefused extends TaggedError("PluginUninstallRefused")<{
@@ -205,7 +205,7 @@ async function runClaude(
     return {
       code: 127,
       out: "",
-      err: errorText(result.error),
+      err: errorMessage(result.error),
     };
   const [code, out, stderr] = await Promise.all([
     result.value.exited,
@@ -250,7 +250,7 @@ async function loadInHouseState(home: string) {
     if (!code.success)
       return Result.err(
         new InHouseStateRefused({
-          message: `cannot read ${path}: ${errorText(raw.error)}`,
+          message: `cannot read ${path}: ${errorMessage(raw.error)}`,
         }),
       );
     const empty: InHouseState = { version: 1, skills: {} };
@@ -285,7 +285,7 @@ async function writeInHouseState(
   });
   if (written.isOk()) return undefined;
   await rm(temporary, { force: true });
-  return errorText(written.error);
+  return errorMessage(written.error);
 }
 
 function isWithin(root: string, path: string): boolean {
@@ -583,7 +583,7 @@ async function pathPresent(path: string): Promise<boolean> {
     async (error: unknown): Promise<boolean> => {
       const parsed = z.object({ code: z.string() }).safeParse(error);
       if (parsed.success && parsed.data.code === "ENOENT") return false;
-      fail(`FATAL: cannot inspect ${path}: ${errorText(error)}`);
+      fail(`FATAL: cannot inspect ${path}: ${errorMessage(error)}`);
       return leave(1);
     },
   );
@@ -743,26 +743,22 @@ async function treeDigest(root: string): Promise<string | undefined> {
 }
 
 async function main(): Promise<void> {
-  const parsed = cli(
-    {
-      name: "skills-sync.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "skills-sync.ts",
+    strictFlags: true,
 
-      parameters: [],
-      help: {
-        description:
-          "Copy in-house skills to Claude Code and Codex, uninstall the retired dotfiles plugin, and reconcile declared third-party skills.",
-      },
-      flags: {
-        dryRun: { type: Boolean, default: false },
-        inHouseOnly: { type: Boolean, default: false },
-        dotfiles: { type: String },
-        home: { type: String },
-      },
+    parameters: [],
+    help: {
+      description:
+        "Copy in-house skills to Claude Code and Codex, uninstall the retired dotfiles plugin, and reconcile declared third-party skills.",
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+    flags: {
+      dryRun: { type: Boolean, default: false },
+      inHouseOnly: { type: Boolean, default: false },
+      dotfiles: { type: String },
+      home: { type: String },
+    },
+  });
 
   if (parsed._.length > 0) {
     fail(`unexpected positional argument: ${parsed._[0]}\n${USAGE}`);
@@ -778,7 +774,7 @@ async function main(): Promise<void> {
     catch: (e: unknown) => e,
   });
   if (text.isErr()) {
-    fail(`FATAL: ${declarationPath}: ${errorText(text.error)}`);
+    fail(`FATAL: ${declarationPath}: ${errorMessage(text.error)}`);
     process.exitCode = 1;
     return;
   }
@@ -1242,7 +1238,7 @@ if (import.meta.main) {
     (error: unknown) => ({ ok: false as const, error }),
   );
   if (!result.ok) {
-    fail(`FATAL: ${errorText(result.error)}`);
+    fail(`FATAL: ${errorMessage(result.error)}`);
     process.exitCode = 1;
   }
 }

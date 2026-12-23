@@ -1,6 +1,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cli } from "cleye";
-import { access, readdir, readFile, statfs } from "node:fs/promises";
+import { readdir, readFile, statfs } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -14,6 +14,7 @@ import {
   type PressureLevel,
   type StorageMeasurement,
 } from "@dotfiles/shared/src/storage-headroom.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 // Consumer: guest-capacity-recover.service, queued by the storage-headroom hook below the recover
 // line (and again below deny) and run by its timer between tool calls. It frees guest / and /tmp
@@ -141,13 +142,6 @@ function statfsMeasure(path: string): Promise<StorageMeasurement | null> {
   );
 }
 
-function pathExists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
-}
-
 /**
  * Reclaim until the pressure is gone. With `dryRun` nothing is removed: each disk-reclaim stage is
  * only planned (`disk-reclaim plan`, read-only) and each cargo workspace is only reported. A stage
@@ -250,24 +244,20 @@ export async function recover(
 }
 
 async function main(): Promise<number> {
-  const parsed = cli(
-    {
-      name: "guest-capacity-recover.ts",
-      strictFlags: true,
+  const parsed = cli({
+    name: "guest-capacity-recover.ts",
+    strictFlags: true,
 
-      parameters: [],
-      flags: {
-        dryRun: Boolean,
-        config: { type: String, default: POLICY_PATH },
-      },
-      help: {
-        description:
-          "Free guest / and /tmp in a fixed fast-first order until the pressure is gone; --dry-run lists what it would reclaim and removes nothing.",
-      },
+    parameters: [],
+    flags: {
+      dryRun: Boolean,
+      config: { type: String, default: POLICY_PATH },
     },
-    undefined,
-    Bun.argv.slice(2),
-  );
+    help: {
+      description:
+        "Free guest / and /tmp in a fixed fast-first order until the pressure is gone; --dry-run lists what it would reclaim and removes nothing.",
+    },
+  });
   if (parsed._.length > 0) {
     process.stderr.write(`FATAL: Unexpected argument '${parsed._[0]}'\n`);
     return 2;
@@ -284,7 +274,7 @@ async function main(): Promise<number> {
     {
       run: runCommand,
       buildRunning: hasBuildProcess,
-      exists: pathExists,
+      exists: exists,
       log: (line) => {
         process.stdout.write(`${line}\n`);
       },

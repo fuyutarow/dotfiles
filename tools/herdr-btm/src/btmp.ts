@@ -12,10 +12,9 @@ import { ensureBtm } from "#src/ensure.ts";
 import { btmpArgs } from "#src/args.ts";
 import figures from "figures";
 
-const cliArgv = () => process.argv.slice(2);
-const cli = standardCli(cleyeCli, cliPackage, cliArgv);
+const cli = standardCli(cleyeCli, cliPackage);
 
-const discoveryArgs = cliArgv();
+const discoveryArgs = process.argv.slice(2);
 if (
   import.meta.main &&
   discoveryArgs.length === 1 &&

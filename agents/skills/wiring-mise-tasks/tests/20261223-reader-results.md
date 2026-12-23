@@ -14,3 +14,21 @@ compare with `bun outdated`.
 Limits: the text was reworded after the first run failed, so MT-4 and MT-5 are no longer held out. One reader took "a test
 with no moment is refused" as a reason to delete the test; the clause now says not to, and that wording was not run again.
 These runs measure what a reader decides, not whether the repositories keep the guarantees.
+
+## v2612.2.0 (1980db99) and v2612.3.0: commit, push and release
+
+Same conditions; MT-1 and MT-3 are retired, MT-6 to MT-9 are new.
+
+| Scenario | v2612.2.0 | v2612.3.0 |
+|---|---|---|
+| MT-2, MT-4 | 4/4 | 4/4 |
+| MT-5 | 0/2 | 1/2 |
+| MT-6, a push takes seconds | 0/2 | 2/2 |
+| MT-7, commit moves nothing shared | 0/2 | 1/2 |
+| MT-8, no `land` beside `push` | 0/2 | 1/2 |
+| MT-9, a release stops when the branch moved | 0/2 | 2/2 |
+| Total | 4/14 | 11/14 |
+
+The three failures of v2612.3.0 are the medium reader: it kept commit local but did not say that push refuses another person's
+commits (MT-7), left the rebase to `pull` (MT-8), and did not compare with `bun outdated` (MT-5). All took the main decision.
+Limits: the new scenarios are material rows. The sheet's R4 asked about a release where the table's MT-4 says push. The text was not changed after this run.

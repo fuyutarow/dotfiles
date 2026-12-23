@@ -2,14 +2,15 @@
 name: wiring-mise-tasks
 description: >-
   One set of mise verbs with one set of guarantees for every repo; equal names alone level nothing.
-  (1) `check` is the only definition of a pass. Do not add a faster gate that leaves tests out, not even one that says so;
-  get speed from the changed paths or a recorded pass. (2) A test too slow for `check` gets a named moment that must run it
-  (a push touching its paths, or before a deploy), `check` prints it as not run, and the check fails on a test file with no moment: give it one, do not delete it.
-  (3) Guard every task that moves the remote branch, not `push` alone: list them (`commit --push`, release, deploy) and have
-  each refuse a tree without a recorded pass for that content. (4) After a failure caused by load, run only the failed files
-  again on the same content; if they pass, push, and keep their names in the record. (5) `up` moves direct dependencies too:
-  with exact versions `bun update` does not, so fix the task, not the versions by hand. (6) lint, test and check change no
-  tracked file. Verbs (setup/i, fmt/f, fmt:check, fmt:staged, lint/l, test/t, up/u, check/c = all-gates
+  (1) `commit` records named files locally and moves nothing others share. (2) `push` is the only way to the shared branch: no
+  `land`, no `commit --push`. It puts the change on the newest remote head, runs checks that take seconds (types, lint, format)
+  on that very tree, names the tests it did not run, refuses another person's unpushed commits, and tries again a few times
+  when someone came first. Do not make a push wait for the full tests. (3) A release or deploy publishes only content that passed
+  the full `check`; when the branch moved, it stops. (4) A test too slow for `check` gets a named moment before users get the
+  code, `check` prints it as not run, and the check fails on a test file with no moment: give it one, do not delete it.
+  (5) After a failure caused by load, run only the failed files again on the same content and keep their names in the record.
+  (6) `up` moves direct dependencies too: with exact versions `bun update` does not, so fix the task. (7) lint, test and check
+  change no tracked file. Verbs (setup/i, fmt/f, fmt:check, fmt:staged, lint/l, test/t, up/u, check/c = all-gates
   aggregate; jj repos add commit/pull; tokens resolve via `mise run` / the `m` alias) with templates for
   Julia, Rust, Python and TypeScript and a gate (scripts/mise-contract.ts) that the names resolve. MANDATORY — read
   before naming, adding or removing any mise task, scaffolding a task runner, auditing drift, or when `mise run X` dies
@@ -20,7 +21,7 @@ description: >-
 
 # Wiring mise tasks — one verb contract, per-language bodies
 
-> **Version**: v2612.2.0 (2026-12-23) — the verbs guarantee the same things in every repository, not only the same names.
+> **Version**: v2612.3.0 (2026-12-23) — commit is local, push is the only way out and takes seconds, a release needs the full check.
 > Owns the task graph, naming, template fragments and resolution gate.
 > Dated tool facts, provenance and rulings live in `references/recipes.md`.
 
@@ -42,23 +43,32 @@ Japanese), and corpus artifacts quoted as evidence (mise.toml header comments st
 
 ## What the verbs guarantee
 
-A person types `up`, `fix`, `check` and `push`; `fmt`, `lint` and `test` are parts that also run alone. The names are worth
-having only because the same four things hold in every repository:
+A person types `up`, `fix`, `check`, `commit` and `push`; `fmt`, `lint` and `test` are parts that also run alone. The names are
+worth having only because the same things hold in every repository. Two groups receive a change, and they need different checks:
 
-1. **Every test has a moment that must run it**: `check`, a push that touches its paths, or before a deploy. The check fails on a
-   test file that no moment runs; the repair is to give it one, not to delete it.
-2. **A pass names what it does not cover**: tests not run, failures already known, and tests that passed only when run again.
-3. **Every task that moves the remote branch refuses a tree without a recorded pass**, and the record belongs to the content of
-   that tree. `push`, `commit --push` and a release are all such tasks. There is one definition of a pass: no second gate with
-   fewer checks. Running only the checks of the changed paths, reusing a record, and running again only the files that failed
-   are how a repository gets fast, not exceptions. A commit that a task writes by itself, such as a deploy record, passes the
-   checks its files can fail.
-4. **`lint`, `test` and `check` change no tracked file.** A task that does, such as `fmt`, `fix`, a code generator or a deploy
+| Receiver | Task | What it guarantees | Time |
+|---|---|---|---|
+| nobody yet | `commit` | Exactly the named files, recorded locally; no shared bookmark moves. `.` is for a workspace of one's own | instant |
+| people who build it | `push` | Types, lint and format hold on the very tree that leaves, so nobody else's work stops | seconds |
+| people who use it | release, deploy | The full `check` passed on that content | minutes |
+
+1. **`push` is the only way to the shared branch.** It puts the change on the newest remote head, checks that tree, pushes it, and
+   tries again a bounded number of times when someone came first. It refuses to publish another person's unpushed commits and
+   names them. There is no `land` and no `commit --push`: a worker's change leaves from its workspace by the same push. A
+   repository may add the tests of the changed paths when they are short.
+2. **A release or deploy publishes only content that passed the full `check`**, and stops when the branch has moved. A record of
+   a pass belongs to the content of the tree. A push does not wait for one: every rebase would make it void.
+3. **Every test has a moment that must run it** before users get the code. The check fails on a test file that no moment runs; the
+   repair is to give it one, not to delete it.
+4. **A result names what it does not cover**: tests not run, failures already known, and tests that passed only when run again.
+   After a failure caused by load, run only the failed files again on the same content.
+5. **`lint`, `test` and `check` change no tracked file.** A task that does, such as `fmt`, `fix`, a code generator or a deploy
    that writes a record, says so in its description. `up` is the verb that moves the versions of dependencies, direct
    ones included, and of pinned tools. `fmt` and `fmt:check` cover the same files.
 
-`hook:pre-commit` is there to notice early. It guarantees nothing, so its content is each repository's choice.
-Prove a guarantee by breaking it: make one test fail, see `check` name it, and see each task of point 3 refuse.
+The price of a short push is that a fault only tests can find may reach the shared branch; it is found before a release at the
+latest. Prove the guarantees by breaking them: a type error must stop a push, a failing test must stop a release, and a push
+must refuse while another person's unpushed commit lies below it.
 
 ## THE LAW
 

@@ -17,12 +17,12 @@ The linter, its file format and the kind of project may change; this does not. I
 | What | Where | Changes when |
 |---|---|---|
 | The shared level | `standard-presets/typescript/house.oxlintrc.json` and `tsconfig.json` in dotfiles | a failure worth refusing everywhere can be named |
-| A repository's copy | installed with `mise run preset -- apply\|sync typescript --to <repo>`; its own lint refuses an edited copy, and `preset -- diff` in dotfiles finds a stale one | the shared level changes |
+| A repository's copy | installed with `mise run preset -- apply typescript --to <repo>`; its own lint refuses an edited copy, and `preset -- diff` in dotfiles finds a stale one | the shared level changes |
 | Its differences, own rules and ignored files | its `.oxlintrc.json`, which `extends` the copy | its own situation changes |
 
 A repository that does not extend the shared file is not level, whatever its own list says. `mise run preset -- diff typescript
 --to <repo>` compares a copy with the shared file and exits 1 when they differ; run it from dotfiles. The repository's own
-check cannot call it, because a fresh clone has no dotfiles: it needs a check that works from its own files.
+`lint:level` works without dotfiles: it compares the copy with `.oxlint/SHA256SUMS`, which `apply` writes.
 
 Facts of Bun 1.5.0 (tried on 2026-12-23), to check again after an upgrade:
 
@@ -30,8 +30,6 @@ Facts of Bun 1.5.0 (tried on 2026-12-23), to check again after an upgrade:
 - Through `extends`, `.oxlintrc.json` inherits categories, own rules, `bun/*` rules and `overrides`. `ignorePatterns` in the
   shared file did not take effect: write them in each repository. The oxlint form covers only the `plugins` it names, so name
   `import` and `promise`.
-- oxlint itself refuses a whole config that names a `bun/*` rule. Such rules enter the shared file only after every user of it
-  runs `bun lint`.
 
 ## Measure
 

@@ -239,6 +239,7 @@ function main(): void {
         "(invalid JSON payload) — failing closed. " +
         "Fix ~/.claude/hooks/enforce-supervised-execution.ts before retrying.",
     );
+    return;
   }
   if (strAt(payload, "tool_name") !== "Bash") return;
   const command = strAt(payload, "tool_input", "command");

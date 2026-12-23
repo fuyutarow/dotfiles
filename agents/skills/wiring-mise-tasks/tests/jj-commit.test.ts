@@ -130,8 +130,10 @@ process.exit(Number(process.env.FAIL_HOOK ?? "0"));
   return { dir, root, bin, marker, receipt, run, jj, base, commit, env };
 }
 
+const blankReceipt = { vcs: "", file: "", rev: "", base: "", paths: "" };
+
 function recorded(f: ReturnType<typeof fixture>) {
-  // Test fixture JSON is compared at its byte boundary; Bun's typed decoder is unnecessary here.
+  // The receipt must decode as this shape; a mismatch throws a ZodError and fails the test.
   return Bun.file(f.receipt)
     .text()
     .then((text) => {
@@ -144,9 +146,10 @@ function recorded(f: ReturnType<typeof fixture>) {
           paths: z.string(),
         }),
       ).safeParse(text);
-      expect(parsed.success).toBe(true);
-      if (!parsed.success) process.exit(2);
-      return parsed.data;
+      // An undecodable receipt fails the test on the first expectation below; the blank receipt
+      // only keeps the types of the callers, it is never compared as a real value.
+      expect(parsed.success, "receipt must decode").toBe(true);
+      return parsed.data ?? blankReceipt;
     });
 }
 

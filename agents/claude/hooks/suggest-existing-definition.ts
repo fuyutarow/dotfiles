@@ -1,3 +1,4 @@
+import { leave } from "@dotfiles/shared/src/leave.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { hookJson } from "#hooks/lib.ts";
 // PostToolUse (Write|Edit|MultiEdit) — the moment a NEW function or type is written, check whether
@@ -162,5 +163,5 @@ if (import.meta.main) {
     Result.tryPromise({ try: main, catch: (e: unknown) => e }),
     Bun.sleep(BUDGET_MS + 4_000),
   ]);
-  process.exit(0);
+  await leave(0);
 }

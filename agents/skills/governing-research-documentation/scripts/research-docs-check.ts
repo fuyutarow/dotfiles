@@ -67,7 +67,8 @@ export type ResearchDocsInspection = {
 
 export type ResearchDocsOptions = {
   base?: string | undefined;
-  mode?: Mode | undefined;
+  /** Outside data (the CLI's --mode argv value), checked against okf|profile below. */
+  mode?: string | undefined;
   rawRoot?: string | undefined;
   today?: string | undefined;
 };

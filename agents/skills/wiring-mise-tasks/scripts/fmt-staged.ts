@@ -196,7 +196,7 @@ async function main(): Promise<number> {
   }
   const parsedTools = parsed.flags.tool.map(parseTool);
   const invalidTool = parsedTools.find((result) => !result.ok);
-  if (invalidTool !== undefined && !invalidTool.ok) {
+  if (invalidTool !== undefined) {
     process.stderr.write(`FATAL: ${invalidTool.error}\n`);
     return 2;
   }

@@ -1,3 +1,4 @@
+import { leave } from "@dotfiles/shared/src/leave.ts";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { homedir } from "node:os";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
@@ -87,7 +88,7 @@ async function translatePath(
   process.stderr.write(
     `codex: wslpath ${direction} failed${stderr.trim() === "" ? "" : `: ${stderr.trim()}`}\n`,
   );
-  return process.exit(2);
+  return leave(2);
 }
 
 export async function windowsPath(path: string): Promise<string> {
@@ -109,7 +110,7 @@ export async function resolveRuntime(
     const declared = await declaredProvider(dotfiles);
     if (declared.isErr()) {
       process.stderr.write(`codex: ${declared.error.message}\n`);
-      process.exit(2);
+      return leave(2);
     }
     selected = declared.value;
   } else {
@@ -121,7 +122,7 @@ export async function resolveRuntime(
     process.stderr.write(
       "codex: windows-desktop Codex provider requires WSL\n",
     );
-    process.exit(2);
+    return leave(2);
   }
   const powershell =
     Bun.which("powershell.exe") ??
@@ -147,7 +148,7 @@ export async function resolveRuntime(
     process.stderr.write(
       `codex: cannot locate Windows desktop Codex: ${stderr.trim() === "" ? "Windows interop is unavailable" : stderr.trim()}\n`,
     );
-    process.exit(2);
+    return leave(2);
   }
   return {
     provider: selected,

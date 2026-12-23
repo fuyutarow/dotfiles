@@ -74,8 +74,8 @@ const fixtureBin = join(scratch, "bin");
 mkdirSync(fixtureBin);
 const fixtureCli = join(fixtureBin, "agx");
 const fixtureMise = join(fixtureBin, "mise");
-expect(HOMEBREW_AGX, "agx must be installed in Homebrew PATH").toBeDefined();
-if (HOMEBREW_AGX === undefined) process.exit(1);
+if (HOMEBREW_AGX === undefined)
+  expect.unreachable("agx must be installed in Homebrew PATH");
 const realCli = HOMEBREW_AGX;
 writeFileSync(
   fixtureCli,

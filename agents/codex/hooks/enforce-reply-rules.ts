@@ -43,7 +43,8 @@ if (import.meta.main) {
   });
   if (result.isErr()) {
     stderrLine(`check failed open: ${errorMessage(result.error)}`);
-    process.exit(0);
+    process.exitCode = 0;
+  } else {
+    process.exitCode = result.value;
   }
-  process.exit(result.value);
 }

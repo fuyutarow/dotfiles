@@ -127,8 +127,7 @@ function values(parsed: unknown): Omit<Declared, "mcpServers"> | Error {
     context.success &&
     compact.success &&
     approval.success &&
-    reviewer.success &&
-    statusLine.success
+    reviewer.success
   ) {
     return {
       networkAccess: network.data,

@@ -119,172 +119,177 @@ async function parseArgv() {
   );
 }
 
-const argvResult = await parseArgv();
-if (!argvResult.ok) {
-  const error = argvResult.error;
-  process.stderr.write(
-    `${error instanceof Error ? error.message : String(error)}\n`,
-  );
-  process.exit(2);
-}
-
-const files: string[] = argvResult.ok ? argvResult.value._.files : [];
-if (files.length === 0) {
-  writeError("usage: bun scripts/tm-check.ts <file.md> [...]");
-  process.exit(2);
-}
-
-let fails = 0;
-let warns = 0;
-const say = (kind: "FAIL" | "WARN", where: string, msg: string) => {
-  if (kind === "FAIL") fails++;
-  else warns++;
-  writeResult(`${kind} [${where}] ${msg}`);
-};
-
-const reportMissingCoverKeys = (
-  front: Record<string, unknown>,
-  path: string,
-): void => {
-  for (const key of REQUIRED.filter((required) => !nonEmpty(front[required]))) {
-    say("FAIL", path, `cover key '${key}' is missing or empty (T1)`);
+async function main(): Promise<number> {
+  const argvResult = await parseArgv();
+  if (!argvResult.ok) {
+    const error = argvResult.error;
+    process.stderr.write(
+      `${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    return 2;
   }
-};
 
-for (const path of files) {
-  const file = Bun.file(path);
-  if (!(await file.exists())) {
-    say("FAIL", path, "no such file");
-    continue;
+  const files: string[] = argvResult.value._.files;
+  if (files.length === 0) {
+    writeError("usage: bun scripts/tm-check.ts <file.md> [...]");
+    return 2;
   }
-  const text = await file.text();
-  const [front, body] = await splitFrontmatter(text);
 
-  // ---------------------------------------------------------------- T1 COVER
-  if (front === null) {
-    say(
-      "FAIL",
-      path,
-      "no parseable cover block; a memorandum opens with YAML front matter (T1)",
-    );
-    continue;
-  }
-  reportMissingCoverKeys(front, path);
-  if (typeof front["date"] === "string" && !ISO_DATE.test(front["date"]))
-    say("FAIL", path, `date '${front["date"]}' is not YYYY-MM-DD (T1)`);
-  if (typeof front["tm"] === "string" && /\s/u.test(front["tm"]))
-    say(
-      "FAIL",
-      path,
-      "the stable id 'tm' must not contain whitespace; it is a citation key (T1)",
-    );
+  let fails = 0;
+  let warns = 0;
+  const say = (kind: "FAIL" | "WARN", where: string, msg: string) => {
+    if (kind === "FAIL") fails++;
+    else warns++;
+    writeResult(`${kind} [${where}] ${msg}`);
+  };
 
-  // author must carry a reachable contact, not just a name
-  if (
-    typeof front["author"] === "string" &&
-    !/[@/]|ext\.?\s*\d|#[\w-]/iu.test(front["author"])
-  )
-    say(
-      "WARN",
-      path,
-      "'author' carries no reachable contact (mail, handle, channel, extension) (T1)",
-    );
+  const reportMissingCoverKeys = (
+    front: Record<string, unknown>,
+    path: string,
+  ): void => {
+    for (const key of REQUIRED.filter(
+      (required) => !nonEmpty(front[required]),
+    )) {
+      say("FAIL", path, `cover key '${key}' is missing or empty (T1)`);
+    }
+  };
 
-  if (!nonEmpty(front["size"]))
-    say(
-      "WARN",
-      path,
-      "'size' absent: the reader's cost estimate is missing. Fill it or drop the key deliberately (T1)",
-    );
+  for (const path of files) {
+    const file = Bun.file(path);
+    if (!(await file.exists())) {
+      say("FAIL", path, "no such file");
+      continue;
+    }
+    const text = await file.text();
+    const [front, body] = await splitFrontmatter(text);
 
-  // ------------------------------------------------------------ T2 AUTHORITY
-  const authority =
-    typeof front["authority"] === "string"
-      ? front["authority"]
-      : jsonOrEmpty(front["authority"]);
-  if (
-    authority !== "" &&
-    !/^personal$/u.test(authority) &&
-    !/^organizational:\s*\S/u.test(authority)
-  )
-    say(
-      "FAIL",
-      path,
-      `authority '${authority}' is neither 'personal' nor 'organizational:<named signer>' (T2)`,
-    );
+    // ---------------------------------------------------------------- T1 COVER
+    if (front === null) {
+      say(
+        "FAIL",
+        path,
+        "no parseable cover block; a memorandum opens with YAML front matter (T1)",
+      );
+      continue;
+    }
+    reportMissingCoverKeys(front, path);
+    if (typeof front["date"] === "string" && !ISO_DATE.test(front["date"]))
+      say("FAIL", path, `date '${front["date"]}' is not YYYY-MM-DD (T1)`);
+    if (typeof front["tm"] === "string" && /\s/u.test(front["tm"]))
+      say(
+        "FAIL",
+        path,
+        "the stable id 'tm' must not contain whitespace; it is a citation key (T1)",
+      );
 
-  // ------------------------------------------------ T3 ADDRESSEE and RELEASE
-  const release =
-    typeof front["release"] === "string"
-      ? front["release"]
-      : jsonOrEmpty(front["release"]);
-  if (
-    release !== "" &&
-    !/^internal$/u.test(release) &&
-    !/^cleared:\s*\S+\/\S+\/\d{4}-\d{2}-\d{2}$/u.test(release)
-  )
-    say(
-      "FAIL",
-      path,
-      `release '${release}' is neither 'internal' nor 'cleared:<scope>/<approver>/<YYYY-MM-DD>' (T3)`,
-    );
-
-  // cover-only recipients need a stated pull path, or they are a dead end
-  if (
-    nonEmpty(front["cc"]) &&
-    !/\bcc\b[^\n]*full text|full text[^\n]*\b(request|ask|reply|link)/iu.test(
-      body,
+    // author must carry a reachable contact, not just a name
+    if (
+      typeof front["author"] === "string" &&
+      !/[@/]|ext\.?\s*\d|#[\w-]/iu.test(front["author"])
     )
-  )
-    say(
-      "WARN",
-      path,
-      "'cc' lists cover-only recipients but the body states no path to the full text (T3)",
-    );
-
-  // ------------------------------------------------------------ abstract
-  // `$(?![\s\S])` is end-of-input under the `m` flag, where a bare `$` would only mean end-of-line.
-  const abstract = /^##\s+Abstract\s*$([\s\S]*?)(?=^##\s|$(?![\s\S]))/imu.exec(
-    body,
-  );
-  if (
-    abstract === null ||
-    abstract[1] === undefined ||
-    abstract[1] === "" ||
-    abstract[1].trim().length === 0
-  )
-    say(
-      "FAIL",
-      path,
-      "no non-empty '## Abstract' section; the cover must be readable alone (T1)",
-    );
-  else if (abstract[1].trim().split(/\s+/u).length > 220)
-    say(
-      "WARN",
-      path,
-      "abstract exceeds ~220 words; it is a scanning surface, not a summary (T1)",
-    );
-
-  // ------------------------------------------------- the fabrication guard
-  body.split("\n").forEach((line, i) => {
-    if (EXEMPT.test(line)) return;
-    if (GENRE.test(line) && FORM.test(line) && ATTRIBUTION.test(line))
       say(
         "WARN",
-        `${path}:${i + 1}`,
-        "asserts a standard body format for this genre; no primary source defines one (SKILL.md NEVER)",
+        path,
+        "'author' carries no reachable contact (mail, handle, channel, extension) (T1)",
       );
-    else if (RETRO_TRIAD.some((re) => re.test(line)))
+
+    if (!nonEmpty(front["size"]))
       say(
         "WARN",
-        `${path}:${i + 1}`,
-        "uses a section triad this genre is retro-credited with; label it as your own choice (SKILL.md NEVER)",
+        path,
+        "'size' absent: the reader's cost estimate is missing. Fill it or drop the key deliberately (T1)",
       );
-  });
+
+    // ------------------------------------------------------------ T2 AUTHORITY
+    const authority =
+      typeof front["authority"] === "string"
+        ? front["authority"]
+        : jsonOrEmpty(front["authority"]);
+    if (
+      authority !== "" &&
+      !/^personal$/u.test(authority) &&
+      !/^organizational:\s*\S/u.test(authority)
+    )
+      say(
+        "FAIL",
+        path,
+        `authority '${authority}' is neither 'personal' nor 'organizational:<named signer>' (T2)`,
+      );
+
+    // ------------------------------------------------ T3 ADDRESSEE and RELEASE
+    const release =
+      typeof front["release"] === "string"
+        ? front["release"]
+        : jsonOrEmpty(front["release"]);
+    if (
+      release !== "" &&
+      !/^internal$/u.test(release) &&
+      !/^cleared:\s*\S+\/\S+\/\d{4}-\d{2}-\d{2}$/u.test(release)
+    )
+      say(
+        "FAIL",
+        path,
+        `release '${release}' is neither 'internal' nor 'cleared:<scope>/<approver>/<YYYY-MM-DD>' (T3)`,
+      );
+
+    // cover-only recipients need a stated pull path, or they are a dead end
+    if (
+      nonEmpty(front["cc"]) &&
+      !/\bcc\b[^\n]*full text|full text[^\n]*\b(request|ask|reply|link)/iu.test(
+        body,
+      )
+    )
+      say(
+        "WARN",
+        path,
+        "'cc' lists cover-only recipients but the body states no path to the full text (T3)",
+      );
+
+    // ------------------------------------------------------------ abstract
+    // `$(?![\s\S])` is end-of-input under the `m` flag, where a bare `$` would only mean end-of-line.
+    const abstract =
+      /^##\s+Abstract\s*$([\s\S]*?)(?=^##\s|$(?![\s\S]))/imu.exec(body);
+    if (
+      abstract === null ||
+      abstract[1] === undefined ||
+      abstract[1] === "" ||
+      abstract[1].trim().length === 0
+    )
+      say(
+        "FAIL",
+        path,
+        "no non-empty '## Abstract' section; the cover must be readable alone (T1)",
+      );
+    else if (abstract[1].trim().split(/\s+/u).length > 220)
+      say(
+        "WARN",
+        path,
+        "abstract exceeds ~220 words; it is a scanning surface, not a summary (T1)",
+      );
+
+    // ------------------------------------------------- the fabrication guard
+    body.split("\n").forEach((line, i) => {
+      if (EXEMPT.test(line)) return;
+      if (GENRE.test(line) && FORM.test(line) && ATTRIBUTION.test(line))
+        say(
+          "WARN",
+          `${path}:${i + 1}`,
+          "asserts a standard body format for this genre; no primary source defines one (SKILL.md NEVER)",
+        );
+      else if (RETRO_TRIAD.some((re) => re.test(line)))
+        say(
+          "WARN",
+          `${path}:${i + 1}`,
+          "uses a section triad this genre is retro-credited with; label it as your own choice (SKILL.md NEVER)",
+        );
+    });
+  }
+
+  writeResult(`\nFAIL=${fails} WARN=${warns}`);
+  return fails !== 0 ? 1 : 0;
 }
 
-writeResult(`\nFAIL=${fails} WARN=${warns}`);
-process.exitCode = fails !== 0 ? 1 : 0;
+process.exitCode = await main();
 
 function jsonOrEmpty(value: unknown): string {
   return value === undefined ? "" : JSON.stringify(value);

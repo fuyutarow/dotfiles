@@ -254,10 +254,11 @@ async function main(): Promise<void> {
     process.stderr.write(
       "usage: bun scripts/doctrine-check.ts <doctrine.md> [more.md ...]\n",
     );
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
   for (const file of files) await checkFile(file);
-  process.exit(failures === 0 ? 0 : 1);
+  process.exitCode = failures === 0 ? 0 : 1;
 }
 
 if (import.meta.main) {
@@ -265,7 +266,7 @@ if (import.meta.main) {
     process.stderr.write(
       `FATAL: ${error instanceof Error ? error.message : String(error)}\n`,
     );
-    process.exit(2);
+    process.exitCode = 2;
   });
 }
 

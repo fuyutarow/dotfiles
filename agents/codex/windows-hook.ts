@@ -3,9 +3,6 @@ import { Result } from "@dotfiles/shared/src/result.ts";
 import { obj } from "@dotfiles/hooks/narrow.ts";
 import { jsonText } from "@dotfiles/hooks/zod.ts";
 
-const command = Bun.argv[2];
-if (command === undefined) process.exit(2);
-
 async function linuxPath(value: string): Promise<string> {
   const signal = AbortSignal.timeout(5_000);
   const translated = await Result.tryPromise({
@@ -38,30 +35,36 @@ async function convertNativePaths(
   }
 }
 
-const received = await Result.tryPromise({
-  try: () => Bun.stdin.text(),
-  catch: (e: unknown) => e,
-});
-if (received.isErr()) process.exit(2);
-const input = received.value;
-const decoded = jsonText.safeParse(input);
-const payload = decoded.success ? { ...obj(decoded.data) } : undefined;
-if (payload !== undefined) await convertNativePaths(payload);
-const cwd = payload?.["cwd"];
-const child = Bun.spawn(["zsh", "-lc", command], {
-  ...(typeof cwd === "string" ? { cwd } : {}),
-  stdin: "pipe",
-  stdout: "inherit",
-  stderr: "inherit",
-  timeout: 60_000,
-});
-const forwarded = payload === undefined ? input : JSON.stringify(payload);
-const forwardedChild = await Result.tryPromise({
-  try: async () => {
-    await child.stdin.write(new TextEncoder().encode(forwarded));
-    await child.stdin.end();
-    return child.exited;
-  },
-  catch: (e: unknown) => e,
-});
-process.exitCode = forwardedChild.isOk() ? forwardedChild.value : 2;
+async function main(): Promise<number> {
+  const command = Bun.argv[2];
+  if (command === undefined) return 2;
+  const received = await Result.tryPromise({
+    try: () => Bun.stdin.text(),
+    catch: (e: unknown) => e,
+  });
+  if (received.isErr()) return 2;
+  const input = received.value;
+  const decoded = jsonText.safeParse(input);
+  const payload = decoded.success ? { ...obj(decoded.data) } : undefined;
+  if (payload !== undefined) await convertNativePaths(payload);
+  const cwd = payload?.["cwd"];
+  const child = Bun.spawn(["zsh", "-lc", command], {
+    ...(typeof cwd === "string" ? { cwd } : {}),
+    stdin: "pipe",
+    stdout: "inherit",
+    stderr: "inherit",
+    timeout: 60_000,
+  });
+  const forwarded = payload === undefined ? input : JSON.stringify(payload);
+  const forwardedChild = await Result.tryPromise({
+    try: async () => {
+      await child.stdin.write(new TextEncoder().encode(forwarded));
+      await child.stdin.end();
+      return child.exited;
+    },
+    catch: (e: unknown) => e,
+  });
+  return forwardedChild.isOk() ? forwardedChild.value : 2;
+}
+
+process.exitCode = await main();

@@ -468,7 +468,8 @@ async function main(): Promise<void> {
   const parsed = await parseArgv();
   if (!parsed.ok) {
     process.stderr.write(`${parsed.error}\n`);
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
   const argv = parsed.value;
   if (argv.flags.selfTest) {
@@ -503,7 +504,10 @@ async function main(): Promise<void> {
       ["marker-free contrast", GOOD_PLAIN],
     ] as const;
     if (checkGoodPackets(goods)) failed = true;
-    if (failed) process.exit(1);
+    if (failed) {
+      process.exitCode = 1;
+      return;
+    }
     writeResult(
       `SELF-TEST OK — bad packets tripped ${found.length} findings across every rung; all ${goods.length} good packets clean`,
     );
@@ -514,7 +518,8 @@ async function main(): Promise<void> {
     writeError(
       "usage: bun scripts/hypothesis-check.ts <packet.md> [...]  |  --self-test",
     );
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
   let bad = 0;
   for (const file of files) {
@@ -526,7 +531,7 @@ async function main(): Promise<void> {
   writeResult(
     bad === 0 ? `PASS ${files.length} packet(s)` : `FAIL ${bad} finding(s)`,
   );
-  process.exit(bad === 0 ? 0 : 1);
+  process.exitCode = bad === 0 ? 0 : 1;
 }
 
 function checkGoodPackets(

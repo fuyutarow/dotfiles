@@ -828,7 +828,7 @@ async function main(): Promise<void | Error> {
     process.stdout.write(
       "→ Repair the failed packet fields before handing the artifact to another skill.\n",
     );
-  process.exit(failures === 0 ? 0 : 1);
+  process.exitCode = failures === 0 ? 0 : 1;
 }
 
 const outcome = await Promise.try(main).then(
@@ -838,5 +838,5 @@ const outcome = await Promise.try(main).then(
 );
 if (outcome instanceof Error) {
   process.stderr.write(`FATAL: ${outcome.message}\n`);
-  process.exit(2);
+  process.exitCode = 2;
 }

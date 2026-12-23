@@ -535,6 +535,7 @@ async function main(): Promise<void> {
         "(invalid JSON payload) — failing closed. " +
         "Fix ~/.claude/hooks/enforce-official-execution.ts before retrying.",
     );
+    return;
   }
   if (strAt(payload, "tool_name") !== "Bash") return;
   const command = strAt(payload, "tool_input", "command");
@@ -560,5 +561,5 @@ if (import.meta.main) {
         `Fix ~/.claude/hooks/enforce-official-execution.ts before retrying.`,
     );
   }
-  process.exit(0);
+  process.exitCode = 0;
 }

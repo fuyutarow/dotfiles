@@ -146,16 +146,17 @@ async function main(): Promise<void> {
       "roster (copy model ids VERBATIM from this list — -m rejects anything else client-side):\n",
     );
     process.stdout.write(roster.output);
-    process.exit(version.exitCode === 0 && roster.exitCode === 0 ? 0 : 2);
+    process.exitCode = version.exitCode === 0 && roster.exitCode === 0 ? 0 : 2;
+    return;
   }
 
   const failures = await probeAll(models, grok);
-  process.exit(failures === 0 ? 0 : 1);
+  process.exitCode = failures === 0 ? 0 : 1;
 }
 
 await main().catch((error: unknown) => {
   process.stderr.write(
     `FATAL: ${error instanceof Error ? error.message : String(error)}\n`,
   );
-  process.exit(2);
+  process.exitCode = 2;
 });

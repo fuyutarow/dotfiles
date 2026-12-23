@@ -32,6 +32,7 @@ type CliRefusal = UsageRefused | GoalKernelRefusal | OperationFailed;
 const RecordedDecisionSchema = z.object({ decision_id: z.unknown() });
 
 const refusal: { current: CliRefusal | undefined } = { current: undefined };
+const currentRefusal = (): CliRefusal | undefined => refusal.current;
 
 const commonFlags = {
   root: String,
@@ -350,9 +351,10 @@ async function main(): Promise<Result<void, CliRefusal>> {
       new OperationFailed({ message: errorMessage(error) }),
   });
   if (cliResult.isErr()) return Result.err(cliResult.error);
-  return refusal.current === undefined
-    ? Result.ok(undefined)
-    : Result.err(refusal.current);
+  // The callback above assigns refusal.current; reading it through a function keeps TypeScript
+  // from narrowing it to the undefined it was initialised with.
+  const current = currentRefusal();
+  return current === undefined ? Result.ok(undefined) : Result.err(current);
 }
 
 if (import.meta.main) {

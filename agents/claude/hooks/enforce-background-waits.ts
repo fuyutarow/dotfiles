@@ -30,6 +30,7 @@
 // that hook judges a detacher in one; a string handed to another program (`ssh host 'x &'`) is data.
 // FAIL CLOSED (run.sh --fail-closed).
 
+import { leave } from "@dotfiles/shared/src/leave.ts";
 import { at, num, strAt } from "@dotfiles/hooks/narrow.ts";
 import {
   type ShellCommand,
@@ -550,11 +551,13 @@ const inner =
     ? unwaitedJobs(command)
     : undefined;
 // SINGLE-AXIS: one question (may a backgrounded call start work the harness cannot see?)
-if (inner !== undefined)
+if (inner !== undefined) {
   decidePre(
     "deny",
     `background-waits: ${inner} Rewrite command: ${JSON.stringify(observedBackgroundCommand(command))} with run_in_background: true.`,
   );
+  await leave(0);
+}
 const shapeForCall = isSmallFileViewer(
   command,
   strAt(payload, "cwd") ?? process.cwd(),
@@ -568,7 +571,7 @@ const why = isBash
   ? backgroundReason(input, historyForCall, isWorker)
   : undefined;
 // SINGLE-AXIS: one question (may this call hold the session?) — its triggers share one resend
-if (why !== undefined)
+if (why !== undefined) {
   decidePre(
     "deny",
     `background-waits: this Bash call must not hold the session — ${why}. Resend it with ` +
@@ -576,6 +579,8 @@ if (why !== undefined)
       `Rewrite command: ${JSON.stringify(command)} with run_in_background: true. ` +
       `The human should never have to press ctrl+b on a wait you started.`,
   );
+  await leave(0);
+}
 // Allowed in front: measure it (record-bash-duration.ts closes the record on PostToolUse).
 const toolUseId = strAt(payload, "tool_use_id");
 if (

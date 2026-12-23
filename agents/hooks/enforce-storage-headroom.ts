@@ -44,6 +44,7 @@ async function main(): Promise<void> {
         ? { additionalContext: verdict.additionalContext }
         : {},
     );
+    return;
   }
   if (verdict.decision === "warn") {
     process.stdout.write(

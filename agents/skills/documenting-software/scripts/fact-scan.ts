@@ -1255,5 +1255,5 @@ function fail(message: string): number {
 }
 
 if (import.meta.main) {
-  process.exit(await main());
+  process.exitCode = await main();
 }

@@ -6,6 +6,7 @@ import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { leave } from "@dotfiles/shared/src/leave.ts";
 import { hookJson, hookStderr } from "#root/lib.ts";
 import { parseJson, strAt } from "#root/narrow.ts";
 import { jsonOf, z } from "#root/zod.ts";
@@ -24,7 +25,7 @@ const BUDGET_MS = 3_000;
 const started = performance.now();
 const timer = setTimeout(() => {
   hookStderr("3 s budget exceeded; fail open");
-  process.exit(0);
+  void leave(0);
 }, BUDGET_MS);
 
 const result = await Result.tryPromise({

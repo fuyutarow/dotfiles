@@ -102,9 +102,9 @@ function pairProblem(
   return null;
 }
 
-function denyMalformed(reason: string): never {
+function denyMalformed(reason: string): number {
   hookStderr(`dispatch-contract: ${reason}\n`);
-  process.exit(2);
+  return 2;
 }
 
 function output(decision: "allow" | "deny", reason: string): void {
@@ -119,13 +119,13 @@ function output(decision: "allow" | "deny", reason: string): void {
   );
 }
 
-async function main(): Promise<void> {
+async function main(): Promise<number> {
   const parsed = await Result.tryPromise({
     try: async () => parseJson(await Bun.stdin.text()),
     catch: (e: unknown) => e,
   });
-  if (parsed.isErr()) denyMalformed("invalid JSON payload");
-  if (parsed.value === undefined) denyMalformed("invalid JSON payload");
+  if (parsed.isErr()) return denyMalformed("invalid JSON payload");
+  if (parsed.value === undefined) return denyMalformed("invalid JSON payload");
   const payload: unknown = parsed.value;
   const input = obj(at(payload, "tool_input"));
   if (
@@ -133,18 +133,18 @@ async function main(): Promise<void> {
     strAt(payload, "tool_name") !== "Agent" ||
     input === undefined
   ) {
-    denyMalformed("unverifiable Agent payload");
+    return denyMalformed("unverifiable Agent payload");
   }
 
   const dispatchText = str(at(input, "message")) ?? str(at(input, "prompt"));
   if (dispatchText === undefined)
-    denyMalformed("Agent message/prompt must be a string");
+    return denyMalformed("Agent message/prompt must be a string");
   const rawModel = at(input, "model");
   if (rawModel !== undefined && typeof rawModel !== "string")
-    denyMalformed("model must be a string");
+    return denyMalformed("model must be a string");
   const rawEffort = at(input, "reasoning_effort");
   if (rawEffort !== undefined && typeof rawEffort !== "string")
-    denyMalformed("reasoning_effort must be a string");
+    return denyMalformed("reasoning_effort must be a string");
   const model = str(rawModel) ?? null;
   const effort = str(rawEffort) ?? null;
 
@@ -153,14 +153,15 @@ async function main(): Promise<void> {
       parseFloorConfig(Bun.TOML.parse(await readFile(CONFIG_PATH, "utf8"))),
     catch: (e: unknown) => e,
   });
-  if (floors.isErr()) denyMalformed(`cannot read ${CONFIG_PATH}`);
+  if (floors.isErr()) return denyMalformed(`cannot read ${CONFIG_PATH}`);
   if (!floors.value.ok)
-    denyMalformed(
+    return denyMalformed(
       `${CONFIG_PATH} is invalid — ${floors.value.errors.join("; ")}`,
     );
   const pair = pairProblem(model, effort, floors.value.floors);
-  if (pair === null) return;
+  if (pair === null) return 0;
   output("deny", `dispatch-contract: ${pair}.`);
+  return 0;
 }
 
-await main();
+process.exitCode = await main();

@@ -100,85 +100,89 @@ async function daemonVersion(): Promise<DaemonVersion | null> {
 
 // The Windows desktop package owns its bundle update lifecycle. Calling `codex update` through
 // the WSL shim would wrongly treat the app-owned executable as a standalone payload.
-const runtime = await resolveRuntime(DOTFILES);
-if (runtime.provider === "windows-desktop") {
-  consola.log(
-    "codex: Windows desktop owns updates — standalone update skipped",
-  );
-  const config = Bun.spawn(["bun", `${import.meta.dir}/codex-config.ts`], {
-    stdout: "inherit",
-    stderr: "inherit",
-    timeout: RESTART_TIMEOUT_MS,
-    env: { ...process.env, DOTFILES },
-  });
-  process.exit(await config.exited);
-}
-
-// Shared with macOS, where codex may simply be absent: skip, never fail the topgrade run.
-if (Bun.which(CODEX) === null) {
-  consola.log("codex absent — skipped");
-  process.exit(0);
-}
-
-let updateCode = 0;
-if (hostKind() === "wsl") {
-  // Brewfile.core declares the WSL standalone CLI as a Homebrew cask. Topgrade's brew_cask
-  // step owns errors from that update; this follow-up must not mask them with a second updater.
-  consola.log("codex: Homebrew owns WSL CLI updates — self-update skipped");
-} else {
-  updateCode = (await run(["update"])).code;
-}
-
-const v = await daemonVersion();
-const running = v?.appServerVersion;
-const current = v?.managedCodexVersion;
-
-if (running !== undefined && current !== undefined && running !== current) {
-  consola.log(
-    `codex: app-server ${running} != current ${current} — restarting daemon`,
-  );
-  const proc = Bun.spawn([CODEX, "app-server", "daemon", "restart"], {
-    stdout: "inherit",
-    stderr: "inherit",
-    timeout: RESTART_TIMEOUT_MS,
-  });
-  if ((await proc.exited) !== 0) {
-    // Measured 2026-08-24: a daemon launched directly (and reparented to init) is refused with
-    // "app server is running but is not managed by codex app-server daemon", so the gap this
-    // step exists to close stays open. Report the recovery; let a human pick the moment.
-    consola.error(
-      [
-        `codex: 'daemon restart' refused — app-server ${running} was not started by`,
-        `  'codex app-server daemon', so only a manual replacement closes the gap.`,
-        `  Note the stale daemon also serves its startup-time config.toml.`,
-        `  When no session is live:`,
-        `    pkill -f 'codex .* app-server --listen' && codex app-server daemon start`,
-      ].join("\n"),
+async function main(): Promise<number> {
+  const runtime = await resolveRuntime(DOTFILES);
+  if (runtime.provider === "windows-desktop") {
+    consola.log(
+      "codex: Windows desktop owns updates — standalone update skipped",
     );
+    const config = Bun.spawn(["bun", `${import.meta.dir}/codex-config.ts`], {
+      stdout: "inherit",
+      stderr: "inherit",
+      timeout: RESTART_TIMEOUT_MS,
+      env: { ...process.env, DOTFILES },
+    });
+    return config.exited;
   }
+
+  // Shared with macOS, where codex may simply be absent: skip, never fail the topgrade run.
+  if (Bun.which(CODEX) === null) {
+    consola.log("codex absent — skipped");
+    return 0;
+  }
+
+  let updateCode = 0;
+  if (hostKind() === "wsl") {
+    // Brewfile.core declares the WSL standalone CLI as a Homebrew cask. Topgrade's brew_cask
+    // step owns errors from that update; this follow-up must not mask them with a second updater.
+    consola.log("codex: Homebrew owns WSL CLI updates — self-update skipped");
+  } else {
+    updateCode = (await run(["update"])).code;
+  }
+
+  const v = await daemonVersion();
+  const running = v?.appServerVersion;
+  const current = v?.managedCodexVersion;
+
+  if (running !== undefined && current !== undefined && running !== current) {
+    consola.log(
+      `codex: app-server ${running} != current ${current} — restarting daemon`,
+    );
+    const proc = Bun.spawn([CODEX, "app-server", "daemon", "restart"], {
+      stdout: "inherit",
+      stderr: "inherit",
+      timeout: RESTART_TIMEOUT_MS,
+    });
+    if ((await proc.exited) !== 0) {
+      // Measured 2026-08-24: a daemon launched directly (and reparented to init) is refused with
+      // "app server is running but is not managed by codex app-server daemon", so the gap this
+      // step exists to close stays open. Report the recovery; let a human pick the moment.
+      consola.error(
+        [
+          `codex: 'daemon restart' refused — app-server ${running} was not started by`,
+          `  'codex app-server daemon', so only a manual replacement closes the gap.`,
+          `  Note the stale daemon also serves its startup-time config.toml.`,
+          `  When no session is live:`,
+          `    pkill -f 'codex .* app-server --listen' && codex app-server daemon start`,
+        ].join("\n"),
+      );
+    }
+  }
+
+  // An update path can restart the daemon, and a restart is where remote control was lost on
+  // 2026-10-01. Re-converge to agents/codex/app-server.toml; report, never mask the standalone
+  // updater's own status.
+  const converge = Bun.spawn(
+    ["bun", `${import.meta.dir}/codex-remote-control.ts`],
+    {
+      stdout: "inherit",
+      stderr: "inherit",
+      timeout: RESTART_TIMEOUT_MS,
+    },
+  );
+  await converge.exited;
+
+  const sandboxNetwork = Bun.spawn(
+    ["bun", `${import.meta.dir}/codex-config.ts`],
+    {
+      stdout: "inherit",
+      stderr: "inherit",
+      timeout: RESTART_TIMEOUT_MS,
+    },
+  );
+  await sandboxNetwork.exited;
+
+  return updateCode;
 }
 
-// An update path can restart the daemon, and a restart is where remote control was lost on
-// 2026-10-01. Re-converge to agents/codex/app-server.toml; report, never mask the standalone
-// updater's own status.
-const converge = Bun.spawn(
-  ["bun", `${import.meta.dir}/codex-remote-control.ts`],
-  {
-    stdout: "inherit",
-    stderr: "inherit",
-    timeout: RESTART_TIMEOUT_MS,
-  },
-);
-await converge.exited;
-
-const sandboxNetwork = Bun.spawn(
-  ["bun", `${import.meta.dir}/codex-config.ts`],
-  {
-    stdout: "inherit",
-    stderr: "inherit",
-    timeout: RESTART_TIMEOUT_MS,
-  },
-);
-await sandboxNetwork.exited;
-
-process.exitCode = updateCode;
+process.exitCode = await main();

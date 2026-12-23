@@ -281,7 +281,8 @@ if (import.meta.main) {
       "check_error",
       errorMessage(result.error),
     );
-    process.exit(0);
+    process.exitCode = 0;
+  } else {
+    process.exitCode = result.value;
   }
-  process.exit(result.value);
 }

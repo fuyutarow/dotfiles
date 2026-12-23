@@ -137,8 +137,5 @@ const result = await Promise.try(main).then(
     error: error instanceof Error ? error.message : String(error),
   }),
 );
-if (!result.ok) {
-  process.stderr.write(`FATAL: ${result.error}\n`);
-  process.exit(2);
-}
-process.exitCode = result.value;
+if (!result.ok) process.stderr.write(`FATAL: ${result.error}\n`);
+process.exitCode = result.ok ? result.value : 2;

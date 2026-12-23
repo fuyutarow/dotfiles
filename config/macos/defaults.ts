@@ -115,7 +115,8 @@ async function main(): Promise<void> {
   );
   if (parsed._.length > 0) {
     process.stderr.write(`FATAL: unexpected argument: ${parsed._.join(" ")}\n`);
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
 
   if (process.platform !== "darwin") {
@@ -153,5 +154,5 @@ async function main(): Promise<void> {
 await main().catch((e: unknown) => {
   const msg = e instanceof Error ? e.message : String(e);
   process.stderr.write(`FATAL: ${msg}\n`);
-  process.exit(2);
+  process.exitCode = 2;
 });

@@ -1393,7 +1393,8 @@ async function main(): Promise<void> {
   const { donorSetPath, legacyV1, text } = await input();
   if (currentFatalError() !== "") {
     process.stderr.write(`FATAL: ${currentFatalError()}\n`);
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
   const sections = artifactSections(text);
   let failures = 0;
@@ -1419,7 +1420,8 @@ async function main(): Promise<void> {
   await verifyFrozenDonorSet(sections, donorSetPath, report);
   if (currentFatalError() !== "") {
     process.stderr.write(`FATAL: ${currentFatalError()}\n`);
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
 
   const attempts = [
@@ -1462,12 +1464,12 @@ async function main(): Promise<void> {
       "→ Repair failed fields or coverage before comparison, selection, or testing.\n",
     );
   }
-  process.exit(failures === 0 ? 0 : 1);
+  process.exitCode = failures === 0 ? 0 : 1;
 }
 
 await main().catch((error: unknown) => {
   process.stderr.write(
     `FATAL: ${error instanceof Error ? error.message : String(error)}\n`,
   );
-  process.exit(2);
+  process.exitCode = 2;
 });

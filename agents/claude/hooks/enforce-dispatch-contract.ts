@@ -128,6 +128,7 @@ async function main(): Promise<void> {
       "deny",
       `dispatch-contract: cannot read roster with ${command.join(" ")} (${loaded.error.message}) — fix it, then re-invoke.`,
     );
+    return;
   }
 
   // SINGLE-AXIS: one question (is this the entry point?) — the tool is never it, whatever its input.

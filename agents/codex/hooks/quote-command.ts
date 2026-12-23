@@ -1,7 +1,11 @@
 // Codex legacy prompt executor for /prompts:quote. Codex has no UserPromptExpansion event, so
 // the prompt uses a normal inference turn to run this script. It emits status only; it never
 // sends quoted answer text back into the model context.
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import {
   access,
   mkdir,
@@ -54,10 +58,12 @@ const FinalMessageSchema = z.object({
 const ThreadIdSchema = z.uuid();
 const CountSchema = z.number().int().min(1).max(MAX_TURNS);
 
-function fail(message: string): never {
-  process.stderr.write(`quote: ${message}\n`);
-  process.exit(2);
-}
+/** A refusal of the quote request, printed to stderr; exit status 2. */
+class QuoteFailed extends TaggedError("QuoteFailed")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) => Result.err(new QuoteFailed({ message }));
 
 const parsedArgs = cli(
   {
@@ -84,18 +90,18 @@ const parsedArgs = cli(
   Bun.argv.slice(2),
 );
 
-function invocation(): { thread: string; count: number } {
+function invocation(): Result<{ thread: string; count: number }, QuoteFailed> {
   if (parsedArgs._.length > 0)
-    fail(`unexpected positional argument: ${parsedArgs._[0]}`);
+    return refuse(`unexpected positional argument: ${parsedArgs._[0]}`);
   const thread = ThreadIdSchema.safeParse(parsedArgs.flags.thread);
   if (!thread.success)
-    fail(
+    return refuse(
       "an explicit Codex thread UUID is required with --thread; no session is auto-selected",
     );
   const count = CountSchema.safeParse(parsedArgs.flags.count ?? 1);
   if (!count.success)
-    fail(`--count must be a whole number between 1 and ${MAX_TURNS}`);
-  return { thread: thread.data, count: count.data };
+    return refuse(`--count must be a whole number between 1 and ${MAX_TURNS}`);
+  return Result.ok({ thread: thread.data, count: count.data });
 }
 
 async function findRollouts(root: string, id: string): Promise<string[]> {
@@ -119,7 +125,7 @@ async function findRollouts(root: string, id: string): Promise<string[]> {
 async function completedFinals(
   file: string,
   thread: string,
-): Promise<string[]> {
+): Promise<Result<string[], QuoteFailed>> {
   const data = await readFile(file, "utf8");
   const lines = data.split("\n");
   if (!data.endsWith("\n")) lines.pop(); // ignore a partial record while Codex is writing
@@ -127,7 +133,8 @@ async function completedFinals(
   for (const line of lines) {
     if (line.trim() === "") continue;
     const parsed = JsonRecordText.safeParse(line);
-    if (!parsed.success) fail(`rollout contains an unreadable record: ${file}`);
+    if (!parsed.success)
+      return refuse(`rollout contains an unreadable record: ${file}`);
     records.push(parsed.data);
   }
   const metadataRow = records.find(
@@ -138,7 +145,7 @@ async function completedFinals(
     ? (metadata.data.payload.session_id ?? metadata.data.payload.id)
     : undefined;
   if (recordedId !== thread)
-    fail("rollout metadata does not match the requested thread ID");
+    return refuse("rollout metadata does not match the requested thread ID");
   const completedTurns = new Set<string>();
   for (const record of records) {
     const completion = TaskCompleteSchema.safeParse(record);
@@ -165,7 +172,7 @@ async function completedFinals(
       .join("");
     if (text !== "") repliesByTurn.set(turn, text);
   }
-  return [...repliesByTurn.values()];
+  return Result.ok([...repliesByTurn.values()]);
 }
 
 function quoteTimestamp(): string {
@@ -216,7 +223,7 @@ async function runCommand(
   const stdout = new Response(child.stdout).text();
   const stderr = new Response(child.stderr).text();
   const inputSink = child.stdin;
-  const inputUnavailable = inputSink === undefined || inputSink === null;
+  const inputUnavailable = inputSink === undefined;
   if (options.input !== undefined && inputUnavailable) child.kill();
   if (options.input !== undefined && !inputUnavailable) {
     await inputSink.write(options.input);
@@ -250,8 +257,10 @@ async function copyText(text: string): Promise<string | null> {
   return null;
 }
 
-async function main(): Promise<void> {
-  const { thread, count } = invocation();
+async function main(): Promise<Result<void, QuoteFailed>> {
+  const args = invocation();
+  if (args.isErr()) return args;
+  const { thread, count } = args.value;
   const configuredCodexHome = process.env["CODEX_HOME"]?.trim();
   const codexHome =
     configuredCodexHome === undefined || configuredCodexHome === ""
@@ -259,17 +268,21 @@ async function main(): Promise<void> {
       : configuredCodexHome;
   const matches = await findRollouts(join(codexHome, "sessions"), thread);
   if (matches.length === 0)
-    fail(`no rollout found for explicit thread ${thread}`);
+    return refuse(`no rollout found for explicit thread ${thread}`);
   if (matches.length !== 1)
-    fail(
+    return refuse(
       `thread ID collision: ${matches.length} exact rollout filenames match ${thread}`,
     );
   const [rolloutPath] = matches;
   if (rolloutPath === undefined)
-    fail(`no rollout path found for explicit thread ${thread}`);
-  const replies = await completedFinals(rolloutPath, thread);
+    return refuse(`no rollout path found for explicit thread ${thread}`);
+  const repliesResult = await completedFinals(rolloutPath, thread);
+  if (repliesResult.isErr()) return repliesResult;
+  const replies = repliesResult.value;
   if (replies.length === 0)
-    fail(`no completed assistant final answers found for thread ${thread}`);
+    return refuse(
+      `no completed assistant final answers found for thread ${thread}`,
+    );
   const selected = replies.slice(-count);
   const body = selected.join(TURN_SEPARATOR);
   const bodyBytes = Buffer.byteLength(body, "utf8");
@@ -278,11 +291,11 @@ async function main(): Promise<void> {
   const payload = `${header}\n${body}`;
   if (count <= CLIPBOARD_TURN_LIMIT) {
     const failure = await copyText(payload);
-    if (failure !== null) fail(failure);
+    if (failure !== null) return refuse(failure);
     process.stdout.write(
       `Copied to clipboard — ${header}${selected.length < count ? ` — only ${selected.length} completed replies captured` : ""}\n`,
     );
-    return;
+    return Result.ok(undefined);
   }
   const exportRoot = join(codexHome, "quote-exports");
   await mkdir(exportRoot, { recursive: true, mode: 0o700 });
@@ -291,16 +304,22 @@ async function main(): Promise<void> {
   await writeFile(savedFile, payload, { mode: 0o600 });
   const command = downloadCommand(savedFile);
   if (command === null)
-    fail(`quote saved at ${savedFile}; no SSH download target is available`);
+    return refuse(
+      `quote saved at ${savedFile}; no SSH download target is available`,
+    );
   const failure = await copyText(command);
-  if (failure !== null) fail(failure);
+  if (failure !== null) return refuse(failure);
   process.stdout.write(
     `Download command copied to clipboard for ${header}: ${command}\n`,
   );
+  return Result.ok(undefined);
 }
 
 const result = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
 if (result.isErr()) {
   process.stderr.write(`quote: ${errorMessage(result.error)}\n`);
+  process.exitCode = 2;
+} else if (result.value.isErr()) {
+  process.stderr.write(`quote: ${result.value.error.message}\n`);
   process.exitCode = 2;
 }

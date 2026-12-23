@@ -97,5 +97,5 @@ if (import.meta.main) {
       `command-routes: could not evaluate the command (${errorMessage(r.error)}); failing closed.`,
     );
   }
-  process.exit(0);
+  process.exitCode = 0;
 }

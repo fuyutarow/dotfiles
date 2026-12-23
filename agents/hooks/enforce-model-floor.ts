@@ -52,6 +52,7 @@ async function main(): Promise<void> {
       "model-floor: hook error while judging a model order (invalid JSON payload) — failing closed. " +
         "Fix agents/hooks/enforce-model-floor.ts in dotfiles before retrying.",
     );
+    return;
   }
   if (strAt(payload, "tool_name") !== "Bash") return;
   const command = strAt(payload, "tool_input", "command");
@@ -71,6 +72,7 @@ async function main(): Promise<void> {
       `model-floor: cannot read ${CONFIG_PATH} (${errorMessage(loaded.error)}). ` +
         `Restore agents/hooks/model-floor.toml, then retry.`,
     );
+    return;
   }
   const config = loaded.value;
   if (!config.ok) {
@@ -80,6 +82,7 @@ async function main(): Promise<void> {
       `model-floor: ${CONFIG_PATH} is invalid — ${config.errors.join("; ")}. ` +
         `Fix agents/hooks/model-floor.toml, then retry.`,
     );
+    return;
   }
 
   const problems: string[] = [];

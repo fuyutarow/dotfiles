@@ -142,5 +142,5 @@ if (import.meta.main) {
       `gated-commit: could not evaluate (${errorMessage(r.error)}) — failing closed.`,
     );
   }
-  process.exit(0);
+  process.exitCode = 0;
 }

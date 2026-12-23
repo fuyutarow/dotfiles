@@ -160,6 +160,7 @@ async function main(): Promise<void> {
         `(${prev === null ? "new file" : `was ${prev}`}; limit ${MAX_LINES}). NO-NEW-BASH ` +
         `${shellRemedy(MAX_LINES)} A legacy script over the limit may be edited only without growing.`,
     );
+    return;
   }
 
   const marker = /^#\s*shim:\s*\S+/mu.test(after)

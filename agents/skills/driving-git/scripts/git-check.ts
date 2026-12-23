@@ -28,9 +28,10 @@ import { join, resolve } from "node:path";
 import { $ } from "bun";
 import { cli } from "cleye";
 
-const fatal = (msg: string): never => {
+/** Writes the fatal line and returns the exit status the caller returns up to runMain. */
+const fatal = (msg: string): 2 => {
   process.stdout.write(`FATAL ${msg}\n`);
-  process.exit(2);
+  return 2;
 };
 
 /** Trimmed stdout of a git command in `cwd`; undefined on non-zero exit. */
@@ -42,7 +43,10 @@ async function git(
   return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
 }
 
-async function repoRoot(cwd: string): Promise<{ top: string; gitDir: string }> {
+/** The checkout of `cwd`, or the exit status 2 after the fatal line was written. */
+async function repoRoot(
+  cwd: string,
+): Promise<{ top: string; gitDir: string } | 2> {
   const top = await git(cwd, "rev-parse", "--show-toplevel");
   const gitDirRaw = await git(cwd, "rev-parse", "--git-dir");
   if (top === undefined || gitDirRaw === undefined)
@@ -72,7 +76,9 @@ const OPERATIONS: readonly (readonly [string, string])[] = [
 ];
 
 async function state(cwd: string, allowDetached: boolean): Promise<number> {
-  const { top, gitDir } = await repoRoot(cwd);
+  const root = await repoRoot(cwd);
+  if (root === 2) return root;
+  const { top, gitDir } = root;
   const ops: string[] = [];
   for (const [file, name] of OPERATIONS) {
     if (await exists(join(gitDir, file))) ops.push(name);
@@ -142,7 +148,8 @@ const SECRET_SHAPED = [
 ];
 
 async function staged(cwd: string, maxBytes: number): Promise<number> {
-  await repoRoot(cwd);
+  const root = await repoRoot(cwd);
+  if (root === 2) return root;
   const raw = (await git(cwd, "diff", "--cached", "--name-status", "-z")) ?? "";
   const fields = raw.split("\0").filter((f) => f !== "");
   // -z output: STATUS\0path\0 for A/M/D/T; STATUS\0src\0dst\0 for R/C (status carries a score).
@@ -210,7 +217,8 @@ async function push(
   timeoutS: number,
   lease: string | undefined,
 ): Promise<number> {
-  await repoRoot(cwd);
+  const root = await repoRoot(cwd);
+  if (root === 2) return root;
   const local = await git(cwd, "rev-parse", branch);
   if (local === undefined) return fatal(`no local branch ${branch}`);
   const args = ["push", remote, branch];
@@ -439,7 +447,7 @@ async function runMain(): Promise<void> {
       return 2;
     },
   );
-  process.exit(code);
+  process.exitCode = code;
 }
 
 await runMain();

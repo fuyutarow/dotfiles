@@ -1,5 +1,6 @@
 // `bun agents/codex/codex-runtime.ts [deploy] [--check]` — reconcile WSL's
 // explicit `codex.exe` Windows Desktop launcher while plain `codex` stays native.
+import { leave } from "@dotfiles/shared/src/leave.ts";
 import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
 import { cli } from "cleye";
 import {
@@ -49,7 +50,7 @@ async function archive(home: string, target: string): Promise<void> {
     process.stderr.write(
       `codex-runtime: cannot inspect managed launcher ${target}: ${errorMessage(metadata.error)}\n`,
     );
-    process.exit(2);
+    return leave(2);
   }
   const destination = join(
     home,

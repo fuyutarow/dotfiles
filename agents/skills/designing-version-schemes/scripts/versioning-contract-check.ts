@@ -42,7 +42,7 @@ function inputPath():
     undefined,
     Bun.argv.slice(2),
   );
-  if (parsed._.length !== 1 || parsed._.contract === undefined) {
+  if (parsed._.length !== 1) {
     return {
       ok: false,
       error: "versioning-contract-check.ts requires exactly one contract path",

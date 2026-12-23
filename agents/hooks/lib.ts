@@ -103,11 +103,12 @@ export function readBoundedStdinJson(maxBytes = 1_048_576): unknown {
 
 // PreToolUse decision — print JSON and exit 0. `extra` merges into hookSpecificOutput
 // (e.g. updatedInput). This is the JSON channel: callers must not also exit 2.
+// The exit code is set, not forced: the process ends once its output is delivered.
 export function decidePre(
   decision: "allow" | "deny" | "ask",
   reason: string,
   extra: Record<string, unknown> = {},
-): never {
+): void {
   process.stdout.write(
     `${hookJson({
       hookSpecificOutput: {
@@ -118,5 +119,5 @@ export function decidePre(
       },
     })}\n`,
   );
-  process.exit(0);
+  process.exitCode = 0;
 }

@@ -947,9 +947,9 @@ const OTHER: readonly Surface[] = [
     when: "all",
     sources: ["standard-presets/consumers.toml"],
     deployed: "the checkout",
-    consumer: "scripts/land.ts shared-surface consumer commit gates",
+    consumer: "standard-presets/src/cli.ts (placement of a copy)",
     writer: "human, in the repo",
-    verify: "bun test scripts/tests/consumer-gate.test.ts",
+    verify: "bun test standard-presets",
   },
   {
     kind: "in-place",

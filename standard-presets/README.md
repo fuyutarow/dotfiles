@@ -92,7 +92,7 @@ TypeScript defaults to `tools/` for scripts, `.oxlint/` for the house config and
 plugin, and `src/zod.ts` for the codec. A consumer entry in `consumers.toml` may
 override these relative directories with, for example,
 `placement = { scripts = "scripts", oxlint = "config/lint", source = "lib" }`.
-Omitted fields use the defaults. Apply, diff, sync and the consumer gate use the
+Omitted fields use the defaults. Apply, diff and sync use the
 same placement. Sync migrates matching root-layout files to that placement and
 updates the wrapper's house extends path. Root files matching the current template or a recorded released hash migrate;
 unknown root bytes, occupied destinations, and a

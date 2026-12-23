@@ -22,7 +22,6 @@ import {
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { cli } from "cleye";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
@@ -40,7 +39,6 @@ import {
 } from "#root/land-queue.ts";
 import { applyToolChangesets } from "#root/land-changesets.ts";
 import { recordLandReleaseCandidate } from "#root/lint-tool-changesets.ts";
-import type { ConsumerGateReport } from "#root/consumer-gate.ts";
 import {
   landExit,
   landLiveness,
@@ -64,62 +62,6 @@ type WorkspaceRun = {
 
 const AGX_WORKER_LS_TIMEOUT_MS = 60_000;
 const AGX_WORKER_LS_TIMEOUT_ENV = "LAND_AGX_LS_TIMEOUT_MS";
-
-const ConsumerGateReportSchema = jsonOf(
-  z.looseObject({
-    ok: z.boolean(),
-    checked: z.number(),
-    lines: z.array(z.string()),
-  }),
-);
-
-export async function runLandConsumerGates(
-  root: string,
-  changed: readonly string[],
-): Promise<Result<ConsumerGateReport, Error>> {
-  const gatePath = join(root, "scripts/consumer-gate.ts");
-  let gateUrl = pathToFileURL(join(import.meta.dir, "consumer-gate.ts"));
-  if (await pathExists(gatePath)) {
-    gateUrl = pathToFileURL(gatePath);
-  } else if (changed.includes("scripts/consumer-gate.ts")) {
-    return Result.err(
-      new Error("candidate consumer gate is missing after restore"),
-    );
-  }
-  // A fresh process reloads the entire candidate graph after restore. Bun caches
-  // file modules even with a changed URL query, including an inline registry schema.
-  const source = `const gate = await import(${JSON.stringify(gateUrl.href)});
-if (typeof gate.runConsumerGates !== 'function') throw new Error('invalid candidate consumer gate');
-process.stdout.write(JSON.stringify(await gate.runConsumerGates(${JSON.stringify(root)}, ${JSON.stringify(changed)})));`;
-  const executed = await Result.tryPromise({
-    try: () =>
-      runProcess([process.execPath, "--eval", source], {
-        cwd: root,
-        // Each consumer step has its own declared timeout; allow the whole registry
-        // to run serially without imposing the ordinary command's two-minute limit.
-        timeout: 3_600_000,
-      }),
-    catch: (e: unknown) => e,
-  });
-  if (!executed.isOk())
-    return Result.err(new Error(errorMessage(executed.error)));
-  if (executed.value.exitCode !== 0)
-    return Result.err(
-      new Error(
-        `candidate consumer gate exit ${executed.value.exitCode}: ${executed.value.stderr.toString().trim()}`,
-      ),
-    );
-  const report = ConsumerGateReportSchema.safeParse(
-    executed.value.stdout.toString(),
-  );
-  return report.success
-    ? Result.ok(report.data)
-    : Result.err(
-        new Error(
-          `invalid candidate consumer gate report: ${report.error.message}`,
-        ),
-      );
-}
 
 async function nextAgxRuns(
   root: string,
@@ -1287,17 +1229,6 @@ async function main(
         }
         stage = "commit";
         if (!parsed.flags.dryRun) {
-          const sharedConsumersResult = await runLandConsumerGates(
-            landerRoot,
-            changed,
-          );
-          if (sharedConsumersResult.isErr())
-            return reject(errorMessage(sharedConsumersResult.error));
-          const sharedConsumers = sharedConsumersResult.value;
-          for (const line of sharedConsumers.lines)
-            emit(`[land] consumers: ${line}`);
-          if (!sharedConsumers.ok)
-            return reject("consumer commit gate refused landing");
           const before = yield* await at(landerRoot, "@-");
           const committed = await run(
             landerRoot,

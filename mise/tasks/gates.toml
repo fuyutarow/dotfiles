@@ -29,7 +29,7 @@ description = "Check changed files against trunk: TS format, type-aware lint, an
 run = "bun scripts/gate-changed.ts"
 
 # ── git hooks ────────────────────────────────────────────────────────────────────────────────
-# 規律: .githooks/<event> は `mise run --jobs 1 hook:<event>` を呼ぶだけの薄い殻。git の各 hook で
+# 規律: .githooks/<event> は `mise run hook:<event>` を呼ぶだけの薄い殻。git の各 hook で
 # 何が走るかは、この mise.toml だけ見れば分かる(一元管理)。
 # gate の hook(pre-commit / pre-push)の task は depends のみ・契約 verb のみで、run 本体を持たない —
 # 本体は verb から乖離する(2026-09-22: 旧 hook:pre-commit は run に独自 script を持ち、整形だけで

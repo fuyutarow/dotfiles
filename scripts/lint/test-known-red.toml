@@ -33,8 +33,3 @@ reason = "red before any gate ran tests; under diagnosis"
 path = "scripts/tests/land.test.ts"
 since = "2026-11-20"
 reason = "red before any gate ran tests; under diagnosis"
-
-[[unit]]
-path = "scripts/tests/consumer-gate.test.ts"
-since = "2026-11-20"
-reason = "red before any gate ran tests; under diagnosis"

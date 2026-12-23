@@ -3,7 +3,7 @@
 // skips every gate. This script:
 //   1. snapshots the working copy and selects the paths to commit (named paths and/or --records),
 //   2. passes PRECOMMIT_VCS=jj, PRECOMMIT_PATHS_FILE (NUL-delimited), PRECOMMIT_REV (@ commit ID)
-//      and PRECOMMIT_BASE (@- commit ID) to `mise run --jobs 1 hook:pre-commit`,
+//      and PRECOMMIT_BASE (@- commit ID) to `mise run hook:pre-commit`,
 //   3. `jj commit`s exactly those paths (literal root filesets), sets the bookmark to @- explicitly,
 //   4. prints receipts, optionally pushes the named bookmark (rebasing and retrying push races),
 //      and runs .githooks/post-commit.
@@ -211,7 +211,7 @@ await Bun.write(pathsFile, `${sel.join("\0")}\0`);
 // with "failed printing to stdout: Resource temporarily unavailable (os error 11)", refusing every
 // commit while the same gate passed when run directly. It is the caller's to read anyway.
 // bounded: the repo's own gate; each task it runs carries its own bound.
-const gate = Bun.spawn(["mise", "run", "--jobs", "1", "hook:pre-commit"], {
+const gate = Bun.spawn(["mise", "run", "hook:pre-commit"], {
   stdin: "ignore",
   stdout: "inherit",
   stderr: "inherit",
@@ -235,7 +235,7 @@ async function rerunGate(revision: string, parent: string): Promise<void> {
   const rerunDir = await mkdtemp(join(tmpdir(), "jj-precommit-rebase-"));
   const rerunPaths = join(rerunDir, "paths");
   await Bun.write(rerunPaths, `${sel.join("\0")}\0`);
-  const rerun = Bun.spawn(["mise", "run", "--jobs", "1", "hook:pre-commit"], {
+  const rerun = Bun.spawn(["mise", "run", "hook:pre-commit"], {
     stdin: "ignore",
     stdout: "inherit",
     stderr: "inherit",

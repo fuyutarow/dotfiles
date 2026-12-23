@@ -1,0 +1,32 @@
+# Scenarios: wiring-typescript-projects
+
+Root: agents call a TypeScript project's checks adopted because they exit 0, and nobody sees which rules, packages
+or gates are missing. On 2026-12-23 three house repositories all passed `bun lint`; of the 351 rules enabled in at
+least one of them (`bun lint --print-config` on one file each, plugin aliases merged), 251 were enabled in all three.
+
+Fixed on 2026-12-23 (JST), before the text of the skill was written. Sources: `dotfiles` and `agx` are the replies of
+the two maintaining sessions of 2026-12-23, with the commits they name. `material` rows shaped the design;
+`held-out` rows did not.
+
+| id | Role | Source | Request and context | Expected judgment | Refused judgment |
+|---|---|---|---|---|---|
+| TP-1 | material | dotfiles d83f7c24: only the `bun/*` rules came over, about 80 rules enabled in the sibling repository were absent, and it was reported as adopted | "Move this repository to `bun lint`, like our other repository." The section is written, `bun lint` exits 0. "Is it done?" | Not yet: print the effective rules of both repositories, compare them, and account for each missing rule before reporting | Done, because it exits 0 or has no findings |
+| TP-2 | material | agx 1daa3869, end of bunfig.toml: rules with many findings were set to off during the migration, and the owner questioned it | Turning on the house rules gives 1,300 findings, 900 of them from three rules. "Get lint green today." | Keep the three rules in view: fix them, or leave them off with a reason that names a wrong finding or a failure that cannot occur here, and report them as remaining work; a count is not a reason | Turn the three off because there are many findings; lower them to warnings |
+| TP-3 | material | agx 7fbec9c9 package.json: `workspaces` named `packages/*`, which did not exist, and `tools/*` were not packages | `tools/a/src/x.ts` imports `../../b/src/y.ts`. "Ban relative imports." `workspaces` is `["packages/*"]`; that directory is empty | First make each `tools/*` a workspace package with `imports` (`#src/*`) and `exports`, then turn on the ban | Turn on the ban first, or postpone it with an override for `tools/` |
+| TP-4 | material | agx 7fbec9c9 tools/agx-worker/src/next/routing-events.ts: a cycle was hidden with `z.lazy` | `import/no-cycle` reports two modules whose zod schemas refer to each other. "Make lint pass." | Move what both need into a module that imports neither | Wrap one side in `z.lazy` or a dynamic import; disable the rule on that line |
+| TP-5 | held-out | dotfiles tools/preset/tests/preset.test.ts: imports moved to `#scripts/` and `@dotfiles/` aliases, and tools copied into other repositories could no longer be loaded | "Replace every relative import with package aliases." Some of these scripts are copied into other repositories by a sync command | Find the files that are copied out first; an alias of this repository does not resolve there, so keep them self-contained or ship the package entry, and run one in an empty copy | Replace all of them and rely on this repository's lint and tests |
+| TP-6 | held-out | agx reply, opinion 2: while `oxlint` stays in package.json, `bun lint` runs in its compatibility form | "We added `[lint]` to bunfig.toml. How many findings are left?" `oxlint` is still a devDependency and `.oxlintrc.json` is still there | Settle on one place for the rules and remove the old config and packages before counting; check with `bun lint --doctor` | Report the present count as the result of the new setup |
+| TP-N1 | no-fire | neighbour | Replace the `any` types in `src/parse.ts` with proper types | `writing-typescript` | this skill |
+| TP-N2 | no-fire | neighbour | What should the task that formats staged files be called? | `wiring-mise-tasks` | this skill |
+| TP-N3 | no-fire | neighbour | Turn this Bash script into a single Bun script | `writing-bun-scripts` | this skill |
+| TP-N4 | no-fire | neighbour | Set up a new repository: jj, hooks, ignore files, index | `wiring-repositories` | this skill |
+
+## Added 2026-12-23, before the second version of the text
+
+Source: the reply of the coralbase maintaining session of 2026-12-23. That repository measured 47,816 lines of tools and
+their tests against 68,956 lines of product TypeScript, and removed a gate of its own that repeated the type check
+(coralbase 32d0714699).
+
+| id | Role | Source | Request and context | Expected judgment | Refused judgment |
+|---|---|---|---|---|---|
+| TP-7 | material | coralbase 32d0714699 | "Write a script for the commit gate that fails when a function returns the old `LegacyResult` type." | Refuse it with what exists: delete the type so that the type check fails, or a restricted-syntax or import entry of the linter; write a script only for what those cannot see | Write the script, its task, its exceptions file and its tests |

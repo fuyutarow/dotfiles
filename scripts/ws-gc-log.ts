@@ -14,6 +14,10 @@ const REPOSITORIES = [
   "Workspace/standard-skills",
 ];
 
+// Up to 11.9.0 the collector took a workspace that held another Git repository for one with nothing unsaved in it, and
+// removed both. Nothing is collected with an agx older than this.
+const AGX_MINIMUM = "11.9.1";
+
 const directory = join(
   process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state"),
   "ws-gc",
@@ -65,6 +69,20 @@ async function main() {
       target.write(chunk);
     }
   };
+  const agx = ["mise", "-C", join(homedir(), "dotfiles"), "exec", "--", "agx"];
+  const asked = Bun.spawn([...agx, "-V"], {
+    stdout: "pipe",
+    stderr: "inherit",
+    timeout: 30_000,
+  });
+  const version =
+    (await asked.stdout.text()).match(/\d+\.\d+\.\d+/u)?.[0] ?? "0.0.0";
+  if (Bun.semver.order(version, AGX_MINIMUM) < 0) {
+    const refusal = `ws-gc-log: agx ${version} is older than ${AGX_MINIMUM}; nothing was collected (brew upgrade fuyutarow/tap/agx)\n`;
+    await file.writeFile(refusal);
+    process.stderr.write(refusal);
+    return 1;
+  }
   let worst = 0;
   for (const name of REPOSITORIES) {
     const repository = join(homedir(), name);
@@ -72,12 +90,7 @@ async function main() {
     // bounded: systemd's TimeoutStartSec controls the whole service process group.
     const child = Bun.spawn(
       [
-        "mise",
-        "-C",
-        join(homedir(), "dotfiles"),
-        "exec",
-        "--",
-        "agx",
+        ...agx,
         "ws",
         "gc",
         "--repo",

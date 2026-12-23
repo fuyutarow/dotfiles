@@ -196,6 +196,36 @@ test("WS-GC-TIMER: deployment refuses undeclared units and reports enable failur
   );
 });
 
+test("WS-GC-TIMER: an agx that would remove a nested repository collects nothing", async () => {
+  const f = await fixture();
+  await mkdir(join(f.home, "dotfiles"), { recursive: true });
+  const mise = join(f.home, "bin/mise");
+  const calls = join(f.home, "calls");
+  await Bun.write(
+    mise,
+    `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nif (process.argv.includes("-V")) process.stdout.write("agx 11.9.0\\n");\nelse appendFileSync(${JSON.stringify(calls)}, "collected");\n`,
+  );
+  await chmod(mise, 0o755);
+  const child = Bun.spawn(
+    [process.execPath, join(REPO_ROOT, "scripts/ws-gc-log.ts")],
+    {
+      env: {
+        ...process.env,
+        HOME: f.home,
+        XDG_STATE_HOME: join(f.home, "state"),
+        PATH: join(f.home, "bin"),
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 10_000,
+    },
+  );
+  const [err, code] = await Promise.all([child.stderr.text(), child.exited]);
+  expect(code).toBe(1);
+  expect(err).toContain("agx 11.9.0 is older than 11.9.1");
+  expect(await Bun.file(calls).exists()).toBe(false);
+});
+
 test("WS-GC-TIMER: wrapper journals both streams and keeps the newest 48 run files", async () => {
   const f = await fixture();
   const state = join(f.home, "state");
@@ -221,7 +251,7 @@ test("WS-GC-TIMER: wrapper journals both streams and keeps the newest 48 run fil
   const mise = join(f.home, "bin/mise");
   await Bun.write(
     mise,
-    `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(join(f.home, "gc-args.jsonl"))}, JSON.stringify(process.argv.slice(2)) + "\\n");\nprocess.stdout.write('{"rows":1}\\n');\nprocess.stderr.write('gc removed /example reason=test\\n');\nprocess.exitCode = 7;\n`,
+    `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nif (process.argv.includes("-V")) { process.stdout.write("agx 11.9.1\\n"); process.exit(0); }\nappendFileSync(${JSON.stringify(join(f.home, "gc-args.jsonl"))}, JSON.stringify(process.argv.slice(2)) + "\\n");\nprocess.stdout.write('{"rows":1}\\n');\nprocess.stderr.write('gc removed /example reason=test\\n');\nprocess.exitCode = 7;\n`,
   );
   await chmod(mise, 0o755);
   const child = Bun.spawn(

@@ -6,6 +6,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readlink,
   symlink,
   unlink,
   writeFile,
@@ -143,8 +144,9 @@ test("an old enable edge pointing directly at the repo declaration migrates to t
     return result;
   };
   expect(await deploy(f.ctx, run, true)).toBeUndefined();
-  expect(await f.pathExists(join(dir, "ccc-daemon.service"))).toBe(false);
-  await f.enableEdge();
+  expect(await readlink(join(dir, "ccc-daemon.service"))).toBe(
+    "../ccc-daemon.service",
+  );
   expect((await f.doctor()).verdict).toBe("PASS");
 }, 20_000);
 

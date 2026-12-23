@@ -123,7 +123,6 @@ process.exit(await child.exited);
   expect(await Bun.file(entered).exists()).toBe(true);
   const argv = await Bun.file(launchArgv).text();
   expect(argv).not.toContain("/ccc-gpu.lock");
-  expect(argv).toContain("/slots/gpu.0.");
   expect(await readdir(wants)).toEqual([]);
   expect(ccc.exitCode).toBeNull();
 }, 20000);

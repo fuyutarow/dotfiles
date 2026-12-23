@@ -3,6 +3,7 @@
 // rebase each on alpha, take its paths, apply pending tool releases, then `mise run commit --push`, which holds the checks.
 // This checkout is live (hooks and links read it), so a refused commit takes the paths out again.
 // Exit: 0 landed and pushed, or previewed; 1 refused, with nothing left behind; 2 usage.
+import { rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { $ } from "bun";
 import { cli } from "cleye";
@@ -142,6 +143,11 @@ async function commit(
   const date = Temporal.Now.plainDateISO().toString();
   const base = await commitId(root, "alpha");
   const candidate = await commitId(root, "@");
+  // lint:tool-changesets checks this one commit against the record; a later commit must not find it.
+  await using _record = {
+    [Symbol.asyncDispose]: () =>
+      rm(join(root, ".jj/land-release.json"), { force: true }),
+  };
   await recordLandReleaseCandidate(root, base, candidate, date);
   const released = await applyToolChangesets(root, date);
   if (released.isErr()) {

@@ -24,7 +24,6 @@ const PATTERNS = [
   "agents/claude/*.ts",
   "agents/claude/hooks/*.ts",
   "agents/hooks/*.ts",
-  "agents/models/*.ts",
   "agents/skills/*/scripts/**/*.ts",
   "agents/goal-kernel/cli.ts",
   "tools/agent-resource-run/src/*.ts",

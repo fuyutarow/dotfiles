@@ -183,6 +183,25 @@
   },
   "overrides": [
     {
+      // A tool's parts stay within the tool and tools/shared, so a tool can be moved, released or deleted alone.
+      "files": ["tools/*/src/**"],
+      "rules": {
+        "eslint/no-restricted-imports": ["error", {
+          "patterns": [{
+            "regex": "^@dotfiles/(?!shared/|hooks/)",
+            "message": "A tool imports its own `#src/…`, `@dotfiles/shared/…` or `@dotfiles/hooks/…`: move what two tools need to tools/shared, or run the other tool as a command."
+          }]
+        }]
+      }
+    },
+    {
+      // Serena starts under agent-resource-run's admission, which has no command form.
+      "files": ["tools/serena-foreground/src/serena-foreground.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": "off"
+      }
+    },
+    {
       // The one file that climbs: every other path starts from its REPO_ROOT.
       "files": ["tools/shared/src/repo-root.ts"],
       "rules": {

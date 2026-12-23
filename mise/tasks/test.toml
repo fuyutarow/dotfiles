@@ -2,41 +2,14 @@
 
 [test]
 alias = "t"
-description = "Test the repo: hooks, resource control, repo-retrieve, Bun script floor, skills, zsh terminal hygiene, and toolchain scope"
-depends = [
-  "test:hooks",
-  "test:resource-control",
-  "test:scripts",
-  "test:codex",
-  "test:skills",
-  "test:presets",
-  "test:android",
-  "test:zsh",
-  "test:mise-scope",
-  "test:topics",
-]
+description = "Run every test of the repo. Bun finds the *.test.ts files and runs them side by side; pass paths to run some: mise run test:ts -- tools/smart-copy"
+depends = ["test:ts", "test:resource-control", "test:zsh", "test:mise-scope"]
 
-# Tests that live beside their topic rather than under scripts/tests or tools/*/tests. None ran
-# under any task before 2026-11-20; lint:test-reach now fails a test file no task reaches.
-["test:topics"]
+# 60 s per test, not Bun's 5: many build jj repositories or spawn CLIs, and they share the machine.
+["test:ts"]
 hide = true
-description = "Tests beside their topic: obsidian, reason-network and agents/research-control"
-run = "bun test ./config/obsidian/*.test.ts ./agents/reason-network/*.test.ts agents/research-control/tests"
-
-["test:codex"]
-hide = true
-description = "Narrow Codex integration regression suite: runtime/config tests, provider installer selection, coredev selector, and Codex doctor checks. Pass Bun filters with `mise run test:codex -- --filter <text>`."
-run = "bun test agents/codex/tests scripts/tests/install-ai-clis.test.ts scripts/tests/doctor.test.ts tools/coredev/tests"
-
-["test:android"]
-hide = true
-description = "Offline safety checks for the Pixel LINE-only vibration policy parser"
-run = "bun test config/android/line-notifications.test.ts"
-
-["test:hooks"]
-hide = true
-description = "Claude Code, Codex, vendor-neutral, and Goal Kernel hook tests (bun test; synthetic payloads exercise real adapters) — includes the hooks.toml registry and wiring"
-run = "bun test --timeout 60000 tools/detect-japanese/tests agents/hooks agents/claude/hooks agents/codex/hooks agents/goal-kernel scripts/tests/hook-registry.test.ts"
+description = "Every *.test.ts outside archives/, in parallel; pass paths to run some of them"
+run = "bun test --parallel --timeout 60000"
 
 # Launcher, not a bare `bun test`: the receipt integration test must run INSIDE the runner's own
 # admission envelope, and deciding whether this machine can admit is control flow — which the
@@ -46,26 +19,6 @@ run = "bun test --timeout 60000 tools/detect-japanese/tests agents/hooks agents/
 hide = true
 description = "Bounded resource admission and explicit Serena lifecycle tests (wrapped in the runner's own envelope where a user systemd can admit it)"
 run = "bun ~/dotfiles/scripts/test-resource-control.ts"
-
-["test:retrieval-control"]
-hide = true
-description = "repo-retrieve route and CLI contract tests (fake ccc/rg executables); also run by test:scripts via tools/*/tests"
-run = "bun test tools/repo-retrieve/tests"
-
-["test:skills"]
-hide = true
-description = "Run the tests shipped with all agent skills"
-run = "bun test agents/skills"
-
-["test:scripts"]
-hide = true
-description = "This repo's own script tests (scripts/tests) and every tools/*/tests suite, one bun test process per unit, run in parallel by scripts/test-units.ts. Select units with `mise run test:scripts -- tools/smart-copy scripts/tests/land`; --jobs N and --timeout S bound it."
-run = "bun scripts/test-units.ts"
-
-["test:presets"]
-hide = true
-description = "Prove shared preset fixture acceptance/rejection and strictness parity"
-run = "bun test standard-presets"
 
 # Explicit invocation admits the live audit; directory discovery stays repository-only.
 # Deliberately outside test/check/gate:land.

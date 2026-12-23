@@ -231,7 +231,7 @@ describe("WSL dual Codex runtime", () => {
 
   test("derives the WSL distro from a wslpath fixture for noninteractive shells", async () => {
     expect(
-      await wslDistroName(undefined, () =>
+      await wslDistroName("", () =>
         Promise.resolve("\\\\wsl.localhost\\r99-u26\\"),
       ),
     ).toBe("r99-u26");

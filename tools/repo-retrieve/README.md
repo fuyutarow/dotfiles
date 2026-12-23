@@ -268,7 +268,7 @@ they also point to `/tmp/claude-<uid>/` and `$TMPDIR`. The search hook permits p
 an explicit outside path when run outside any registered ccc project.
 
 ```sh
-mise run test:retrieval-control   # fake ccc/rg executables; no real index needed
+mise run test:ts -- tools/repo-retrieve   # fake ccc/rg executables; no real index needed
 ```
 
 ## `definition` — before writing a function

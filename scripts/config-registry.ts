@@ -711,7 +711,6 @@ const OTHER: readonly Surface[] = [
       "agents/claude/package.json",
       "agents/codex/package.json",
       "agents/goal-kernel/package.json",
-      "agents/models/package.json",
       "agents/research-control/package.json",
       "config/android/package.json",
       "config/cocoindex/package.json",
@@ -894,16 +893,7 @@ const OTHER: readonly Surface[] = [
     consumer:
       "the storage-headroom, model-floor, and reply-rules hooks (Claude Code, Codex)",
     writer: "human, in the repo",
-    verify: "mise run test:hooks",
-  },
-  {
-    kind: "in-place",
-    when: "all",
-    sources: ["agents/models/releases.toml"],
-    deployed: "the checkout",
-    consumer: "mise run models:audit (check-releases.ts)",
-    writer: "human, in the repo",
-    verify: "mise run models:audit",
+    verify: "mise run test:ts -- agents/hooks agents/claude/hooks",
   },
   {
     kind: "in-place",
@@ -940,7 +930,7 @@ const OTHER: readonly Surface[] = [
     deployed: "the checkout",
     consumer: "rr / repo-retrieve and its search gate",
     writer: "human, in the repo",
-    verify: "mise run test:retrieval-control",
+    verify: "mise run test:ts -- tools/repo-retrieve",
   },
   {
     kind: "in-place",
@@ -992,15 +982,12 @@ const OTHER: readonly Surface[] = [
       "mise",
       "knip.jsonc",
       "scripts/lint/knip-exceptions.toml",
-      "scripts/lint/test-reach-exceptions.toml",
-      "scripts/lint/test-known-red.toml",
     ],
     deployed: "the checkout",
-    consumer:
-      "bun fmt, bun lint, rumdl, bun check, mise, knip, lint:test-reach, scripts/test-units.ts",
+    consumer: "bun fmt, bun lint, rumdl, bun check, mise, knip, bun test",
     writer: "human, in the repo",
     verify:
-      "mise run fmt:check · lint:md · typecheck · mise tasks · lint:knip · lint:test-reach · bun test ./scripts/tests/test-units.test.ts",
+      "mise run fmt:check · lint:md · typecheck · mise tasks · lint:knip · mise run test",
   },
   {
     kind: "in-place",

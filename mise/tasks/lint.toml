@@ -29,18 +29,12 @@ depends = [
   "lint:harness-scope",
   "lint:gates",
   "lint:no-project-names",
-  "lint:test-reach",
 ]
 
 ["lint:no-project-names"]
 hide = true
 description = "Reject private deny-listed words in tracked file contents and paths; absent private list is unconfigured"
 run = "bun scripts/lint-no-project-names.ts"
-
-["lint:test-reach"]
-hide = true
-description = "Fail when a tracked *.test.ts or *.test.zsh is run by no task reachable from test (exceptions: scripts/lint/test-reach-exceptions.toml)"
-run = "bun scripts/lint-test-reach.ts"
 
 ["lint:tool-changesets"]
 hide = true

@@ -4,6 +4,9 @@
 # proves it in the gate.
 [test]
 preload = ["./tools/shared/src/test-tmp.ts"]
+# Every other *.test.ts of the tree runs in `mise run test`: Bun finds them, no list names them.
+# archives: retired skills, kept as reference; their tests are history.
+pathIgnorePatterns = ["archives/**"]
 
 # Bun's built-in linter (`bun lint`, Bun >= 1.5.0). The house rules and their levels stay in
 # .oxlintrc.json, which it reads as is; this section adds Bun's own bun/* rules beside them.

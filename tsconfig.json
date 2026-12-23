@@ -54,9 +54,6 @@
       "@dotfiles/macos/*": [
         "./config/macos/*"
       ],
-      "@dotfiles/models/*": [
-        "./agents/models/*"
-      ],
       "@dotfiles/obsidian/*": [
         "./config/obsidian/*"
       ],

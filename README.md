@@ -142,7 +142,7 @@ Topic-first: one configured tool owns one directory under `config/`; OS variance
 │   ├── agent-cpu/   # agent and worker CPU samples for the Herdr display
 │   └── shared/      # code several tools import (Bash syntax parsing, hook path resolution, zod, attempt, narrow, typesafe-key, jev-client, sockets, model-orders, worker-env)
 ├── scripts/     # plumbing — config-registry.ts, link-dots.ts, check-tools.sh, shared tool lookup;
-│                #   lint/ (lint data such as test-known-red.toml), fresh-machine/ (fresh-machine image build)
+│                #   lint/ (lint rules and data), fresh-machine/ (fresh-machine image build)
 ├── standard-presets/ # language presets that consumer repos apply and sync
 ├── archives/    # retired skills and specs, kept as reference
 ├── Brewfile.core      # tools needed on every box

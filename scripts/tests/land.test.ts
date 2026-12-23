@@ -71,6 +71,9 @@ test("workspaces land together as one commit, and an unrelated edit here stays u
   expect(await f.onAlpha("a.txt")).toBe("one\n");
   expect(await f.read("c [odd] name.txt")).toBe("two\n");
   expect(await f.pending()).toBe("b.txt\n");
+  expect(await Bun.file(join(f.root, ".jj/land-release.json")).exists()).toBe(
+    false,
+  );
   const log =
     await $`jj log --no-graph -r ${"::alpha & ~root()"} -T description`
       .cwd(f.root)

@@ -16,8 +16,7 @@
 #   claude  the vendor model page; the aliases opus/sonnet/haiku/fable/mythos always mean the newest
 #           and are never judged
 # A NEW FAMILY (a vendor invents a tier name) has no row and is DENIED until one is added: that is
-# deliberate, so a new tier is a decision and not a default. Release DATES stay in
-# agents/models/releases.toml, which is the sole home for them.
+# deliberate, so a new tier is a decision and not a default.
 #
 # WHAT THE HOOK ALSO ENFORCES, from the agx CLI contract (C1) and driving-antigravity: `codex exec|e|review`
 # and `agy -p` must NAME their model (a bare call inherits its own configured default, which is not
@@ -87,8 +86,7 @@ family = "mythos"
 min = "5"
 
 # --- google (gemini, reached through agy) -------------------------------------------------------
-# Evidence: agents/models/releases.toml (swept 2026-07-25) and driving-antigravity's catalog
-# (probed 2026-07-23): gemini-3.6-flash, gemini-3.5-flash-lite and gemini-3.1-pro-preview are the
+# Evidence: driving-antigravity's catalog (probed 2026-07-23): gemini-3.6-flash, gemini-3.5-flash-lite and gemini-3.1-pro-preview are the
 # newest of their tiers. NOT re-probed on this machine (agy is not installed here): re-confirm with
 # `agy models` when agy is next available. Tiers are compared only against their own tier — a
 # tier name is not an ordering across generations.

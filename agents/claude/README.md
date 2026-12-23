@@ -60,13 +60,13 @@ which Claude Code treats as non-blocking, i.e. silent fail-open unless caught.
 Tests spawn each hook end-to-end with synthetic payloads:
 
 ```sh
-mise run test:hooks     # = bun test agents/claude/hooks
+mise run test:ts -- agents/claude/hooks
 ```
 
 `repo-retrieve` is tested separately with fake `ccc` and `rg` executables:
 
 ```sh
-mise run test:retrieval-control
+mise run test:ts -- tools/repo-retrieve
 ```
 
 Its routes are:

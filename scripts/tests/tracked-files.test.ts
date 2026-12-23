@@ -130,7 +130,7 @@ describe("tracked-files.ts", () => {
       ":(glob)agents/claude/*.ts",
       ":(glob)agents/claude/hooks/*.ts",
       ":(glob)agents/hooks/*.ts",
-      ":(glob)agents/models/*.ts",
+      ":(glob)agents/reason-network/*.ts",
       ":(glob)agents/skills/*/scripts/**/*.ts",
       "agents/goal-kernel/cli.ts",
       ":(glob)tools/agent-resource-run/src/*.ts",

@@ -83,9 +83,11 @@ describe("consumer-repo fixture", () => {
     expect(applied.exitCode).toBe(0);
     await symlink(join(REPO_ROOT, "node_modules"), join(dir, "node_modules"));
     await writeFile(join(dir, "x.ts"), "export const x = 1;\n");
-    expect(await effective(join(dir, "tsconfig.json"))).toEqual(
-      await effective(join(REPO_ROOT, "tsconfig.json")),
+    // `paths` names this repository's own packages; everything else is the shared level.
+    const { paths: _paths, ...ours } = await effective(
+      join(REPO_ROOT, "tsconfig.json"),
     );
+    expect(await effective(join(dir, "tsconfig.json"))).toEqual(ours);
     const checked = await run(["bun", "check"], dir);
     expect(checked.exitCode, checked.stdout + checked.stderr).toBe(0);
   });
@@ -101,8 +103,9 @@ describe("consumer-repo fixture", () => {
       dir,
     ]);
     expect(result.exitCode).toBe(0);
-    for (const file of [".oxlintrc.json", "house-plugin.js"])
-      expect(await read(join(dir, file))).toBe(await read(join(FIXTURE, file)));
+    expect(await read(join(dir, ".oxlint/house-plugin.js"))).toBe(
+      await read(join(FIXTURE, "house-plugin.js")),
+    );
   });
 });
 

@@ -28,15 +28,10 @@ its Google arm — the OLDEST generation in this file — and `claude-opus-4-6-t
 | `claude-opus-4-6-thinking`, `claude-sonnet-4-6` | Anthropic models reached through agy are NOT a different lineage from the house model — they share vendor and training lineage, which is precisely the independence that heterogeneous verification is buying. Opus 4.6 is additionally on Anthropic's published **legacy** list (2026-07-25). Never the "different-lineage" arm |
 | any slug whose row says "not individually probed" | probe it, then use it |
 
-### Release dates — NOT here. `agents/models/releases.toml` is the SOLE home.
+### Release dates
 
-Dates are the one ordering that survives a tier name, and the ONLY view that exposes the failure
-is a cross-vendor sort — which no per-vendor catalog can produce. So the dates live in one file
-for all vendors, with a floor (`mise run models:audit`) that FAILs on staleness, on approaching
-retirements, and on guidance prose still naming a retired/legacy slug.
-
-Restating a date here would recreate exactly the defect this file was caught in: four inventories,
-each individually plausible, none comparable. Look the date up; do not copy it down.
+Not recorded here: a copied date goes stale. Look them up at the vendor before choosing across vendors, because a tier name
+is not an ordering across generations.
 
 For the record of what that sort showed on 2026-07-25: the two slugs a panel actually picked
 (`gemini-3.1-pro-*`, `claude-opus-4-6-thinking`) were five months old, and one had never reached

@@ -17,10 +17,6 @@ run = "bun agents/reason-network/install.ts check"
 # `check:` for now pending a decision: rename to `lint:models` + wire into `lint`, or keep it a
 # standalone tool a human runs on purpose. Do not "fix" by silently wiring it in — the pass/fail
 # flip is a real CI-behavior change, not a naming one.
-["models:audit"]
-description = "Model-release SSOT floor (agents/models/releases.toml): staleness, retirements, dead refs"
-run = 'bun ~/dotfiles/agents/models/check-releases.ts'
-
 ["cc:install-mcp"]
 hide = true
 description = "Apply .mcp.json (single declarative source) to Claude Code (user scope) AND Codex. Idempotent. mac & WSL."

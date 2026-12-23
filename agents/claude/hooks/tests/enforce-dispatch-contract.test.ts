@@ -5,7 +5,6 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -312,14 +311,6 @@ describe("enforce-dispatch-contract", () => {
     expect(d.decision).toBe("deny");
     expect(d.reason).toContain("cannot read roster");
     expect(d.reason).toContain("mise");
-  });
-
-  test("the hook has no agents/models import", () => {
-    const source = readFileSync(
-      join(REPO_ROOT, "agents/claude/hooks", HOOK),
-      "utf8",
-    );
-    expect(source).not.toMatch(/(?:from\s*|import\s*\()["'][^"']*models\//u);
   });
 
   test("other tools pass untouched", () => {

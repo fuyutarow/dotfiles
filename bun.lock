@@ -35,13 +35,6 @@
     "agents/hooks": {
       "name": "@dotfiles/hooks",
     },
-    "agents/models": {
-      "name": "@dotfiles/models",
-      "dependencies": {
-        "cleye": "2.6.0",
-        "consola": "3.4.2",
-      },
-    },
     "agents/reason-network": {
       "name": "@dotfiles/reason-network",
     },
@@ -57,6 +50,13 @@
     },
     "agents/skills/compiling-latex": {
       "name": "@dotfiles/skill-compiling-latex",
+      "version": "0.0.0",
+      "dependencies": {
+        "cleye": "2.6.0",
+      },
+    },
+    "agents/skills/configuring-typescript-projects": {
+      "name": "@dotfiles/skill-configuring-typescript-projects",
       "version": "0.0.0",
       "dependencies": {
         "cleye": "2.6.0",
@@ -169,13 +169,6 @@
         "cleye": "2.6.0",
       },
     },
-    "agents/skills/configuring-typescript-projects": {
-      "name": "@dotfiles/skill-configuring-typescript-projects",
-      "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.6.0",
-      },
-    },
     "agents/skills/writing-bun-scripts": {
       "name": "@dotfiles/skill-writing-bun-scripts",
       "version": "0.0.0",
@@ -228,7 +221,7 @@
     },
     "tools/agent-cpu": {
       "name": "@dotfiles/agent-cpu",
-      "version": "0.4.1",
+      "version": "0.5.0",
       "bin": {
         "agent-cpu": "src/agent-cpu.ts",
       },
@@ -238,7 +231,7 @@
     },
     "tools/agent-resource-run": {
       "name": "@dotfiles/agent-resource-run",
-      "version": "1.15.3",
+      "version": "1.15.4",
       "bin": {
         "agent-resource-run": "src/agent-resource-run.ts",
       },
@@ -302,7 +295,7 @@
     },
     "tools/herdr-btm": {
       "name": "@dotfiles/herdr-btm",
-      "version": "0.2.10",
+      "version": "0.2.11",
       "bin": {
         "btmp": "src/btmp.ts",
       },
@@ -314,7 +307,7 @@
     },
     "tools/herdr-projector": {
       "name": "@dotfiles/herdr-projector",
-      "version": "0.7.7",
+      "version": "0.7.8",
       "bin": {
         "herdr-projector": "src/herdr-projector.ts",
       },
@@ -345,7 +338,7 @@
     },
     "tools/repo-retrieve": {
       "name": "@dotfiles/repo-retrieve",
-      "version": "1.15.10",
+      "version": "1.16.0",
       "bin": {
         "rr": "src/repo-retrieve.ts",
         "repo-retrieve": "src/repo-retrieve.ts",
@@ -419,7 +412,7 @@
     },
     "tools/statusline": {
       "name": "@dotfiles/statusline",
-      "version": "0.25.6",
+      "version": "0.25.7",
       "bin": {
         "statusline": "src/statusline.ts",
       },
@@ -505,8 +498,6 @@
 
     "@dotfiles/macos": ["@dotfiles/macos@workspace:config/macos"],
 
-    "@dotfiles/models": ["@dotfiles/models@workspace:agents/models"],
-
     "@dotfiles/obsidian": ["@dotfiles/obsidian@workspace:config/obsidian"],
 
     "@dotfiles/preset": ["@dotfiles/preset@workspace:tools/preset"],
@@ -532,6 +523,8 @@
     "@dotfiles/skill-codifying-doctrine": ["@dotfiles/skill-codifying-doctrine@workspace:agents/skills/codifying-doctrine"],
 
     "@dotfiles/skill-compiling-latex": ["@dotfiles/skill-compiling-latex@workspace:agents/skills/compiling-latex"],
+
+    "@dotfiles/skill-configuring-typescript-projects": ["@dotfiles/skill-configuring-typescript-projects@workspace:agents/skills/configuring-typescript-projects"],
 
     "@dotfiles/skill-continuing-long-running-tasks": ["@dotfiles/skill-continuing-long-running-tasks@workspace:agents/skills/continuing-long-running-tasks"],
 
@@ -562,8 +555,6 @@
     "@dotfiles/skill-wiring-mise-tasks": ["@dotfiles/skill-wiring-mise-tasks@workspace:agents/skills/wiring-mise-tasks"],
 
     "@dotfiles/skill-wiring-repositories": ["@dotfiles/skill-wiring-repositories@workspace:agents/skills/wiring-repositories"],
-
-    "@dotfiles/skill-configuring-typescript-projects": ["@dotfiles/skill-configuring-typescript-projects@workspace:agents/skills/configuring-typescript-projects"],
 
     "@dotfiles/skill-writing-bun-scripts": ["@dotfiles/skill-writing-bun-scripts@workspace:agents/skills/writing-bun-scripts"],
 

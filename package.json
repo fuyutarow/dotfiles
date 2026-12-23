@@ -71,7 +71,6 @@
     "agents/codex",
     "agents/goal-kernel",
     "agents/research-control",
-    "agents/models",
     "standard-presets",
     "config/wsl",
     "config/android",

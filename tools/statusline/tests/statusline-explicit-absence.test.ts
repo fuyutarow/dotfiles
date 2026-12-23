@@ -5,6 +5,9 @@
 
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, describe, expect, test } from "bun:test";
+
+// A short sampler bound, so a hung nvidia-smi is named without waiting out the 20 s default.
+const FAST_BOUND = { STATUSLINE_GPU_SAMPLE_TIMEOUT_MS: "500" };
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -175,11 +178,9 @@ function render(
   );
   const renderMs = performance.now() - startedAt;
   expect(r.status).toBe(0);
-  return { text: (r.stdout ?? "").replace(ANSI, ""), home, renderMs };
+  return { text: r.stdout.replace(ANSI, ""), home, renderMs };
 }
 // Rendering consumes owner state and never starts a background sampler.
-// A short sampler bound, so a hung nvidia-smi is named without waiting out the 20 s default.
-const FAST_BOUND = { STATUSLINE_GPU_SAMPLE_TIMEOUT_MS: "500" };
 const sysRow = (text: string): string =>
   text.split("\n").find((l) => l.startsWith("Sys:")) ?? "";
 
@@ -571,7 +572,7 @@ describe("statusline resource bounds", () => {
       await Promise.all(procs.map((p) => p.exited));
       expect(reads).toBeGreaterThan(0);
       const left = readdirSync(cacheDir).filter((n) => n.endsWith(".tmp"));
-      expect(left).toEqual([]);
+      expect(left).toStrictEqual([]);
     },
     SLOW,
   );

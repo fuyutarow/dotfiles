@@ -112,6 +112,27 @@ export function notAnAgent(
   );
 }
 
+const PaneProcessInfo = jsonOf(
+  z.object({
+    result: z.object({
+      process_info: z.object({
+        foreground_processes: z.array(
+          z.object({
+            pid: z.number().int().positive(),
+            name: z.string(),
+            argv: z.array(z.string()).optional(),
+          }),
+        ),
+      }),
+    }),
+  }),
+);
+
+/** The fleet record's running shells, when the statusline's scan succeeded. */
+const ShellsRunningSchema = z.object({
+  running: z.array(z.object({ id: z.string(), started_at: z.string() })),
+});
+
 async function oneShotPane(agent: Agent): Promise<string | undefined> {
   const { pane_id: pane, agent: vendor } = agent;
   if (
@@ -243,22 +264,6 @@ type AgentCpuSnapshot = z.output<typeof AgentCpuSchema>;
 type Agent = z.output<typeof AgentSchema>;
 type PaneProcessIds = { pids: number[]; ancestorPids: number[][] };
 type PaneTitleBinding = { sessionId: string; title: CodexNativeTitleRead };
-const PaneProcessInfo = jsonOf(
-  z.object({
-    result: z.object({
-      process_info: z.object({
-        foreground_processes: z.array(
-          z.object({
-            pid: z.number().int().positive(),
-            name: z.string(),
-            argv: z.array(z.string()).optional(),
-          }),
-        ),
-      }),
-    }),
-  }),
-);
-
 function descendants(
   roots: number[],
   children: Map<number, number[]>,
@@ -688,7 +693,7 @@ async function boundedOutput(
       };
       const chunks: Uint8Array[] = [];
       let size = 0;
-      while (true) {
+      for (;;) {
         const next = await reader.read();
         if (next.done) return Buffer.concat(chunks).toString("utf8");
         size += next.value.length;
@@ -1455,8 +1460,7 @@ export async function projectAgents(
       identity !== undefined && typeof identity.name === "string"
         ? identity.name
         : undefined;
-    const titleBinding =
-      agent.pane_id === undefined ? undefined : titles.get(agent.pane_id);
+    const titleBinding = titles.get(agent.pane_id);
     const nativeTitle =
       vendor === "codex" &&
       sessionId !== undefined &&
@@ -1659,11 +1663,6 @@ export async function projectAgents(
   return 0;
 }
 
-/** The fleet record's running shells, when the statusline's scan succeeded. */
-const ShellsRunningSchema = z.object({
-  running: z.array(z.object({ id: z.string(), started_at: z.string() })),
-});
-
 /** This pane's source failures, as tagged errors for row 4. */
 function paneErrors(
   session: FleetSessionRead | undefined,
@@ -1755,14 +1754,16 @@ async function project(dryRun = false): Promise<number> {
     (agent) => agent.pane_id === undefined || !cliPanes.has(agent.pane_id),
   );
   const runtime = process.env["XDG_RUNTIME_DIR"];
-  let applied = true;
+  // Every mutation's outcome; a closure cannot narrow a flag, so the verdict is read from this list.
+  const outcomes: boolean[] = [];
+  const applied = (): boolean => outcomes.every(Boolean);
   const apply = async (args: string[]) => {
     if (dryRun) {
       process.stdout.write(`${JSON.stringify({ wouldApply: args })}\n`);
       return true;
     }
     const ok = await herdr(args);
-    applied = applied && ok;
+    outcomes.push(ok);
     return ok;
   };
   const titleBindings = new Map<string, PaneTitleBinding>();
@@ -1896,7 +1897,7 @@ async function project(dryRun = false): Promise<number> {
       .digest("hex");
   if (
     !dryRun &&
-    applied &&
+    applied() &&
     cached.success &&
     cached.data.key === fingerprint()
   ) {
@@ -1929,7 +1930,12 @@ async function project(dryRun = false): Promise<number> {
     shellCounts,
   );
   // A failed mutation must be retried, and cache trouble must not block projection.
-  if (!dryRun && applied && cacheDir !== undefined && cachePath !== undefined) {
+  if (
+    !dryRun &&
+    applied() &&
+    cacheDir !== undefined &&
+    cachePath !== undefined
+  ) {
     await (async () => {
       const currentIds = new Set(
         agents.flatMap((agent) => agent.agent_session?.value ?? []),
@@ -1944,7 +1950,7 @@ async function project(dryRun = false): Promise<number> {
       await rename(temp, cachePath);
     })().catch(() => null);
   }
-  return applied ? result : 1;
+  return applied() ? result : 1;
 }
 
 if (import.meta.main) {

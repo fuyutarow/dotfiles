@@ -157,7 +157,7 @@ test("unknown only before a good value; stale values survive restarts and never 
   const store = join(root, "state-machine");
   expect(
     await retainField("field", observed(undefined, "timeout"), store, 1000),
-  ).toEqual({ kind: "unknown", reason: "timeout" });
+  ).toStrictEqual({ kind: "unknown", reason: "timeout" });
   await retainField("field", observed("value"), store, 1000);
   const state = await retainField(
     "field",
@@ -274,18 +274,23 @@ test("every previously good display field survives failed reads independently wi
     expect(previous?.kind, key).toBe("fresh");
     const state = failed.fields?.[key];
     expect(state?.kind, key).toBe("stale");
-    if (previous?.kind === "fresh" && state?.kind === "stale") {
-      expect(state.value, key).toBe(previous.value);
-      expect(state.age, key).toBeGreaterThanOrEqual(60000);
-      expect(plain(render(failed)), key).toContain(plain(state.value));
-    }
+    const comparable = previous?.kind === "fresh" && state?.kind === "stale";
+    const freshValue = previous?.kind === "fresh" ? previous.value : "";
+    const staleValue = state?.kind === "stale" ? state.value : "";
+    const staleAge = state?.kind === "stale" ? state.age : 60000;
+    expect(comparable ? staleValue : "", key).toBe(
+      comparable ? freshValue : "",
+    );
+    expect(staleAge, key).toBeGreaterThanOrEqual(60000);
+    expect(comparable ? plain(render(failed)) : "", key).toContain(
+      comparable ? plain(staleValue) : "",
+    );
   }
   expect(before["vram"]).toBeUndefined();
   expect(before["gpu"]?.kind).toBe("fresh");
-  if (before["gpu"]?.kind === "fresh") {
-    expect(plain(before["gpu"].value)).toContain("GPU");
-    expect(plain(before["gpu"].value)).toContain("VRAM 65%");
-  }
+  const gpu = before["gpu"]?.kind === "fresh" ? before["gpu"].value : "";
+  expect(plain(gpu)).toContain("GPU");
+  expect(plain(gpu)).toContain("VRAM 65%");
 });
 
 test("a Codex read completing after its budget updates only the next frame", async () => {

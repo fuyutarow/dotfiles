@@ -7,7 +7,7 @@ import { readCoreRuns } from "#src/core-runs.ts";
 import cliPackage from "#root/package.json" with { type: "json" };
 const { version } = cliPackage;
 import { realpath } from "node:fs/promises";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { resetRenderBudget } from "#src/bounded.ts";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import { cli as cleyeCli } from "cleye";
@@ -22,6 +22,7 @@ import { statuslineColumns, wrapThroughSys } from "#src/wrap.ts";
 import { buildDataframe } from "#src/build-dataframe.ts";
 import { writeStatuslineFleetSession } from "#src/fleet-session.ts";
 import { writeUsageSnapshotAsync } from "#src/usage-snapshot.ts";
+import { leave } from "@dotfiles/shared/src/leave.ts";
 import { runLive, type LiveFrame } from "#src/live.ts";
 import { readRenderSessions, readOwnerState } from "#src/owner-state.ts";
 import {
@@ -31,6 +32,11 @@ import {
   statusForSession,
   sessionFromId,
 } from "#src/session-discovery.ts";
+
+/** A selector flag combination the Codex reader cannot honour; the message names the cause. */
+class CodexSelectorFailed extends TaggedError("CodexSelectorFailed")<{
+  message: string;
+}> {}
 
 const cliArgv = () => process.argv.slice(2);
 
@@ -50,15 +56,16 @@ async function emitPayloads(): Promise<void> {
     );
   }
 }
-async function emitPayloadById(sessionId: string): Promise<void> {
+async function emitPayloadById(sessionId: string): Promise<number> {
   const session = await sessionFromId(sessionId);
   if (session === undefined) {
     process.stderr.write(
       `FATAL: no live agent session found for ${sessionId}\n`,
     );
-    process.exit(1);
+    return 1;
   }
   process.stdout.write(`${JSON.stringify(await payloadForSession(session))}\n`);
+  return 0;
 }
 async function renderDiscovered(
   cwd: string,
@@ -134,7 +141,7 @@ async function renderDiscovered(
   const columns = statuslineColumns();
   return columns === undefined ? output : wrapThroughSys(output, columns);
 }
-async function renderSelected(sessionId: string): Promise<void> {
+async function renderSelected(sessionId: string): Promise<number> {
   const ownerSnapshot = readOwnerState();
   const sessions = await readRenderSessions(process.cwd(), ownerSnapshot);
   const selected = sessions.find(
@@ -144,7 +151,7 @@ async function renderSelected(sessionId: string): Promise<void> {
     process.stderr.write(
       `FATAL: no live agent session found for ${sessionId}\n`,
     );
-    process.exit(1);
+    return 1;
   }
   const saved = SessionStatusSchema.safeParse(
     (await ownerSnapshot)?.fields[`session:${selected.session_id}`]?.value,
@@ -169,6 +176,7 @@ async function renderSelected(sessionId: string): Promise<void> {
       source: "transcript",
     }),
   );
+  return 0;
 }
 async function cwdForPid(pid: string): Promise<string | null> {
   const procCwd = await realpath(`/proc/${pid}/cwd`).catch(() => null);
@@ -223,25 +231,26 @@ const CodexSelectorFlagsSchema = z.object({
   pid: z.string().optional(),
   thread: z.string().optional(),
 });
-async function codexSessionFromFlags(flags: unknown): Promise<SessionStatus> {
+async function codexSessionFromFlags(
+  flags: unknown,
+): Promise<Result<SessionStatus, CodexSelectorFailed>> {
   const parsedFlags = CodexSelectorFlagsSchema.safeParse(flags);
   if (!parsedFlags.success) {
     const field = parsedFlags.error.issues[0]?.path.map(String).join(".");
-    process.stderr.write(
-      `FATAL: invalid Codex selector${field === undefined ? "" : ` ${field}`}\n`,
+    return Result.err(
+      new CodexSelectorFailed({
+        message: `invalid Codex selector${field === undefined ? "" : ` ${field}`}`,
+      }),
     );
-    process.exit(2);
   }
   const selected = await codexSession(
     parsedFlags.data.cwd,
     parsedFlags.data.pid,
     parsedFlags.data.thread,
   );
-  if (selected.error !== null) {
-    process.stderr.write(`FATAL: ${selected.error}\n`);
-    process.exit(2);
-  }
-  return selected.session;
+  if (selected.error !== null)
+    return Result.err(new CodexSelectorFailed({ message: selected.error }));
+  return Result.ok(selected.session);
 }
 function parseArguments(argv: string[]) {
   const cli = standardCli(cleyeCli, cliPackage, cliArgv);
@@ -307,225 +316,232 @@ const emptyFlags: Awaited<ReturnType<typeof parseArguments>>["flags"] = {
   interval: undefined,
   json: undefined,
 };
-const argv = cliArgv();
-const args =
-  argv.length === 0
-    ? {
-        flags: emptyFlags,
-        _: { command: undefined, session: undefined, length: 0 },
-      }
-    : parseArguments(argv);
-if (args._.length > 2) {
-  process.stderr.write(
-    "FATAL: statusline accepts at most a command and session ID\n",
-  );
-  process.exit(2);
-}
-const watchSeconds =
-  (args.flags.watch ?? false) &&
-  args._.command !== undefined &&
-  /^\d+(?:\.\d+)?$/u.test(args._.command)
-    ? args._.command
-    : undefined;
-const subcommand = watchSeconds === undefined ? args._.command : undefined;
-// A thread identifies Codex even without --codex. Validate selectors before dispatch:
-// generic watch and machine subcommands must never silently ignore a supplied thread.
-const threadMode = args.flags.thread !== undefined;
-if (
-  threadMode &&
-  (args.flags.thread?.trim() === "" ||
-    args.flags.pid !== undefined ||
-    args.flags.cwd !== undefined ||
-    args.flags.session !== undefined ||
-    args.flags.json === true ||
-    subcommand !== undefined)
-) {
-  process.stderr.write(
-    "FATAL: --thread requires a non-empty ID and cannot be combined with --pid, --cwd, --session, --json or a command\n",
-  );
-  process.exit(2);
-}
-if (subcommand === "sessions") {
-  await listSessions(args.flags.cwd ?? process.cwd());
-  process.exit(0);
-}
-if (subcommand === "payload") {
-  const sessionId = args._.session;
-  if (sessionId !== undefined) {
-    await emitPayloadById(sessionId);
-    process.exit(0);
-  }
-  await emitPayloads();
-  process.exit(0);
-}
-if (subcommand !== undefined) {
-  process.stderr.write(`FATAL: unknown statusline command ${subcommand}\n`);
-  process.exit(2);
-}
-const codexMode = args.flags.codex === true || threadMode;
-if (codexMode && args.flags.session !== undefined) {
-  process.stderr.write(
-    "FATAL: --codex cannot be combined with --session; use --thread ID\n",
-  );
-  process.exit(2);
-}
-const onceMode = args.flags.once ?? false;
-const watchMode = args.flags.watch ?? false;
-const intervalText = args.flags.interval ?? watchSeconds;
-const intervalSeconds = intervalText === undefined ? 5 : Number(intervalText);
-const stdoutTty = process.stdout.isTTY ?? false;
-const liveMode = codexMode && (watchMode || (!onceMode && stdoutTty));
-if (watchMode && onceMode) {
-  process.stderr.write("FATAL: --watch cannot be combined with --once\n");
-  process.exit(2);
-}
-if (!codexMode && (onceMode || (intervalText !== undefined && !watchMode))) {
-  process.stderr.write(
-    "FATAL: --once requires --codex; --interval requires --watch or --codex\n",
-  );
-  process.exit(2);
-}
-if (
-  intervalText !== undefined &&
-  (!Number.isFinite(intervalSeconds) ||
-    intervalSeconds < 1 ||
-    intervalSeconds > 3600)
-) {
-  process.stderr.write(
-    "FATAL: --interval must be a finite number from 1 to 3600 seconds\n",
-  );
-  process.exit(2);
-}
-if (watchMode && !stdoutTty) {
-  process.stderr.write("FATAL: --watch requires a TTY on stdout\n");
-  process.exit(2);
-}
-if (intervalText !== undefined && !liveMode && !watchMode) {
-  process.stderr.write("FATAL: --interval requires live mode\n");
-  process.exit(2);
-}
-// --- entry: read stdin JSON, build the dataframe, render, write. Graceful: an invalid/missing
-// JSON payload still renders line 1 (from $PWD, no dataframe needed) plus a hint. ---
-// Runtime floor, checked before anything touches Temporal. Which bun runs this is NOT this
-// repo's choice — Claude Code inherits the PATH of the directory it was launched from, and mise
-// auto_install can re-create an old install there (see mise.toml / doctor's bun-floor). Without
-// this line a sub-1.4 bun throws a ReferenceError and the bar goes silently blank; with it the
-// bar names the cause.
-if (typeof Temporal === "undefined") {
-  process.stdout.write(
-    `${ESC}[38;5;167mstatusline: bun ${Bun.version} has no Temporal (needs >= 1.4)${RST} ` +
-      `${DIM}— which bun: ${Bun.which("bun") ?? "?"} · mise run doctor${RST}`,
-  );
-  process.exit(0);
-}
-if (!codexMode && watchMode) {
-  const code = await runLive({
-    intervalSeconds,
-    frame: async () =>
-      renderDiscovered(args.flags.cwd ?? process.cwd(), args.flags.session),
-  });
-  process.exit(code);
-}
-let session: SessionStatus | undefined;
-if (codexMode) {
-  session = await codexSessionFromFlags(args.flags);
-} else if (
-  args.flags.pid !== undefined ||
-  args.flags.cwd !== undefined ||
-  args.flags.thread !== undefined
-) {
-  process.stderr.write("FATAL: --pid, --cwd and --thread require --codex\n");
-  process.exit(2);
-}
-if (!codexMode) {
-  const raw = await readInput();
-  if (args.flags.session !== undefined && raw === "") {
-    await renderSelected(args.flags.session);
-    process.exit(0);
-  }
-  if (raw === "") {
-    const cwd = args.flags.cwd ?? process.cwd();
-    process.stdout.write(await renderDiscovered(cwd));
-    process.exit(0);
-  }
-  // unknown -> ClaudeStatuslineInput at the trust boundary: parsed and normalized by its adapter.
-  const json = jsonText.safeParse(raw);
-  if (!json.success) {
-    process.stdout.write(
-      `${coloredHead(promptParts(process.env["PWD"] ?? ""))} ${DIM}v${version}${RST}\n`,
+
+/** Runs one statusline invocation and returns its exit code. */
+async function main(): Promise<number> {
+  const argv = cliArgv();
+  const args =
+    argv.length === 0
+      ? {
+          flags: emptyFlags,
+          _: { command: undefined, session: undefined, length: 0 },
+        }
+      : parseArguments(argv);
+  if (args._.length > 2) {
+    process.stderr.write(
+      "FATAL: statusline accepts at most a command and session ID\n",
     );
-    process.stdout.write(`${DIM}Model: ? | invalid statusline JSON${RST}`);
-    process.exit(0);
+    return 2;
   }
-  const { ClaudeStatuslineInputSchema } =
-    await import("#src/adapters/claude-statusline.ts");
-  const payload = await ClaudeStatuslineInputSchema.safeParseAsync(json.data);
-  if (!payload.success) {
-    const issue = payload.error.issues[0];
-    const path = (issue?.path ?? []).map(String).join(".");
-    const where = path !== "" ? path : "(root)";
-    process.stdout.write(
-      `${coloredHead(promptParts(process.env["PWD"] ?? ""))} ${DIM}v${version}${RST}\n`,
-    );
-    process.stdout.write(
-      `${DIM}Model: ? | invalid statusline payload: ${where}: ${issue?.message ?? "?"}${RST}`,
-    );
-    process.exit(0);
-  }
-  session = payload.data;
+  const watchSeconds =
+    (args.flags.watch ?? false) &&
+    args._.command !== undefined &&
+    /^\d+(?:\.\d+)?$/u.test(args._.command)
+      ? args._.command
+      : undefined;
+  const subcommand = watchSeconds === undefined ? args._.command : undefined;
+  // A thread identifies Codex even without --codex. Validate selectors before dispatch:
+  // generic watch and machine subcommands must never silently ignore a supplied thread.
+  const threadMode = args.flags.thread !== undefined;
   if (
-    args.flags.session !== undefined &&
-    args.flags.session !== "stdin" &&
-    session.sessionId !== args.flags.session
+    threadMode &&
+    (args.flags.thread?.trim() === "" ||
+      args.flags.pid !== undefined ||
+      args.flags.cwd !== undefined ||
+      args.flags.session !== undefined ||
+      args.flags.json === true ||
+      subcommand !== undefined)
   ) {
     process.stderr.write(
-      `FATAL: stdin session does not match --session ${args.flags.session}\n`,
+      "FATAL: --thread requires a non-empty ID and cannot be combined with --pid, --cwd, --session, --json or a command\n",
     );
-    process.exit(2);
+    return 2;
   }
-}
-const selectedSession = session;
-if (liveMode) {
-  let firstFrame = true;
-  let pinnedSession = selectedSession;
-  const code = await runLive({
-    intervalSeconds,
-    frame: async (): Promise<LiveFrame> => {
-      resetRenderBudget();
-      let current: SessionStatus | undefined;
-      if (firstFrame) {
-        current = pinnedSession;
-      } else if (pinnedSession === undefined) {
-        current = await codexSessionFromFlags(args.flags);
-      } else {
-        const pinnedId = pinnedSession.sessionId;
-        if (pinnedId === undefined || pinnedId === "") {
+  if (subcommand === "sessions") {
+    await listSessions(args.flags.cwd ?? process.cwd());
+    return 0;
+  }
+  if (subcommand === "payload") {
+    const sessionId = args._.session;
+    if (sessionId !== undefined) return emitPayloadById(sessionId);
+    await emitPayloads();
+    return 0;
+  }
+  if (subcommand !== undefined) {
+    process.stderr.write(`FATAL: unknown statusline command ${subcommand}\n`);
+    return 2;
+  }
+  const codexMode = args.flags.codex === true || threadMode;
+  if (codexMode && args.flags.session !== undefined) {
+    process.stderr.write(
+      "FATAL: --codex cannot be combined with --session; use --thread ID\n",
+    );
+    return 2;
+  }
+  const onceMode = args.flags.once ?? false;
+  const watchMode = args.flags.watch ?? false;
+  const intervalText = args.flags.interval ?? watchSeconds;
+  const intervalSeconds = intervalText === undefined ? 5 : Number(intervalText);
+  // Boolean(): a non-terminal stdout may report isTTY as undefined at runtime.
+  const stdoutTty: boolean = process.stdout.isTTY;
+  const liveMode = codexMode && (watchMode || (!onceMode && stdoutTty));
+  if (watchMode && onceMode) {
+    process.stderr.write("FATAL: --watch cannot be combined with --once\n");
+    return 2;
+  }
+  if (!codexMode && (onceMode || (intervalText !== undefined && !watchMode))) {
+    process.stderr.write(
+      "FATAL: --once requires --codex; --interval requires --watch or --codex\n",
+    );
+    return 2;
+  }
+  if (
+    intervalText !== undefined &&
+    (!Number.isFinite(intervalSeconds) ||
+      intervalSeconds < 1 ||
+      intervalSeconds > 3600)
+  ) {
+    process.stderr.write(
+      "FATAL: --interval must be a finite number from 1 to 3600 seconds\n",
+    );
+    return 2;
+  }
+  if (watchMode && !stdoutTty) {
+    process.stderr.write("FATAL: --watch requires a TTY on stdout\n");
+    return 2;
+  }
+  if (intervalText !== undefined && !liveMode && !watchMode) {
+    process.stderr.write("FATAL: --interval requires live mode\n");
+    return 2;
+  }
+  // --- entry: read stdin JSON, build the dataframe, render, write. Graceful: an invalid/missing
+  // JSON payload still renders line 1 (from $PWD, no dataframe needed) plus a hint. ---
+  // Runtime floor, checked before anything touches Temporal. Which bun runs this is NOT this
+  // repo's choice — Claude Code inherits the PATH of the directory it was launched from, and mise
+  // auto_install can re-create an old install there (see mise.toml / doctor's bun-floor). Without
+  // this line a sub-1.4 bun throws a ReferenceError and the bar goes silently blank; with it the
+  // bar names the cause.
+  if (typeof Temporal === "undefined") {
+    process.stdout.write(
+      `${ESC}[38;5;167mstatusline: bun ${Bun.version} has no Temporal (needs >= 1.4)${RST} ` +
+        `${DIM}— which bun: ${Bun.which("bun") ?? "?"} · mise run doctor${RST}`,
+    );
+    return 0;
+  }
+  if (!codexMode && watchMode) {
+    return runLive({
+      intervalSeconds,
+      frame: async () =>
+        renderDiscovered(args.flags.cwd ?? process.cwd(), args.flags.session),
+    });
+  }
+  let session: SessionStatus | undefined;
+  if (codexMode) {
+    const selected = await codexSessionFromFlags(args.flags);
+    if (selected.isErr()) {
+      process.stderr.write(`FATAL: ${selected.error.message}\n`);
+      return 2;
+    }
+    session = selected.value;
+  } else if (
+    args.flags.pid !== undefined ||
+    args.flags.cwd !== undefined ||
+    args.flags.thread !== undefined
+  ) {
+    process.stderr.write("FATAL: --pid, --cwd and --thread require --codex\n");
+    return 2;
+  }
+  if (!codexMode) {
+    const raw = await readInput();
+    if (args.flags.session !== undefined && raw === "")
+      return renderSelected(args.flags.session);
+    if (raw === "") {
+      const cwd = args.flags.cwd ?? process.cwd();
+      process.stdout.write(await renderDiscovered(cwd));
+      return 0;
+    }
+    // unknown -> ClaudeStatuslineInput at the trust boundary: parsed and normalized by its adapter.
+    const json = jsonText.safeParse(raw);
+    if (!json.success) {
+      process.stdout.write(
+        `${coloredHead(promptParts(process.env["PWD"] ?? ""))} ${DIM}v${version}${RST}\n`,
+      );
+      process.stdout.write(`${DIM}Model: ? | invalid statusline JSON${RST}`);
+      return 0;
+    }
+    const { ClaudeStatuslineInputSchema } =
+      await import("#src/adapters/claude-statusline.ts");
+    const payload = await ClaudeStatuslineInputSchema.safeParseAsync(json.data);
+    if (!payload.success) {
+      const issue = payload.error.issues[0];
+      const path = (issue?.path ?? []).map(String).join(".");
+      const where = path !== "" ? path : "(root)";
+      process.stdout.write(
+        `${coloredHead(promptParts(process.env["PWD"] ?? ""))} ${DIM}v${version}${RST}\n`,
+      );
+      process.stdout.write(
+        `${DIM}Model: ? | invalid statusline payload: ${where}: ${issue?.message ?? "?"}${RST}`,
+      );
+      return 0;
+    }
+    session = payload.data;
+    if (
+      args.flags.session !== undefined &&
+      args.flags.session !== "stdin" &&
+      session.sessionId !== args.flags.session
+    ) {
+      process.stderr.write(
+        `FATAL: stdin session does not match --session ${args.flags.session}\n`,
+      );
+      return 2;
+    }
+  }
+  const selectedSession = session;
+  if (liveMode) {
+    let firstFrame = true;
+    let pinnedSession = selectedSession;
+    return runLive({
+      intervalSeconds,
+      frame: async (): Promise<LiveFrame> => {
+        resetRenderBudget();
+        let current: SessionStatus | undefined;
+        if (firstFrame) {
+          current = pinnedSession;
+        } else if (pinnedSession === undefined) {
+          const reselected = await codexSessionFromFlags(args.flags);
+          if (reselected.isErr()) {
+            process.stderr.write(`FATAL: ${reselected.error.message}\n`);
+            return 2;
+          }
+          current = reselected.value;
+        } else {
+          const pinnedId = pinnedSession.sessionId;
+          if (pinnedId === undefined || pinnedId === "") {
+            process.stderr.write(
+              "FATAL: live Codex status requires a session with a stable session ID\n",
+            );
+            return 2;
+          }
+          const { readCodexPinnedSessionStatus } =
+            await import("#src/adapters/codex-rollout.ts");
+          current = await readCodexPinnedSessionStatus(pinnedId);
+        }
+        firstFrame = false;
+        if (current === undefined)
+          return `${DIM}Codex: no interactive session for ${args.flags.cwd ?? process.env["PWD"] ?? process.cwd()}${RST}`;
+        if (current.sessionId === undefined || current.sessionId === "") {
           process.stderr.write(
             "FATAL: live Codex status requires a session with a stable session ID\n",
           );
           return 2;
         }
-        const { readCodexPinnedSessionStatus } =
-          await import("#src/adapters/codex-rollout.ts");
-        current = await readCodexPinnedSessionStatus(pinnedId);
-      }
-      firstFrame = false;
-      if (current === undefined)
-        return `${DIM}Codex: no interactive session for ${args.flags.cwd ?? process.env["PWD"] ?? process.cwd()}${RST}`;
-      if (current.sessionId === undefined || current.sessionId === "") {
-        process.stderr.write(
-          "FATAL: live Codex status requires a session with a stable session ID\n",
-        );
-        return 2;
-      }
-      pinnedSession ??= current;
-      await writeStatuslineFleetSession(current, "codex");
-      const frame = await buildDataframe(current, { codex: true });
-      return render(frame, { codex: true, layout: "block" });
-    },
-  });
-  process.exit(code);
-} else {
+        pinnedSession ??= current;
+        await writeStatuslineFleetSession(current, "codex");
+        const frame = await buildDataframe(current, { codex: true });
+        return render(frame, { codex: true, layout: "block" });
+      },
+    });
+  }
   const current = session ?? {};
   const df = await buildDataframe(current, { codex: codexMode });
   if (!codexMode && session !== undefined)
@@ -555,4 +571,8 @@ if (liveMode) {
   process.stdout.write(
     `${render(df, { codex: codexMode, layout: "block" })}${codexMode && onceMode ? "\n" : ""}`,
   );
+  return 0;
 }
+
+// A closed live view, and a field that lost its time limit, leave their lookups running.
+await leave(await main());

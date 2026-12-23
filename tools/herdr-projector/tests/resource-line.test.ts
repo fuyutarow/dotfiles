@@ -43,8 +43,8 @@ test("P1: cpu boundary table — exactly one of idle / lo / mid / hi is reported
     const cleared = args.flatMap((arg, i) =>
       args[i - 1] === "--clear-token" ? [arg] : [],
     );
-    expect(reported).toEqual([token]);
-    expect(new Set(cleared)).toEqual(
+    expect(reported).toStrictEqual([token]);
+    expect(new Set(cleared)).toStrictEqual(
       new Set(CPU_NAMES.filter((name) => name !== token)),
     );
     expect(cleared).toHaveLength(3);
@@ -65,11 +65,11 @@ test("a pane moving idle -> lo -> idle never leaves a stale cpu token", () => {
     }
     return [...state.keys()];
   };
-  expect(apply(3)).toEqual(["cpu_idle"]);
-  expect(apply(45)).toEqual(["cpu_lo"]);
-  expect(apply(3)).toEqual(["cpu_idle"]);
-  expect(apply(95)).toEqual(["cpu_hi"]);
-  expect(apply(0)).toEqual(["cpu_idle"]);
+  expect(apply(3)).toStrictEqual(["cpu_idle"]);
+  expect(apply(45)).toStrictEqual(["cpu_lo"]);
+  expect(apply(3)).toStrictEqual(["cpu_idle"]);
+  expect(apply(95)).toStrictEqual(["cpu_hi"]);
+  expect(apply(0)).toStrictEqual(["cpu_idle"]);
 });
 
 test("the cpu report never exceeds herdr's metadata token limit", () => {
@@ -95,10 +95,13 @@ test("cpu is its own token chosen by the idle band and the shared usage level; r
     [90, "cpu_hi"],
   ] as const) {
     const tokens = resourceTokens(3, cpu, 8.5 * GiB, undefined, 2, 80);
-    expect(tokens.cpu).toEqual({ token, text: `cpu ${cpu}%` });
+    expect(tokens.cpu).toStrictEqual({ token, text: `cpu ${cpu}%` });
     expect(tokens.ram).toBe("ram 8.5G");
-    expect(tokens.workers).toEqual({ token: "workers_on", text: "3 wkr" });
-    expect(tokens.shells).toEqual({ token: "shells_on", text: "2 sh" });
+    expect(tokens.workers).toStrictEqual({
+      token: "workers_on",
+      text: "3 wkr",
+    });
+    expect(tokens.shells).toStrictEqual({ token: "shells_on", text: "2 sh" });
     expect(ramAndCounts(tokens)).toBe("ram 8.5G · 3 wkr · 2 sh");
   }
 });
@@ -114,8 +117,8 @@ test("P1: the five (wkr, sh) cases report separate tokens with no bar, cyan only
   for (const [wkr, sh, wText, wToken, sText, sToken] of cases) {
     const t = resourceTokens(wkr, 1, 0.3 * GiB, undefined, sh, 80);
     expect(t.ram).toBe("ram 0.3G");
-    expect(t.workers).toEqual({ token: wToken, text: wText });
-    expect(t.shells).toEqual({ token: sToken, text: sText });
+    expect(t.workers).toStrictEqual({ token: wToken, text: wText });
+    expect(t.shells).toStrictEqual({ token: sToken, text: sText });
     expect(row3VisibleText(t)).toBe(`cpu 1% · ram 0.3G · ${wText} · ${sText}`);
     // Exactly one token of each pair is reported, the other cleared.
     const args = resourceTokenArgs(t);
@@ -132,7 +135,7 @@ test("P1: the five (wkr, sh) cases report separate tokens with no bar, cyan only
 
 test("the ram, workers and shells tokens and their clears are reported as plain text", () => {
   const t = resourceTokens(3, 41, 8.5 * GiB, undefined, 0, 80);
-  expect(resourceTokenArgs(t)).toEqual([
+  expect(resourceTokenArgs(t)).toStrictEqual([
     "--clear-token",
     "cpu_idle",
     "--token",
@@ -155,7 +158,7 @@ test("the ram, workers and shells tokens and their clears are reported as plain 
   // A part dropped for width is cleared, not left reporting an old value.
   expect(
     resourceTokenArgs(resourceTokens(3, 41, 8.5 * GiB, undefined, 0, 20)),
-  ).toEqual([
+  ).toStrictEqual([
     "--clear-token",
     "cpu_idle",
     "--token",
@@ -192,14 +195,14 @@ test("exactly one cpu token is reported, the other three cleared, all plain text
     expect(reported).toHaveLength(1);
     expect(cleared).toHaveLength(3);
     expect(reported[0]).toMatch(/^cpu_(idle|lo|mid|hi)=cpu \d+%$/u);
-    expect(new Set([...cleared, reported[0]?.split("=")[0]])).toEqual(
+    expect(new Set([...cleared, reported[0]?.split("=")[0]])).toStrictEqual(
       new Set(CPU_NAMES),
     );
     expect(args.some((arg) => /\p{Cc}/u.test(arg))).toBe(false);
   }
   expect(
     cpuTokenArgs(resourceTokens(3, 99, undefined, undefined, 2).cpu),
-  ).toEqual([
+  ).toStrictEqual([
     "--clear-token",
     "cpu_idle",
     "--clear-token",
@@ -219,7 +222,7 @@ test("unknown cpu reports no cpu token and keeps 'cpu ?' first in the ram token"
     undefined,
     undefined,
   );
-  expect(unknown).toEqual({
+  expect(unknown).toStrictEqual({
     ram: "cpu ?",
     workers: { token: "workers_off", text: "? wkr" },
     shells: { token: "shells_off", text: "? sh" },
@@ -229,7 +232,7 @@ test("unknown cpu reports no cpu token and keeps 'cpu ?' first in the ram token"
     cpuTokenArgs(
       resourceTokens(undefined, undefined, undefined, undefined, undefined).cpu,
     ),
-  ).toEqual([
+  ).toStrictEqual([
     "--clear-token",
     "cpu_idle",
     "--clear-token",
@@ -336,15 +339,17 @@ test("drop order across the split tokens at every width: vram, then sh, then wkr
   let previous = 0;
   for (let width = 0; width <= 80; width++) {
     const t = resourceTokens(3, 41, 8.5 * GiB, 12 * GiB, 2, width);
-    if (t.shells !== undefined) expect(t.workers).toBeDefined();
-    if (t.workers !== undefined) expect(t.ram).toBeDefined();
+    expect(t.shells === undefined || t.workers !== undefined).toBe(true);
+    expect(t.workers === undefined || t.ram !== undefined).toBe(true);
     const kept = [t.cpu, t.ram, t.workers, t.shells].filter(
       (token) => token !== undefined,
     ).length;
     // More width never keeps fewer tokens, and vram only appears once every count is kept.
     expect(kept).toBeGreaterThanOrEqual(previous);
     previous = kept;
-    if (t.ram?.includes("vram") === true) expect(t.shells).toBeDefined();
+    expect(t.ram?.includes("vram") !== true || t.shells !== undefined).toBe(
+      true,
+    );
   }
 });
 

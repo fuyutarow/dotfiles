@@ -54,7 +54,7 @@ test("the sampler atomically snapshots rates while the rate renderer only format
     await Bun.file(subscriptionUsagePath()).text(),
   );
   expect(snapshot.success).toBe(true);
-  expect(snapshot.data).toEqual({
+  expect(snapshot.data).toStrictEqual({
     version: 1,
     routes: {
       claude: {
@@ -83,7 +83,10 @@ test("the sampler atomically snapshots rates while the rate renderer only format
   });
   expect(
     readdirSync(join(home, ".cache", "claude", "statusline")).toSorted(),
-  ).toEqual(["subscription-usage.json", "subscription-usage.json.lock.flock"]);
+  ).toStrictEqual([
+    "subscription-usage.json",
+    "subscription-usage.json.lock.flock",
+  ]);
   expect(subscriptionUsagePath({ HOME: home })).toContain(
     "subscription-usage.json",
   );
@@ -135,7 +138,7 @@ test("Claude stdin publishes independently present windows for the shared reader
     SubscriptionUsageSnapshotSchema,
     await Bun.file(path).text(),
   );
-  expect(second.routes.claude["5h"]).toEqual(first.routes.claude["5h"]);
+  expect(second.routes.claude["5h"]).toStrictEqual(first.routes.claude["5h"]);
   expect(second.routes.claude["7d"]).toMatchObject({
     used_percent: 54,
     resets_at: 1794319200,

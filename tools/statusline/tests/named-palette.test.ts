@@ -78,7 +78,7 @@ test("the full rendered status paints only named xterm-256 colors", async () => 
       param !== "1" &&
       !/^38;5;(?:[0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])$/u.test(param),
   );
-  expect(forbidden).toEqual([]);
+  expect(forbidden).toStrictEqual([]);
 
   const table = readFileSync(ANSI_SOURCE, "utf8");
   const indexes = new Set(
@@ -87,5 +87,5 @@ test("the full rendered status paints only named xterm-256 colors", async () => 
   const unlisted = [...indexes].filter(
     (n) => !new RegExp(`^//\\s+${n}\\s`, "mu").test(table),
   );
-  expect(unlisted).toEqual([]);
+  expect(unlisted).toStrictEqual([]);
 });

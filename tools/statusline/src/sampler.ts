@@ -439,10 +439,10 @@ if (import.meta.main) {
   });
   if (args._.length > 0) {
     process.stderr.write("FATAL: statusline-sampler accepts no arguments\n");
-    process.exit(2);
-  }
-  await sample().catch((error: unknown) => {
-    process.stderr.write(`FATAL: ${String(error)}\n`);
     process.exitCode = 2;
-  });
+  } else
+    await sample().catch((error: unknown) => {
+      process.stderr.write(`FATAL: ${String(error)}\n`);
+      process.exitCode = 2;
+    });
 }

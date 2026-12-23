@@ -1,7 +1,23 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, open, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+// Fails the test by name; a call, so the expectation is not written inside a branch.
+const failTest = (why: string): never => expect.unreachable(why);
+// A value a test requires: its absence fails the test with this message.
+const present = <T>(value: T | undefined, why: string): T =>
+  value ?? failTest(why);
+
+const makeAgents = () => [
+  {
+    agent: "codex",
+    pane_id: "pane",
+    tab_id: "tab",
+    cwd: "/workspace/project",
+    agent_session: { value: "stale" },
+  },
+];
 import {
   FleetSessionSchema,
   parseFleetSession,
@@ -97,7 +113,7 @@ test("never renames tabs of non-vendor agents", async () => {
   );
   expect(
     calls.filter((args) => args[0] === "tab" && args[1] === "rename"),
-  ).toEqual([["tab", "rename", "t3", "codex · n/a(no session id)"]]);
+  ).toStrictEqual([["tab", "rename", "t3", "codex · n/a(no session id)"]]);
 });
 
 test("u26 foreground PIDs attribute unresolved Codex and mismatched Claude sessions", async () => {
@@ -178,7 +194,7 @@ test("foreground Claude ancestor wins over nested and other-pane Claude rows", a
     { XDG_STATE_HOME: root },
     Temporal.Instant.from(ambiguousPaneWitness.snapshot.at).epochMilliseconds,
   );
-  if (snapshot === undefined) expect.unreachable("invalid resource fixture");
+  expect(snapshot).toBeDefined();
   const calls: string[][] = [];
   await projectAgents(
     agents,
@@ -241,18 +257,20 @@ test("shared fleet session atomically writes and reads schema 1", async () => {
   if (!valid.success) return;
   expect(
     await writeFleetSession(valid.data, { XDG_RUNTIME_DIR: root }),
-  ).toEqual({
+  ).toStrictEqual({
     ok: true,
     value: undefined,
   });
-  expect(await readFleetSession("sid-1", { XDG_RUNTIME_DIR: root })).toEqual(
-    valid.data,
-  );
+  expect(
+    await readFleetSession("sid-1", { XDG_RUNTIME_DIR: root }),
+  ).toStrictEqual(valid.data);
   const disk = await readFile(
     join(root, "fleet", "sessions", "sid-1.json"),
     "utf8",
   );
-  expect(jsonOf(FleetSessionSchema).safeParse(disk).data).toEqual(valid.data);
+  expect(jsonOf(FleetSessionSchema).safeParse(disk).data).toStrictEqual(
+    valid.data,
+  );
 });
 
 test("projects known identity metadata and labels unknown agents without model", async () => {
@@ -287,7 +305,7 @@ test("projects known identity metadata and labels unknown agents without model",
     ]),
     (args) => Promise.resolve(calls.push(args)).then(() => true),
   );
-  expect(mergeReports(calls)[0]).toEqual([
+  expect(mergeReports(calls)[0]).toStrictEqual([
     "tab",
     "rename",
     "tab-1",
@@ -298,7 +316,7 @@ test("projects known identity metadata and labels unknown agents without model",
   expect(mergeReports(calls)[1]).toContain("effort=high");
   expect(mergeReports(calls)[1]).toContain("--clear-token");
   expect(mergeReports(calls)[1]).not.toContain("rc=rc?");
-  expect(mergeReports(calls)[2]).toEqual([
+  expect(mergeReports(calls)[2]).toStrictEqual([
     "tab",
     "rename",
     "tab-2",
@@ -324,7 +342,7 @@ test("rejects a Claude session for a Codex pane and clears its identity", async 
     new Map([["sid-1", parsedClaude.data]]),
     (args) => Promise.resolve(calls.push(args)).then(() => true),
   );
-  expect(mergeReports(calls)[0]).toEqual([
+  expect(mergeReports(calls)[0]).toStrictEqual([
     "tab",
     "rename",
     "tab-2",
@@ -365,7 +383,7 @@ test("matches the Codex rollout only by Herdr's exact session id", async () => {
     (args) => Promise.resolve(calls.push(args)).then(() => true),
   );
   expect(mergeReports(calls)[1]).toContain("model=gpt-6.1-sol");
-  expect(mergeReports(calls)[2]).toEqual([
+  expect(mergeReports(calls)[2]).toStrictEqual([
     "tab",
     "rename",
     "tab-3",
@@ -428,7 +446,7 @@ test("missing session clears stale identity tokens and explains the missing file
     ]),
     (args) => Promise.resolve(calls.push(args)).then(() => true),
   );
-  expect(mergeReports(calls)[0]).toEqual([
+  expect(mergeReports(calls)[0]).toStrictEqual([
     "tab",
     "rename",
     "tab-2",
@@ -600,8 +618,11 @@ test("resource fixtures preserve CPU and project memory sums or clear absent tok
   const path = join(root, "dotfiles", "agent-cpu.json");
   const now = Temporal.Instant.from(resourceV1.at).epochMilliseconds;
   const parsedIdentity = FleetSessionSchema.safeParse(session());
-  if (!parsedIdentity.success) expect.unreachable("invalid fixture identity");
-  const identity = parsedIdentity.data;
+  expect(parsedIdentity.success).toBe(true);
+  const identity = present(
+    parsedIdentity.success ? parsedIdentity.data : undefined,
+    "fixture identity did not parse",
+  );
   const agent = {
     agent: "claude",
     pane_id: "pane",
@@ -645,8 +666,7 @@ test("resource fixtures preserve CPU and project memory sums or clear absent tok
   expect(agentCpuCacheInput(v2.snapshot)).not.toBe(
     agentCpuCacheInput(v1.snapshot),
   );
-  const row = resourceV2.sessions[0];
-  if (row === undefined) expect.unreachable("missing fixture session");
+  const row = present(resourceV2.sessions[0], "missing fixture session");
   for (const [vram, workers] of [
     [null, null],
     [0, { ...row.workers, vram_bytes: 0 }],
@@ -686,7 +706,6 @@ import {
   nativeFooterId,
   nativeFooterObservation,
 } from "#src/herdr-projector.ts";
-import { mkdir } from "node:fs/promises";
 import { readCodexNativeSession } from "@dotfiles/shared/src/fleet-session.ts";
 
 type NativeTitleBindings = NonNullable<
@@ -806,7 +825,7 @@ test("bound native title is the Codex projected label; fleet name stays the iden
     title: { kind: "known", displayTitle: "レビュー 🧭" },
   });
   await projectAgents(agents, sessions, apply, titles);
-  expect(mergeReports(calls)[1]).toEqual([
+  expect(mergeReports(calls)[1]).toStrictEqual([
     "tab",
     "rename",
     "tab",
@@ -966,7 +985,7 @@ test("native title is the Codex projection fallback when fleet name is unavailab
     title: { kind: "known", displayTitle: "レビュー 🧭" },
   });
   await projectAgents(agents, sessions, apply, titles);
-  expect(mergeReports(calls)[1]).toEqual([
+  expect(mergeReports(calls)[1]).toStrictEqual([
     "tab",
     "rename",
     "tab",
@@ -1071,7 +1090,7 @@ test("unavailable native title keeps the fleet name in projection", async () => 
     knownTitles,
   );
   await projectAgents(agents, known, apply, knownTitles);
-  expect(mergeReports(calls).at(-2)).toEqual([
+  expect(mergeReports(calls).at(-2)).toStrictEqual([
     "tab",
     "rename",
     "tab",
@@ -1104,7 +1123,7 @@ test("unavailable native title keeps the fleet name in projection", async () => 
   });
   await projectAgents(agents, unavailable, apply, unavailableTitles);
   const afterUnavailable = mergeReports(calls.slice(beforeUnavailable));
-  expect(afterUnavailable.at(-2)).toEqual([
+  expect(afterUnavailable.at(-2)).toStrictEqual([
     "tab",
     "rename",
     "tab",
@@ -1174,7 +1193,7 @@ test("native footer validates exact rollout then reports identity and normal fle
     apply,
     fixture.env,
   );
-  expect(calls).toEqual([
+  expect(calls).toStrictEqual([
     [
       "pane",
       "report-agent-session",
@@ -1205,7 +1224,7 @@ test("native footer validates exact rollout then reports identity and normal fle
     fixture.env,
   );
   await projectAgents(agents, next, apply);
-  expect(agents[0]?.agent_session?.value).toBe(nextThread);
+  expect(agents[0]?.agent_session.value).toBe(nextThread);
   expect(mergeReports(calls).at(-1)).toContain(
     `fleet_session_id=${nextThread}`,
   );
@@ -1219,16 +1238,6 @@ test("native footer validates exact rollout then reports identity and normal fle
   expect(agents[0]?.agent_session).toBeUndefined();
   expect(mergeReports(calls).at(-1)).toContain("fleet_session_id=");
 });
-
-const makeAgents = () => [
-  {
-    agent: "codex",
-    pane_id: "pane",
-    tab_id: "tab",
-    cwd: "/workspace/project",
-    agent_session: { value: "stale" },
-  },
-];
 
 test("footer mismatch, ambiguity, and read-time session switch cannot report a native identity", async () => {
   await using fixture = await nativeFixture();
@@ -1310,8 +1319,8 @@ test("Claude identity is excluded from footer reads and native reports", async (
     },
   );
   expect(reads).toBe(0);
-  expect(calls).toEqual([]);
-  expect(agents[0]?.agent_session?.value).toBe("claude-id");
+  expect(calls).toStrictEqual([]);
+  expect(agents[0]?.agent_session.value).toBe("claude-id");
 });
 
 test("bounded exact rollout reads do not inherit stale fleet model when tail has no settings", async () => {
@@ -1384,7 +1393,7 @@ test("native context uses the latest complete token count of the exact rollout",
 });
 
 test("native footer retains model and effort only from the same complete observation", () => {
-  expect(nativeFooterObservation(footer())).toEqual({
+  expect(nativeFooterObservation(footer())).toStrictEqual({
     id: footerThread,
     model: "GPT-6.1-Sol",
     effort: "medium",
@@ -1436,7 +1445,7 @@ test("identical footer projections preserve fleet file inode, content, timestamp
   expect(after.ino).toBe(before.ino);
   expect(after.mtimeNs).toBe(before.mtimeNs);
   expect(await readFile(path, "utf8")).toBe(content);
-  expect(second.get(footerThread)).toEqual(first.get(footerThread));
+  expect(second.get(footerThread)).toStrictEqual(first.get(footerThread));
   const changed = footer().replace("GPT-6.1-Sol medium", "GPT-6-Astra high");
   const third = await bindNativeCodexFooters(
     agents,
@@ -1545,7 +1554,7 @@ test("footer switch while native report is pending cannot persist stale fleet ob
   );
   expect(result.size).toBe(0);
   expect(agents[0]?.agent_session).toBeUndefined();
-  expect(mergeReports(calls).at(-1)).toEqual([
+  expect(mergeReports(calls).at(-1)).toStrictEqual([
     "pane",
     "report-agent-session",
     "pane",
@@ -1674,7 +1683,7 @@ test("seven native witnesses bind Ready, warning and selection variants and repe
     const before = await original.stat({ bigint: true });
     const content = await readFile(path, "utf8");
     const second = await bindNativeCodexFooters(agents, read, apply, env);
-    expect(second.get(witness.id)).toEqual(first.get(witness.id));
+    expect(second.get(witness.id)).toStrictEqual(first.get(witness.id));
     const after = await stat(path, { bigint: true });
     expect(after.ino).toBe(before.ino);
     expect(after.mtimeNs).toBe(before.mtimeNs);
@@ -1786,10 +1795,12 @@ test("native source authority binds selected agent_session and clears that same 
       if (flag < 0) selected.delete(args[2] ?? "");
       else selected.set(args[2] ?? "", args[flag + 1] ?? "");
     }
+    expect(
+      args[1] === "report-metadata"
+        ? args[args.indexOf("--source") + 1]
+        : "dotfiles:herdr-projector",
+    ).toBe("dotfiles:herdr-projector");
     if (args[1] === "report-metadata") {
-      expect(args[args.indexOf("--source") + 1]).toBe(
-        "dotfiles:herdr-projector",
-      );
       // Only the chunk that carries fleet_session_id speaks for it; later chunks leave it alone.
       const token = args.find((value) => value.startsWith("fleet_session_id="));
       if (token !== undefined)
@@ -1968,13 +1979,13 @@ test("registered exact rollout supplies display metadata without refreshing flee
     session_id: footerThread,
   });
   expect(agents[0]?.agent_session?.value).toBe(footerThread);
-  expect(calls).toEqual([]);
+  expect(calls).toStrictEqual([]);
   await projectAgents(agents, sessions, apply);
   const after = await stat(path, { bigint: true });
   expect(after.ino).toBe(before.ino);
   expect(after.mtimeNs).toBe(before.mtimeNs);
   expect(await readFile(path, "utf8")).toBe(content);
-  expect(mergeReports(calls)[0]).toEqual([
+  expect(mergeReports(calls)[0]).toStrictEqual([
     "tab",
     "rename",
     "same-cwd-tab",
@@ -2139,7 +2150,7 @@ test("widest agent pane splits its metadata into reports of at most 16 tokens", 
     expect(tokenNamesOf(report).length).toBeLessThanOrEqual(16);
   }
   const names = reports.flatMap((report) => tokenNamesOf(report));
-  expect(names.toSorted()).toEqual(expectedNames.toSorted());
+  expect(names.toSorted()).toStrictEqual(expectedNames.toSorted());
   expect(updated).toBe(1);
 
   // The pane counts as updated only when every call succeeded: a failing later call means 0.

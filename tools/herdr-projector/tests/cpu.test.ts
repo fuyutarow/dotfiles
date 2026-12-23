@@ -5,6 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeFleetSession } from "@dotfiles/shared/src/fleet-session.ts";
 
+// Fails the test by name; a call, so the expectation is not written inside a branch.
+const failTest = (why: string): never => expect.unreachable(why);
+// A value a test requires: its absence fails the test with this message.
+const present = <T>(value: T | undefined, why: string): T =>
+  value ?? failTest(why);
+
 test("CLI caches unchanged cycles, invalidates inputs, and retries failed writes", async () => {
   const root = await mkdtemp(join(tmpdir(), "projector-cycle-"));
   await using _cleanup = {
@@ -116,8 +122,7 @@ if (process.argv[2] === "agent") {
     ),
   ).toMatchObject({ ok: true });
   expect((await cycle()).stdout).toContain("unchanged");
-  const agent = agents[0];
-  if (agent === undefined) expect.unreachable("missing agent fixture");
+  const agent = present(agents[0], "missing agent fixture");
   agent.agent_session = { value: "sid-1" };
   await writeAgents();
   // An untrusted non-UUID registration is erased before fingerprinting.

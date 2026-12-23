@@ -115,16 +115,20 @@ test("owner retains usable rows with their age and expires them after ten minute
       },
     };
     const result = await ownerSources(Promise.resolve(snapshot)).liveAgxJobs();
-    if (age < 600_000) {
-      expect(result?.unwrapOr([])).toEqual(rows);
-      expect(
-        render({
-          ...base,
-          liveAgxJobs: result,
-          ownerAges: { liveAgxJobs: age },
-        }),
-      ).toContain(age === 1_000 ? "0m43s" : "1m24s");
-    } else expect(result?.isErr()).toBe(true);
+    const fresh = age < 600_000;
+    const expectedAge = age === 1_000 ? "0m43s" : "1m24s";
+    expect(fresh ? result?.unwrapOr([]) : result?.isErr()).toStrictEqual(
+      fresh ? rows : true,
+    );
+    expect(
+      fresh
+        ? render({
+            ...base,
+            liveAgxJobs: result,
+            ownerAges: { liveAgxJobs: age },
+          })
+        : "",
+    ).toContain(fresh ? expectedAge : "");
   }
   expect(
     (await ownerSources(Promise.resolve(undefined)).liveAgxJobs())?.isErr(),
@@ -274,7 +278,7 @@ test("the agx 11.6.0 status envelope keeps its rows and session counts", () => {
   if (!parsed.success) return;
   const snapshot = adaptAgxStatus(parsed.data);
   expect(snapshot.rows).toHaveLength(2);
-  expect(snapshot.summary?.sessions[AGX_11_6_0_SESSION]).toEqual({
+  expect(snapshot.summary?.sessions[AGX_11_6_0_SESSION]).toStrictEqual({
     here: 2,
     other: 0,
   });

@@ -44,7 +44,7 @@ test("config/herdr/config.toml greys ctx below the red level and colors only ctx
     const row2 = layout[1]?.flatMap((entry) =>
       typeof entry === "string" ? [] : [entry],
     );
-    expect(row2?.map((entry) => [entry.token, entry.fg])).toEqual([
+    expect(row2?.map((entry) => [entry.token, entry.fg])).toStrictEqual([
       ...EXPECTED,
     ]);
     // cpu on row 3: idle (below 10%) is Grey30 (quiet), lo is DarkSeaGreen4 (71), mid / hi are
@@ -56,7 +56,7 @@ test("config/herdr/config.toml greys ctx below the red level and colors only ctx
       row3
         ?.filter((entry) => entry.token.startsWith("$cpu_"))
         .map((entry) => [entry.token, entry.fg]),
-    ).toEqual([
+    ).toStrictEqual([
       ["$cpu_idle", "#4e4e4e"],
       ["$cpu_lo", "#5faf5f"],
       ["$cpu_mid", "#d7af00"],
@@ -70,7 +70,7 @@ test("config/herdr/config.toml greys ctx below the red level and colors only ctx
     ).toBe(true);
   }
   // Every token the projector can report has a style.
-  expect(CTX_TOKENS.map((name) => `$${name}`)).toEqual(
+  expect(CTX_TOKENS.map((name) => `$${name}`)).toStrictEqual(
     [...EXPECTED.keys()].slice(1),
   );
 });

@@ -75,9 +75,6 @@ export function hasBareUnavailable(value: string): boolean {
   const plain = value.replaceAll(new RegExp(`${ESC}\\[[0-9;]*m`, "gu"), "");
   return /\bn\/a\b(?! \([^()\r\n])/u.test(plain);
 }
-export function naSegment(label: string, why: string): string {
-  return roles.unavailable(label, unavailable(why));
-}
 // Usage-percent -> rounded int + threshold color (green <70 / yellow <90 / red >=90).
 // The thresholds live in tools/shared (also read by the herdr projector's cpu token).
 export function pctColor(
@@ -131,6 +128,9 @@ export const roles = {
     return `${roles.label(label)} ${roles.value(text.slice(0, space), pctColor(70))} ${roles.secondary(text.slice(space + 1))}`;
   },
 };
+export function naSegment(label: string, why: string): string {
+  return roles.unavailable(label, unavailable(why));
+}
 // `text` is the percentage right-aligned to three columns ("  9", " 42", "100"): a value crossing
 // 10 or 100 must not shift every segment after it — the row flickered as CPU went 12% -> 9%
 // (owner 2026-10-06: 「一桁になると表示が縮む。チカチカする。等幅にしてほしい」).

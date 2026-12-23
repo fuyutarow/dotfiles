@@ -156,7 +156,7 @@ test("collector invokes the dotfiles mise pin without agx on PATH and adapts all
   expect(await readFile(env.AGX_CALLS, "utf8")).toBe(
     JSON.stringify(["status", "--json", "--cwd", cwd]) + "\n",
   );
-  expect(adaptAgxStatus(wire)).toEqual({
+  expect(adaptAgxStatus(wire)).toStrictEqual({
     rows: status.runs.rows,
     summary: status.runs.summary,
     late: 4,
@@ -185,8 +185,10 @@ test("collector invokes the dotfiles mise pin without agx on PATH and adapts all
     judgeWhy: undefined,
   });
   await cache(env, cwd, wire);
-  expect((await readAgxSnapshotAsync(env, cwd)).rows).toEqual(status.runs.rows);
-  expect((await readAgxSnapshotAsync(env, cwd)).summary).toEqual(
+  expect((await readAgxSnapshotAsync(env, cwd)).rows).toStrictEqual(
+    status.runs.rows,
+  );
+  expect((await readAgxSnapshotAsync(env, cwd)).summary).toStrictEqual(
     status.runs.summary,
   );
   expect((await readAgxSnapshotAsync(env, cwd)).late).toBe(4);
@@ -264,23 +266,23 @@ test("cache replacement, scoped counts, and failed collection retain the owner's
   const outside = await readAgxSnapshotAsync(env, join(root, "other"));
   expect(outside.workspaces?.here).toBeUndefined();
   expect(outside.repositoryJudgments).toBeUndefined();
-  expect(outside.judgments).toEqual({ session: 4 });
+  expect(outside.judgments).toStrictEqual({ session: 4 });
   expect(outside.land).toBeUndefined();
   await cache(env, cwd, wire, "agx status exit 7");
   const stale = await readAgxSnapshotAsync(env, cwd);
-  expect(stale.rows).toEqual(status.runs.rows);
+  expect(stale.rows).toStrictEqual(status.runs.rows);
   expect(stale.runSource.kind).toBe("stale");
   expect(stale.ageSeconds).toBeGreaterThanOrEqual(75);
   expect(stale.findings?.stale).toBe(true);
   expect(stale.workspaces?.stale).toBe(true);
   await cache(env, cwd, { ...wire, runs: { ...wire.runs, rows: [] } });
-  expect((await readAgxSnapshotAsync(env, cwd)).rows).toEqual([]);
+  expect((await readAgxSnapshotAsync(env, cwd)).rows).toStrictEqual([]);
   await writeFile(
     ownerStatePath(env) + ".last-good",
     await readFile(ownerStatePath(env)),
   );
   await writeFile(ownerStatePath(env), "partial");
-  expect((await readAgxSnapshotAsync(env, cwd)).rows).toEqual([]);
+  expect((await readAgxSnapshotAsync(env, cwd)).rows).toStrictEqual([]);
   expect((await readAgxSnapshotAsync(env, cwd)).runSource.kind).toBe("stale");
 });
 
@@ -323,7 +325,7 @@ test("sampler publishes CLI state once per directory and retains failed collecti
   );
   await sample({ AGX_STATUS_EXIT: "7" });
   const retained = await readAgxSnapshotAsync(env, env.HOME);
-  expect(retained.rows).toEqual(status.runs.rows);
+  expect(retained.rows).toStrictEqual(status.runs.rows);
   expect(retained.runSource.kind).toBe("stale");
   expect(retained.reason).toContain("exit 7");
 }, 30_000);
@@ -361,8 +363,8 @@ process.stdout.write(JSON.stringify(await readCoreRuns(process.env, "session", p
     }),
     out,
   );
-  expect(scan.actions).toEqual({ judge: 4, land: 2 });
-  expect(scan.fleet).toEqual({ here: 1, other: 2 });
+  expect(scan.actions).toStrictEqual({ judge: 4, land: 2 });
+  expect(scan.fleet).toStrictEqual({ here: 1, other: 2 });
   expect(await Bun.file(env.AGX_CALLS).exists()).toBe(false);
 });
 
@@ -399,7 +401,7 @@ test("C1 additive findings and incomplete observations retain owner facts", asyn
     "invalid schema-1 JSON",
   );
   await cache(env, env.HOME, { ...wire, schema: 2 });
-  expect((await readAgxSnapshotAsync(env, env.HOME)).runSource).toEqual({
+  expect((await readAgxSnapshotAsync(env, env.HOME)).runSource).toStrictEqual({
     kind: "unknown",
     why: "invalid schema-1 agx status",
   });
@@ -414,7 +416,7 @@ test("C5 collector uses the pinned routing command and rejects unavailable obser
       ok: (value) => value.jev,
       err: () => null,
     }),
-  ).toEqual({
+  ).toStrictEqual({
     denominator: routing.jev.denominator,
     codex_pick_count: routing.jev.codex_pick_count,
     codex_share: routing.jev.codex_share,

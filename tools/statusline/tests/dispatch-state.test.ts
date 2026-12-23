@@ -28,7 +28,7 @@ test("unattributed rows stay dim even with an absent or empty payload session", 
         lost: 0,
         unattributed: 2,
       }),
-    ).toEqual([]);
+    ).toStrictEqual([]);
   }
   expect(
     routeLines([], "owner", 0, {
@@ -38,7 +38,7 @@ test("unattributed rows stay dim even with an absent or empty payload session", 
       lost: 0,
       unattributed: 0,
     }),
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 
 const rowOf = (over: Record<string, unknown>) => ({
@@ -100,6 +100,6 @@ test("listingProgress carries agx's recorded usage and keeps cost null absent", 
       output_tokens: 648,
     },
   });
-  expect(d?.usage).toEqual({ input: 88, cached: 5007579, output: 648 });
+  expect(d?.usage).toStrictEqual({ input: 88, cached: 5007579, output: 648 });
   expect(d?.costUsd).toBeUndefined();
 });

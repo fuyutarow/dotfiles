@@ -72,7 +72,7 @@ test("sampler uses GPU PID plus daemon indexing, caches probes and resets idle",
   const first = await sampleCccIndexing(options);
   expect(first.since).toBe(now);
   now += 30_000;
-  expect(await sampleCccIndexing(options)).toEqual(first);
+  expect(await sampleCccIndexing(options)).toStrictEqual(first);
   expect((await readFile(calls, "utf8")).trim().split("\n")).toHaveLength(1);
   now += 31_000;
   expect((await sampleCccIndexing(options)).since).toBe(first.since);

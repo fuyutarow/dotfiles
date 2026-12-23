@@ -74,7 +74,7 @@ test("hidden footer: session context forms the second line", async () => {
     expect(calls[1]).toContain("ctx_lo=ctx 29%/700k");
     expect(calls[1]?.join(" ")).not.toContain("\u30FB");
   }
-  expect(agentSecondRow("opus-medium", "29% (203k/700k)")).toEqual({
+  expect(agentSecondRow("opus-medium", "29% (203k/700k)")).toStrictEqual({
     detail: "opus-medium",
     ctx: { token: "ctx_lo", text: "ctx 29%/700k" },
   });
@@ -90,7 +90,7 @@ test("ctx level: 0, 69, 70, 89, 90 and unknown choose exactly one token, the res
     [100, "ctx_hi"],
   ] as const) {
     const second = agentSecondRow("opus-medium", `${pct}% (1k/600k)`);
-    expect(second.ctx).toEqual({ token, text: `ctx ${pct}%/600k` });
+    expect(second.ctx).toStrictEqual({ token, text: `ctx ${pct}%/600k` });
     const args = agentSecondRowArgs(second);
     expect(args).toContain("--token");
     expect(args).toContain("agent_detail=opus-medium");
@@ -107,7 +107,7 @@ test("ctx level: 0, 69, 70, 89, 90 and unknown choose exactly one token, the res
   // Unknown goes to the neutral token.
   for (const context of [undefined, "", "203k 29%"]) {
     const second = agentSecondRow("opus-medium", context);
-    expect(second.ctx).toEqual({ token: "ctx_off", text: "ctx ?/?" });
+    expect(second.ctx).toStrictEqual({ token: "ctx_off", text: "ctx ?/?" });
     expect(agentSecondRowArgs(second).join(" ")).toContain("ctx_off=ctx ?/?");
     for (const other of ["ctx_lo", "ctx_mid", "ctx_hi"])
       expect(agentSecondRowArgs(second).join(" ")).toContain(
@@ -118,7 +118,7 @@ test("ctx level: 0, 69, 70, 89, 90 and unknown choose exactly one token, the res
 
 test("codex row: unknown model and context read '? · ctx ?/?' with ctx_off", () => {
   const second = agentSecondRow(undefined, undefined);
-  expect(second).toEqual({
+  expect(second).toStrictEqual({
     detail: "?",
     ctx: { token: "ctx_off", text: "ctx ?/?" },
   });
@@ -132,7 +132,7 @@ test("row 2 fit: an over-wide row drops the detail whole, never cuts a token", (
   expect(agentSecondRow(detail, "38% (1k/600k)", drawn).detail).toBe(detail);
   const narrow = agentSecondRow(detail, "38% (1k/600k)", drawn - 1);
   expect(narrow.detail).toBeUndefined();
-  expect(narrow.ctx).toEqual({ token: "ctx_lo", text: ctx });
+  expect(narrow.ctx).toStrictEqual({ token: "ctx_lo", text: ctx });
   const args = agentSecondRowArgs(narrow);
   expect(args.join(" ")).toContain("--clear-token agent_detail");
   expect(args.some((arg) => arg.startsWith("agent_detail="))).toBe(false);

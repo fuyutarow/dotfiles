@@ -8,8 +8,8 @@ test("async socket helpers agree with synchronous counterparts", async () => {
   const dir = await mkdtemp(join(tmpdir(), "sockets-async-"));
   const file = join(dir, "smart-open-user--host.sock");
   await writeFile(file, "not a socket");
-  expect(await fileKeyAsync(file)).toEqual(fileKey(file));
-  expect(await fileKeyAsync(join(dir, "missing"))).toEqual(
+  expect(await fileKeyAsync(file)).toStrictEqual(fileKey(file));
+  expect(await fileKeyAsync(join(dir, "missing"))).toStrictEqual(
     fileKey(join(dir, "missing")),
   );
 });

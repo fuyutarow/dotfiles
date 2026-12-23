@@ -18,12 +18,12 @@ refusal are bounded observability/safety behaviors, not root-cause repairs.
 
 ## Four incident windows
 
-| Window | Frozen observation | What it establishes | Boundary |
-| --- | --- | --- | --- |
-| 1, about 09:20–09:26 JST | Owner supplied `nvidia-smi`, Julia, and driver-inspection tasks in `D` at `dxgvmb_send_sync_msg`; a Julia child was `Z`. It later self-cleared and the job completed. | A dxg-completion blockage occurred and later became absent without a reported intervention. | The 09:20 process observation and job receipt were not independently retained; self-clear is an endpoint, not a repair or a cause. |
-| 2, about 10:06–10:12 JST | After a SAT score, a checkpoint said post-score teardown stalled. The snapshot contains leader `Zl` plus sibling TID `Dl` at `dxgvmb_send_sync_msg`, plus independent D/dxg callers. | A second dxg blockage is temporally correlated with reported teardown. | PPID and a shared wait channel are not a causal wait graph; no exit transition, parent wait result, request ID, or continuous D duration exists. |
-| 3, 04:45–04:52Z | A recorded refusal had `leader_state=Z`, `task_state=D`, and dxg wait after two observations. The owner/peer reported finished small-GPU rows unable to exit; later readback saw other Julia and `btm` D/dxg tasks. | A third recurrence was sufficient for refusal at 04:45Z; this is a reported temporal teardown association, not causation. | Later absence is not recovery, duration, holder attribution, or driver diagnosis. |
-| 4, about 05:40–05:50Z | The saved KTM-REGISTRY checkpoint says its first launch and five check-only probes found persistent dxg stall with two observations at least 3000 ms apart; its CPU import block was CUDA initializer blocking. | Another retained recurrence and repeated guard detections. | CPU initializer blocking is not automatically teardown-causal; no paired host request/completion, executing-driver identity, or fix receipt exists. |
+| Window                   | Frozen observation                                                                                                                                                                                                  | What it establishes                                                                                                       | Boundary                                                                                                                                            |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1, about 09:20–09:26 JST | Owner supplied `nvidia-smi`, Julia, and driver-inspection tasks in `D` at `dxgvmb_send_sync_msg`; a Julia child was `Z`. It later self-cleared and the job completed.                                               | A dxg-completion blockage occurred and later became absent without a reported intervention.                               | The 09:20 process observation and job receipt were not independently retained; self-clear is an endpoint, not a repair or a cause.                  |
+| 2, about 10:06–10:12 JST | After a SAT score, a checkpoint said post-score teardown stalled. The snapshot contains leader `Zl` plus sibling TID `Dl` at `dxgvmb_send_sync_msg`, plus independent D/dxg callers.                                | A second dxg blockage is temporally correlated with reported teardown.                                                    | PPID and a shared wait channel are not a causal wait graph; no exit transition, parent wait result, request ID, or continuous D duration exists.    |
+| 3, 04:45–04:52Z          | A recorded refusal had `leader_state=Z`, `task_state=D`, and dxg wait after two observations. The owner/peer reported finished small-GPU rows unable to exit; later readback saw other Julia and `btm` D/dxg tasks. | A third recurrence was sufficient for refusal at 04:45Z; this is a reported temporal teardown association, not causation. | Later absence is not recovery, duration, holder attribution, or driver diagnosis.                                                                   |
+| 4, about 05:40–05:50Z    | The saved KTM-REGISTRY checkpoint says its first launch and five check-only probes found persistent dxg stall with two observations at least 3000 ms apart; its CPU import block was CUDA initializer blocking.     | Another retained recurrence and repeated guard detections.                                                                | CPU initializer blocking is not automatically teardown-causal; no paired host request/completion, executing-driver identity, or fix receipt exists. |
 
 Receipts: incident 1 is supplied evidence, including self-clear in
 [GPU-STALL-20261021.md](../GPU-STALL-20261021.md). Incident 2's teardown
@@ -63,13 +63,13 @@ Incident 4 is the saved checkpoint at
 
 ## Owner-fix disposition
 
-| Candidate | Disposition | Evidence boundary |
-| --- | --- | --- |
-| Windows driver change | **Not validated** | No driver-change experiment or executing-binary lineage; version metadata alone is insufficient. |
-| WSL/driver reset or reboot | **Not validated** | It may restore availability operationally, but need for reset is not established, none was executed, and no causal repair receipt exists. |
-| CUDA context keepalive/lifetime guard | **Not validated** | No implementation or controlled comparison exists; teardown itself is not proven causal. |
-| Sampler repair / admission guard | **Not root-cause validated** | The sampler repair preserves evidence; the guard can refuse observed D/dxg at admission, but neither repairs an active wait nor proves prevention. |
-| Restore one-job policy | **Rejected as an inference** | Published policy permits six; historical effective policy is unknown, and no evidence warrants reverting concurrency to one. |
+| Candidate                             | Disposition                  | Evidence boundary                                                                                                                                  |
+| ------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows driver change                 | **Not validated**            | No driver-change experiment or executing-binary lineage; version metadata alone is insufficient.                                                   |
+| WSL/driver reset or reboot            | **Not validated**            | It may restore availability operationally, but need for reset is not established, none was executed, and no causal repair receipt exists.          |
+| CUDA context keepalive/lifetime guard | **Not validated**            | No implementation or controlled comparison exists; teardown itself is not proven causal.                                                           |
+| Sampler repair / admission guard      | **Not root-cause validated** | The sampler repair preserves evidence; the guard can refuse observed D/dxg at admission, but neither repairs an active wait nor proves prevention. |
+| Restore one-job policy                | **Rejected as an inference** | Published policy permits six; historical effective policy is unknown, and no evidence warrants reverting concurrency to one.                       |
 
 The later commandless `ADMIT` was one 411 ms check-only success at 04:52:53Z;
 it did not start a workload, acquire a slot, or promise future availability.

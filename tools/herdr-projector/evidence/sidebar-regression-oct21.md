@@ -102,12 +102,12 @@ This report changes no runtime behavior and requires no release changeset.
   distinguish these failure stages retrospectively.
 - Four sampled Codex fleet records exist, with explicitly unavailable names:
 
-  | session_id | recorded pane | updated_at (UTC) | model / effort |
-  | --- | --- | --- | --- |
-  | 01a15424-5f6d-7ce0-9244-eb632a37f579 | wK:pY | 2026-10-21T01:28:13.854574461Z | GPT-6.1-Sol / high |
-  | 01a15c21-4663-7d72-ade8-d32de082ac17 | wW:p6 | 2026-10-21T01:44:31.078867521Z | GPT-6.1-Sol / high |
-  | 01a15754-405f-7222-9cb9-a4689bfda188 | wS:pB | 2026-10-20T04:18:49.661821348Z | GPT-6.1-Sol / high |
-  | 01a15756-fa1f-7da2-96c7-a02502d5a3d1 | wW:p4 | 2026-10-20T03:32:43.364152684Z | GPT-6.1-Sol / medium |
+  | session_id                           | recorded pane | updated_at (UTC)               | model / effort       |
+  | ------------------------------------ | ------------- | ------------------------------ | -------------------- |
+  | 01a15424-5f6d-7ce0-9244-eb632a37f579 | wK:pY         | 2026-10-21T01:28:13.854574461Z | GPT-6.1-Sol / high   |
+  | 01a15c21-4663-7d72-ade8-d32de082ac17 | wW:p6         | 2026-10-21T01:44:31.078867521Z | GPT-6.1-Sol / high   |
+  | 01a15754-405f-7222-9cb9-a4689bfda188 | wS:pB         | 2026-10-20T04:18:49.661821348Z | GPT-6.1-Sol / high   |
+  | 01a15756-fa1f-7da2-96c7-a02502d5a3d1 | wW:p4         | 2026-10-20T03:32:43.364152684Z | GPT-6.1-Sol / medium |
 
   These files do not establish current pane occupants, current native registration,
   or correspondence with the image. Old records must not become fallback bindings.

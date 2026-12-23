@@ -209,7 +209,7 @@ test("standalone and Claude stdin render owner files without any subprocess, net
   const noRepo = await invoke(outside, "");
   expect(noRepo).not.toContain("here");
   expect(noRepo).not.toContain("ws:");
-  expect((await readdir(home, { recursive: true })).toSorted()).toEqual(
+  expect((await readdir(home, { recursive: true })).toSorted()).toStrictEqual(
     before.toSorted(),
   );
 });
@@ -241,13 +241,13 @@ test("cache freshness follows CLI state and sampler failures rather than status-
     await readFile(path, "utf8"),
   );
   const field = owner.fields[agxStatusKey(process.cwd())];
-  if (field === undefined) expect.unreachable("missing fixture field");
-  field.error = "agx status unavailable";
+  expect(field).toBeDefined();
+  if (field !== undefined) field.error = "agx status unavailable";
   await writeFile(path, JSON.stringify(owner));
   const stale = await readAgxSnapshotAsync(env);
   expect(stale.ageSeconds).toBeGreaterThanOrEqual(3600);
   expect(stale.findings?.stale).toBe(true);
-  expect(stale.rows).toEqual([]);
+  expect(stale.rows).toStrictEqual([]);
 });
 
 test("failed atomic writes leave no temp files; retired presentation caches are removed by their owner", async () => {
@@ -256,9 +256,9 @@ test("failed atomic writes leave no temp files; retired presentation caches are 
   const target = join(root, "target");
   await mkdir(target);
   await writeCacheAsync(target, { value: 1 }); // rename over a directory must fail.
-  expect((await readdir(root)).filter((name) => name.endsWith(".tmp"))).toEqual(
-    [],
-  );
+  expect(
+    (await readdir(root)).filter((name) => name.endsWith(".tmp")),
+  ).toStrictEqual([]);
   await Promise.all(
     ["fields", "renders", "sources"].map((name) => mkdir(join(root, name))),
   );
@@ -266,5 +266,5 @@ test("failed atomic writes leave no temp files; retired presentation caches are 
   await writeFile(old, "old");
   await utimes(old, 1, 1);
   await cleanRetiredCaches(root);
-  expect(await readdir(root)).toEqual(["target"]);
+  expect(await readdir(root)).toStrictEqual(["target"]);
 });

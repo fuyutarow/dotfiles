@@ -117,8 +117,10 @@ export async function readCoreRuns(
         dispatcherSession === undefined
           ? (snapshot.repositoryJudgments ?? 0)
           : (snapshot.judgments?.[dispatcherSession] ?? 0),
-      judgeWhy: dispatcherSession === undefined ? snapshot.judgeWhy : undefined,
       land: snapshot.land ?? 0,
+      ...(dispatcherSession === undefined && snapshot.judgeWhy !== undefined
+        ? { judgeWhy: snapshot.judgeWhy }
+        : {}),
     },
     workspaces: snapshot.workspaces,
     findings: snapshot.findings,

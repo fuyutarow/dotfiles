@@ -51,10 +51,10 @@ test("projects recorded C6 estimated spend without repricing or using known subt
   const env = await fakeCli(output({ ...recorded, estimated_cost_usd: 1.05 }));
   const usage = await readJevUsage(now, env);
   expect(usage.isOk()).toBe(true);
-  if (usage.isOk()) {
-    expect(usage.value?.costUsd).toBe(1.05);
-    expect(plain(jevUsageSegment(usage.value))).toBe("Jev 7d spend $1.05");
-  }
+  expect(usage.isOk() ? usage.value?.costUsd : undefined).toBe(1.05);
+  expect(plain(jevUsageSegment(usage.isOk() ? usage.value : undefined))).toBe(
+    "Jev 7d spend $1.05",
+  );
 });
 
 test.each([
@@ -65,10 +65,8 @@ test.each([
   const at = Temporal.Instant.from(fixture.captured_at).epochMilliseconds;
   const usage = await readJevUsage(at, env);
   expect(usage.isOk()).toBe(true);
-  if (usage.isOk()) {
-    expect(usage.value?.costUsd).toBe(costUsd);
-    expect(usage.value?.partial).toBe(false);
-  }
+  expect(usage.isOk() ? usage.value?.costUsd : undefined).toBe(costUsd);
+  expect(usage.isOk() ? usage.value?.partial : undefined).toBe(false);
 });
 
 test("empty evidence has no priced usage and says so instead of a generic n/a", async () => {
@@ -76,11 +74,13 @@ test("empty evidence has no priced usage and says so instead of a generic n/a", 
   const at = Temporal.Instant.from(empty.captured_at).epochMilliseconds;
   const usage = await readJevUsage(at, env);
   expect(usage.isErr()).toBe(true);
-  if (usage.isErr()) {
-    expect(usage.error.message).toContain("no priced usage");
-    const text = plain(jevUsageSegment(undefined, usage.error.message));
-    expect(text).toContain("Jev n/a (Jev usage has no priced usage");
-  }
+  expect(usage.isErr() ? usage.error.message : undefined).toContain(
+    "no priced usage",
+  );
+  const text = plain(
+    jevUsageSegment(undefined, usage.isErr() ? usage.error.message : ""),
+  );
+  expect(text).toContain("Jev n/a (Jev usage has no priced usage");
 });
 
 test("real agx 10.4.2 output (estimate null, known subtotal, partial) renders a partial spend", async () => {
@@ -91,7 +91,7 @@ test("real agx 10.4.2 output (estimate null, known subtotal, partial) renders a 
   if (!usage.isOk()) return;
   expect(real.estimated_cost_usd).toBeNull();
   expect(real.completeness).toBe("partial");
-  expect(usage.value).toEqual({
+  expect(usage.value).toStrictEqual({
     costUsd: real.known_tokens_at_effective_price_usd,
     partial: true,
     capturedMs: at,
@@ -134,7 +134,9 @@ test("a read slower than its budget reports a timeout naming Jev usage", async (
     300,
   );
   expect(usage.isErr()).toBe(true);
-  if (usage.isErr()) expect(usage.error.message).toContain("Jev usage");
+  expect(usage.isErr() ? usage.error.message : undefined).toContain(
+    "Jev usage",
+  );
 });
 
 test.each([
@@ -152,10 +154,11 @@ test.each([
   async (_name, source) => {
     const usage = await readJevUsage(now, await fakeCli(source));
     expect(usage.isErr()).toBe(true);
-    if (usage.isErr())
-      expect(plain(jevUsageSegment(undefined, usage.error.message))).toContain(
-        "Jev n/a",
-      );
+    expect(
+      plain(
+        jevUsageSegment(undefined, usage.isErr() ? usage.error.message : ""),
+      ),
+    ).toContain("Jev n/a");
   },
   7000,
 );

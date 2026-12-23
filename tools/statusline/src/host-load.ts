@@ -331,7 +331,4 @@ async function main(): Promise<void> {
 // CPU/RAM readers and storage.ts's tmpfs statfs reading without a second measurement path.
 if (process.env["STATUSLINE_HOST_METRICS"] === "1") {
   process.stdout.write(`${JSON.stringify(await readHostMetrics())}\n`);
-  process.exit(0);
-}
-
-if (import.meta.main) await main();
+} else if (import.meta.main) await main();

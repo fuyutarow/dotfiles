@@ -22,8 +22,8 @@ export async function readJsonAsync<S extends z.ZodType>(
   schema: S,
   resolveCache = true,
 ): Promise<z.output<S> | undefined> {
-  if (resolveCache) path = cachePath(path);
-  const text = await Bun.file(path)
+  const file = resolveCache ? cachePath(path) : path;
+  const text = await Bun.file(file)
     .text()
     .catch(() => null);
   if (text === null) return undefined;
@@ -212,11 +212,11 @@ export async function writeCacheAsync(
   value: unknown,
   resolveCache = true,
 ): Promise<void> {
-  if (resolveCache) path = cachePath(path);
-  const tmp = `${path}.${process.pid}.${crypto.randomUUID()}.tmp`;
-  await mkdir(dirname(path), { recursive: true })
+  const target = resolveCache ? cachePath(path) : path;
+  const tmp = `${target}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  await mkdir(dirname(target), { recursive: true })
     .then(() => Bun.write(tmp, JSON.stringify(value)))
-    .then(() => rename(tmp, path))
+    .then(() => rename(tmp, target))
     .catch(async () => {
       await unlink(tmp).catch(() => null);
     });

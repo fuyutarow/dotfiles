@@ -1,5 +1,11 @@
 import { readCodexUsage } from "#tests/support/codex-rate.ts";
 import { afterEach, expect, test } from "bun:test";
+
+// Fails the test by name; a call, so the expectation is not written inside a branch.
+const failTest = (why: string): never => expect.unreachable(why);
+// A value a test requires: its absence fails the test with this message.
+const present = <T>(value: T | undefined, why: string): T =>
+  value ?? failTest(why);
 import { mkdtemp, mkdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -77,16 +83,16 @@ test("renders a 7d only window and integer credits", async () => {
   await setMtime(file, NOW);
   const parsed = await readCodexRate(root, undefined, NOW * 1000);
   expect(parsed.isOk()).toBe(true);
-  if (parsed.isOk()) {
-    const text = codexRateSegment(
-      parsed.value,
-      undefined,
-      NOW,
-      "Asia/Tokyo",
-    ).replaceAll(new RegExp(`${ESC}\\[[0-9;]*m`, "gu"), "");
-    expect(text).toContain("codex 7d 11% ⟳10-14 12:28(5d5h 25%)");
-    expect(text).not.toContain("cr ");
-  }
+  const value = present(
+    parsed.isOk() ? parsed.value : undefined,
+    "readCodexRate returned an error",
+  );
+  const text = codexRateSegment(value, undefined, NOW, "Asia/Tokyo").replaceAll(
+    new RegExp(`${ESC}\\[[0-9;]*m`, "gu"),
+    "",
+  );
+  expect(text).toContain("codex 7d 11% ⟳10-14 12:28(5d5h 25%)");
+  expect(text).not.toContain("cr ");
 });
 
 test("renders both windows and hides unlimited or absent credits", async () => {
@@ -104,17 +110,17 @@ test("renders both windows and hides unlimited or absent credits", async () => {
   await setMtime(file, NOW);
   const parsed = await readCodexRate(root, undefined, NOW * 1000);
   expect(parsed.isOk()).toBe(true);
-  if (parsed.isOk()) {
-    const text = codexRateSegment(
-      parsed.value,
-      undefined,
-      NOW,
-      "Asia/Tokyo",
-    ).replaceAll(new RegExp(`${ESC}\\[[0-9;]*m`, "gu"), "");
-    expect(text).toContain("codex 5h  2%");
-    expect(text).toContain("codex 7d 44%");
-    expect(text).not.toContain("cr ");
-  }
+  const value = present(
+    parsed.isOk() ? parsed.value : undefined,
+    "readCodexRate returned an error",
+  );
+  const text = codexRateSegment(value, undefined, NOW, "Asia/Tokyo").replaceAll(
+    new RegExp(`${ESC}\\[[0-9;]*m`, "gu"),
+    "",
+  );
+  expect(text).toContain("codex 5h  2%");
+  expect(text).toContain("codex 7d 44%");
+  expect(text).not.toContain("cr ");
 });
 
 test("stale sessions retain values and missing sessions remain unknown", async () => {
@@ -124,16 +130,17 @@ test("stale sessions retain values and missing sessions remain unknown", async (
   await setMtime(file, staleEpoch);
   const parsed = await readCodexRate(root, undefined, NOW * 1000);
   expect(parsed.isOk()).toBe(true);
-  if (parsed.isOk() && parsed.value !== undefined)
-    expect(
-      codexRateSegment(parsed.value, undefined, NOW, "Asia/Tokyo").replaceAll(
-        new RegExp(`${ESC}\\[[0-9;]*m`, "gu"),
-        "",
-      ),
-    ).toContain("codex 7d 11%");
+  expect(
+    parsed.isOk() && parsed.value !== undefined
+      ? codexRateSegment(parsed.value, undefined, NOW, "Asia/Tokyo").replaceAll(
+          new RegExp(`${ESC}\\[[0-9;]*m`, "gu"),
+          "",
+        )
+      : "",
+  ).toContain("codex 7d 11%");
   const absent = await readCodexRate(join(root, "missing"));
   expect(absent.isOk()).toBe(true);
-  if (absent.isOk()) expect(absent.value).toBeUndefined();
+  expect(absent.isOk() ? absent.value : absent.error).toBeUndefined();
 });
 
 test("ignores corrupt and unrelated tail lines when no rate object exists", async () => {
@@ -141,7 +148,7 @@ test("ignores corrupt and unrelated tail lines when no rate object exists", asyn
   await writeFile(file, "{corrupt json line}\n");
   const parsed = await readCodexRate(root);
   expect(parsed.isOk()).toBe(true);
-  if (parsed.isOk()) expect(parsed.value).toBeUndefined();
+  expect(parsed.isOk() ? parsed.value : parsed.error).toBeUndefined();
   expect(
     codexRateSegment(undefined).replaceAll(
       new RegExp(`${ESC}\\[[0-9;]*m`, "gu"),
@@ -153,11 +160,16 @@ test("ignores corrupt and unrelated tail lines when no rate object exists", asyn
 test("drops the partial first line when the 256 KiB tail begins mid-line", async () => {
   const { root, file } = await fixture();
   const rateLine = event(sample(null, window(10080, 17, 1791948537)));
-  await writeFile(file, `${"x".repeat(256 * 1024 - 20)}${rateLine}\n`);
-  const parsed = await readCodexRate(root);
+  await writeFile(
+    file,
+    `${"x".repeat(Math.max(0, 256 * 1024 - 20))}\n${rateLine}\n`,
+  );
+  await setMtime(file, NOW);
+  const parsed = await readCodexRate(root, undefined, NOW * 1000);
   expect(parsed.isOk()).toBe(true);
-  if (parsed.isOk() && parsed.value !== undefined)
-    expect(parsed.value.windows[0]?.percent).toBe(17);
+  expect(parsed.isOk() ? parsed.value?.windows[0]?.percent : undefined).toBe(
+    17,
+  );
 });
 
 test("finds a rate event among large unrelated lines", async () => {
@@ -170,10 +182,12 @@ test("finds a rate event among large unrelated lines", async () => {
     file,
     `${unrelated}\n${event(sample(null, window(10080, 23, 1791948537)))}\n${unrelated}\n`,
   );
-  const parsed = await readCodexRate(root);
+  await setMtime(file, NOW);
+  const parsed = await readCodexRate(root, undefined, NOW * 1000);
   expect(parsed.isOk()).toBe(true);
-  if (parsed.isOk() && parsed.value !== undefined)
-    expect(parsed.value.windows[0]?.percent).toBe(23);
+  expect(parsed.isOk() ? parsed.value?.windows[0]?.percent : undefined).toBe(
+    23,
+  );
 });
 
 test("expands the tail when the only rate event is before 256 KiB", async () => {
@@ -187,10 +201,12 @@ test("expands the tail when the only rate event is before 256 KiB", async () => 
     file,
     `${rateLine}\n${unrelated}\n${unrelated}\n${unrelated}\n`,
   );
-  const parsed = await readCodexRate(root);
+  await setMtime(file, NOW);
+  const parsed = await readCodexRate(root, undefined, NOW * 1000);
   expect(parsed.isOk()).toBe(true);
-  if (parsed.isOk() && parsed.value !== undefined)
-    expect(parsed.value.windows[0]?.percent).toBe(31);
+  expect(parsed.isOk() ? parsed.value?.windows[0]?.percent : undefined).toBe(
+    31,
+  );
 });
 
 test("live usage tail skips a partial first line", async () => {
@@ -221,7 +237,7 @@ test("live usage tail skips a partial first line", async () => {
     },
   });
   await writeFile(file, `${"x".repeat(256 * 1024 + 10)}\n${usageEvent}\n`);
-  expect(await readCodexUsage(root, session)).toEqual({
+  expect(await readCodexUsage(root, session)).toStrictEqual({
     input_tokens: 88,
     cached_input_tokens: 12,
     output_tokens: 9,
@@ -320,8 +336,10 @@ test("a sampler run with a fresh snapshot memo never invokes the forward scan", 
     })
   ).unwrapOr(undefined);
   expect(scans).toBe(0);
-  expect(result?.creditChange).toEqual({ delta: -66, spanMs: 86400000 });
-  expect(result?.creditMemo).toEqual(codexCreditMemoFromSnapshot(previous));
+  expect(result?.creditChange).toStrictEqual({ delta: -66, spanMs: 86400000 });
+  expect(result?.creditMemo).toStrictEqual(
+    codexCreditMemoFromSnapshot(previous),
+  );
   const carried: OwnerState = {
     schema: 1,
     fields: { codexRate: { at: nowMs, value: { value: result } } },
@@ -330,11 +348,11 @@ test("a sampler run with a fresh snapshot memo never invokes the forward scan", 
     (await ownerSources(Promise.resolve(carried)).codexRate()).unwrapOr(
       undefined,
     )?.creditMemo,
-  ).toEqual(result?.creditMemo);
+  ).toStrictEqual(result?.creditMemo);
   expect(
     (await readCodexRate(root, undefined, nowMs)).unwrapOr(undefined)
       ?.creditChange,
-  ).toEqual({ delta: -16, spanMs: 59000 });
+  ).toStrictEqual({ delta: -16, spanMs: 59000 });
 });
 
 test("a stale sampler memo triggers exactly one bounded refresh beyond the tail", async () => {
@@ -375,7 +393,7 @@ test("a stale sampler memo triggers exactly one bounded refresh beyond the tail"
   ).unwrapOr(undefined);
   expect(scans).toBe(1);
   expect(rate?.creditMemo?.computedAt).toBe(nowMs);
-  expect(rate?.creditChange).toEqual({ delta: -166, spanMs: 86400000 });
+  expect(rate?.creditChange).toStrictEqual({ delta: -166, spanMs: 86400000 });
 });
 
 test("failed refresh keeps a covering memo; invalid snapshot memos are rejected", async () => {
@@ -389,7 +407,7 @@ test("failed refresh keeps a covering memo; invalid snapshot memos are rejected"
       readCodexCreditBaseline(root, nowMs, AbortSignal.abort()),
     )
   ).unwrapOr(undefined);
-  expect(rate?.creditMemo).toEqual(codexCreditMemoFromSnapshot(previous));
+  expect(rate?.creditMemo).toStrictEqual(codexCreditMemoFromSnapshot(previous));
   expect(rate?.creditChange?.spanMs).toBe(86400000);
   const invalid: OwnerState = {
     schema: 1,

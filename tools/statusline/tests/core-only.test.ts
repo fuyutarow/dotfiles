@@ -237,7 +237,10 @@ test("Codex watch scope keeps both dispatcher workers visible beside a Claude se
     codexSession,
     claudeSession,
   ]);
-  expect(inventory.inventorySessions).toEqual([codexSession, claudeSession]);
+  expect(inventory.inventorySessions).toStrictEqual([
+    codexSession,
+    claudeSession,
+  ]);
   expect(inventory.fleet).toMatchObject({ here: 2, other: 1, running: 3 });
   const inventoryRows = routeLines(inventory.runs, inventory.inventorySessions);
   expect(inventoryRows).toHaveLength(2);
@@ -302,7 +305,7 @@ test("Codex watch scope keeps both dispatcher workers visible beside a Claude se
   expect(explicit.sessionScope).toBe(claudeSession);
 
   const emptyInventory = await readCoreRuns(isolatedEnv, null, cwd, []);
-  expect(emptyInventory.inventorySessions).toEqual([]);
+  expect(emptyInventory.inventorySessions).toStrictEqual([]);
   const emptyShared = render(
     {
       cwd,

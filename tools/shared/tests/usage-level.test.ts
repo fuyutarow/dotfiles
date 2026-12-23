@@ -6,7 +6,7 @@ import {
 } from "#src/usage-level.ts";
 
 test("usage level boundaries: green <70, yellow 70-89, red >=90", () => {
-  expect([USAGE_YELLOW_PCT, USAGE_RED_PCT]).toEqual([70, 90]);
+  expect([USAGE_YELLOW_PCT, USAGE_RED_PCT]).toStrictEqual([70, 90]);
   for (const [pct, level] of [
     [0, "lo"],
     [1, "lo"],
@@ -27,5 +27,5 @@ test("explicit thresholds override the defaults", () => {
     usageLevel(0, 1, 5),
     usageLevel(1, 1, 5),
     usageLevel(5, 1, 5),
-  ]).toEqual(["lo", "mid", "hi"]);
+  ]).toStrictEqual(["lo", "mid", "hi"]);
 });

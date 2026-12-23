@@ -191,8 +191,7 @@ export async function readAgxSnapshotAsync(
         ),
       );
     }
-    snapshot.reason =
-      field.error === undefined ? undefined : decodeError(field.error).message;
+    snapshot.reason = decodeError(field.error).message;
     if (snapshot.workspaces !== undefined) snapshot.workspaces.stale = true;
     if (snapshot.findings !== undefined) snapshot.findings.stale = true;
   }

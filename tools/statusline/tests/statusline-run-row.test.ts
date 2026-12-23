@@ -1,4 +1,5 @@
 import { createConsola } from "consola";
+import { jsonOf, z } from "#src/zod.ts";
 
 import { agxJobRunsAsync } from "#tests/support/job-runs.ts";
 import { afterAll, describe, expect, test } from "bun:test";
@@ -30,7 +31,6 @@ import {
   isolatedStatuslineEnv,
   seedAgxSnapshot,
 } from "#tests/helpers.ts";
-import { jsonOf, z } from "#src/zod.ts";
 import { fleetLine } from "#src/fleet-line.ts";
 import {
   deadOwnMarker,
@@ -850,7 +850,7 @@ describe("legacy enriched Run row", () => {
         .split("\n")
         .map((line) => line.replace(ANSI, ""))
         .filter((line) => line.includes("outside session")),
-    ).toEqual([`+1 workers outside session ${SESSION}`]);
+    ).toStrictEqual([`+1 workers outside session ${SESSION}`]);
     expect(out).not.toContain("private worker");
     expect(out).not.toContain("luna-high");
   });
@@ -889,7 +889,7 @@ describe("legacy enriched Run row", () => {
         .split("\n")
         .map((line) => line.replace(ANSI, ""))
         .filter((line) => line.includes("outside session")),
-    ).toEqual([`+3 workers outside session ${SESSION}`]);
+    ).toStrictEqual([`+3 workers outside session ${SESSION}`]);
     expect(
       out
         .replaceAll(ANSI, "")
@@ -1530,8 +1530,8 @@ describe("legacy enriched Run row", () => {
     const started = performance.now();
     const second = await agxJobRunsAsync("dispatcher-short", env);
     const warmMs = performance.now() - started;
-    expect(first.map(({ ticket }) => ticket)).toEqual(["a"]);
-    expect(second).toEqual(first);
+    expect(first.map(({ ticket }) => ticket)).toStrictEqual(["a"]);
+    expect(second).toStrictEqual(first);
     expect(existsSync(log)).toBe(false);
     createConsola({ level: 4 }).info(
       `agx snapshot read warm cache: ${warmMs.toFixed(2)}ms`,

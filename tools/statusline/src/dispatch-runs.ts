@@ -1,8 +1,8 @@
 import { readCoreRuns } from "#src/core-runs.ts";
-import {
-  type RunSnapshotSource,
-  type WorkspaceCounts,
-  type FleetFindings,
+import type {
+  RunSnapshotSource,
+  WorkspaceCounts,
+  FleetFindings,
 } from "#src/agx-snapshot.ts";
 export interface RouteRun {
   coreState?: "running" | "ended";

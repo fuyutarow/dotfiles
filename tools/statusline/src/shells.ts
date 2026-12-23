@@ -434,8 +434,10 @@ export async function scanShells(
           .slice(offset, offset + 32)
           .map((pid) => scanProcess(pid, proc, uid, taskDir, found)),
       );
-      const failed = verdicts.find((verdict) => !verdict.ok);
-      if (failed !== undefined && !failed.ok) return unknown(failed.reason);
+      const failure = verdicts
+        .flatMap((verdict) => (verdict.ok ? [] : [verdict.reason]))
+        .at(0);
+      if (failure !== undefined) return unknown(failure);
     }
     const now = options.now ?? Temporal.Now.instant().epochMilliseconds;
     const rows: ShellRow[] = [];

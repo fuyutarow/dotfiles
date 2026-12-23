@@ -1,4 +1,10 @@
 import { afterAll, expect, test } from "bun:test";
+
+// The dim "│" a worker row also uses (DIM = Grey39, 241).
+const BAR = "\u001B[38;5;241m│\u001B[0m";
+// "working" (and "working ·" before a command) also takes the bar's dim grey, as on a worker row.
+const WORKING = `${BAR} \u001B[38;5;241mworking\u001B[0m`;
+const WORKING_DOT = `${BAR} \u001B[38;5;241mworking ·\u001B[0m`;
 import {
   chmodSync,
   existsSync,
@@ -55,7 +61,7 @@ const options = {
 
 test("one row per writing task, not per holder; finished tasks absent", async () => {
   const scan = await scanShells(cwd, sid, options);
-  expect(scan).toEqual({
+  expect(scan).toStrictEqual({
     kind: "known",
     rows: [{ id: "running", seconds: 90 }],
   });
@@ -80,12 +86,12 @@ test("cwd in a subdirectory finds the shells under the project_dir slug", async 
   const subCwd = "/project/sub/dir";
   // Under the cwd slug there is no task directory, which reads as no shells at all.
   const without = await scanShells(subCwd, sid, options);
-  expect(without).toEqual({ kind: "known", rows: [] });
+  expect(without).toStrictEqual({ kind: "known", rows: [] });
   const scan = await scanShells(subCwd, sid, {
     ...options,
     projectDir: "/project",
   });
-  expect(scan).toEqual({
+  expect(scan).toStrictEqual({
     kind: "known",
     rows: [{ id: "running", seconds: 90 }],
   });
@@ -97,13 +103,13 @@ test("absent or empty project_dir falls back to cwd; cwd equal to project_dir is
   };
   expect(
     await scanShells(cwd, sid, { ...options, projectDir: undefined }),
-  ).toEqual(expected);
-  expect(await scanShells(cwd, sid, { ...options, projectDir: "" })).toEqual(
-    expected,
-  );
-  expect(await scanShells(cwd, sid, { ...options, projectDir: cwd })).toEqual(
-    expected,
-  );
+  ).toStrictEqual(expected);
+  expect(
+    await scanShells(cwd, sid, { ...options, projectDir: "" }),
+  ).toStrictEqual(expected);
+  expect(
+    await scanShells(cwd, sid, { ...options, projectDir: cwd }),
+  ).toStrictEqual(expected);
 });
 const parse = (workspace: unknown) =>
   ClaudeStatuslineInputSchema.safeParseAsync({
@@ -127,7 +133,7 @@ test("read-only holders do not create running rows", async () => {
   writeFileSync(join(proc, "10", "fdinfo", "1"), "flags:\t0100000\n");
   writeFileSync(join(proc, "11", "fdinfo", "1"), "flags:\t0100000\n");
   const scan = await scanShells(cwd, sid, options);
-  expect(scan).toEqual({ kind: "known", rows: [] });
+  expect(scan).toStrictEqual({ kind: "known", rows: [] });
   expect(shellLines(scan)).toBe("");
 });
 test("unreadable source remains unknown", async () => {
@@ -138,11 +144,11 @@ test("unreadable source remains unknown", async () => {
   expect(shellLines(scan)).toBe("shells: unknown (/proc unreadable: ENOENT)");
 });
 test("every unknown names its cause", async () => {
-  expect(await scanShells(undefined, sid, options)).toEqual({
+  expect(await scanShells(undefined, sid, options)).toStrictEqual({
     kind: "unknown",
     reason: "session cwd unknown",
   });
-  expect(await scanShells(cwd, undefined, options)).toEqual({
+  expect(await scanShells(cwd, undefined, options)).toStrictEqual({
     kind: "unknown",
     reason: "session id unknown",
   });
@@ -195,7 +201,7 @@ test.skipIf(uid === 0)(
     mkdirSync(join(refusedProc, "21", "fd"), { recursive: true });
     chmodSync(join(refusedProc, "21", "fd"), 0o000);
     const scan = await scanShells(cwd, sid, { ...options, proc: refusedProc });
-    expect(scan).toEqual({
+    expect(scan).toStrictEqual({
       kind: "known",
       rows: [{ id: "running", seconds: 90 }],
     });
@@ -213,7 +219,7 @@ test("over-cap descriptor list is skipped, other holders still render", async ()
   symlinkSync(output, join(capProc, "31", "fd", "1"));
   writeFileSync(join(capProc, "31", "fdinfo", "1"), "flags:\t0100001\n");
   const scan = await scanShells(cwd, sid, { ...options, proc: capProc });
-  expect(scan).toEqual({
+  expect(scan).toStrictEqual({
     kind: "known",
     rows: [{ id: "running", seconds: 90 }],
   });
@@ -221,11 +227,6 @@ test("over-cap descriptor list is skipped, other holders still render", async ()
 
 const wrapperArgv = (command: string) =>
   `/usr/bin/zsh -c source /home/fuyu/.claude/shell-snapshots/snapshot-zsh-1-x.sh 2>/dev/null || true && setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL 2>/dev/null || true && eval '${command}' < /dev/null && pwd -P >| /tmp/claude-1000/-home-fuyu-dotfiles/cwd-1.txt`;
-// The dim "│" a worker row also uses (DIM = Grey39, 241).
-const BAR = "\u001B[38;5;241m│\u001B[0m";
-// "working" (and "working ·" before a command) also takes the bar's dim grey, as on a worker row.
-const WORKING = `${BAR} \u001B[38;5;241mworking\u001B[0m`;
-const WORKING_DOT = `${BAR} \u001B[38;5;241mworking ·\u001B[0m`;
 const dispatch =
   "bun /tmp/claude-1000/-home-fuyu-dotfiles/2c05f20d-6268-446b-96dd-bb19296924e5/scratchpad/dispatch-when-calm.ts /home/fuyu/dotfiles/.agents/tickets/mise-gc-task-dotfiles-1110.md";
 
@@ -282,7 +283,7 @@ test("a readable wrapper labels its row; a plain holder keeps the task id", asyn
   writeFileSync(join(cmdProc, "41", "fdinfo", "1"), "flags:\t0100001\n");
   writeFileSync(join(cmdProc, "41", "cmdline"), "sleep\u0000100\u0000");
   const scan = await scanShells(cwd, sid, { ...options, proc: cmdProc });
-  expect(scan).toEqual({
+  expect(scan).toStrictEqual({
     kind: "known",
     rows: [
       {
@@ -339,7 +340,7 @@ test("task prefixes distinguish identical commands and command budgets include t
   };
   const wide = shellLines(scan, 200).split("\n");
   // Same shape as a worker row: a dim "│", then "working · $ <command>".
-  expect(wide).toEqual([
+  expect(wide).toStrictEqual([
     `sh_aaa 2m00s ${WORKING_DOT} $ bun dispatch-when-calm.ts mise-gc-task-dotfiles-1110.md`,
     `sh_bbb 0m05s ${WORKING_DOT} $ bun dispatch-when-calm.ts mise-gc-task-dotfiles-1110.md`,
     `sh_ccc 0m09s ${WORKING_DOT} $ sleep 100`,
@@ -372,7 +373,7 @@ test("shell rows align as columns: ages right-aligned so every bar lines up", ()
   const lines = shellLines(scan, 200)
     .split("\n")
     .map((line) => Bun.stripANSI(line));
-  expect(lines).toEqual([
+  expect(lines).toStrictEqual([
     "sh_b9dkpyhnd 12m59s │ working · $ sleep 100",
     "sh_b24m8qj5g  2m15s │ working · $ sleep 100",
     "sh_short      1m00s │ working",
@@ -456,7 +457,7 @@ test("a running shell's description comes from the Bash call that started it", a
     ...descOptions,
     transcriptPath: transcript,
   });
-  expect(scan).toEqual({
+  expect(scan).toStrictEqual({
     kind: "known",
     rows: [
       { id: "described", seconds: 90, description: "Run the statusline tests" },
@@ -472,7 +473,7 @@ test("a running shell's description comes from the Bash call that started it", a
       descriptionCache: join(root, "desc-cache-b.json"),
       transcriptPath: join(root, "absent.jsonl"),
     }),
-  ).toEqual({ kind: "known", rows: [{ id: "described", seconds: 90 }] });
+  ).toStrictEqual({ kind: "known", rows: [{ id: "described", seconds: 90 }] });
   // A described shell is remembered: the next render labels it without the transcript, and the
   // cache keeps only running ids (the finished "Earlier unrelated job" was never stored).
   expect(
@@ -480,17 +481,17 @@ test("a running shell's description comes from the Bash call that started it", a
       ...descOptions,
       transcriptPath: join(root, "absent.jsonl"),
     }),
-  ).toEqual(scan);
+  ).toStrictEqual(scan);
   expect(
     jsonText.safeParse(readFileSync(join(root, "desc-cache-a.json"), "utf8"))
       .data,
-  ).toEqual({ described: "Run the statusline tests" });
+  ).toStrictEqual({ described: "Run the statusline tests" });
   // The absent-transcript scan searched a 90 s old shell and found nothing: remembered as "",
   // so it is not searched again; a shell younger than 30 s would have been left to search later.
   expect(
     jsonText.safeParse(readFileSync(join(root, "desc-cache-b.json"), "utf8"))
       .data,
-  ).toEqual({ described: "" });
+  ).toStrictEqual({ described: "" });
   expect(
     await scanShells(cwd, sid, {
       ...descOptions,
@@ -498,7 +499,7 @@ test("a running shell's description comes from the Bash call that started it", a
       now: statSync(described).birthtimeMs + 5_000,
       transcriptPath: join(root, "absent.jsonl"),
     }),
-  ).toEqual({ kind: "known", rows: [{ id: "described", seconds: 5 }] });
+  ).toStrictEqual({ kind: "known", rows: [{ id: "described", seconds: 5 }] });
   expect(existsSync(join(root, "desc-cache-c.json"))).toBe(false);
 });
 
@@ -542,7 +543,7 @@ test("descriptions pad to one column, cut with an ellipsis, and count wide chara
 // A new session has not started a background shell yet, so Claude Code has not created its task
 // directory: that is zero shells, never `shells: unknown`.
 test("a session with no task directory yet has no shells", async () => {
-  expect(await scanShells(cwd, "new-session", options)).toEqual({
+  expect(await scanShells(cwd, "new-session", options)).toStrictEqual({
     kind: "known",
     rows: [],
   });

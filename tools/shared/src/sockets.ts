@@ -6,7 +6,7 @@
 // user, %n = the host alias as typed on the client, %d = the local home); that is a different
 // language and cannot import this file, so the doctor compares what ssh RESOLVES it to against the
 // two path functions.
-import { lstatSync, readdirSync, unlinkSync } from "node:fs";
+import { lstatSync, readdirSync, unlinkSync, type Stats } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { Result } from "#src/result.ts";
@@ -89,8 +89,12 @@ export function fileKey(path: string): FileKey | undefined {
     : { dev: s.dev, ino: s.ino, socket: s.isSocket() };
 }
 
+// Typed as it behaves: a missing entry resolves to undefined under missingEntryOptions.
+const statIfPresent = (path: string): Promise<Stats | undefined> =>
+  lstat(path, missingEntryOptions);
+
 export async function fileKeyAsync(path: string): Promise<FileKey | undefined> {
-  const info = await lstat(path, missingEntryOptions);
+  const info = await statIfPresent(path);
   return info === undefined
     ? undefined
     : { dev: info.dev, ino: info.ino, socket: info.isSocket() };

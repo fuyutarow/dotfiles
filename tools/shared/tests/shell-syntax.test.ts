@@ -17,7 +17,7 @@ const e = (command: string): ReturnType<typeof effective> => {
 
 describe("parseShell", () => {
   test("splits at every command boundary", () => {
-    expect(names("a && b || c; d | e & f\ng")).toEqual([
+    expect(names("a && b || c; d | e & f\ng")).toStrictEqual([
       "a",
       "b",
       "c",
@@ -30,12 +30,12 @@ describe("parseShell", () => {
 
   test("resolves quotes and escapes into words", () => {
     const c = parseShell(`echo 'a b' "c \\"d\\"" e\\ f $'g'`)?.commands[0];
-    expect(c?.words).toEqual(["echo", "a b", 'c "d"', "e f", "g"]);
+    expect(c?.words).toStrictEqual(["echo", "a b", 'c "d"', "e f", "g"]);
     expect(c?.dynamic).toBe(false);
   });
 
   test("a quoted `at` is a word, not a command", () => {
-    expect(names(`echo "meet at noon" 'at now' | cat`)).toEqual([
+    expect(names(`echo "meet at noon" 'at now' | cat`)).toStrictEqual([
       "echo",
       "cat",
     ]);
@@ -46,22 +46,25 @@ describe("parseShell", () => {
       const parsed = parseShell(
         `cat <<${marker}\nat now\ntimeout 110 mise run x\nEOF\nls`,
       );
-      expect(parsed?.commands.map((c) => c.words[0])).toEqual(["cat", "ls"]);
-      expect(parsed?.commands[0]?.heredocs).toEqual([
+      expect(parsed?.commands.map((c) => c.words[0])).toStrictEqual([
+        "cat",
+        "ls",
+      ]);
+      expect(parsed?.commands[0]?.heredocs).toStrictEqual([
         "at now\ntimeout 110 mise run x",
       ]);
     }
     const dash = parseShell("cat <<-EOF\n\tat now\n\tEOF\n");
-    expect(dash?.commands[0]?.heredocs).toEqual(["at now"]);
+    expect(dash?.commands[0]?.heredocs).toStrictEqual(["at now"]);
   });
 
   test("an unquoted heredoc still RUNS its $(…) and backticks", () => {
-    expect(names("cat <<EOF\nx $(rm -rf y) `nohup z`\nEOF")).toEqual([
+    expect(names("cat <<EOF\nx $(rm -rf y) `nohup z`\nEOF")).toStrictEqual([
       "cat",
       "rm",
       "nohup",
     ]);
-    expect(names("cat <<'EOF'\n$(rm -rf y)\nEOF")).toEqual(["cat"]);
+    expect(names("cat <<'EOF'\n$(rm -rf y)\nEOF")).toStrictEqual(["cat"]);
   });
 
   test("a heredoc into a shell, sh -c and eval are scripts", () => {
@@ -72,7 +75,7 @@ describe("parseShell", () => {
   });
 
   test("substitutions and process substitutions are commands", () => {
-    expect(names("echo $(a; b) `c` <(d)").toSorted()).toEqual([
+    expect(names("echo $(a; b) `c` <(d)").toSorted()).toStrictEqual([
       "a",
       "b",
       "c",
@@ -107,7 +110,7 @@ describe("parseShell", () => {
           op: redirect.op,
         })),
       ),
-    ).toEqual([
+    ).toStrictEqual([
       { cwd: "/x", target: "rel.txt", op: ">" },
       { cwd: "/x", target: "1", op: "2>&" },
       { cwd: "/x", target: "/abs", op: ">>" },
@@ -115,11 +118,11 @@ describe("parseShell", () => {
   });
 
   test("effective strips wrappers and reduces the name to a basename", () => {
-    expect(e("sudo -u x /usr/bin/setsid --wait y")).toEqual({
+    expect(e("sudo -u x /usr/bin/setsid --wait y")).toStrictEqual({
       name: "setsid",
       args: ["--wait", "y"],
     });
-    expect(e("A=1 env B=2 timeout -k 5 110 mise run test")).toEqual({
+    expect(e("A=1 env B=2 timeout -k 5 110 mise run test")).toStrictEqual({
       name: "mise",
       args: ["run", "test"],
     });
@@ -128,7 +131,7 @@ describe("parseShell", () => {
 
   test("while/until are leading words; for headers are data", () => {
     const c = parseShell("while pgrep -f x; do sleep 1; done")?.commands;
-    expect(c?.[0]?.leading).toEqual(["while"]);
+    expect(c?.[0]?.leading).toStrictEqual(["while"]);
     expect(
       parseShell("for at in a b; do echo; done")?.commands[0]?.header,
     ).toBe(true);

@@ -33,7 +33,8 @@ export function shellFile(path: string, content = ""): boolean {
 
 export function physicalLines(content: string): number {
   if (content === "") return 0;
-  return content.split("\n").length - (content.endsWith("\n") ? 1 : 0);
+  const newlines = content.length - content.replaceAll("\n", "").length;
+  return newlines + 1 - (content.endsWith("\n") ? 1 : 0);
 }
 
 export function shellExempt(before: string | null, after = ""): boolean {

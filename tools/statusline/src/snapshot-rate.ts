@@ -61,7 +61,6 @@ function fleetClaudeRate(
 ): ClaudeRate | undefined {
   if (session === undefined || session.vendor !== "claude") return undefined;
   const rateSchema = FleetSessionSchema.shape.rate.options[0];
-  if (rateSchema === undefined) return undefined;
   const rate = rateSchema.safeParse(session.rate);
   if (!rate.success) return undefined;
   const resets = resetEpochs(rate.data.resets);
@@ -83,8 +82,8 @@ export function snapshotWithFleetFacts(
   if (session === undefined) return frame;
 
   const contextSchema = FleetSessionSchema.shape.ctx.options[0];
-  const context = contextSchema?.safeParse(session.ctx);
-  const fleetContext = context?.success
+  const context = contextSchema.safeParse(session.ctx);
+  const fleetContext = context.success
     ? {
         tokens: contextLabel(context.data.tokens),
         pct: context.data.pct,

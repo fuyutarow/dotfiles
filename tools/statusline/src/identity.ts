@@ -304,7 +304,6 @@ export async function agentNameAsync(
   const renamed =
     hit?.hint !== undefined && hint !== undefined && hit.hint !== hint;
   if (
-    hit !== null &&
     hit !== undefined &&
     !renamed &&
     Temporal.Now.instant().epochMilliseconds - hit.at < AGENT_NAME_TTL_MS
@@ -371,7 +370,7 @@ export async function reportToHerdr(
     ctx: fleetUnavailable("context unavailable to identity writer"),
     rate: fleetUnavailable("rate limits unavailable to identity writer"),
     cwd: vendor === "codex" ? (codexCwd ?? process.cwd()) : process.cwd(),
-    pane_id: paneId ?? null,
+    pane_id: paneId,
     updated_at: Temporal.Now.instant().toString(),
   });
 }

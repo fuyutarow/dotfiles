@@ -35,7 +35,7 @@ describe("desktopInterop", () => {
   test("a helper that prints a socket and exits 0 yields it", async () => {
     const dir = await scratch();
     const helper = await script(join(dir, "ok.sh"), `echo ${DESKTOP}`);
-    expect(await desktopInterop([helper])).toEqual({
+    expect(await desktopInterop([helper])).toStrictEqual({
       ok: true,
       socket: DESKTOP,
     });
@@ -47,7 +47,7 @@ describe("desktopInterop", () => {
       join(dir, "fail.sh"),
       "echo 'wsl-interop-session: no live socket' >&2; exit 1",
     );
-    expect(await desktopInterop([helper])).toEqual({
+    expect(await desktopInterop([helper])).toStrictEqual({
       ok: false,
       reason: "no live socket",
     });
@@ -73,13 +73,15 @@ describe("desktopInterop", () => {
   });
 
   test("helperCommand: the override wins, the default is the repo's scripts/wsl-interop-session.ts", () => {
-    expect(helperCommand({ SMART_OPEN_INTEROP_HELPER: "a b" })).toEqual([
+    expect(helperCommand({ SMART_OPEN_INTEROP_HELPER: "a b" })).toStrictEqual([
       "a",
       "b",
     ]);
     const dflt = helperCommand({});
     expect(dflt[1]?.endsWith("/scripts/wsl-interop-session.ts")).toBe(true);
-    expect(helperCommand({ SMART_OPEN_INTEROP_HELPER: "" })).toEqual(dflt);
+    expect(helperCommand({ SMART_OPEN_INTEROP_HELPER: "" })).toStrictEqual(
+      dflt,
+    );
   });
 });
 

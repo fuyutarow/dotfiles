@@ -88,7 +88,7 @@ function hasHolder(path: string, procRoot: string): boolean {
   const procResult = procHoldsPath(path, procRoot);
   if (procResult !== undefined) return procResult;
   const lsof = Bun.which("lsof");
-  if (lsof === null || lsof === undefined) return true;
+  if (lsof === null) return true;
   const result = Bun.spawnSync([lsof, "-t", "--", path], {
     stdout: "pipe",
     stderr: "pipe",

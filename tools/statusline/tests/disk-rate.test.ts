@@ -10,6 +10,9 @@ import { diskSegment } from "#src/storage-display.ts";
 import { DiskRateStateSchema, updateDiskRates } from "#src/disk-rate.ts";
 import { execAsyncWithin, readJsonAsync } from "#src/bounded.ts";
 import { ESC, RST } from "#src/ansi.ts";
+
+const plain = (text: string) =>
+  text.replaceAll(new RegExp(`${ESC}\\[[0-9;]*m`, "gu"), "");
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { sysSegment } from "#src/host-display.ts";
 import { cleanupTempDirs, tempDir } from "#tests/helpers.ts";
@@ -39,7 +42,7 @@ test("quota uses the nearer block limit and displays exhausted capacity", () => 
   );
   expect(partial?.freeG).toBe(10);
   expect(partial?.totalG).toBe(20);
-  expect(parseQuota("")).toEqual([]);
+  expect(parseQuota("")).toStrictEqual([]);
 });
 const disk = (freeG: number): DiskReading => ({
   kind: "reading",
@@ -51,8 +54,6 @@ const disk = (freeG: number): DiskReading => ({
   rateRedMinutes: 30,
   rateYellowMinutes: 120,
 });
-const plain = (text: string) =>
-  text.replaceAll(new RegExp(`${ESC}\\[[0-9;]*m`, "gu"), "");
 function rateAfter(freeG: number, seconds = 60): DiskReading {
   const first = updateDiskRates([disk(14.6)], undefined, 0);
   const second = updateDiskRates([disk(freeG)], first.state, seconds * 1000);
@@ -138,7 +139,9 @@ describe("disk rate", () => {
     expect(result.state.drives["/mnt/c"]?.samples.length).toBeLessThanOrEqual(
       61,
     );
-    expect(updateDiskRates([], result.state, 601_000).state.drives).toEqual({});
+    expect(
+      updateDiskRates([], result.state, 601_000).state.drives,
+    ).toStrictEqual({});
   });
   test("regression smooths a burst instead of using only the latest interval", () => {
     let result = updateDiskRates([disk(100)], undefined, 0);
@@ -286,7 +289,9 @@ test("unknown free space and capacity render a named n/a", () => {
   expect(plain(diskSegment(reading))).toBe(
     "Disk C: n/a (invalid free space reading)",
   );
-  expect(updateDiskRates([reading], undefined, 0).state.drives).toEqual({});
+  expect(updateDiskRates([reading], undefined, 0).state.drives).toStrictEqual(
+    {},
+  );
 });
 
 test("free percentage rounds the unrounded free/total ratio", () => {

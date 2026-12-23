@@ -68,7 +68,6 @@ function splitSegments(line: string): {
   let start = 0;
   for (const match of line.matchAll(SEGMENT_SEPARATOR)) {
     const index = match.index;
-    if (index === undefined) continue;
     segments.push(line.slice(start, index));
     separators.push(match[0]);
     start = index + match[0].length;

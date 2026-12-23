@@ -41,7 +41,7 @@ describe("SL1 wrap through Sys", () => {
     expect(contentWithoutSeparators(physicalThroughSys.join(" "))).toBe(
       contentWithoutSeparators(originalLines.slice(0, sysIndex + 1).join(" ")),
     );
-    expect(wrappedLines.slice(-2)).toEqual(originalLines.slice(-2));
+    expect(wrappedLines.slice(-2)).toStrictEqual(originalLines.slice(-2));
     expect(visible(physicalThroughSys.join("\n"))).not.toContain(ESC);
   });
 

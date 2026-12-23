@@ -9,8 +9,8 @@ Reuse and deduplication remain UNKNOWN; no absence or novelty is claimed.
 
 Bundle: tools/shared/evidence/claude-agents-soks-bundle/
 
-| File | sok_id |
-| --- | --- |
+| File          | sok_id                               |
+| ------------- | ------------------------------------ |
 | evi-native.md | 01a15e6a-2d0b-72f6-aca7-96158e23ed6a |
 | sok-native.md | 01a15e6a-2d0b-72f6-aca7-96167a4d87b8 |
 | pro-native.md | 01a15e6a-2d0b-72f6-aca7-9617754a8aa7 |

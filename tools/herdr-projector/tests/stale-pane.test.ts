@@ -18,7 +18,7 @@ test("a pane that is no longer an agent has its projected tokens cleared; agents
     { pane_id: "w5:pC" },
     { pane_id: "w5:pD", tokens: null },
   ];
-  expect(staleProjectionClears(panes, new Set(["w1:p6"]))).toEqual([
+  expect(staleProjectionClears(panes, new Set(["w1:p6"]))).toStrictEqual([
     [
       "pane",
       "report-metadata",

@@ -61,7 +61,7 @@ test.each(displayCases)(
     const isAgent = vendor === "claude" || vendor === "codex";
     const marker = isAgent && state === "rc:on" ? "🔗" : "";
     const args = calls.find((call) => call[1] === "report-metadata") ?? [];
-    expect(args.filter((token) => token.startsWith("rc="))).toEqual(
+    expect(args.filter((token) => token.startsWith("rc="))).toStrictEqual(
       marker === "" ? [] : [`rc=${marker}`],
     );
     expect(
@@ -74,11 +74,10 @@ test.each(displayCases)(
       reason = state ?? "remote-control observation unavailable";
     expect(args).toContain(`rc_reason=${reason}`);
     const detail = args.find((arg) => arg.startsWith("agent_detail="));
-    if (isAgent) {
-      expect(detail).toBeDefined();
-      expect(detail).not.toContain("rc");
-      expect(detail).not.toContain("🔗");
-    }
+    if (!isAgent) return;
+    expect(detail).toBeDefined();
+    expect(detail).not.toContain("rc");
+    expect(detail).not.toContain("🔗");
   },
 );
 

@@ -275,7 +275,7 @@ describe("exit status", () => {
     const dir = await scratch();
     await recorder(dir, "xclip");
     const r = await run(dir, "x");
-    expect([r.code, r.out, r.err]).toEqual([0, "", ""]);
+    expect([r.code, r.out, r.err]).toStrictEqual([0, "", ""]);
   });
 
   test("a failing native tool with a written terminal exits 0, and --status says which failed", async () => {

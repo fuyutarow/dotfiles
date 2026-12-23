@@ -63,9 +63,9 @@ test("concurrent racers recover a stale lock with exactly one owner", async () =
   expect(results.filter((result) => result === "owner")).toHaveLength(1);
   expect(results.filter((result) => result === "skip")).toHaveLength(11);
   for (const racer of racers) await racer.child.stdin.end();
-  expect(await Promise.all(racers.map((racer) => racer.child.exited))).toEqual(
-    Array.from({ length: 12 }, () => 0),
-  );
+  expect(
+    await Promise.all(racers.map((racer) => racer.child.exited)),
+  ).toStrictEqual(Array.from({ length: 12 }, () => 0));
 }, 10_000);
 
 test("sampler publishes after an interrupted owner", async () => {
@@ -96,6 +96,6 @@ test("sampler publishes after an interrupted owner", async () => {
     sampler.stderr.text(),
     sampler.exited,
   ]);
-  expect([code, out, err]).toEqual([0, "", ""]);
+  expect([code, out, err]).toStrictEqual([0, "", ""]);
   expect(existsSync(state)).toBe(true);
 }, 35_000);

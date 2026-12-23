@@ -133,7 +133,8 @@ describe("Claude auto-compact window", () => {
       "<local-command-stdout>Auto-compact window for Opus 5.5 set to 400k tokens</local-command-stdout>",
     );
     // The output straddles the 8 MiB boundary and lies more than 256 KiB before EOF.
-    const prefix = "x".repeat(8 * 1024 * 1024 - command.length - 30) + "\n";
+    const prefix =
+      "x".repeat(Math.max(0, 8 * 1024 * 1024 - command.length - 30)) + "\n";
     writeFileSync(
       path,
       prefix + command + "\n" + output + "\n" + "x".repeat(300000) + "\n",

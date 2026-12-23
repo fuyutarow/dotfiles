@@ -13,15 +13,15 @@ branch would expand the authorized behavior.
 
 ## Task transition table
 
-| Initial task observation | Confirmation observation after >=3000 ms, same TGID/TID start times and D state | Result |
-| --- | --- | --- |
-| unavailable/empty/zero/unreadable wchan | unavailable/empty/zero/unreadable wchan | Refuse with `GPU persistent D-state wait channel unavailable`, TGID/TID, leader state, `observations=2`, and interval/evidence. |
-| unavailable/empty/zero wchan | non-D | Discard candidate. |
-| unavailable/empty/zero wchan | task or leader gone | Discard candidate. |
-| unavailable/empty/zero wchan | task or leader reused identity | Discard candidate. |
-| unavailable/empty/zero wchan | readable non-dxg wchan | Discard candidate. |
-| unavailable/empty/zero wchan | readable dxg wchan | Refuse as `GPU persistent D-state mixed wait-channel evidence`; it names initial unavailable and confirmed dxg evidence and is deliberately not called two dxg observations. |
-| readable dxg wchan | readable dxg wchan | Existing persistent-dxg refusal is unchanged. |
+| Initial task observation                | Confirmation observation after >=3000 ms, same TGID/TID start times and D state | Result                                                                                                                                                                       |
+| --------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| unavailable/empty/zero/unreadable wchan | unavailable/empty/zero/unreadable wchan                                         | Refuse with `GPU persistent D-state wait channel unavailable`, TGID/TID, leader state, `observations=2`, and interval/evidence.                                              |
+| unavailable/empty/zero wchan            | non-D                                                                           | Discard candidate.                                                                                                                                                           |
+| unavailable/empty/zero wchan            | task or leader gone                                                             | Discard candidate.                                                                                                                                                           |
+| unavailable/empty/zero wchan            | task or leader reused identity                                                  | Discard candidate.                                                                                                                                                           |
+| unavailable/empty/zero wchan            | readable non-dxg wchan                                                          | Discard candidate.                                                                                                                                                           |
+| unavailable/empty/zero wchan            | readable dxg wchan                                                              | Refuse as `GPU persistent D-state mixed wait-channel evidence`; it names initial unavailable and confirmed dxg evidence and is deliberately not called two dxg observations. |
+| readable dxg wchan                      | readable dxg wchan                                                              | Existing persistent-dxg refusal is unchanged.                                                                                                                                |
 
 The readable-dxg row is the only two-readable-dxg result. The confirmation delay is shared
 across collected candidates, so this adds neither a per-task sleep nor an unbounded wait.

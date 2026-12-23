@@ -55,11 +55,12 @@ export async function collectGpuProcessIdentity(
   const started = clock();
   const deadline = performance.now() + 100;
   const linux = (options.platform ?? process.platform) === "linux";
-  let exhausted = false;
+  // An object, so the reads below see the flag as written by the timer callback.
+  const state = { exhausted: false };
   async function read(path: string, link = false): Promise<Read> {
     if (!linux) return { status: "unsupported" };
     const remaining = deadline - performance.now();
-    if (exhausted || remaining <= 0) return unavailable;
+    if (state.exhausted || remaining <= 0) return unavailable;
     let timer: ReturnType<typeof setTimeout> | undefined;
     return Promise.race([
       Promise.try(() => (link ? source.readlink(path) : source.read(path)))
@@ -79,7 +80,7 @@ export async function collectGpuProcessIdentity(
         }),
       new Promise<Read>((resolve) => {
         timer = setTimeout(() => {
-          exhausted = true;
+          state.exhausted = true;
           resolve(unavailable);
         }, remaining);
       }),
@@ -154,7 +155,7 @@ export async function collectGpuProcessIdentity(
   const collector = await observe(process.pid, join(root, "self"));
   const rows: Observation[] = [];
   for (const row of processes.slice(0, 64)) {
-    if (exhausted || performance.now() >= deadline) break;
+    if (state.exhausted || performance.now() >= deadline) break;
     rows.push(await observe(row.pid, join(root, String(row.pid))));
   }
   return {

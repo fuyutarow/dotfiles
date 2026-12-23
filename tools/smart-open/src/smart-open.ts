@@ -226,11 +226,12 @@ async function toClient(request: Record<string, string>): Promise<Probe> {
     return { outcome: "no-socket", reply: "", why: "", seen };
   const { promise, resolve: done } = Promise.withResolvers<Probe>();
   let reply = "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const finish = (outcome: Outcome, why = "") => {
     clearTimeout(timer);
     done({ outcome, reply: reply.trim(), why, seen });
   };
-  const timer = setTimeout(() => {
+  timer = setTimeout(() => {
     finish("no-receiver", `accepted but sent no ok within ${ackMs} ms`);
   }, ackMs);
   Bun.connect({

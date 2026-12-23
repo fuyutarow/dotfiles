@@ -85,7 +85,7 @@ test("Codex rollout normalizes cwd, model, effort, context and token window", as
     "fixture-codex-session",
     Temporal.Instant.from("2026-10-11T01:00:00Z").epochMilliseconds,
   );
-  expect(rate.isOk() ? rate.value?.windows : undefined).toEqual([
+  expect(rate.isOk() ? rate.value?.windows : undefined).toStrictEqual([
     { minutes: 10080, percent: 31, reset: 1792200971 },
     { minutes: 300, percent: 15, reset: 1791652800 },
   ]);
@@ -511,7 +511,7 @@ test("an exhausted source budget never emits scan completion or a partial head r
     0,
   ))
     events.push(event);
-  expect(events).toEqual([]);
+  expect(events).toStrictEqual([]);
 });
 
 test("native prefix hash copies preserve the original incremental SHA-256 state", async () => {

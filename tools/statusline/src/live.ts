@@ -64,16 +64,20 @@ function containsInput(
 
 /** Draw a serialized frame loop in place and restore terminal state on every exit path. */
 export async function runLive(options: LiveOptions): Promise<number> {
-  const stdinTty = process.stdin.isTTY ?? false;
-  let quitting = false;
+  const stdinTty: boolean = process.stdin.isTTY;
+  // An object: the frame loop reads the flag that the signal and input callbacks set.
+  const lifecycle = { quitting: false };
+  // Read through functions: a direct read would be narrowed by the assignments in this loop.
+  const isQuitting = (): boolean => lifecycle.quitting;
   let exitCode = 0;
   let redrawRequested = true;
+  const isRedrawRequested = (): boolean => redrawRequested;
   let wake: (() => void) | undefined;
   let cancelFrame: (() => void) | undefined;
   let input: ReadStream | undefined;
   const previousRaw = stdinTty ? process.stdin.isRaw : false;
   const requestQuit = (code: number) => {
-    quitting = true;
+    lifecycle.quitting = true;
     exitCode = code;
     wake?.();
     cancelFrame?.();
@@ -135,7 +139,7 @@ export async function runLive(options: LiveOptions): Promise<number> {
 
   const loop = async (): Promise<number> => {
     for (;;) {
-      if (quitting) break;
+      if (isQuitting()) break;
       redrawRequested = false;
       const rendered = collectFrame(options.frame);
       const result = await raceCancellation(rendered, registerCancel);
@@ -152,8 +156,8 @@ export async function runLive(options: LiveOptions): Promise<number> {
       process.stdout.write(
         `${ESC}2J${ESC}H${result.body}\n\n${ESC}2mDisplay redraw every ${options.intervalSeconds}s · sample ages are separate · q / Ctrl+C to exit${ESC}0m`,
       );
-      if (quitting) break;
-      if (redrawRequested) continue;
+      if (isQuitting()) break;
+      if (isRedrawRequested()) continue;
       const waiting = intervalWait(options.intervalSeconds * 1000);
       wake = waiting.wake;
       await waiting.promise;

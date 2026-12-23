@@ -33,7 +33,7 @@ export function ctxSegment(
   let seg = `${label} ${tokens}`;
   // No MID here on purpose — see render()'s header note: this is one fact (context usage)
   // shown two ways, not two sibling facts, so a bare space separates them, not the middot.
-  if (df.ctxPct !== null && df.ctxPct !== undefined) {
+  if (df.ctxPct !== undefined) {
     const { text: pct, col } = pctFmt(df.ctxPct);
     const percentage = field(
       "context-percent",

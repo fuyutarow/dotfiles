@@ -1,4 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
+
+// Fails the test by name; a call, so the expectation is not written inside a branch.
+const failTest = (why: string): never => expect.unreachable(why);
+// A value a test requires: its absence fails the test with this message.
+const present = <T>(value: T | undefined, why: string): T =>
+  value ?? failTest(why);
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,7 +51,7 @@ function expectFailuresToContain(failures: string[], fragments: string[]) {
 
 test("passes when the proc inventory is clear and the latest GPU probe succeeded", async () => {
   const f = await fixture();
-  expect(await checkGpuSampler(f)).toEqual({ ok: true, failures: [] });
+  expect(await checkGpuSampler(f)).toStrictEqual({ ok: true, failures: [] });
 });
 
 test("reports an admitted-job pause as OK without requiring a fresh probe", async () => {
@@ -65,7 +71,7 @@ test("reports an admitted-job pause as OK without requiring a fresh probe", asyn
       samples: [],
     })}\n`,
   );
-  expect(await checkGpuSampler(f)).toEqual({
+  expect(await checkGpuSampler(f)).toStrictEqual({
     ok: true,
     failures: [],
     paused: "probe paused: GPU job admitted (slot gpu.0.0, PID 2468)",
@@ -108,7 +114,10 @@ test("reports the underlying slot inventory error instead of an admitted-job pau
       why,
     }),
   );
-  expect(await checkGpuSampler(f)).toEqual({ ok: false, failures: [why] });
+  expect(await checkGpuSampler(f)).toStrictEqual({
+    ok: false,
+    failures: [why],
+  });
 });
 
 test("fails closed when state or process inventory cannot be verified", async () => {
@@ -155,11 +164,12 @@ test("legacy GPU state fields are ignored and the current reading omits them", a
   expect(state).not.toHaveProperty("avg60Pct");
   expect(state).not.toHaveProperty("samples15");
   const reading = gpuReadFromState(state, f.at);
-  expect(reading.ok).toBe(true);
-  if (reading.ok) {
-    expect(reading.value).toHaveProperty("nowPct");
-    expect(reading.value).not.toHaveProperty("avg15Pct");
-    expect(reading.value).not.toHaveProperty("avg60Pct");
-    expect(reading.value).not.toHaveProperty("samples15");
-  }
+  const value = present(
+    reading.ok ? reading.value : undefined,
+    "GPU reading was not ok",
+  );
+  expect(value).toHaveProperty("nowPct");
+  expect(value).not.toHaveProperty("avg15Pct");
+  expect(value).not.toHaveProperty("avg60Pct");
+  expect(value).not.toHaveProperty("samples15");
 });

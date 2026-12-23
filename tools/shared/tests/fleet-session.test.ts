@@ -32,7 +32,7 @@ const unavailable = (why: string): FleetSessionUnavailable => ({
 function expectUnavailable(value: FleetSessionRead, reason: string) {
   const parsed = FleetSessionUnavailableSchema.safeParse(value);
   expect(parsed.success).toBe(true);
-  if (parsed.success) expect(parsed.data.why).toContain(reason);
+  expect(parsed.success ? parsed.data.why : undefined).toContain(reason);
 }
 
 async function fixture() {
@@ -62,7 +62,7 @@ afterEach(async () => {
 });
 
 test("parses a valid schema 1 session and rejects invalid known fields", () => {
-  expect(parseFleetSession(JSON.stringify(record))).toEqual(record);
+  expect(parseFleetSession(JSON.stringify(record))).toStrictEqual(record);
   expect(
     FleetSessionSchema.safeParse({
       ...record,
@@ -97,41 +97,43 @@ test("parses a valid schema 1 session and rejects invalid known fields", () => {
 
 test("read returns an explicit na reason when the record is missing", async () => {
   const { env } = await fixture();
-  expect(await readFleetSession(record.session_id, env)).toEqual({
+  expect(await readFleetSession(record.session_id, env)).toStrictEqual({
     ...unavailable(`fleet session ${record.session_id} is missing`),
     kind: "missing",
   });
 });
 
 test("read reports missing XDG_RUNTIME_DIR and invalid session ids as na", async () => {
-  expect(await readFleetSession(record.session_id, {})).toEqual(
+  expect(await readFleetSession(record.session_id, {})).toStrictEqual(
     unavailable("XDG_RUNTIME_DIR is not set"),
   );
   expect(
     await readFleetSession("../escape", { XDG_RUNTIME_DIR: "/tmp" }),
-  ).toEqual(unavailable("invalid session_id"));
+  ).toStrictEqual(unavailable("invalid session_id"));
 });
 
 test("write atomically publishes a private file that read can parse", async () => {
   const { root, env } = await fixture();
-  expect(await writeFleetSession(record, env)).toEqual({
+  expect(await writeFleetSession(record, env)).toStrictEqual({
     ok: true,
     value: undefined,
   });
   const dir = join(root, "fleet", "sessions");
   const files = await readdir(dir);
-  expect(files).toEqual([`${record.session_id}.json`]);
+  expect(files).toStrictEqual([`${record.session_id}.json`]);
   const path = join(dir, `${record.session_id}.json`);
   expect((await stat(path)).mode & 0o777).toBe(0o600);
   expect(await readFile(path, "utf8")).toBe(`${JSON.stringify(record)}\n`);
-  expect(await readFleetSession(record.session_id, env)).toEqual(record);
+  expect(await readFleetSession(record.session_id, env)).toStrictEqual(record);
 });
 
 test("name transitions preserve known names on unavailable and accept new observations", async () => {
   const { env } = await fixture();
   const missingName = { ...record, name: unavailable("lookup timeout") };
   expect((await writeFleetSession(missingName, env)).ok).toBe(true);
-  expect(await readFleetSession(record.session_id, env)).toEqual(missingName);
+  expect(await readFleetSession(record.session_id, env)).toStrictEqual(
+    missingName,
+  );
   expect((await writeFleetSession(record, env)).ok).toBe(true);
   const retained = await writeFleetSessionIfChanged(
     { ...missingName, model: "new model" },
@@ -210,7 +212,7 @@ test("supports both vendors, explicit unavailable fields, and a null pane", () =
       rate: unavailable("subscription usage unavailable"),
       pane_id: null,
     };
-    expect(parseFleetSession(JSON.stringify(session))).toEqual(session);
+    expect(parseFleetSession(JSON.stringify(session))).toStrictEqual(session);
   }
 });
 
@@ -246,7 +248,9 @@ test("rejects malformed, incomplete, and out-of-range records with a reason", ()
     ctx: { tokens: 0, pct: 100 },
     rate: { ...record.rate, five_h_pct: 0, seven_d_pct: 100 },
   };
-  expect(parseFleetSession(JSON.stringify(boundaries))).toEqual(boundaries);
+  expect(parseFleetSession(JSON.stringify(boundaries))).toStrictEqual(
+    boundaries,
+  );
 });
 
 test("read reports unreadable and invalid files as reasoned na", async () => {
@@ -285,10 +289,10 @@ test("replacement publishes a new file while an open reader retains the old one"
   const result = await writeFleetSession(updated, env);
   const oldContents = await oldReader.readFile("utf8");
   await oldReader.close();
-  expect(result).toEqual({ ok: true, value: undefined });
-  expect(parseFleetSession(oldContents)).toEqual(record);
-  expect(await readFleetSession(record.session_id, env)).toEqual(updated);
-  expect(await readdir(join(root, "fleet", "sessions"))).toEqual([
+  expect(result).toStrictEqual({ ok: true, value: undefined });
+  expect(parseFleetSession(oldContents)).toStrictEqual(record);
+  expect(await readFleetSession(record.session_id, env)).toStrictEqual(updated);
+  expect(await readdir(join(root, "fleet", "sessions"))).toStrictEqual([
     `${record.session_id}.json`,
   ]);
 });
@@ -300,8 +304,8 @@ test("failed rename returns the error and removes its same-directory temporary f
   await mkdir(join(dir, filename), { recursive: true });
   const result = await writeFleetSession(record, env);
   expect(result.ok).toBe(false);
-  if (!result.ok) expect(result.error).toBeInstanceOf(Error);
-  expect(await readdir(dir)).toEqual([filename]);
+  expect(result.ok ? undefined : result.error).toBeInstanceOf(Error);
+  expect(await readdir(dir)).toStrictEqual([filename]);
 });
 
 test("directory creation errors are returned as values", async () => {
@@ -309,13 +313,13 @@ test("directory creation errors are returned as values", async () => {
   await writeFile(join(root, "fleet"), "blocked");
   const result = await writeFleetSession(record, env);
   expect(result.ok).toBe(false);
-  if (!result.ok) expect(result.error).toBeInstanceOf(Error);
+  expect(result.ok ? undefined : result.error).toBeInstanceOf(Error);
   expect(await readFile(join(root, "fleet"), "utf8")).toBe("blocked");
 });
 
 test("default environment writes and reads the same runtime path", async () => {
   expect(await writeFleetSession(record)).toMatchObject({ ok: true });
-  expect(await readFleetSession(record.session_id)).toEqual(record);
+  expect(await readFleetSession(record.session_id)).toStrictEqual(record);
 });
 
 test("parse returns na for a valid JSON document with the wrong shape", () => {
@@ -334,7 +338,7 @@ test("an unavailable session names its kind; a bad session id is neither missing
     kind: "missing",
   });
   const badId = await readFleetSession("not a valid id!", env);
-  expect(badId).toEqual({ na: true, why: "invalid session_id" });
+  expect(badId).toStrictEqual({ na: true, why: "invalid session_id" });
   await mkdir(join(runtime, "fleet", "sessions"), { recursive: true });
   await writeFile(join(runtime, "fleet", "sessions", "broken.json"), "{");
   expect(await readFleetSession("broken", env)).toMatchObject({

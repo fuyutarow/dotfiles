@@ -27,14 +27,14 @@ Inventory is deliberately narrow: Claude `claude agents --json` active registrat
 
 Qualified addresses query only that vendor. UUID prefixes need at least 4 hex digits (canonical hyphens optional); exact native names are literal, including spaces/punctuation. Unqualified selectors require complete available inventories from both vendors to prove global uniqueness, even for a full UUID. Full UUIDs take precedence; then exact names; then prefixes. Exact opaque names preserve the native send path without discovery. Ambiguous results show sorted qualified candidates; incomplete discovery refuses an unqualified send with exit 3. A stale listing is not trusted: resolution is repeated before send. (README 14–28, 70–83.)
 
-| Exit | Contract |
-|---|---|
-| list 0 / 3 | Complete inventories / incomplete or unavailable inventory; partial success can be shown on 3. |
-| send 0 | Accepted/enqueued by Codex queue or confirmed Claude SendMessage tool result. Not read, delivered, or replied. |
-| send 1 | Transport reported rejection/error. |
-| send 2 | Usage, invalid selector, missing target, or ambiguity; no send. |
-| send 3 | Transport CLI unavailable or required discovery unavailable/incomplete. |
-| send 4 | Acceptance unknown (timeout, failed Claude run, or missing confirmed tool result); do not retry automatically. Check with recipient before any manual resend. |
+| Exit       | Contract                                                                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| list 0 / 3 | Complete inventories / incomplete or unavailable inventory; partial success can be shown on 3.                                                                |
+| send 0     | Accepted/enqueued by Codex queue or confirmed Claude SendMessage tool result. Not read, delivered, or replied.                                                |
+| send 1     | Transport reported rejection/error.                                                                                                                           |
+| send 2     | Usage, invalid selector, missing target, or ambiguity; no send.                                                                                               |
+| send 3     | Transport CLI unavailable or required discovery unavailable/incomplete.                                                                                       |
+| send 4     | Acceptance unknown (timeout, failed Claude run, or missing confirmed tool result); do not retry automatically. Check with recipient before any manual resend. |
 
 A timeout can follow successful acceptance. No automatic retries. The Codex receipt is successful `codex queue` exit; Claude requires a correlated structured SendMessage result confirming `success: true` and `msg_id`; model prose alone is not a receipt. (README 30–52; `src/xmsg.ts` 14–18, 30–98; `src/claude-receipt.ts` receipt validation.)
 

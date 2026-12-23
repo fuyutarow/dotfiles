@@ -135,7 +135,7 @@ describe("tmp inode colour", () => {
         type: 0x01021994,
       }),
     );
-    expect(entry?.kind === "reading" ? entry.policy : undefined).toEqual(
+    expect(entry?.kind === "reading" ? entry.policy : undefined).toStrictEqual(
       declared,
     );
   });
@@ -200,7 +200,7 @@ describe("tmp entry", () => {
         type: path === "/" ? 0xef53 : 0x01021994,
       }),
     );
-    expect(entries.map((entry) => entry.label)).toEqual([
+    expect(entries.map((entry) => entry.label)).toStrictEqual([
       "tmp",
       "tmp /run/ram",
     ]);

@@ -78,9 +78,10 @@ test("Claude status writes its normalized statusline facts atomically", async ()
     pane_id: null,
   });
   const parsedStored = FleetSessionSchema.safeParse(stored);
-  if (parsedStored.success)
-    expect(parsedStored.data.updated_at).toMatch(/^\d{4}-\d\d-\d\dT/u);
-  expect(await readdir(join(runtime, "fleet", "sessions"))).toEqual([
+  expect(
+    parsedStored.success ? parsedStored.data.updated_at : undefined,
+  ).toMatch(/^\d{4}-\d\d-\d\dT/u);
+  expect(await readdir(join(runtime, "fleet", "sessions"))).toStrictEqual([
     "claude-session.json",
   ]);
 });

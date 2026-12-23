@@ -26,10 +26,18 @@ const LABELS = {
   recover: "recover",
 } satisfies Record<RowKind, string>;
 
+// A row looked up by kind can be absent when a caller built the record by hand; the type says so here.
+function rowAt(
+  rows: DisplayRows,
+  kind: RowKind,
+): FieldState<string> | undefined {
+  return rows[kind];
+}
+
 /** Resource rows remain explicit; worker and action rows exist only when populated. */
 export function renderRows(rows: DisplayRows): string {
   return ROW_KINDS.flatMap((kind) => {
-    const state = rows[kind];
+    const state = rowAt(rows, kind);
     assert.ok(state !== undefined, `missing statusline row: ${kind}`);
     if (kind === "dispatch-warning" || kind === "recover") return [];
     if (kind === "agx" || kind === "fleet") {

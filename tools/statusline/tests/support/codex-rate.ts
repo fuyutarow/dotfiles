@@ -176,7 +176,7 @@ export async function readCodexUsage(
     if (name === undefined) continue;
     const path = join(dir, name);
     const usage = await usageFromRollout(path);
-    if (usage !== undefined && usage !== null) return usage;
+    if (usage !== null) return usage;
   }
   return undefined;
 }

@@ -188,7 +188,7 @@ test.each([false, true])(
       );
       expect(cached.success).toBe(true);
       if (!cached.success) return;
-      expect(cached.data.rows.map((row) => row.ansi)).toEqual(
+      expect(cached.data.rows.map((row) => row.ansi)).toStrictEqual(
         snapshot.slice(0, 2),
       );
       // The hook prints at most one line a minute per session; each case starts a fresh window.
@@ -225,13 +225,14 @@ test.each([false, true])(
       const message = decoded.data.systemMessage;
       for (const row of snapshot) expect(message).toContain(row);
       expectReason(message);
-      if (!rich) {
-        expect(plain(message)).toContain(
-          "Ctx: 610k n/a (input has no context percentage)",
-        );
-        // no rate_limits before the first API response is an absence, not a failed read
-        expect(plain(message)).toContain("claude none (no API response yet)");
-      }
+      // no rate_limits before the first API response is an absence, not a failed read
+      const bare = !rich;
+      expect(bare ? plain(message) : "").toContain(
+        bare ? "Ctx: 610k n/a (input has no context percentage)" : "",
+      );
+      expect(bare ? plain(message) : "").toContain(
+        bare ? "claude none (no API response yet)" : "",
+      );
     }
   },
 );
@@ -323,7 +324,9 @@ test("snapshot publication composes same-session fleet Claude with cached Codex 
   const expected = render(snapshotWithFleetFacts(frame, fleet), {
     layout: "snapshot",
   }).split("\n");
-  expect(cached.data.rows.map((row) => row.ansi)).toEqual(expected.slice(0, 2));
+  expect(cached.data.rows.map((row) => row.ansi)).toStrictEqual(
+    expected.slice(0, 2),
+  );
   expect(plain(cached.data.rows[0]?.ansi ?? "")).toContain("Ctx: 610k 61%");
   const rate = plain(cached.data.rows[1]?.ansi ?? "");
   expect(rate).toContain("claude 5h  1%");

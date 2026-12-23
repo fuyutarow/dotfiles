@@ -107,10 +107,9 @@ test("off-TTY progress is silent; Clack frames fit a narrow pane", () => {
       entries: 1,
       bytes: 42,
     });
-    if (tty)
-      expect(
-        stripVTControlCharacters(frames.at(-1) ?? "").trimEnd().length,
-      ).toBeLessThanOrEqual(19);
+    expect(
+      tty ? stripVTControlCharacters(frames.at(-1) ?? "").trimEnd().length : 0,
+    ).toBeLessThanOrEqual(19);
     progress.finish();
     expect(frames.length > 0).toBe(tty);
   }

@@ -62,4 +62,3 @@ performed.
 The coordinator must supply a presently readable path to the same declared
 manifest (or explicitly replace the declared request). Only then can a new,
 single, bounded commandless admission observation be performed.
-

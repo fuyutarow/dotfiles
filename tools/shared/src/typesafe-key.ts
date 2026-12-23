@@ -9,6 +9,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+/** spawnSync reports no exit code when a signal ended the process; the caller passes that null through. */
+function describeExit(exitCode: number | null): string {
+  return exitCode === null ? "killed" : String(exitCode);
+}
+
 export type KeyLookup =
   | { ok: true; key: string; source: "env" | "fnox" | "file" }
   | { ok: false; reason: string };
@@ -27,7 +32,7 @@ function fromFnox(): { ok: true; key: string } | { ok: false; why: string } {
     const err = r.stderr.toString().trim().split("\n").at(-1) ?? "";
     return {
       ok: false,
-      why: `fnox exit ${r.exitCode ?? "killed"}${err === "" ? "" : `: ${err}`}`,
+      why: `fnox exit ${describeExit(r.exitCode)}${err === "" ? "" : `: ${err}`}`,
     };
   }
   const key = r.stdout.toString().trim();

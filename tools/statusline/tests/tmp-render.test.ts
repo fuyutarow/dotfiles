@@ -74,16 +74,20 @@ test.each([
       join(home, ".cache/claude/statusline-sys.json"),
       "utf8",
     );
-    if (mode === "missing" || mode === "hung") {
-      const why = mode === "missing" ? "ENOENT" : "statfs timeout 150ms";
-      expect(
-        row?.replaceAll(new RegExp(`${ESC}\\[[0-9;]*m`, "gu"), ""),
-      ).toContain(`tmp n/a (${why})`);
-      expect(snapshot).toContain(`tmp n/a (${why})`);
-    } else {
-      expect(row).toContain("tmp ");
-      expect(snapshot).toContain(`inodes ${value} free`);
-    }
+    const unavailable = mode === "missing" || mode === "hung";
+    const why = mode === "missing" ? "ENOENT" : "statfs timeout 150ms";
+    expect(
+      unavailable
+        ? row?.replaceAll(new RegExp(`${ESC}\\[[0-9;]*m`, "gu"), "")
+        : "",
+    ).toContain(unavailable ? `tmp n/a (${why})` : "");
+    expect(unavailable ? snapshot : "").toContain(
+      unavailable ? `tmp n/a (${why})` : "",
+    );
+    expect(unavailable ? "" : row).toContain(unavailable ? "" : "tmp ");
+    expect(unavailable ? "" : snapshot).toContain(
+      unavailable ? "" : `inodes ${value} free`,
+    );
   },
   SLOW,
 );

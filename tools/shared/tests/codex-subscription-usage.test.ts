@@ -139,7 +139,7 @@ test("freshness belongs to the event, not unrelated writes or a future timestamp
 });
 test("missing source reports a reason", async () => {
   const { root } = await fixture();
-  expect(await readCodexSubscriptionUsage(root, now, week)).toEqual({
+  expect(await readCodexSubscriptionUsage(root, now, week)).toStrictEqual({
     reason: "no fresh Codex rollout source",
   });
 });
@@ -167,7 +167,7 @@ test("credit history uses the 24h baseline and returns the newest balance", asyn
   );
   const result = await readCodexSubscriptionUsage(root, now, week);
   expect(result.rate?.credits).toBe("1234");
-  expect(result.rate?.creditChange).toEqual({
+  expect(result.rate?.creditChange).toStrictEqual({
     delta: -56,
     spanMs: 24 * 60 * 60 * 1000,
   });
@@ -195,7 +195,7 @@ test("short credit history labels the actual covered span", async () => {
     ].join("\n"),
   );
   const result = await readCodexSubscriptionUsage(root, now, week);
-  expect(result.rate?.creditChange).toEqual({
+  expect(result.rate?.creditChange).toStrictEqual({
     delta: -66,
     spanMs: 9 * 60 * 60 * 1000 - 1000,
   });
@@ -246,7 +246,10 @@ test("finds the newest pre-cutoff credit outside a spanning rollout's last 256 K
   );
   const result = await readCodexSubscriptionUsage(root, now, week);
   expect(result.rate?.credits).toBe("1234");
-  expect(result.rate?.creditChange).toEqual({ delta: -66, spanMs: 86400000 });
+  expect(result.rate?.creditChange).toStrictEqual({
+    delta: -66,
+    spanMs: 86400000,
+  });
 });
 
 test("a closed rollout supplies a newer baseline than a spanning rollout", async () => {
@@ -272,7 +275,7 @@ test("a closed rollout supplies a newer baseline than a spanning rollout", async
   await writeFile(file, creditEvent("1234", now - 1000));
   expect(
     (await readCodexSubscriptionUsage(root, now, week)).rate?.creditChange,
-  ).toEqual({ delta: -66, spanMs: 86400000 });
+  ).toStrictEqual({ delta: -66, spanMs: 86400000 });
 });
 
 test("a forward byte cap keeps the real span rather than accepting an unproven prefix", async () => {
@@ -299,7 +302,7 @@ test("a forward byte cap keeps the real span rather than accepting an unproven p
   await writeFile(file, creditEvent("1234", now - 1000));
   expect(
     (await readCodexSubscriptionUsage(root, now, week)).rate?.creditChange,
-  ).toEqual({ delta: -16, spanMs: 59000 });
+  ).toStrictEqual({ delta: -16, spanMs: 59000 });
 });
 
 test.each(["unlimited", "absent"])(

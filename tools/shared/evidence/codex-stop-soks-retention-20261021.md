@@ -10,8 +10,8 @@ No release version, CHANGELOG or changeset applies to this evidence-only work.
 
 Bundle: tools/shared/evidence/codex-stop-soks-bundle/
 
-| File | sok_id |
-| --- | --- |
+| File              | sok_id                               |
+| ----------------- | ------------------------------------ |
 | evi-codex_stop.md | 01a15ee4-c885-718a-a604-c7723aa491a8 |
 | sok-codex_stop.md | 01a15ee4-c886-71cf-b041-abdd60ad7fad |
 | pro-codex_stop.md | 01a15ee4-c886-71cf-b041-abde77d4e37d |

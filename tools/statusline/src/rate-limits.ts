@@ -21,6 +21,9 @@ import {
   type FieldState,
 } from "#src/field-state.ts";
 
+const FIVE_HOURS = 5 * 60 * 60;
+const SEVEN_DAYS = 7 * 24 * 60 * 60;
+
 const RSET = "⟳";
 // the account's own /usage screen ("Current week (Fable)"). This is NOT in the statusline's own
 // stdin JSON at all (checked against the documented schema: `rate_limits` carries only
@@ -82,12 +85,7 @@ export function modelWeeklyLimits(
   const limits = parsed.data.cachedUsageUtilization?.utilization?.limits ?? [];
   const out: ModelLimit[] = [];
   for (const l of limits) {
-    if (
-      l.kind !== "weekly_scoped" ||
-      l.percent === null ||
-      l.percent === undefined
-    )
-      continue;
+    if (l.kind !== "weekly_scoped" || l.percent === undefined) continue;
     const name = l.scope?.model?.display_name;
     if (name === undefined || name === "") continue;
     // Instant.from demands an offset/`Z` (Date guessed local time for a bare one); a string it
@@ -129,9 +127,6 @@ function reset7(epoch: number, now: number): string {
       : `${Math.floor(s / 3600)}h${pad2(Math.floor((s % 3600) / 60))}m`;
   return `${RSET}${clock}(${rem} ${elapsedPct(epoch, SEVEN_DAYS, now)}%)`;
 }
-
-const FIVE_HOURS = 5 * 60 * 60;
-const SEVEN_DAYS = 7 * 24 * 60 * 60;
 
 function elapsedPercent(
   reset: number,

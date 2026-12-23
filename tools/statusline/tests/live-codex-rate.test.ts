@@ -41,7 +41,7 @@ test("live rate reads the selected rollout and ignores a newer dormant session",
   await writeFile(path, `${event(25)}\nmalformed\n`);
   await writeFile(join(dir, "rollout-dormant.jsonl"), `${event(99)}\n`);
   const rate = (await readLiveCodexRate(path)).unwrapOr(undefined);
-  expect(rate?.windows).toEqual([
+  expect(rate?.windows).toStrictEqual([
     { minutes: 300, percent: 25, reset: 1792300000 },
     { minutes: 10080, percent: 42 },
   ]);

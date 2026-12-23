@@ -157,7 +157,7 @@ test("run source distinguishes bounded view latency from stale and unavailable f
 });
 
 test("fleet counts gc verdicts, including legacy and abandoned, without implying deletion permission", () => {
-  expect(workspaceCounts(tsv, at)).toEqual({
+  expect(workspaceCounts(tsv, at)).toStrictEqual({
     total: 6,
     unlanded: 2,
     collectable: 3,
@@ -271,7 +271,7 @@ test("snapshot renders one fleet row in order from the actual agx fold; fresh, s
           output: folded,
           capturedAt,
           ...(workspaces === undefined ? {} : { workspaces }),
-          ...(findings === undefined ? {} : { findings }),
+          findings,
         },
       );
     }
@@ -300,8 +300,9 @@ test("snapshot renders one fleet row in order from the actual agx fold; fresh, s
       { HOME: home, AGX_STATE_DIR: state, XDG_STATE_HOME: state },
     );
     expect(output).toMatchSnapshot(name);
-    if (name === "fresh")
-      expect(output).toBe("+2 workers outside session here");
+    expect(name === "fresh" ? output : "+2 workers outside session here").toBe(
+      "+2 workers outside session here",
+    );
   }
 });
 

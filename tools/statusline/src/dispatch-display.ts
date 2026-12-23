@@ -3,6 +3,7 @@ import { dur } from "#src/jobs.ts";
 import { relative } from "node:path";
 import { formatCostUsd } from "@dotfiles/shared/src/dispatch-pricing.ts";
 import type { RouteRun, RouteScan } from "#src/dispatch-runs.ts";
+const RUN_LABEL_WIDTH = 32;
 
 export function actionLine(value: string, cwd?: string): string | undefined {
   const first = value.split(/\r?\n|\\n/u, 1)[0]?.trim();
@@ -52,7 +53,7 @@ function costText(label: string, width: number): string {
 function compactTokens(n: number): string {
   if (n < 1000) return `${n}`;
   const [div, unit] = n < 1e6 ? [1e3, "k"] : [1e6, "M"];
-  const v = n / (div ?? 1);
+  const v = n / div;
   return `${v < 10 ? v.toFixed(1) : Math.round(v)}${unit}`;
 }
 /** Token usage of a run whose vendor has not reported cost yet, or undefined. */
@@ -80,7 +81,6 @@ function costLabel(value: number | undefined, run: RouteRun): string {
   }
   return `$${renderUnavailable(unavailable("not reported"))}`;
 }
-const RUN_LABEL_WIDTH = 32;
 const TICKET_NAME_WIDTH = 48;
 const WORKER_NAME_PREFIX = /^(?:agx-|agt_)/u;
 const WORKSPACE_NAME_PREFIX = /^ws_/u;

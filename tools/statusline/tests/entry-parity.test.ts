@@ -552,7 +552,7 @@ exec "${process.execPath}" -e '${AGX_FIXTURE_RUNNER}'`,
     const actual = await run(NEW);
     // The shells row reads this host's /proc, so it comes and goes with the load; shells.test.ts owns it.
     actual.stdout = actual.stdout.replace(/\nshells: unknown[^\n]*/u, "");
-    expect(decodedJson(z.json(), JSON.stringify(actual) ?? "")).toEqual(
+    expect(decodedJson(z.json(), JSON.stringify(actual))).toStrictEqual(
       decodedJson(z.json(), expected),
     );
   }

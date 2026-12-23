@@ -75,8 +75,8 @@ test("Codex strips old Herdr display fullnames before generating its name", asyn
 
   const first = await readHerdrPaneName();
   const second = await readHerdrPaneName();
-  expect(first).toEqual({ name: undefined });
-  expect(second).toEqual({ name: undefined });
+  expect(first).toStrictEqual({ name: undefined });
+  expect(second).toStrictEqual({ name: undefined });
   const firstName = codexAgentName(
     "/fixture/example-skills",
     "thread",
@@ -155,7 +155,7 @@ test("Claude status writes the fleet session and leaves Herdr metadata to its pr
     "claude",
   );
   await Bun.sleep(25);
-  expect(requests).toEqual([]);
+  expect(requests).toStrictEqual([]);
   expect(
     await readFleetSession("claude-session", { XDG_RUNTIME_DIR: runtime }),
   ).toMatchObject({
@@ -230,7 +230,7 @@ test("Claude status does not clear or report pane metadata on session start", as
     "claude",
   );
   await Bun.sleep(25);
-  expect(requests).toEqual([]);
+  expect(requests).toStrictEqual([]);
   expect(
     await readFleetSession("claude-session-start", {
       XDG_RUNTIME_DIR: runtime,
@@ -262,5 +262,5 @@ test("Codex and Claude sidebar rows use the same full name and vendor metadata t
   expect(config.success).toBe(true);
   if (!config.success) return;
   const rows = config.data.ui.sidebar.agents.rows_by_agent;
-  expect(rows["codex"]).toEqual(rows["claude"]);
+  expect(rows["codex"]).toStrictEqual(rows["claude"]);
 });

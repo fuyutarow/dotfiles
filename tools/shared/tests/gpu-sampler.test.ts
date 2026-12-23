@@ -196,7 +196,7 @@ test("slot reader reports command and parse failures with their underlying error
     options.lslocksPath,
     `#!${process.execPath}\nprocess.stderr.write("inventory denied"); process.exit(3);\n`,
   );
-  expect(await gpuSlotHeld(options)).toEqual({
+  expect(await gpuSlotHeld(options)).toStrictEqual({
     error: `${options.lslocksPath} exited 3: inventory denied`,
   });
   await writeFile(
@@ -249,8 +249,9 @@ test("pauses during a held GPU slot without probing or counting a miss, then res
   });
   const pausedRead = gpuReadFromState(paused, at + 60_000);
   expect(pausedRead.ok).toBe(false);
-  if (!pausedRead.ok)
-    expect(pausedRead.why).toContain("GPU stall recorded since");
+  expect(pausedRead.ok ? undefined : pausedRead.why).toContain(
+    "GPU stall recorded since",
+  );
   expect(paused?.unresponsiveSince).toBe(at - 1);
   expect(paused?.stallEvidence).toBe("prior probe stall");
   expect(await Bun.file(calls).text()).toBe("x");
@@ -332,7 +333,7 @@ test.skipIf(process.platform !== "linux")(
   },
 );
 test("one XML snapshot includes GPU memory, power, utilization and per-process memory", () => {
-  expect(parseGpuXml(GPU_XML)).toEqual({
+  expect(parseGpuXml(GPU_XML)).toStrictEqual({
     devices: ownerState(0).devices,
     processes: ownerState(0).processes,
   });
@@ -758,7 +759,7 @@ test("ordinary writer publishes bounded local provenance without claiming driver
     "sampled",
   );
   const state = await readGpuState(options.statePath);
-  expect(state?.processes).toEqual([{ pid: 42, usedMiB: 512 }]);
+  expect(state?.processes).toStrictEqual([{ pid: 42, usedMiB: 512 }]);
   expect(state?.processIdentity).toMatchObject({
     version: 1,
     sampleAt: at,
@@ -797,9 +798,9 @@ test("ordinary writer publishes bounded local provenance without claiming driver
     }),
   ).toContain("paused");
   expect(pauseReads).toBe(0);
-  expect((await readGpuState(options.statePath))?.processIdentity).toEqual(
-    state?.processIdentity,
-  );
+  expect(
+    (await readGpuState(options.statePath))?.processIdentity,
+  ).toStrictEqual(state?.processIdentity);
   expect(await Bun.file(calls).text()).toBe("x");
   await writeFile(
     options.lslocksPath,
@@ -812,7 +813,7 @@ test("ordinary writer publishes bounded local provenance without claiming driver
   expect(
     await runGpuSampler({ ...options, identityIo, now: () => at + 120_000 }),
   ).toBe("slow sample");
-  expect((await readGpuState(options.statePath))?.processIdentity).toEqual(
-    state?.processIdentity,
-  );
+  expect(
+    (await readGpuState(options.statePath))?.processIdentity,
+  ).toStrictEqual(state?.processIdentity);
 });

@@ -158,7 +158,7 @@ export function render(
         ),
       ),
     );
-  if (df.sid !== null && df.sid !== undefined)
+  if (df.sid !== undefined)
     identityLine = joinText(
       identityLine,
       field(
@@ -342,7 +342,7 @@ export function render(
     if (options.layout === "session") return session;
     if (options.layout === "shared") return shared;
     const output = [location, session, shared].filter(Boolean).join("\n");
-    return options.layout === "block" ? wrap(output) : output;
+    return wrap(output);
   }
   return wrap(renderRows(rows));
 }

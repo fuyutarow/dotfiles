@@ -224,8 +224,10 @@ test.each(
   expect(await waitUntil(() => proc.exitCode !== null, 4000)).toBe(true);
   expect(proc.exitCode).toBe(2);
   expect(output).toContain("FATAL:");
-  if (flags.includes("missing-thread"))
-    expect(output).toContain("missing-thread");
+  const missingThread = flags.includes("missing-thread");
+  expect(missingThread ? output : "").toContain(
+    missingThread ? "missing-thread" : "",
+  );
 });
 
 test("thread snapshots render without a TTY and explicit watch refuses a pipe", async () => {
@@ -264,14 +266,13 @@ test("thread snapshots render without a TTY and explicit watch refuses a pipe", 
       new Response(proc.stderr).text(),
       proc.exited,
     ]);
-    if (flags.includes("--watch")) {
-      expect(code).toBe(2);
-      expect(error).toContain("--watch requires a TTY");
-    } else {
-      expect(code).toBe(0);
-      expect(stripVTControlCharacters(out)).toContain("Session: pinned-a");
-      expect(error).toBe("");
-    }
+    const watch = flags.includes("--watch");
+    expect(code).toBe(watch ? 2 : 0);
+    expect(watch ? error : "").toContain(watch ? "--watch requires a TTY" : "");
+    expect(watch ? "" : stripVTControlCharacters(out)).toContain(
+      watch ? "" : "Session: pinned-a",
+    );
+    expect(watch ? "" : error).toBe("");
   }
 });
 

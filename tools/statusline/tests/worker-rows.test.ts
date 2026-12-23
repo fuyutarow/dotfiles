@@ -97,7 +97,7 @@ test("worker snapshot uses doctor's classification and hides vendor sessions", a
     }),
     rendered.stdout,
   );
-  expect(output.sessions).toEqual([VENDOR, VENDOR]);
+  expect(output.sessions).toStrictEqual([VENDOR, VENDOR]);
   const ansi = new RegExp(`${String.fromCodePoint(27)}\\[[0-9;]*m`, "gu");
   const lines = output.lines.map((line) => line.replaceAll(ansi, ""));
   expect(lines.join("\n")).not.toContain("lost");

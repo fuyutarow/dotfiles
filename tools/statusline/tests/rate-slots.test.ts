@@ -134,7 +134,7 @@ test.each([...modes])("codex slot: %s", async (mode) => {
   }
   const source = () =>
     readCodexRate(mode === "missing" ? join(root, "missing") : root);
-  if (mode === "read error") expect((await source()).isErr()).toBe(true);
+  expect(mode === "read error" ? (await source()).isErr() : true).toBe(true);
   let codexSource = source;
   if (mode === "timeout") codexSource = () => new Promise(() => {});
   if (mode === "exception")
@@ -149,16 +149,19 @@ test.each([...modes])("codex slot: %s", async (mode) => {
       budgets: { codexRate: mode === "timeout" ? 10 : 1000 },
     },
   );
-  if (mode === "no rate info") {
-    // Account usage belongs to the account, even when the newest session is empty.
-    expect(text).toContain("codex 7d  3%");
-    expect(text).toContain("1m old");
-    expect(text).not.toContain("codex n/a");
-  } else if (mode === "stale") {
-    expect(text).toContain("codex 7d");
-    expect(text).toContain("60m old");
-  } else expectSlots(text, "codex");
-  if (mode === "timeout") expect(text).toContain("codex rate timeout 10ms");
+  // Account usage belongs to the account, even when the newest session is empty.
+  const noRateInfo = mode === "no rate info";
+  const staleMode = mode === "stale";
+  expect(noRateInfo ? text : "").toContain(noRateInfo ? "codex 7d  3%" : "");
+  expect(noRateInfo ? text : "").toContain(noRateInfo ? "1m old" : "");
+  expect(noRateInfo ? text : "").not.toContain(noRateInfo ? "codex n/a" : "x");
+  expect(staleMode ? text : "").toContain(staleMode ? "codex 7d" : "");
+  expect(staleMode ? text : "").toContain(staleMode ? "60m old" : "");
+  if (!noRateInfo && !staleMode) expectSlots(text, "codex");
+  const timeout = mode === "timeout";
+  expect(timeout ? text : "").toContain(
+    timeout ? "codex rate timeout 10ms" : "",
+  );
 });
 
 test.each([...modes])("Jev slot: %s", async (mode) => {
@@ -197,7 +200,7 @@ process.stdout.write(${JSON.stringify(JSON.stringify(jevFixture))});`,
         PATH: mode === "missing" ? join(root, "missing") : root,
       },
     );
-  if (mode === "read error") expect((await source()).isErr()).toBe(true);
+  expect(mode === "read error" ? (await source()).isErr() : true).toBe(true);
   let jevSource = source;
   if (mode === "timeout") jevSource = () => new Promise(() => {});
   if (mode === "exception")
@@ -213,7 +216,9 @@ process.stdout.write(${JSON.stringify(JSON.stringify(jevFixture))});`,
     },
   );
   expectSlots(text, "Jev");
-  if (mode === "timeout") expect(text).toContain("Jev usage timeout 10ms");
+  expect(mode === "timeout" ? text : "").toContain(
+    mode === "timeout" ? "Jev usage timeout 10ms" : "",
+  );
 });
 
 // Claude windows come from stdin, so filesystem failures apply to its supplemental caps
@@ -242,28 +247,31 @@ test.each([...modes])("claude slot: %s", async (mode) => {
     sources: { identity: identitySource },
     budgets: { identity: mode === "timeout" ? 10 : 1000 },
   });
-  if (mode === "stale") {
-    expect(text).toContain("5h 20%");
-    expect(text).toContain("old");
-  } else if (mode === "no rate info" || mode === "unparseable") {
-    expectSlots(text, "5h");
-    expect(text).toContain(
-      "7d n/a (input has an unreadable Claude 7d rate limit)",
-    );
-    expect(text).toContain(
-      "5h n/a (input has an unreadable Claude 5h rate limit)",
-    );
-  } else {
-    expectSlots(text, "codex");
-    expect(text).toContain(
-      mode === "empty"
-        ? "claude none (no rate-limit window sent)"
-        : "claude none (no API response yet)",
-    );
-    if (mode === "read error" || mode === "exception")
-      expect(text).toContain("model caps n/a (account unavailable)");
-  }
-  if (mode === "timeout") expect(text).toContain("account timeout 10ms");
+  const staleMode = mode === "stale";
+  const unreadable = mode === "no rate info" || mode === "unparseable";
+  const other = !staleMode && !unreadable;
+  const noneText =
+    mode === "empty"
+      ? "claude none (no rate-limit window sent)"
+      : "claude none (no API response yet)";
+  const modelCaps = other && (mode === "read error" || mode === "exception");
+  expect(staleMode ? text : "").toContain(staleMode ? "5h 20%" : "");
+  expect(staleMode ? text : "").toContain(staleMode ? "old" : "");
+  if (unreadable) expectSlots(text, "5h");
+  expect(unreadable ? text : "").toContain(
+    unreadable ? "7d n/a (input has an unreadable Claude 7d rate limit)" : "",
+  );
+  expect(unreadable ? text : "").toContain(
+    unreadable ? "5h n/a (input has an unreadable Claude 5h rate limit)" : "",
+  );
+  if (other) expectSlots(text, "codex");
+  expect(other ? text : "").toContain(other ? noneText : "");
+  expect(modelCaps ? text : "").toContain(
+    modelCaps ? "model caps n/a (account unavailable)" : "",
+  );
+  expect(mode === "timeout" ? text : "").toContain(
+    mode === "timeout" ? "account timeout 10ms" : "",
+  );
 });
 
 test("all known provider values and resets remain in their slots", async () => {

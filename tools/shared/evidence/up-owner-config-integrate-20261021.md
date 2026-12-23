@@ -16,10 +16,10 @@ f7a79651209d6e28a6c6f8bd00ee30f3ab3964de config/topgrade/topgrade.toml` and the
 candidate `config/topgrade/topgrade.toml`. A recursive structured comparison produced
 exactly these semantic leaves:
 
-| Path | Baseline | Candidate |
-| --- | --- | --- |
-| `git.pull_predefined` | absent | `false` |
-| `misc.disable` | `flutter`, `tlmgr`, `gcloud`, `snap` | `flutter`, `tlmgr`, `gcloud`, `snap`, `uv` |
+| Path                  | Baseline                             | Candidate                                  |
+| --------------------- | ------------------------------------ | ------------------------------------------ |
+| `git.pull_predefined` | absent                               | `false`                                    |
+| `misc.disable`        | `flutter`, `tlmgr`, `gcloud`, `snap` | `flutter`, `tlmgr`, `gcloud`, `snap`, `uv` |
 
 The comparison passed and found all pre-existing values in the `misc` and
 `commands` tables unchanged. The new `[git]` table is therefore structurally

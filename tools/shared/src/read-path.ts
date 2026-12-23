@@ -38,7 +38,7 @@ export function physicalPath(path: string): string {
 /** The enclosing worktree, even when the call starts in one of its subdirectories. */
 export function readRepositoryRoot(cwd: string): string {
   let dir = physicalPath(cwd);
-  while (true) {
+  for (;;) {
     const current = dir;
     if (
       [".git", ".jj", ".cocoindex_code/settings.yml"].some(

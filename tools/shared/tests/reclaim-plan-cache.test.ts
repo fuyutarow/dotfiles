@@ -29,7 +29,7 @@ test("cached plan contains only capped, safe blind candidates and expires", asyn
     ],
   };
   await writeReclaimPlanCache(plan, home, 1000);
-  expect(await readReclaimPlanCache(home, 1001)).toEqual([
+  expect(await readReclaimPlanCache(home, 1001)).toStrictEqual([
     { name: "cache-a", bytes: 12 },
   ]);
   await writeReclaimPlanCache(
@@ -37,12 +37,12 @@ test("cached plan contains only capped, safe blind candidates and expires", asyn
     home,
     1002,
   );
-  expect(await readReclaimPlanCache(home, 1003)).toEqual([
+  expect(await readReclaimPlanCache(home, 1003)).toStrictEqual([
     { name: "cache-a", bytes: 12 },
   ]);
-  expect(await readReclaimPlanCache(home, 1000 + 60 * 60 * 1000 + 1)).toEqual(
-    [],
-  );
+  expect(
+    await readReclaimPlanCache(home, 1000 + 60 * 60 * 1000 + 1),
+  ).toStrictEqual([]);
 });
 
 test("missing or oversized cache is a cheap empty result", async () => {
@@ -51,5 +51,5 @@ test("missing or oversized cache is a cheap empty result", async () => {
   cleanup.defer(async () => {
     await rm(home, { recursive: true, force: true });
   });
-  expect(await readReclaimPlanCache(home)).toEqual([]);
+  expect(await readReclaimPlanCache(home)).toStrictEqual([]);
 });

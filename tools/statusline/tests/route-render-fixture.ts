@@ -9,16 +9,17 @@ import { jsonOf } from "#src/zod.ts";
 const data = await jsonOf(ClaudeStatuslineInputSchema).safeParseAsync(
   await Bun.stdin.text(),
 );
-if (!data.success) process.exit(2);
-process.stdout.write(
-  render(
-    await buildDataframe(data.data, {
-      sources: {
-        ...COLLECTOR_SOURCES,
-        liveAgxJobs: () => Promise.resolve(undefined),
-        routes: async (sessionId) =>
-          Result.ok(await agxRouteRunsAsync(process.env, sessionId, true)),
-      },
-    }),
-  ),
-);
+if (!data.success) process.exitCode = 2;
+else
+  process.stdout.write(
+    render(
+      await buildDataframe(data.data, {
+        sources: {
+          ...COLLECTOR_SOURCES,
+          liveAgxJobs: () => Promise.resolve(undefined),
+          routes: async (sessionId) =>
+            Result.ok(await agxRouteRunsAsync(process.env, sessionId, true)),
+        },
+      }),
+    ),
+  );

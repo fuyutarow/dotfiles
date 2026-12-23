@@ -139,185 +139,31 @@ const argv = cli(
   undefined,
   cliArgv(),
 );
-// Cleye leaves stray positionals in `_`; this command takes none.
-if (argv._.length > 0) {
-  consola.error(
-    `receive: unexpected argument: ${argv._[0]} (this command takes no positionals)`,
-  );
-  process.exit(2);
-}
-
 // 2^31-1 is the largest delay setTimeout honours; a bigger one fires after ~1 ms, which would turn
 // "wait a long time" into "do not wait at all".
 const MAX_FLAG = 2_147_483_647;
-const positive = (name: string, v: number): number => {
-  if (Number.isInteger(v) && v >= 1 && v <= MAX_FLAG) return v;
-  consola.error(
-    `receive: --${name} must be an integer from 1 to ${MAX_FLAG}, got ${v}`,
-  );
-  return process.exit(2);
-};
-const burst = positive("burst", argv.flags.burst);
-const refillMs = positive("refill-ms", argv.flags.refillMs);
-const maxConnections = positive("max-connections", argv.flags.maxConnections);
-const idleMs = positive("idle-ms", argv.flags.idleMs);
-const openTimeoutMs = positive("open-timeout-ms", argv.flags.openTimeoutMs);
-const settleMs = positive("settle-ms", argv.flags.settleMs);
-if (settleMs >= ACK_MS) {
-  consola.error(
-    `receive: --settle-ms must be below ${ACK_MS} (the client's ack patience, tools/shared/src/sockets.ts), got ${settleMs}`,
-  );
-  process.exit(2);
+const positiveProblem = (name: string, v: number): string | undefined =>
+  Number.isInteger(v) && v >= 1 && v <= MAX_FLAG
+    ? undefined
+    : `receive: --${name} must be an integer from 1 to ${MAX_FLAG}, got ${v}`;
+// Cleye leaves stray positionals in `_`; this command takes none. The first problem found is reported
+// and the listener is not started.
+function flagProblem(): string | undefined {
+  if (argv._.length > 0)
+    return `receive: unexpected argument: ${argv._[0]} (this command takes no positionals)`;
+  const first = [
+    positiveProblem("burst", argv.flags.burst),
+    positiveProblem("refill-ms", argv.flags.refillMs),
+    positiveProblem("max-connections", argv.flags.maxConnections),
+    positiveProblem("idle-ms", argv.flags.idleMs),
+    positiveProblem("open-timeout-ms", argv.flags.openTimeoutMs),
+    positiveProblem("settle-ms", argv.flags.settleMs),
+  ].find((found) => found !== undefined);
+  if (first !== undefined) return first;
+  return argv.flags.settleMs >= ACK_MS
+    ? `receive: --settle-ms must be below ${ACK_MS} (the client's ack patience, tools/shared/src/sockets.ts), got ${argv.flags.settleMs}`
+    : undefined;
 }
-
-const OPENER = (process.env["SMART_OPEN_OPENER"] ?? "open").split(" ");
-const SSH_CONFIG = argv.flags.sshConfig;
-const MAX_LINE = 4096;
-const REPORT_MS = 10_000;
-const sock = argv.flags.socket;
-await mkdir(dirname(sock), { recursive: true, mode: 0o700 });
-if (
-  (
-    await Result.tryPromise({
-      try: () => lstat(sock),
-      catch: (error: unknown) => error,
-    })
-  ).isOk()
-)
-  await unlink(sock); // our own path; a previous run's bind
-
-// Token bucket on the monotonic clock. Time spent FULL earns nothing, so a long quiet spell
-// cannot be cashed in as more than `burst` opens.
-function makeBucket(): () => boolean {
-  let tokens = burst;
-  let stamp = performance.now();
-  return () => {
-    const now = performance.now();
-    const earned = Math.floor((now - stamp) / refillMs);
-    if (earned > 0) {
-      tokens = Math.min(burst, tokens + earned);
-      stamp = tokens >= burst ? now : stamp + earned * refillMs;
-    }
-    if (tokens >= burst) stamp = now;
-    if (tokens < 1) return false;
-    tokens -= 1;
-    return true;
-  };
-}
-const takeToken = makeBucket();
-
-const anomalies = new Map<string, number>();
-let lastReport = Number.NEGATIVE_INFINITY;
-function note(kind: string): void {
-  anomalies.set(kind, (anomalies.get(kind) ?? 0) + 1);
-  const now = performance.now();
-  if (now - lastReport < REPORT_MS) return;
-  lastReport = now;
-  const summary = [...anomalies].map(([k, n]) => `${k} x${n}`).join(", ");
-  anomalies.clear();
-  consola.error(`${Temporal.Now.instant().toString()} receive: ${summary}`);
-}
-
-// The opener runs asynchronously, so one slow `open` never holds up the next request; a spawn
-// failure (missing binary, out of descriptors) is an operational error answered on the wire,
-// not an exception that takes the receiver down with it.
-//
-// The answer is decided by what the opener did within settleMs: it finished (its exit code
-// decides) or it is still running (a cold-starting app — it launched, answer ok and supervise it
-// in the background). The exit CODE, not "the timeout fired", says whether it failed: an opener
-// that exits 0 at the instant the timer fires did open the URL. SIGKILL because a helper that
-// ignores SIGTERM would otherwise live on, holding whatever it holds, forever.
-async function runOpener(url: string, settle = settleMs): Promise<string> {
-  const timeout = AbortSignal.timeout(openTimeoutMs);
-  const spawned = Result.try({
-    try: () =>
-      Bun.spawn([...OPENER, url], {
-        stdout: "ignore",
-        stderr: "ignore",
-        signal: timeout,
-        killSignal: "SIGKILL",
-      }),
-    catch: (error: unknown) => error,
-  });
-  if (spawned.isErr()) {
-    note("opener unavailable");
-    return "refused: opener unavailable";
-  }
-  const proc = spawned.value;
-  const early = await Promise.race([
-    proc.exited,
-    Bun.sleep(settle).then(() => {}),
-  ]);
-  if (early === undefined) {
-    void proc.exited.then((code) => {
-      if (code !== 0) note("opener failed after ok");
-    });
-    return "ok";
-  }
-  if (early === 0) return "ok";
-  if (timeout.aborted) {
-    note("opener timed out");
-    return "refused: opener timed out";
-  }
-  return `refused: opener exited ${early}`;
-}
-
-// A Host alias as config/ssh/config spells one. Leading alnum, so it can never be read as an ssh option.
-const HOST = /^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/u;
-
-// What `ssh -G` RESOLVES an alias to: asking ssh keeps config/ssh/config the one place that says which
-// boxes may open folders here — a parse of our own would drift from ssh's Include/Match rules.
-type Resolved = {
-  target: string; // hostname:port as user — the box a connection would actually reach
-  forwardsHere: boolean; // carries a RemoteForward onto this receiver's socket
-  hostname: string;
-  port: string;
-  user: string;
-  proxyjump: string | undefined;
-};
-async function sshResolve(
-  host: string,
-  ms: number,
-): Promise<Resolved | undefined> {
-  const cmd = [
-    "ssh",
-    "-G",
-    ...(SSH_CONFIG !== undefined && SSH_CONFIG !== ""
-      ? ["-F", SSH_CONFIG]
-      : []),
-    host,
-  ];
-  const spawned = Result.try({
-    try: () =>
-      Bun.spawn(cmd, {
-        stdout: "pipe",
-        stderr: "ignore",
-        signal: AbortSignal.timeout(ms),
-        killSignal: "SIGKILL",
-      }),
-    catch: (error: unknown) => error,
-  });
-  if (spawned.isErr()) return undefined;
-  const [out, code] = await Promise.all([
-    new Response(spawned.value.stdout).text(),
-    spawned.value.exited,
-  ]);
-  if (code !== 0) return undefined;
-  const lines = out.split("\n").map((l) => l.trim());
-  const value = (key: string) =>
-    lines.find((l) => l.startsWith(`${key} `))?.slice(key.length + 1);
-  return {
-    hostname: value("hostname") ?? "",
-    port: value("port") ?? "",
-    user: value("user") ?? "",
-    proxyjump: value("proxyjump"),
-    target: `${value("hostname")}:${value("port")} as ${value("user")}`,
-    forwardsHere: lines.some(
-      (l) => l.startsWith("remoteforward ") && l.endsWith(` ${sock}`),
-    ),
-  };
-}
-
 // The remote path as a VS Code Remote-SSH URL. Each segment is percent-encoded, so a space, `#`
 // or `?` in a name stays part of the path; a file gets `:1` (open at line 1), the only suffix VS
 // Code's protocol handler reads as "a file, not a folder".
@@ -327,230 +173,394 @@ const editorUrl = (host: string, path: string, kind: string): string =>
     .map((part) => encodeURIComponent(part))
     .join("/")}${kind === "file" ? ":1" : ""}`;
 
-// Everything checkable without a token or a process. null = well-formed.
-function malformedPath(
-  path: unknown,
-  kind: unknown,
-  host: unknown,
-  app: unknown,
-): string | null {
-  if (app !== "vscode" && app !== "obsidian") return "refused: unknown app";
-  if (app === "obsidian" && kind !== "dir")
-    return "refused: Obsidian requires kind=dir";
+// The first problem found is reported and the listener is not started.
+const problem = flagProblem();
+if (problem !== undefined) {
+  consola.error(problem);
+  process.exitCode = 2;
+} else await serve();
+
+async function serve(): Promise<void> {
+  const burst = argv.flags.burst;
+  const refillMs = argv.flags.refillMs;
+  const maxConnections = argv.flags.maxConnections;
+  const idleMs = argv.flags.idleMs;
+  const openTimeoutMs = argv.flags.openTimeoutMs;
+  const settleMs = argv.flags.settleMs;
+
+  const OPENER = (process.env["SMART_OPEN_OPENER"] ?? "open").split(" ");
+  const SSH_CONFIG = argv.flags.sshConfig;
+  const MAX_LINE = 4096;
+  const REPORT_MS = 10_000;
+  const sock = argv.flags.socket;
+  await mkdir(dirname(sock), { recursive: true, mode: 0o700 });
   if (
-    typeof path !== "string" ||
-    !path.startsWith("/") ||
-    !path.isWellFormed() ||
-    // A control character (C0 or DEL) by UTF-16 code unit; none is a surrogate half.
-    Array.from(
-      { length: path.length },
-      (_, i) => path.codePointAt(i) ?? 0,
-    ).some((c) => c < 0x20 || c === 0x7f)
+    (
+      await Result.tryPromise({
+        try: () => lstat(sock),
+        catch: (error: unknown) => error,
+      })
+    ).isOk()
   )
-    return "refused: path must be absolute";
-  if (kind !== "file" && kind !== "dir")
-    return "refused: kind must be file or dir";
-  // VS Code would read the trailing :<digits> as a line number and open a file instead.
-  if (app === "vscode" && kind === "dir" && /:\d+$/u.test(path))
-    return "refused: a folder whose name ends in :<digits> cannot be opened by URL";
-  if (typeof host !== "string" || host === "")
-    return "refused: no ssh host (the remote's forward names no client alias)";
-  if (!HOST.test(editorHost(host))) return "refused: not an ssh host alias";
-  return null;
-}
+    await unlink(sock); // our own path; a previous run's bind
 
-async function handlePath(
-  path: unknown,
-  kind: unknown,
-  host: unknown,
-  app: unknown = "vscode",
-  action: unknown = "open",
-): Promise<string> {
-  if (action !== "open" && action !== "forget")
-    return "refused: unknown action";
-  if (action === "forget" && app !== "obsidian")
-    return "refused: forget requires Obsidian";
-  const bad = malformedPath(path, kind, host, app);
-  if (bad !== null) return bad;
-  // Narrowed by malformedPath; restated for the type checker.
-  const [p, k, h] = [String(path), String(kind), String(host)];
-  if (!takeToken()) {
-    note("rate limit");
-    return "busy: rate limit";
-  }
-  const start = performance.now();
-  const editor = editorHost(h);
-  const attach = await sshResolve(h, settleMs);
-  if (attach?.forwardsHere !== true) {
-    note("unvouched host");
-    return `refused: ${h} does not forward smart-open to this receiver`;
-  }
-  if (app === "obsidian") return openObsidian(p, h, attach, action);
-  const code = await sshResolve(
-    editor,
-    Math.max(1, settleMs - (performance.now() - start)),
-  );
-  if (
-    code === undefined ||
-    code.forwardsHere ||
-    code.target !== attach.target
-  ) {
-    note("no editor alias");
-    return `refused: ${editor} must reach the same box as ${h} without the smart-open forward (config/ssh/config)`;
-  }
-  const left = Math.floor(settleMs - (performance.now() - start));
-  if (left < 1) {
-    note("vouch too slow");
-    return "refused: ssh -G took the whole answer window";
-  }
-  return runOpener(editorUrl(editor, p, k), left);
-}
-
-let obsidianBusy = false;
-async function openObsidian(
-  path: string,
-  alias: string,
-  ssh: Resolved,
-  action: string,
-): Promise<string> {
-  if (obsidianBusy) return "busy: Obsidian setup in progress";
-  obsidianBusy = true;
-  const outcome = await Result.tryPromise({
-    try: async () => {
-      // The helper receives only Mac-resolved SSH fields, never remote-supplied connection data.
-      const helper =
-        process.env["SMART_OPEN_OBSIDIAN_OPENER"] ??
-        join(REPO_ROOT, "config/obsidian/open-remote.ts");
-      const proc = Bun.spawn([process.execPath, helper], {
-        stdin: new Blob([
-          JSON.stringify({
-            alias,
-            path,
-            action,
-            hostname: ssh.hostname,
-            port: ssh.port,
-            user: ssh.user,
-            proxyjump: ssh.proxyjump,
-          }),
-        ]),
-        stdout: "ignore",
-        stderr: "pipe",
-        timeout: OBSIDIAN_OPEN_MS,
-        killSignal: "SIGKILL",
-      });
-      const [code, stderr] = await Promise.all([
-        proc.exited,
-        new Response(proc.stderr).text(),
-      ]);
-      if (code === 0) return "ok";
-      note("Obsidian setup failed");
-      return `refused: Obsidian setup failed: ${stderr.slice(0, 2000).replaceAll(/\s+/gu, " ")}`;
-    },
-    catch: (error: unknown) => error,
-  });
-  obsidianBusy = false;
-  return outcome.isOk()
-    ? outcome.value
-    : "refused: Obsidian helper unavailable";
-}
-
-// A request line is a JSON object; which keys it has says what it asks for. Anything else (not
-// JSON, an array, a scalar) is "no keys", which falls through to the URL refusal below.
-const MessageSchema = z.record(z.string(), z.unknown());
-
-async function handle(line: string): Promise<string> {
-  if (line.length > MAX_LINE) return "refused: too long";
-  const checked = jsonOf(MessageSchema).safeParse(line);
-  const msg = checked.success ? checked.data : undefined;
-  if (msg !== undefined && Object.hasOwn(msg, "path"))
-    return handlePath(
-      msg["path"],
-      msg["kind"],
-      msg["host"],
-      msg["app"],
-      msg["action"],
-    );
-  if (msg !== undefined && Object.hasOwn(msg, "app"))
-    return "refused: app requires a directory path";
-  const rawUrl = msg?.["url"];
-  const url = typeof rawUrl === "string" ? rawUrl : "";
-  if (!/^https?:\/\/[^\s]+$/iu.test(url)) return "refused: only http(s) URLs";
-  if (!takeToken()) {
-    note("rate limit");
-    return "busy: rate limit";
-  }
-  return runOpener(url);
-}
-
-type Conn = {
-  buf: string;
-  // One decoder per connection, in streaming mode: a multi-byte character split across two
-  // chunks must reach the URL intact, not as two U+FFFD.
-  decoder: TextDecoder;
-  counted: boolean; // holds one of the maxConnections slots
-  done: boolean; // its one request line has been taken; anything after is ignored
-  timer: ReturnType<typeof setTimeout> | undefined;
-};
-let active = 0;
-
-// `end()` here closes the connection outright even when the peer keeps its side open (measured on
-// Bun 1.4.2, and pinned by the "peer that never closes" tests): that is what lets `close` below
-// release the slot of a peer that will not hang up.
-Bun.listen<Conn>({
-  unix: sock,
-  socket: {
-    open(s) {
-      s.data = {
-        buf: "",
-        decoder: new TextDecoder(),
-        counted: false,
-        done: false,
-        timer: undefined,
-      };
-      if (active >= maxConnections) {
-        note("too many connections");
-        s.end("busy: too many connections\n");
-        return;
+  // Token bucket on the monotonic clock. Time spent FULL earns nothing, so a long quiet spell
+  // cannot be cashed in as more than `burst` opens.
+  function makeBucket(): () => boolean {
+    let tokens = burst;
+    let stamp = performance.now();
+    return () => {
+      const now = performance.now();
+      const earned = Math.floor((now - stamp) / refillMs);
+      if (earned > 0) {
+        tokens = Math.min(burst, tokens + earned);
+        stamp = tokens >= burst ? now : stamp + earned * refillMs;
       }
-      active += 1;
-      s.data.counted = true;
-      s.data.timer = setTimeout(() => {
-        note("idle timeout");
-        s.data.done = true;
-        s.end("refused: idle timeout\n");
-      }, idleMs);
-    },
-    data(s, chunk) {
-      if (!s.data.counted || s.data.done) return;
-      const buf = `${s.data.buf}${s.data.decoder.decode(chunk, { stream: true })}`;
-      const nl = buf.indexOf("\n");
-      if (nl < 0 && buf.length > MAX_LINE) {
+      if (tokens >= burst) stamp = now;
+      if (tokens < 1) return false;
+      tokens -= 1;
+      return true;
+    };
+  }
+  const takeToken = makeBucket();
+
+  const anomalies = new Map<string, number>();
+  let lastReport = Number.NEGATIVE_INFINITY;
+  function note(kind: string): void {
+    anomalies.set(kind, (anomalies.get(kind) ?? 0) + 1);
+    const now = performance.now();
+    if (now - lastReport < REPORT_MS) return;
+    lastReport = now;
+    const summary = [...anomalies].map(([k, n]) => `${k} x${n}`).join(", ");
+    anomalies.clear();
+    consola.error(`${Temporal.Now.instant().toString()} receive: ${summary}`);
+  }
+
+  // The opener runs asynchronously, so one slow `open` never holds up the next request; a spawn
+  // failure (missing binary, out of descriptors) is an operational error answered on the wire,
+  // not an exception that takes the receiver down with it.
+  //
+  // The answer is decided by what the opener did within settleMs: it finished (its exit code
+  // decides) or it is still running (a cold-starting app — it launched, answer ok and supervise it
+  // in the background). The exit CODE, not "the timeout fired", says whether it failed: an opener
+  // that exits 0 at the instant the timer fires did open the URL. SIGKILL because a helper that
+  // ignores SIGTERM would otherwise live on, holding whatever it holds, forever.
+  async function runOpener(url: string, settle = settleMs): Promise<string> {
+    const timeout = AbortSignal.timeout(openTimeoutMs);
+    const spawned = Result.try({
+      try: () =>
+        Bun.spawn([...OPENER, url], {
+          stdout: "ignore",
+          stderr: "ignore",
+          signal: timeout,
+          killSignal: "SIGKILL",
+        }),
+      catch: (error: unknown) => error,
+    });
+    if (spawned.isErr()) {
+      note("opener unavailable");
+      return "refused: opener unavailable";
+    }
+    const proc = spawned.value;
+    const early = await Promise.race([
+      proc.exited,
+      Bun.sleep(settle).then(() => {}),
+    ]);
+    if (early === undefined) {
+      void proc.exited.then((code) => {
+        if (code !== 0) note("opener failed after ok");
+      });
+      return "ok";
+    }
+    if (early === 0) return "ok";
+    if (timeout.aborted) {
+      note("opener timed out");
+      return "refused: opener timed out";
+    }
+    return `refused: opener exited ${early}`;
+  }
+
+  // A Host alias as config/ssh/config spells one. Leading alnum, so it can never be read as an ssh option.
+  const HOST = /^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/u;
+
+  // What `ssh -G` RESOLVES an alias to: asking ssh keeps config/ssh/config the one place that says which
+  // boxes may open folders here — a parse of our own would drift from ssh's Include/Match rules.
+  type Resolved = {
+    target: string; // hostname:port as user — the box a connection would actually reach
+    forwardsHere: boolean; // carries a RemoteForward onto this receiver's socket
+    hostname: string;
+    port: string;
+    user: string;
+    proxyjump: string | undefined;
+  };
+  async function sshResolve(
+    host: string,
+    ms: number,
+  ): Promise<Resolved | undefined> {
+    const cmd = [
+      "ssh",
+      "-G",
+      ...(SSH_CONFIG !== undefined && SSH_CONFIG !== ""
+        ? ["-F", SSH_CONFIG]
+        : []),
+      host,
+    ];
+    const spawned = Result.try({
+      try: () =>
+        Bun.spawn(cmd, {
+          stdout: "pipe",
+          stderr: "ignore",
+          signal: AbortSignal.timeout(ms),
+          killSignal: "SIGKILL",
+        }),
+      catch: (error: unknown) => error,
+    });
+    if (spawned.isErr()) return undefined;
+    const [out, code] = await Promise.all([
+      new Response(spawned.value.stdout).text(),
+      spawned.value.exited,
+    ]);
+    if (code !== 0) return undefined;
+    const lines = out.split("\n").map((l) => l.trim());
+    const value = (key: string) =>
+      lines.find((l) => l.startsWith(`${key} `))?.slice(key.length + 1);
+    return {
+      hostname: value("hostname") ?? "",
+      port: value("port") ?? "",
+      user: value("user") ?? "",
+      proxyjump: value("proxyjump"),
+      target: `${value("hostname")}:${value("port")} as ${value("user")}`,
+      forwardsHere: lines.some(
+        (l) => l.startsWith("remoteforward ") && l.endsWith(` ${sock}`),
+      ),
+    };
+  }
+
+  // Everything checkable without a token or a process. null = well-formed.
+  function malformedPath(
+    path: unknown,
+    kind: unknown,
+    host: unknown,
+    app: unknown,
+  ): string | null {
+    if (app !== "vscode" && app !== "obsidian") return "refused: unknown app";
+    if (app === "obsidian" && kind !== "dir")
+      return "refused: Obsidian requires kind=dir";
+    if (
+      typeof path !== "string" ||
+      !path.startsWith("/") ||
+      !path.isWellFormed() ||
+      // A control character (C0 or DEL) by UTF-16 code unit; none is a surrogate half.
+      Array.from(
+        { length: path.length },
+        (_, i) => path.codePointAt(i) ?? 0,
+      ).some((c) => c < 0x20 || c === 0x7f)
+    )
+      return "refused: path must be absolute";
+    if (kind !== "file" && kind !== "dir")
+      return "refused: kind must be file or dir";
+    // VS Code would read the trailing :<digits> as a line number and open a file instead.
+    if (app === "vscode" && kind === "dir" && /:\d+$/u.test(path))
+      return "refused: a folder whose name ends in :<digits> cannot be opened by URL";
+    if (typeof host !== "string" || host === "")
+      return "refused: no ssh host (the remote's forward names no client alias)";
+    if (!HOST.test(editorHost(host))) return "refused: not an ssh host alias";
+    return null;
+  }
+
+  async function handlePath(
+    path: unknown,
+    kind: unknown,
+    host: unknown,
+    app: unknown = "vscode",
+    action: unknown = "open",
+  ): Promise<string> {
+    if (action !== "open" && action !== "forget")
+      return "refused: unknown action";
+    if (action === "forget" && app !== "obsidian")
+      return "refused: forget requires Obsidian";
+    const bad = malformedPath(path, kind, host, app);
+    if (bad !== null) return bad;
+    // Narrowed by malformedPath; restated for the type checker.
+    const [p, k, h] = [String(path), String(kind), String(host)];
+    if (!takeToken()) {
+      note("rate limit");
+      return "busy: rate limit";
+    }
+    const start = performance.now();
+    const editor = editorHost(h);
+    const attach = await sshResolve(h, settleMs);
+    if (attach?.forwardsHere !== true) {
+      note("unvouched host");
+      return `refused: ${h} does not forward smart-open to this receiver`;
+    }
+    if (app === "obsidian") return openObsidian(p, h, attach, action);
+    const code = await sshResolve(
+      editor,
+      Math.max(1, settleMs - (performance.now() - start)),
+    );
+    if (
+      code === undefined ||
+      code.forwardsHere ||
+      code.target !== attach.target
+    ) {
+      note("no editor alias");
+      return `refused: ${editor} must reach the same box as ${h} without the smart-open forward (config/ssh/config)`;
+    }
+    const left = Math.floor(settleMs - (performance.now() - start));
+    if (left < 1) {
+      note("vouch too slow");
+      return "refused: ssh -G took the whole answer window";
+    }
+    return runOpener(editorUrl(editor, p, k), left);
+  }
+
+  let obsidianBusy = false;
+  async function openObsidian(
+    path: string,
+    alias: string,
+    ssh: Resolved,
+    action: string,
+  ): Promise<string> {
+    if (obsidianBusy) return "busy: Obsidian setup in progress";
+    obsidianBusy = true;
+    const outcome = await Result.tryPromise({
+      try: async () => {
+        // The helper receives only Mac-resolved SSH fields, never remote-supplied connection data.
+        const helper =
+          process.env["SMART_OPEN_OBSIDIAN_OPENER"] ??
+          join(REPO_ROOT, "config/obsidian/open-remote.ts");
+        const proc = Bun.spawn([process.execPath, helper], {
+          stdin: new Blob([
+            JSON.stringify({
+              alias,
+              path,
+              action,
+              hostname: ssh.hostname,
+              port: ssh.port,
+              user: ssh.user,
+              proxyjump: ssh.proxyjump,
+            }),
+          ]),
+          stdout: "ignore",
+          stderr: "pipe",
+          timeout: OBSIDIAN_OPEN_MS,
+          killSignal: "SIGKILL",
+        });
+        const [code, stderr] = await Promise.all([
+          proc.exited,
+          new Response(proc.stderr).text(),
+        ]);
+        if (code === 0) return "ok";
+        note("Obsidian setup failed");
+        return `refused: Obsidian setup failed: ${stderr.slice(0, 2000).replaceAll(/\s+/gu, " ")}`;
+      },
+      catch: (error: unknown) => error,
+    });
+    obsidianBusy = false;
+    return outcome.isOk()
+      ? outcome.value
+      : "refused: Obsidian helper unavailable";
+  }
+
+  // A request line is a JSON object; which keys it has says what it asks for. Anything else (not
+  // JSON, an array, a scalar) is "no keys", which falls through to the URL refusal below.
+  const MessageSchema = z.record(z.string(), z.unknown());
+
+  async function handle(line: string): Promise<string> {
+    if (line.length > MAX_LINE) return "refused: too long";
+    const checked = jsonOf(MessageSchema).safeParse(line);
+    const msg = checked.success ? checked.data : undefined;
+    if (msg !== undefined && Object.hasOwn(msg, "path"))
+      return handlePath(
+        msg["path"],
+        msg["kind"],
+        msg["host"],
+        msg["app"],
+        msg["action"],
+      );
+    if (msg !== undefined && Object.hasOwn(msg, "app"))
+      return "refused: app requires a directory path";
+    const rawUrl = msg?.["url"];
+    const url = typeof rawUrl === "string" ? rawUrl : "";
+    if (!/^https?:\/\/[^\s]+$/iu.test(url)) return "refused: only http(s) URLs";
+    if (!takeToken()) {
+      note("rate limit");
+      return "busy: rate limit";
+    }
+    return runOpener(url);
+  }
+
+  type Conn = {
+    buf: string;
+    // One decoder per connection, in streaming mode: a multi-byte character split across two
+    // chunks must reach the URL intact, not as two U+FFFD.
+    decoder: TextDecoder;
+    counted: boolean; // holds one of the maxConnections slots
+    done: boolean; // its one request line has been taken; anything after is ignored
+    timer: ReturnType<typeof setTimeout> | undefined;
+  };
+  let active = 0;
+
+  // `end()` here closes the connection outright even when the peer keeps its side open (measured on
+  // Bun 1.4.2, and pinned by the "peer that never closes" tests): that is what lets `close` below
+  // release the slot of a peer that will not hang up.
+  Bun.listen<Conn>({
+    unix: sock,
+    socket: {
+      open(s) {
+        s.data = {
+          buf: "",
+          decoder: new TextDecoder(),
+          counted: false,
+          done: false,
+          timer: undefined,
+        };
+        if (active >= maxConnections) {
+          note("too many connections");
+          s.end("busy: too many connections\n");
+          return;
+        }
+        active += 1;
+        s.data.counted = true;
+        s.data.timer = setTimeout(() => {
+          note("idle timeout");
+          s.data.done = true;
+          s.end("refused: idle timeout\n");
+        }, idleMs);
+      },
+      data(s, chunk) {
+        if (!s.data.counted || s.data.done) return;
+        const buf = `${s.data.buf}${s.data.decoder.decode(chunk, { stream: true })}`;
+        const nl = buf.indexOf("\n");
+        if (nl < 0 && buf.length > MAX_LINE) {
+          s.data.done = true;
+          clearTimeout(s.data.timer);
+          s.end("refused: too long\n");
+          return;
+        }
+        if (nl < 0) {
+          s.data.buf = buf;
+          return;
+        }
         s.data.done = true;
         clearTimeout(s.data.timer);
-        s.end("refused: too long\n");
-        return;
-      }
-      if (nl < 0) {
-        s.data.buf = buf;
-        return;
-      }
-      s.data.done = true;
-      clearTimeout(s.data.timer);
-      // No request may take the listener down: a throw anywhere in handling is one refusal.
-      void handle(buf.slice(0, nl))
-        .catch(() => {
-          note("handler error");
-          return "refused: internal error";
-        })
-        .then((reply) => s.end(`${reply}\n`));
+        // No request may take the listener down: a throw anywhere in handling is one refusal.
+        void handle(buf.slice(0, nl))
+          .catch(() => {
+            note("handler error");
+            return "refused: internal error";
+          })
+          .then((reply) => s.end(`${reply}\n`));
+      },
+      close(s) {
+        clearTimeout(s.data.timer);
+        if (!s.data.counted) return;
+        s.data.counted = false;
+        active -= 1;
+      },
     },
-    close(s) {
-      clearTimeout(s.data.timer);
-      if (!s.data.counted) return;
-      s.data.counted = false;
-      active -= 1;
-    },
-  },
-});
-await chmod(sock, 0o600);
-consola.info(`receive: listening on ${sock}`);
+  });
+  await chmod(sock, 0o600);
+  consola.info(`receive: listening on ${sock}`);
+}

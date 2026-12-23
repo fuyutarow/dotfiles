@@ -32,7 +32,7 @@ test("every tag survives the sampler-to-renderer wire with its fields", () => {
     const back = decodeError(wire.data);
     expect(back._tag).toBe(error._tag);
     expect(back.message).toBe(error.message);
-    expect(wireError(back)).toEqual(wireError(error));
+    expect(wireError(back)).toStrictEqual(wireError(error));
   }
 });
 
@@ -46,7 +46,7 @@ test("a string an older sampler wrote still decodes, as a stale reading with its
 
 test("a thrown non-ReadError keeps only its words on the wire", () => {
   expect(toWire(new Error("boom"))).toBe("boom");
-  expect(toWire(missing("agx"))).toEqual({
+  expect(toWire(missing("agx"))).toStrictEqual({
     _tag: "SourceMissing",
     source: "agx",
     message: "no agx",

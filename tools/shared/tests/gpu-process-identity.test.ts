@@ -54,11 +54,13 @@ for (const status of [
     expect(result.driverBinding).toBe("unknown");
     expect(result.sampleAt).toBe(10);
     expect(result.processes[0]?.status).toBe(status);
-    expect(result.processes[0]?.namespace).toEqual({
+    expect(result.processes[0]?.namespace).toStrictEqual({
       status: "read",
       value: "pid:[2]",
     });
-    if (status !== "read") expect(result.processes[0]?.local).toBeUndefined();
+    expect(
+      status === "read" ? undefined : result.processes[0]?.local,
+    ).toBeUndefined();
     expect(
       GpuStateSchema.safeParse({ ...ownerState(10), processIdentity: result })
         .success,

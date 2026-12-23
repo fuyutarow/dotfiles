@@ -1,5 +1,11 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
+
+// Fails the test by name; a call, so the expectation is not written inside a branch.
+const failTest = (why: string): never => expect.unreachable(why);
+// A value a test requires: its absence fails the test with this message.
+const present = <T>(value: T | undefined, why: string): T =>
+  value ?? failTest(why);
 import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -177,33 +183,34 @@ test("reports btm lifecycle and shared host metrics to the current pane", async 
     (request) => request["method"] === "pane.report_agent",
   );
   const parsedAgentRequest = AgentRequestSchema.safeParse(agentRequest);
-  expect(parsedAgentRequest.success).toBe(true);
-  if (parsedAgentRequest.success)
-    expect(parsedAgentRequest.data.params).toEqual({
-      pane_id: "w1:p9",
-      source: "btm",
-      agent: "btm",
-      state: "idle",
-      resume_argv: ["btmp", "--basic", "value with spaces"],
-    });
+  expect(
+    parsedAgentRequest.success ? parsedAgentRequest.data.params : undefined,
+  ).toStrictEqual({
+    pane_id: "w1:p9",
+    source: "btm",
+    agent: "btm",
+    state: "idle",
+    resume_argv: ["btmp", "--basic", "value with spaces"],
+  });
   const metadata = requests.find(
     (request) => request["method"] === "pane.report_metadata",
   );
   const parsedMetadata = MetadataRequestSchema.safeParse(metadata);
-  expect(parsedMetadata.success, JSON.stringify(metadata)).toBe(true);
-  if (parsedMetadata.success) {
-    expect(parsedMetadata.data.params).toMatchObject({
-      pane_id: "w1:p9",
-      source: "btm",
-      agent: "btm",
-      ttl_ms: 10000,
-    });
-    const { cpu, ram, tmp, btm_summary } = parsedMetadata.data.params.tokens;
-    expect(btm_summary).toBe(
-      `CPU ${cpu} · RAM ${ram} · tmpfs ${tmp} · GPU 3.4/12G 40%`,
-    );
-    expect(parsedMetadata.data.params.title).toBe(`btm · ${btm_summary}`);
-  }
+  const metadataParams = present(
+    parsedMetadata.success ? parsedMetadata.data.params : undefined,
+    JSON.stringify(metadata),
+  );
+  expect(metadataParams).toMatchObject({
+    pane_id: "w1:p9",
+    source: "btm",
+    agent: "btm",
+    ttl_ms: 10000,
+  });
+  const { cpu, ram, tmp, btm_summary } = metadataParams.tokens;
+  expect(btm_summary).toBe(
+    `CPU ${cpu} · RAM ${ram} · tmpfs ${tmp} · GPU 3.4/12G 40%`,
+  );
+  expect(metadataParams.title).toBe(`btm · ${btm_summary}`);
   const metadataRequests = requests.filter(
     (request) => request["method"] === "pane.report_metadata",
   );
@@ -306,9 +313,9 @@ test.each([
       (request) => request["method"] === "pane.report_metadata",
     );
     const parsed = MetadataRequestSchema.safeParse(metadata);
-    expect(parsed.success, JSON.stringify(metadata)).toBe(true);
-    if (parsed.success)
-      expect(parsed.data.params.tokens.btm_summary).toContain(expected);
+    expect(
+      parsed.success ? parsed.data.params.tokens.btm_summary : undefined,
+    ).toContain(expected);
     expect(await Bun.file(marker).exists()).toBe(false);
   },
   15000,
@@ -340,11 +347,9 @@ test("reports a missing GPU owner state as n/a", async () => {
     (request) => request["method"] === "pane.report_metadata",
   );
   const parsed = MetadataRequestSchema.safeParse(metadata);
-  expect(parsed.success, JSON.stringify(metadata)).toBe(true);
-  if (parsed.success)
-    expect(parsed.data.params.tokens.btm_summary).toContain(
-      "GPU n/a(stale (GPU sampler state unavailable))",
-    );
+  expect(
+    parsed.success ? parsed.data.params.tokens.btm_summary : undefined,
+  ).toContain("GPU n/a(stale (GPU sampler state unavailable))");
 }, 15000);
 
 test("runs btm without any Herdr reports outside a Herdr pane", async () => {

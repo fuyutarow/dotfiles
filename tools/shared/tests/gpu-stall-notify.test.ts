@@ -87,7 +87,7 @@ test("persists one successful notification per stall across recovery and restart
     JSON.stringify({ ...stalled, unresponsiveSince: at + 60_000 }),
   );
   expect((await notifyGpuStall(options)).unwrapOr(undefined)).toBe(true);
-  expect(sent).toEqual([at, at + 60_000]);
+  expect(sent).toStrictEqual([at, at + 60_000]);
 });
 
 test("a failed notification leaves the stall pending for the next state change", async () => {
@@ -136,7 +136,7 @@ test("notification commands name the time and diagnostic; WSL always targets Win
     false,
     (name) => `/fixture/${name}`,
   ).unwrapOr([]);
-  expect(linux.slice(0, 3)).toEqual([
+  expect(linux.slice(0, 3)).toStrictEqual([
     "/fixture/notify-send",
     "--urgency=critical",
     "GPU stall",
@@ -148,7 +148,7 @@ test("notification commands name the time and diagnostic; WSL always targets Win
   const windows = gpuStallNotificationCommand(at, true, (name) =>
     name === "powershell.exe" ? "/fixture/powershell.exe" : null,
   ).unwrapOr([]);
-  expect(windows.slice(0, 4)).toEqual([
+  expect(windows.slice(0, 4)).toStrictEqual([
     "/fixture/powershell.exe",
     "-NoProfile",
     "-NonInteractive",
@@ -214,7 +214,7 @@ test("service entrypoint sends through fixture executables once across separate 
   expect(failed.stderr).toContain("receipt not recorded");
   expect(await Bun.file(f.receiptPath).exists()).toBe(false);
   expect((await run()).stdout).toContain("sent");
-  expect(await run()).toEqual({
+  expect(await run()).toStrictEqual({
     code: 0,
     stdout: "GPU stall notification: no new stall\n",
     stderr: "",

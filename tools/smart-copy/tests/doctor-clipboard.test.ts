@@ -63,7 +63,7 @@ describe("doctor:clipboard round trip", () => {
       }),
     );
     expect(f.verdict).toBe("FAIL");
-    expect(f.lines).toEqual(["smart-copy: native: boom"]);
+    expect(f.lines).toStrictEqual(["smart-copy: native: boom"]);
   });
 
   test("FAIL when the clipboard holds something else", async () => {

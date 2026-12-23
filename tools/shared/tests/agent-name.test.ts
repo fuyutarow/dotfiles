@@ -28,7 +28,7 @@ describe("vector table", () => {
   for (const v of formatRows) {
     test(`format ${v.cwd} ${v.role} ${v.id}`, () => {
       expect(agentNameFor(v.cwd, v.role, v.id)).toBe(v.name);
-      expect(v.name.split("_").length).toBe(2);
+      expect(v.name.length - v.name.replaceAll("_", "").length).toBe(1);
     });
   }
 });

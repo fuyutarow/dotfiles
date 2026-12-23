@@ -1,5 +1,8 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
+
+// Fails the test by name; a call, so the expectation is not written inside a branch.
+const failTest = (why: string): never => expect.unreachable(why);
 import { mkdtemp, mkdir, rm, symlink, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -59,7 +62,7 @@ test("ensure creates at most one btm across workspaces and respects close", asyn
       new Response(child.stderr).text(),
       child.exited,
     ]);
-    expect({ code, error }).toEqual({ code: 0, error: "" });
+    expect({ code, error }).toStrictEqual({ code: 0, error: "" });
     return out;
   };
   const agents = async () => {
@@ -91,8 +94,7 @@ test("ensure creates at most one btm across workspaces and respects close", asyn
   const waitForOne = async () => {
     const deadline = performance.now() + 20000;
     while (performance.now() < deadline) {
-      if (server.exitCode !== null)
-        expect(server.exitCode, await serverStderr).toBeNull();
+      expect(server.exitCode === null ? null : await serverStderr).toBeNull();
       if (
         !(await stat(join(root, env.HERDR_SOCKET_PATH)).then(
           () => true,
@@ -121,8 +123,9 @@ test("ensure creates at most one btm across workspaces and respects close", asyn
     const parsed = Tab.safeParse(
       await run(["herdr", "tab", "get", first.tab_id]),
     );
-    if (!parsed.success) return expect.unreachable(parsed.error.message);
-    return parsed.data.result.tab.label;
+    return parsed.success
+      ? parsed.data.result.tab.label
+      : failTest(parsed.error.message);
   };
   // Startup ensure may still hold the lock after the agent first registers.
   // A concurrent ensure skips; the server timer then performs the repair.
@@ -146,7 +149,7 @@ test("ensure creates at most one btm across workspaces and respects close", asyn
   expect(await agents()).toHaveLength(0);
   await run(["herdr", "tab", "rename", first.tab_id, "wrong"]);
   await run([process.execPath, entry, "ensure"]);
-  expect(await waitForOne()).toEqual(first);
+  expect(await waitForOne()).toStrictEqual(first);
   await run([process.execPath, entry, "ensure"]);
   expect(await tabLabel()).toBe("btm");
   await run([process.execPath, entry, "ensure"]);
@@ -154,7 +157,7 @@ test("ensure creates at most one btm across workspaces and respects close", asyn
     run([process.execPath, entry, "ensure"]),
     run([process.execPath, entry, "ensure"]),
   ]);
-  expect(await agents()).toEqual([first]);
+  expect(await agents()).toStrictEqual([first]);
   await run([
     "herdr",
     "tab",

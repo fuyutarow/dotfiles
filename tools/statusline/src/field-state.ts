@@ -48,9 +48,7 @@ export function renderField(label: string, state: FieldState<string>): string {
     if (label === "agx") return `agx stale ${age} ${DIM}·${RST} ${value}`;
     return `${value} ${DIM}· ${age} old${RST}`;
   }
-  if (state.kind === "unknown")
-    return roles.unavailable(label, state).trimStart();
-  return state satisfies never;
+  return roles.unavailable(label, state).trimStart();
 }
 
 const SavedSchema = z.object({ at: z.number(), value: z.string() });

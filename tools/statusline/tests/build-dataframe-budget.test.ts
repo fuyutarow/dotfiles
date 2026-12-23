@@ -68,7 +68,7 @@ describe("buildDataframe source budgets", () => {
     // Let immediate sources settle, then fire exactly the git deadline without a real wait.
     for (let i = 0; i < 10; i++) await Promise.resolve();
     expect(gitStarted).toBe(true);
-    expect([...timers.values()]).toEqual([40]);
+    expect([...timers.values()]).toStrictEqual([40]);
     now = 40;
     for (const fire of timers.keys()) fire();
     const dataframe = await pending;

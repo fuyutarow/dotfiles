@@ -59,12 +59,8 @@ async function run(
         timeout: 10000,
       });
   const [stdout, stderr, exit] = await Promise.all([
-    child.stdout !== undefined && child.stdout !== null
-      ? new Response(child.stdout).text()
-      : Promise.resolve(""),
-    child.stderr !== undefined && child.stderr !== null
-      ? new Response(child.stderr).text()
-      : Promise.resolve(""),
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
     child.exited,
   ]);
   child.terminal?.close();
@@ -113,7 +109,7 @@ for await (const packagePath of new Bun.Glob("tools/*/package.json").scan({
         );
         for (const flag of ["-V", "--version"]) {
           const result = await run(entry, [flag]);
-          expect(result).toEqual({
+          expect(result).toStrictEqual({
             stdout: `${Object.keys(pkg.bin ?? {})[0]} ${pkg.version}\n`,
             stderr: "",
             exit: 0,
@@ -126,7 +122,7 @@ for await (const packagePath of new Bun.Glob("tools/*/package.json").scan({
         expect(plain.stdout).not.toContain("\u001B");
         for (const { tty, color } of environments) {
           const rendered = await run(entry, ["--help"], tty, color);
-          expect(rendered).toEqual(plain);
+          expect(rendered).toStrictEqual(plain);
         }
         // The forwarding wrapper must deliver the typed token to its downstream diagnostic.
         const extraEnv: NodeJS.ProcessEnv = {};
@@ -173,7 +169,7 @@ test("CLI template produces the same surface", async () => {
     const entry = join(root, "cli.ts");
     await writeFile(entry, source);
     for (const flag of ["-V", "--version"])
-      expect(await run(entry, [flag])).toEqual({
+      expect(await run(entry, [flag])).toStrictEqual({
         stdout: "example 1.2.3\n",
         stderr: "",
         exit: 0,
@@ -182,7 +178,7 @@ test("CLI template produces the same surface", async () => {
     expect(help.exit).toBe(0);
     expect(help.stdout).not.toContain("\u001B");
     for (const { tty, color } of environments)
-      expect(await run(entry, ["--help"], tty, color)).toEqual(help);
+      expect(await run(entry, ["--help"], tty, color)).toStrictEqual(help);
     expect((await run(entry, ["-Z"])).stderr).toContain("Unknown flag: -Z.");
   }
 });

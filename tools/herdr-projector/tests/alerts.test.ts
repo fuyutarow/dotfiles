@@ -19,7 +19,12 @@ test("nothing to act on clears both row-4 tokens, so herdr drops the row", () =>
       [{ kind: "sh", id: "b1", startedAt: ago(LONG_RUNNING_MS - 1000) }],
       now,
     ),
-  ).toEqual(["--clear-token", "alert_err", "--clear-token", "alert_warn"]);
+  ).toStrictEqual([
+    "--clear-token",
+    "alert_err",
+    "--clear-token",
+    "alert_warn",
+  ]);
 });
 
 test("a worker or shell at 12 minutes warns; at 11m59s it does not", () => {
@@ -32,7 +37,7 @@ test("a worker or shell at 12 minutes warns; at 11m59s it does not", () => {
     ],
     now,
   );
-  expect(args).toEqual([
+  expect(args).toStrictEqual([
     "--clear-token",
     "alert_err",
     "--token",

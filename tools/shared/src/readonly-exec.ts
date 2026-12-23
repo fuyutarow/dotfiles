@@ -7,14 +7,15 @@ import { jsonOf, z } from "#src/zod.ts";
 import { READONLY_JOB_ENV } from "#src/readonly-command.ts";
 
 const Job = z.object({ argv: z.array(z.string()).min(1), cwd: z.string() });
-const fatal = (message: string): never => {
+// Reports a refusal and returns its exit code; the target was never started.
+const fatal = (message: string): number => {
   process.stderr.write(
     `FATAL: read-only VCS isolation: ${message}; target was not started\n`,
   );
-  process.exit(2);
+  return 2;
 };
 
-async function main(): Promise<void> {
+async function main(): Promise<number> {
   const job = jsonOf(Job).safeParse(process.env[READONLY_JOB_ENV]);
   if (!job.success) return fatal("missing or invalid internal job");
   const requested = job.data.argv[0];
@@ -103,9 +104,11 @@ async function main(): Promise<void> {
   }
   delete process.env[READONLY_JOB_ENV];
   native.symbols.execv(ptr(executableString), ptr(pointers));
-  fatal(`execv failed for ${execArgv[0]}`);
+  return fatal(`execv failed for ${execArgv[0]}`);
 }
 
 if (import.meta.main) {
-  await main().catch((error: unknown) => fatal(String(error)));
+  process.exitCode = await main().catch((error: unknown) =>
+    fatal(String(error)),
+  );
 }

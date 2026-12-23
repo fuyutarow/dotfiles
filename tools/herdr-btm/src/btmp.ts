@@ -258,7 +258,12 @@ async function runBtm(args: string[]): Promise<number> {
 
 if (import.meta.main) {
   const status = await Promise.try(async () => {
-    const args = btmpArgs();
+    const parsedArgs = btmpArgs();
+    if (parsedArgs.isErr()) {
+      process.stderr.write(`${parsedArgs.error.message}\n`);
+      return 2;
+    }
+    const args = parsedArgs.value;
     if (args[0] === "ensure") {
       if (args.length !== 1) {
         process.stderr.write("usage: btmp ensure\n");

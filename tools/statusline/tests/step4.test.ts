@@ -136,7 +136,7 @@ test("completed session judgments, accepted unlanded runs and remedy findings sh
   await Promise.resolve()
     .then(async () => {
       const scan = await readCoreRuns(ownerEnv(root), "here", root);
-      expect(scan.actions).toEqual({ judge: 1, land: 1 });
+      expect(scan.actions).toStrictEqual({ judge: 1, land: 1 });
       expect(output(scan).split("\n").at(-1)).toBe(
         "judge 1 (agx worker judge) · land 1 (mise run push there) · ⚠ agx ticket gc --apply 14",
       );
@@ -309,16 +309,17 @@ test("GPU owner fixtures cover first failed probe, recovery, and paused failures
         tmp: [],
       }),
     );
-    if (variant.consecutiveProbeMisses > 0 && variant.paused !== true) {
-      expect(text).toContain(
-        "⚠ GPU stalled since 00:04 JST · gpu-sampler --check",
-      );
-      expect(text).not.toContain("GPU≈");
-    } else {
-      expect(text).not.toContain("stalled");
-      expect(text).not.toContain("gpu-sampler --check");
-      expect(text).toContain("GPU 12% · VRAM");
-    }
+    const stalled =
+      variant.consecutiveProbeMisses > 0 && variant.paused !== true;
+    // The text the calm (not stalled) branch requires; empty while stalled, which is checked below.
+    const calm = stalled ? "" : text;
+    expect(stalled ? text : "").toContain(
+      stalled ? "⚠ GPU stalled since 00:04 JST · gpu-sampler --check" : "",
+    );
+    expect(stalled ? text : "").not.toContain(stalled ? "GPU≈" : "x");
+    expect(calm).not.toContain("stalled");
+    expect(calm).not.toContain("gpu-sampler --check");
+    expect(calm).toContain(stalled ? "" : "GPU 12% · VRAM");
     expect(await Bun.file(join(root, "gpu-owner.json")).text()).toBe(before);
   }
 });

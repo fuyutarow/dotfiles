@@ -135,13 +135,14 @@ function ask(sock: string, payload: string, waitMs = 5_000): Promise<Answer> {
   return new Promise((resolve) => {
     let reply = "";
     let done = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = (closedByPeer: boolean) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
       resolve({ reply: reply.trim(), closedByPeer });
     };
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
       finish(false);
     }, waitMs);
     Bun.connect({
@@ -263,7 +264,7 @@ describe("receiver wire protocol", () => {
     ]) {
       expect((await ask(rx.sock, line(url))).reply).toBe("ok");
     }
-    expect(await rx.opened()).toEqual([
+    expect(await rx.opened()).toStrictEqual([
       "http://probe.invalid/a",
       "https://probe.invalid/b?q=1#f",
       "HTTPS://probe.invalid/c",
@@ -285,13 +286,13 @@ describe("receiver wire protocol", () => {
     expect((await ask(rx.sock, payload)).reply).toBe(
       "refused: only http(s) URLs",
     );
-    expect(await rx.opened()).toEqual([]);
+    expect(await rx.opened()).toStrictEqual([]);
   });
 
   test("refuses an over-long line, with or without a newline, and closes", async () => {
     const rx = await startReceiver(await scratch());
     const noNewline = await ask(rx.sock, "a".repeat(5_000));
-    expect(noNewline).toEqual({
+    expect(noNewline).toStrictEqual({
       reply: "refused: too long",
       closedByPeer: true,
     });
@@ -300,7 +301,7 @@ describe("receiver wire protocol", () => {
       line(`https://probe.invalid/${"a".repeat(5_000)}`),
     );
     expect(withNewline.reply).toBe("refused: too long");
-    expect(await rx.opened()).toEqual([]);
+    expect(await rx.opened()).toStrictEqual([]);
   });
 
   test("answers only the first line of a pipelined write", async () => {
@@ -311,7 +312,7 @@ describe("receiver wire protocol", () => {
     );
     expect(a.reply).toBe("ok");
     await Bun.sleep(150);
-    expect(await rx.opened()).toEqual(["https://probe.invalid/one"]);
+    expect(await rx.opened()).toStrictEqual(["https://probe.invalid/one"]);
   });
 
   test("a failing opener is reported as a refusal, and the receiver keeps serving", async () => {
@@ -368,8 +369,8 @@ describe("client routing", () => {
     expect(r.out).toContain(
       "opened on the client: https://probe.invalid/routed",
     );
-    expect(await rx.opened()).toEqual(["https://probe.invalid/routed"]);
-    expect(await localOpened()).toEqual([]);
+    expect(await rx.opened()).toStrictEqual(["https://probe.invalid/routed"]);
+    expect(await localOpened()).toStrictEqual([]);
   });
 
   test("--here never touches the client", async () => {
@@ -381,8 +382,8 @@ describe("client routing", () => {
       SMART_OPEN_LOCAL_OPENER: local,
     });
     expect(r.code).toBe(0);
-    expect(await rx.opened()).toEqual([]);
-    expect(await localOpened()).toEqual(["https://probe.invalid/here"]);
+    expect(await rx.opened()).toStrictEqual([]);
+    expect(await localOpened()).toStrictEqual(["https://probe.invalid/here"]);
   });
 
   test("with no socket at all the URL opens here, quietly", async () => {
@@ -393,7 +394,7 @@ describe("client routing", () => {
       SMART_OPEN_LOCAL_OPENER: local,
     });
     expect(r.code).toBe(0);
-    expect(await localOpened()).toEqual(["https://probe.invalid/alone"]);
+    expect(await localOpened()).toStrictEqual(["https://probe.invalid/alone"]);
     expect(r.out + r.err).toBe("");
   });
 
@@ -407,8 +408,8 @@ describe("client routing", () => {
     });
     expect(r.code).toBe(0);
     expect(r.err).toContain("the client receiver refused mailto:probe@invalid");
-    expect(await rx.opened()).toEqual([]);
-    expect(await localOpened()).toEqual(["mailto:probe@invalid"]);
+    expect(await rx.opened()).toStrictEqual([]);
+    expect(await localOpened()).toStrictEqual(["mailto:probe@invalid"]);
   });
 
   test("a dead bind left by a dropped connection is removed and the URL opens here", async () => {
@@ -436,7 +437,7 @@ describe("client routing", () => {
       SMART_OPEN_LOCAL_OPENER: local,
     });
     expect(r.code).toBe(0);
-    expect(await localOpened()).toEqual(["https://probe.invalid/stale"]);
+    expect(await localOpened()).toStrictEqual(["https://probe.invalid/stale"]);
     expect(await exists(sock)).toBe(false);
     // The anomaly is said out loud: this used to fall through with no trace at all.
     expect(r.err).toContain("had no listener");
@@ -457,7 +458,7 @@ describe("client routing", () => {
       SMART_OPEN_SSH_HOST: "probe-host",
     });
     expect(r.code).toBe(0);
-    expect(await localOpened()).toEqual([file]);
+    expect(await localOpened()).toStrictEqual([file]);
     expect(r.out + r.err).toBe("");
   });
 
@@ -469,7 +470,7 @@ describe("client routing", () => {
     });
     expect(r.code).toBe(1);
     expect(r.err).toContain("no such file or directory");
-    expect(await localOpened()).toEqual([]);
+    expect(await localOpened()).toStrictEqual([]);
   });
 });
 
@@ -590,10 +591,10 @@ await Bun.write(join(process.env.HOME, 'shadow'), target);
     const parsed = jsonOf(z.unknown()).safeParse(await Bun.file(path).text());
     return parsed.success ? parsed.data : undefined;
   };
-  expect(await json(join(shadow, ".obsidian/community-plugins.json"))).toEqual([
-    "remote-ssh",
-  ]);
-  expect(await json(join(shadow, ".obsidian/app.json"))).toEqual({
+  expect(
+    await json(join(shadow, ".obsidian/community-plugins.json")),
+  ).toStrictEqual(["remote-ssh"]);
+  expect(await json(join(shadow, ".obsidian/app.json"))).toStrictEqual({
     promptDelete: false,
   });
   expect(await json(join(shadow, ".obsidian/core-plugins.json"))).toContain(
@@ -674,7 +675,7 @@ await Bun.write(join(process.env.HOME, 'shadow'), target);
       })
     ).code,
   ).toBe(1);
-  expect(await rx.opened()).toEqual([]);
+  expect(await rx.opened()).toStrictEqual([]);
 }, 15000);
 
 describe("paths over a live forward", () => {
@@ -691,10 +692,10 @@ describe("paths over a live forward", () => {
     expect(r.out).toContain(
       `sent to the client's VS Code (ssh-remote+probe-host-code): ${dir}`,
     );
-    expect(await rx.opened()).toEqual([
+    expect(await rx.opened()).toStrictEqual([
       `vscode://vscode-remote/ssh-remote+probe-host-code${dir}`,
     ]);
-    expect(await localOpened()).toEqual([]);
+    expect(await localOpened()).toStrictEqual([]);
   });
 
   test("each path segment is percent-encoded, so `#`, `?` and spaces stay in the path", async () => {
@@ -703,7 +704,7 @@ describe("paths over a live forward", () => {
     expect(
       (await ask(rx.sock, pathLine("/w/a b/c#d?e", "probe-host"))).reply,
     ).toBe("ok");
-    expect(await rx.opened()).toEqual([
+    expect(await rx.opened()).toStrictEqual([
       "vscode://vscode-remote/ssh-remote+probe-host-code/w/a%20b/c%23d%3Fe",
     ]);
   });
@@ -722,8 +723,8 @@ describe("paths over a live forward", () => {
       expect(r.err).toContain(`${host} does not forward smart-open`);
       expect(r.err).toContain("--here");
     }
-    expect(await rx.opened()).toEqual([]);
-    expect(await localOpened()).toEqual([]);
+    expect(await rx.opened()).toStrictEqual([]);
+    expect(await localOpened()).toStrictEqual([]);
   });
 
   test("a forward whose socket name carries no alias is refused, and the repair names the socket name", async () => {
@@ -738,8 +739,8 @@ describe("paths over a live forward", () => {
     expect(r.code).toBe(1);
     expect(r.err).toContain("forward names no client alias");
     expect(r.err).toContain("smart-open-%r--%n.sock");
-    expect(await rx.opened()).toEqual([]);
-    expect(await localOpened()).toEqual([]);
+    expect(await rx.opened()).toStrictEqual([]);
+    expect(await localOpened()).toStrictEqual([]);
   });
 
   test("the alias is read from the newest forward's socket name: no environment, no relogin", async () => {
@@ -777,10 +778,10 @@ describe("paths over a live forward", () => {
       SMART_OPEN_SOCKET: undefined,
     });
     expect(r.code).toBe(0);
-    expect(await rx.opened()).toEqual([
+    expect(await rx.opened()).toStrictEqual([
       `vscode://vscode-remote/ssh-remote+probe-host-code${dir}`,
     ]);
-    expect(await localOpened()).toEqual([]);
+    expect(await localOpened()).toStrictEqual([]);
   });
 
   test("a pinned SMART_OPEN_SOCKET also yields its alias from the name", async () => {
@@ -791,7 +792,7 @@ describe("paths over a live forward", () => {
       SMART_OPEN_SSH_HOST: undefined,
     });
     expect(r.code).toBe(0);
-    expect(await rx.opened()).toEqual([
+    expect(await rx.opened()).toStrictEqual([
       `vscode://vscode-remote/ssh-remote+probe-host-code${dir}`,
     ]);
   });
@@ -856,7 +857,7 @@ describe("paths over a live forward", () => {
       expect((await ask(rx.sock, pathLine("/w", "probe-host"))).reply).toBe(
         "ok",
       );
-      expect(await rx.opened()).toEqual([
+      expect(await rx.opened()).toStrictEqual([
         "vscode://vscode-remote/ssh-remote+probe-host-code/w",
       ]);
     },
@@ -874,10 +875,10 @@ describe("paths over a live forward", () => {
       SMART_OPEN_SSH_HOST: "probe-host",
     });
     expect(r.code).toBe(0);
-    expect(await rx.opened()).toEqual([
+    expect(await rx.opened()).toStrictEqual([
       `vscode://vscode-remote/ssh-remote+probe-host-code${file}:1`,
     ]);
-    expect(await localOpened()).toEqual([]);
+    expect(await localOpened()).toStrictEqual([]);
   });
 
   test("the receiver survives a request that once crashed it, and keeps serving", async () => {
@@ -903,8 +904,8 @@ describe("paths over a live forward", () => {
       expect(r.code).toBe(1);
       expect(r.err).toContain(reply);
       expect(r.err).toContain("config.local");
-      expect(await rx.opened()).toEqual([]);
-      expect(await localOpened()).toEqual([]);
+      expect(await rx.opened()).toStrictEqual([]);
+      expect(await localOpened()).toStrictEqual([]);
     },
   );
 
@@ -927,10 +928,10 @@ describe("paths over a live forward", () => {
     expect(r.code).toBe(1);
     expect(r.err).toContain("busy: rate limit");
     expect(r.err).toContain("--here");
-    expect(await rx.opened()).toEqual([
+    expect(await rx.opened()).toStrictEqual([
       `vscode://vscode-remote/ssh-remote+probe-host-code${dir}`,
     ]);
-    expect(await localOpened()).toEqual([]);
+    expect(await localOpened()).toStrictEqual([]);
   });
 
   test("path requests share the URL bucket", async () => {
@@ -957,8 +958,8 @@ describe("paths over a live forward", () => {
       SMART_OPEN_SSH_HOST: "probe-host",
     });
     expect(r.code).toBe(0);
-    expect(await localOpened()).toEqual([dir]);
-    expect(await rx.opened()).toEqual([]);
+    expect(await localOpened()).toStrictEqual([dir]);
+    expect(await rx.opened()).toStrictEqual([]);
   });
 
   test("a client that accepts but never answers: the path is NOT opened here (nobody is at this screen)", async () => {
@@ -974,7 +975,7 @@ describe("paths over a live forward", () => {
     expect(r.code).toBe(1);
     expect(r.err).toContain("did not open");
     expect(r.err).toContain(`accepted but sent no ok within ${ACK_MS} ms`);
-    expect(await localOpened()).toEqual([]);
+    expect(await localOpened()).toStrictEqual([]);
   }, 15000);
 
   test("a receiver from before path requests is named, with how to restart it", async () => {
@@ -1002,7 +1003,7 @@ describe("paths over a live forward", () => {
     expect(r.code).toBe(1);
     expect(r.err).toContain("predates folder support");
     expect(r.err).toContain("launchctl kickstart");
-    expect(await localOpened()).toEqual([]);
+    expect(await localOpened()).toStrictEqual([]);
   });
 
   test("a dead bind means nobody is attached: it is removed and the path opens here", async () => {
@@ -1030,7 +1031,7 @@ describe("paths over a live forward", () => {
       SMART_OPEN_SSH_HOST: "probe-host",
     });
     expect(r.code).toBe(0);
-    expect(await localOpened()).toEqual([dir]);
+    expect(await localOpened()).toStrictEqual([dir]);
     expect(r.err).toContain("had no listener");
   });
 });
@@ -1062,7 +1063,7 @@ describe("a shell over ssh never opens on this machine's own screen", () => {
     );
     expect(r.err).toContain("Tag smart-open");
     expect(r.err).toContain("o --here <url>");
-    expect(await localOpened()).toEqual([]);
+    expect(await localOpened()).toStrictEqual([]);
   });
 
   test("no forward: a path is not opened either", async () => {
@@ -1075,7 +1076,7 @@ describe("a shell over ssh never opens on this machine's own screen", () => {
     });
     expect(r.code).toBe(1);
     expect(r.err).toContain("not opened");
-    expect(await localOpened()).toEqual([]);
+    expect(await localOpened()).toStrictEqual([]);
   });
 
   test("a scheme the client refuses is not opened here either, and the refusal is quoted", async () => {
@@ -1089,7 +1090,7 @@ describe("a shell over ssh never opens on this machine's own screen", () => {
     });
     expect(r.code).toBe(1);
     expect(r.err).toContain("the client receiver refused mailto:probe@invalid");
-    expect(await localOpened()).toEqual([]);
+    expect(await localOpened()).toStrictEqual([]);
   });
 
   test("--here still opens on this machine", async () => {
@@ -1101,7 +1102,7 @@ describe("a shell over ssh never opens on this machine's own screen", () => {
       SMART_OPEN_LOCAL_OPENER: local,
     });
     expect(r.code).toBe(0);
-    expect(await localOpened()).toEqual(["https://probe.invalid/forced"]);
+    expect(await localOpened()).toStrictEqual(["https://probe.invalid/forced"]);
   });
 
   test("with a live forward nothing changes: the client gets it", async () => {
@@ -1112,7 +1113,7 @@ describe("a shell over ssh never opens on this machine's own screen", () => {
       SMART_OPEN_SOCKET: rx.sock,
     });
     expect(r.code).toBe(0);
-    expect(await rx.opened()).toEqual(["https://probe.invalid/live"]);
+    expect(await rx.opened()).toStrictEqual(["https://probe.invalid/live"]);
   });
 });
 
@@ -1162,7 +1163,7 @@ describe("a loopback ssh session opens on this machine when no forward answers",
       expect(r.err).toContain("had no listener");
       expect(r.err).toContain("opening here");
       expect(r.err).not.toContain("not opened");
-      expect(await localOpened()).toEqual(["https://probe.invalid/loop"]);
+      expect(await localOpened()).toStrictEqual(["https://probe.invalid/loop"]);
     },
   );
 
@@ -1180,7 +1181,7 @@ describe("a loopback ssh session opens on this machine when no forward answers",
       });
       expect(r.code).toBe(0);
       expect(r.err).not.toContain("not opened");
-      expect(await localOpened()).toEqual([dir]);
+      expect(await localOpened()).toStrictEqual([dir]);
     },
   );
 
@@ -1194,7 +1195,7 @@ describe("a loopback ssh session opens on this machine when no forward answers",
     });
     expect(r.code).toBe(0);
     expect(r.err).toBe("");
-    expect(await localOpened()).toEqual(["https://probe.invalid/quiet"]);
+    expect(await localOpened()).toStrictEqual(["https://probe.invalid/quiet"]);
   });
 
   test.each(LOOPBACK_CLIENTS)(
@@ -1209,8 +1210,10 @@ describe("a loopback ssh session opens on this machine when no forward answers",
         SMART_OPEN_LOCAL_OPENER: local,
       });
       expect(r.code).toBe(0);
-      expect(await rx.opened()).toEqual(["https://probe.invalid/live-loop"]);
-      expect(await localOpened()).toEqual([]);
+      expect(await rx.opened()).toStrictEqual([
+        "https://probe.invalid/live-loop",
+      ]);
+      expect(await localOpened()).toStrictEqual([]);
     },
   );
 });
@@ -1232,7 +1235,7 @@ describe("a remote ssh client keeps the refusal with a dead forward", () => {
       expect(r.err).toContain(
         "not opened — no forward from your machine reaches this shell",
       );
-      expect(await localOpened()).toEqual([]);
+      expect(await localOpened()).toStrictEqual([]);
     },
   );
 });
@@ -1269,7 +1272,7 @@ describe("receiver bounds", () => {
       replies.push(
         (await ask(rx.sock, line(`https://probe.invalid/${i}`))).reply,
       );
-    expect(replies).toEqual([
+    expect(replies).toStrictEqual([
       "ok",
       "ok",
       "ok",
@@ -1297,7 +1300,7 @@ describe("receiver bounds", () => {
     );
     const ok = answers.filter((a) => a.reply === "ok");
     const busy = answers.filter((a) => a.reply === "busy: rate limit");
-    expect([ok.length, busy.length]).toEqual([5, 95]);
+    expect([ok.length, busy.length]).toStrictEqual([5, 95]);
     expect(await rx.opened()).toHaveLength(5);
   });
 
@@ -1361,7 +1364,7 @@ describe("receiver bounds", () => {
     const bad = await ask(rx.sock, line("file:///etc/passwd"));
     expect(bad.reply).toBe("refused: only http(s) URLs");
     expect(performance.now() - t1).toBeLessThan(600); // answered while openers still run
-    expect((await three).map((a) => a.reply)).toEqual(["ok", "ok", "ok"]);
+    expect((await three).map((a) => a.reply)).toStrictEqual(["ok", "ok", "ok"]);
     expect(performance.now() - t0).toBeLessThan(2_500); // serial would be >= 3 s
   }, 15000);
 
@@ -1445,7 +1448,7 @@ describe("receiver bounds", () => {
     conn.write(line("https://probe.invalid/once")); // a second chunk, same bytes
     expect(await promise).toBe("ok");
     await Bun.sleep(200);
-    expect(await slowOpened()).toEqual(["https://probe.invalid/once"]);
+    expect(await slowOpened()).toStrictEqual(["https://probe.invalid/once"]);
   }, 15000);
 
   test.each([
@@ -1496,8 +1499,8 @@ describe("client under the receiver's limits", () => {
     expect(second.code).toBe(1);
     expect(second.err).toContain("the client is busy (busy: rate limit)");
     expect(second.err).toContain("--here"); // and says what to do about it
-    expect(await localOpened()).toEqual([]);
-    expect(await rx.opened()).toEqual(["https://probe.invalid/one"]);
+    expect(await localOpened()).toStrictEqual([]);
+    expect(await rx.opened()).toStrictEqual(["https://probe.invalid/one"]);
   });
 
   test("R7: a socket that accepts but never answers is named, then the URL opens here", async () => {
@@ -1511,7 +1514,7 @@ describe("client under the receiver's limits", () => {
     });
     expect(r.code).toBe(0);
     expect(r.err).toContain("accepted but sent no ok within 2000 ms");
-    expect(await localOpened()).toEqual(["https://probe.invalid/mute"]);
+    expect(await localOpened()).toStrictEqual(["https://probe.invalid/mute"]);
   }, 15000);
 
   test("R7: a refusal quotes the receiver's own reason", async () => {
@@ -1666,7 +1669,7 @@ describe("peers that never hang up (the receiver's own end() must release the sl
     await Bun.sleep(500);
     late.conn.write(line("https://probe.invalid/late"));
     await Bun.sleep(500);
-    expect(await rx.opened()).toEqual([]);
+    expect(await rx.opened()).toStrictEqual([]);
   }, 15000);
 
   test("a client that vanishes mid-request does not take the receiver down", async () => {
@@ -1748,8 +1751,10 @@ describe("answer time: the receiver settles before the client gives up", () => {
     expect(r.out).toMatch(
       /^\[success\] opened on the client \(1\.\d s\): https:\/\/probe\.invalid\/slowopen$/mu,
     );
-    expect(await localOpened()).toEqual([]); // the old behaviour: client gave up at 2 s, opened here too
-    expect(await slowOpened()).toEqual(["https://probe.invalid/slowopen"]);
+    expect(await localOpened()).toStrictEqual([]); // the old behaviour: client gave up at 2 s, opened here too
+    expect(await slowOpened()).toStrictEqual([
+      "https://probe.invalid/slowopen",
+    ]);
     expect(performance.now() - t0).toBeLessThan(ACK_MS + 800);
   }, 15000);
 
@@ -1763,7 +1768,7 @@ describe("answer time: the receiver settles before the client gives up", () => {
     });
     expect(r.code).toBe(0);
     expect(r.err).toContain("(refused: opener exited 1)");
-    expect(await localOpened()).toEqual(["https://probe.invalid/fails"]);
+    expect(await localOpened()).toStrictEqual(["https://probe.invalid/fails"]);
   });
 });
 
@@ -1799,7 +1804,7 @@ describe("client diagnostics say what actually happened", () => {
     });
     expect(r.err).toContain("closed the connection without answering");
     expect(r.err).not.toContain("sent no ok");
-    expect(await localOpened()).toEqual(["https://probe.invalid/hangup"]);
+    expect(await localOpened()).toStrictEqual(["https://probe.invalid/hangup"]);
   });
 
   test("a socket the client may not connect to is reported as a connect failure", async () => {
@@ -1814,7 +1819,7 @@ describe("client diagnostics say what actually happened", () => {
       SMART_OPEN_LOCAL_OPENER: local,
     });
     expect(r.err).toContain("could not connect (EACCES)");
-    expect(await localOpened()).toEqual(["https://probe.invalid/eacces"]);
+    expect(await localOpened()).toStrictEqual(["https://probe.invalid/eacces"]);
   });
 });
 
@@ -1854,6 +1859,6 @@ describe("request decoding", () => {
     conn.write(bytes.subarray(cut));
     // Wait for the receiver's answer, not a fixed pause: the opener has finished once it is given.
     expect(await Promise.race([answered.promise, Bun.sleep(5_000)])).toBe("ok");
-    expect(await rx.opened()).toEqual([url]);
+    expect(await rx.opened()).toStrictEqual([url]);
   });
 });

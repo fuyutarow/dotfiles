@@ -12,19 +12,30 @@ This is an observed name-list result; it is not an access-denied result.
 
 ## Observed facts
 
-| Item | Observation |
-| --- | --- |
-| Capture UTC | `2026-10-21T07:13:23.0108017Z` |
-| Capture JST | `2026-10-21T16:13:23.1475972` (`Tokyo Standard Time`) |
-| Key availability | `key_available: true` |
-| `TdrDelay` | `exists: false`; value and kind not applicable |
-| `TdrDdiDelay` | `exists: false`; value and kind not applicable |
-| `TdrLevel` | `exists: false`; value and kind not applicable |
+| Item             | Observation                                           |
+| ---------------- | ----------------------------------------------------- |
+| Capture UTC      | `2026-10-21T07:13:23.0108017Z`                        |
+| Capture JST      | `2026-10-21T16:13:23.1475972` (`Tokyo Standard Time`) |
+| Key availability | `key_available: true`                                 |
+| `TdrDelay`       | `exists: false`; value and kind not applicable        |
+| `TdrDdiDelay`    | `exists: false`; value and kind not applicable        |
+| `TdrLevel`       | `exists: false`; value and kind not applicable        |
 
 Raw completed-query output (exit `0`):
 
 ```json
-{"key_available":true,"path":"Registry::HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers","utc":"2026-10-21T07:13:23.0108017Z","jst":"2026-10-21T16:13:23.1475972","timezone":"Tokyo Standard Time","values":[{"name":"TdrDelay","exists":false,"value":null,"kind":null},{"name":"TdrDdiDelay","exists":false,"value":null,"kind":null},{"name":"TdrLevel","exists":false,"value":null,"kind":null}]}
+{
+  "key_available": true,
+  "path": "Registry::HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers",
+  "utc": "2026-10-21T07:13:23.0108017Z",
+  "jst": "2026-10-21T16:13:23.1475972",
+  "timezone": "Tokyo Standard Time",
+  "values": [
+    { "name": "TdrDelay", "exists": false, "value": null, "kind": null },
+    { "name": "TdrDdiDelay", "exists": false, "value": null, "kind": null },
+    { "name": "TdrLevel", "exists": false, "value": null, "kind": null }
+  ]
+}
 ```
 
 ## Exact completed command and error receipt

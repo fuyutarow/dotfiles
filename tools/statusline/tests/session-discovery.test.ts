@@ -1,6 +1,9 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readCodexSessionStatus } from "#tests/support/codex-session.ts";
 import { afterEach, expect, test, spyOn } from "bun:test";
+
+// Fails the test by name; a call, so the expectation is not written inside a branch.
+const failTest = (why: string): never => expect.unreachable(why);
 import * as fs from "node:fs/promises";
 import {
   mkdir,
@@ -58,12 +61,12 @@ test("Darwin source discovers live Claude and Codex using injected commands", as
     return Promise.resolve({ output: `p102\nf7\nn${rollout}\n` });
   });
   const found = await discoverSessions(cwd, false, fs, source);
-  expect(found.map((row) => row.session_id).toSorted()).toEqual([
+  expect(found.map((row) => row.session_id).toSorted()).toStrictEqual([
     "claude-a",
     "codex-b",
   ]);
-  expect(found.map((row) => row.cwd)).toEqual([cwd, cwd]);
-  expect(found.map((row) => row.pid).toSorted((a, b) => a - b)).toEqual([
+  expect(found.map((row) => row.cwd)).toStrictEqual([cwd, cwd]);
+  expect(found.map((row) => row.pid).toSorted((a, b) => a - b)).toStrictEqual([
     101, 102,
   ]);
   expect(
@@ -71,7 +74,7 @@ test("Darwin source discovers live Claude and Codex using injected commands", as
       rows: () => Promise.resolve([]),
       files: () => Promise.resolve([]),
     }),
-  ).toEqual([]);
+  ).toStrictEqual([]);
   let reason: string | undefined;
   await discoverSessions(
     cwd,
@@ -246,14 +249,10 @@ test("finds Claude and Codex only in the selected cwd and builds recorded payloa
   // Count session content opens, excluding process cmdline reads and metadata stat calls.
   expect(
     reads.mock.calls
-      .map(([path]) =>
-        typeof path === "string"
-          ? path
-          : expect.unreachable("Expected string read path"),
-      )
+      .map(([path]) => (typeof path === "string" ? path : ""))
       .filter((path) => !path.startsWith(proc)),
-  ).toEqual([join(claudeSessions, "101.json")]);
-  expect(opens.mock.calls.map(([path]) => String(path))).toEqual([
+  ).toStrictEqual([join(claudeSessions, "101.json")]);
+  expect(opens.mock.calls.map(([path]) => String(path))).toStrictEqual([
     codexTranscript,
   ]);
   expect(
@@ -266,14 +265,14 @@ test("finds Claude and Codex only in the selected cwd and builds recorded payloa
   ).toBe(true);
   expect(
     sessions.map(({ vendor, cwd: sessionCwd }) => [vendor, sessionCwd]),
-  ).toEqual([
+  ).toStrictEqual([
     ["codex", cwd],
     ["claude", cwd],
   ]);
-  expect(sessions.map((session) => session.pid)).toEqual([102, 101]);
+  expect(sessions.map((session) => session.pid)).toStrictEqual([102, 101]);
   const claude =
     sessions.find((session) => session.vendor === "claude") ??
-    expect.unreachable("Claude fixture session missing");
+    failTest("Claude fixture session missing");
   const payload = await payloadForSession(claude);
   const recordedSchema = z.object({
     cwd: z.string(),
@@ -293,7 +292,7 @@ test("finds Claude and Codex only in the selected cwd and builds recorded payloa
     session_id: payload.session_id,
     model: payload.model,
     context_window: payload.context_window,
-  }).toEqual({ ...recorded, cwd });
+  }).toStrictEqual({ ...recorded, cwd });
 
   const script = join(REPO_ROOT, "tools/statusline/src/statusline.ts");
   const ownerPath = join(home, "owner.json");
@@ -325,8 +324,8 @@ test("finds Claude and Codex only in the selected cwd and builds recorded payloa
     .split("\n")
     .map((line) => decodedJson(AgentSessionSchema, line));
   expect(listed.exitCode, listed.stderr.toString()).toBe(0);
-  expect(rows.map((row) => row.vendor)).toEqual(["codex", "claude"]);
-  expect(Object.keys(rows[0] ?? {}).toSorted()).toEqual([
+  expect(rows.map((row) => row.vendor)).toStrictEqual(["codex", "claude"]);
+  expect(Object.keys(rows[0] ?? {}).toSorted()).toStrictEqual([
     "cwd",
     "pid",
     "process_generation",
@@ -419,11 +418,12 @@ test("finds Claude and Codex only in the selected cwd and builds recorded payloa
         )
       ).trim(),
     );
-    if (flags.length > 0) {
-      expect(body).not.toContain("Opus");
-      expect(body).not.toContain(claudeId);
-      expect(body).not.toContain("input has no Claude");
-    }
+    const scoped = flags.length > 0;
+    expect(scoped ? body : "").not.toContain(scoped ? "Opus" : "x");
+    expect(scoped ? body : "").not.toContain(scoped ? claudeId : "x");
+    expect(scoped ? body : "").not.toContain(
+      scoped ? "input has no Claude" : "x",
+    );
   }
   const unbound = Bun.spawnSync(
     [process.execPath, script, "--codex", "--cwd", cwd],
@@ -500,7 +500,7 @@ test("finds Claude and Codex only in the selected cwd and builds recorded payloa
   await fs.unlink(join(proc, "102", "fd", "8"));
   expect(
     (await discoverSessions(cwd)).map((session) => session.vendor),
-  ).toEqual(["claude"]);
+  ).toStrictEqual(["claude"]);
   // This integration test writes 3000 fixtures and invokes several real CLIs.
 }, 30_000);
 

@@ -61,12 +61,9 @@ export class TerminalProgress {
 
   start(): void {
     if (!this.#options.tty || this.#timer !== undefined || this.#closed) return;
-    this.#timer = setInterval(
-      () => {
-        this.refresh();
-      },
-      this.#options.tty ? 100 : 2000,
-    );
+    this.#timer = setInterval(() => {
+      this.refresh();
+    }, 100);
     this.#timer.unref();
   }
 
@@ -89,8 +86,7 @@ export class TerminalProgress {
     };
     this.#rows.set(value.id, row);
     if (value.done === true) {
-      if (this.#options.tty) this.#group(row).success(this.#line(row, now));
-      else this.#write(`${this.#line(row, now)}\n`);
+      this.#group(row).success(this.#line(row, now));
       this.#printed.set(value.id, now);
     } else this.refresh(previous === undefined || previous.done === true);
   }
@@ -117,15 +113,11 @@ export class TerminalProgress {
   refresh(force = false): void {
     if (!this.#options.tty || this.#closed) return;
     const now = this.#now();
-    if (this.#options.tty && !force && now - this.#lastFrame < 100) return;
+    if (!force && now - this.#lastFrame < 100) return;
     this.#lastFrame = now;
     for (const row of this.#rows.values()) {
       if (row.done === true) continue;
-      if (this.#options.tty) this.#group(row).message(this.#line(row, now));
-      else if (now - (this.#printed.get(row.id) ?? -Infinity) >= 2000) {
-        this.#write(`${this.#line(row, now)}\n`);
-        this.#printed.set(row.id, now);
-      }
+      this.#group(row).message(this.#line(row, now));
     }
   }
 
@@ -249,7 +241,12 @@ export class TerminalProgress {
   }
 
   #columns(): number {
-    const columns = this.#options.columns?.() ?? process.stderr.columns ?? 80;
+    const columns = this.#options.columns?.() ?? stderrColumns() ?? 80;
     return columns > 0 ? columns : 80;
   }
+}
+
+/** Stderr's width, which is absent when stderr is not a terminal (the type says it always exists). */
+function stderrColumns(): number | undefined {
+  return process.stderr.columns;
 }

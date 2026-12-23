@@ -54,7 +54,7 @@ describe("storage headroom", () => {
     expect(files).toHaveLength(1);
     const file = join(dir, files[0] ?? "");
     const contents = await readFile(file, "utf8");
-    expect(await invoke("measureStorage")).toEqual(first);
+    expect(await invoke("measureStorage")).toStrictEqual(first);
     expect(await readFile(file, "utf8")).toBe(contents);
     await invoke("measureStorageUncached");
     expect(await readFile(file, "utf8")).toBe(contents);
@@ -68,7 +68,7 @@ describe("storage headroom", () => {
 
   test("loads guest / and host C: thresholds from the authoritative TOML", () => {
     const loaded = loadStorageHeadroom(REAL_CONFIG);
-    expect(loaded.errors).toEqual([]);
+    expect(loaded.errors).toStrictEqual([]);
     const guest = loaded.drives.find((drive) => drive.label === "guest /") ?? {
       label: "",
       path: "",
@@ -113,7 +113,7 @@ describe("storage headroom", () => {
       warn_pct: 20,
       stop_gib: 10,
     };
-    expect(assess(drive, { free: 60 * GiB, total: null })).toEqual({
+    expect(assess(drive, { free: 60 * GiB, total: null })).toStrictEqual({
       state: "ok",
       deny_line: 40 * GiB,
       warn_line: 60 * GiB,
@@ -136,7 +136,7 @@ describe("storage headroom", () => {
       `schema = 1\n[drive.host]\nlabel = "host"\npath = "/mnt/c"\ndeny_gib = 20\ndeny_pct = 101\nwarn_pct = 10\nstop_gib = 20\n`,
     );
     const loaded = loadStorageHeadroom(path);
-    expect(loaded.drives).toEqual([]);
+    expect(loaded.drives).toStrictEqual([]);
     expect(loaded.errors.join("; ")).toContain(
       "drive.host: warn_gib and warn_pct go together",
     );
@@ -265,13 +265,13 @@ describe("validateStorageHeadroom", () => {
     const path = join(dir, "storage.toml");
     const text = `schema = 1\n[drive.guest]\nlabel = "guest /"\npath = "/"\ndeny_gib = 40\ndeny_pct = 10\n`;
     writeFileSync(path, text);
-    expect(validateStorageHeadroom(Bun.TOML.parse(text))).toEqual(
+    expect(validateStorageHeadroom(Bun.TOML.parse(text))).toStrictEqual(
       loadStorageHeadroom(path),
     );
     expect(validateStorageHeadroom(Bun.TOML.parse(text)).errors).toContain(
       "drive.host: required Windows host drive table",
     );
-    expect(validateStorageHeadroom("not a table").errors).toEqual([
+    expect(validateStorageHeadroom("not a table").errors).toStrictEqual([
       "top level: expected a table",
     ]);
     rmSync(dir, { recursive: true, force: true });

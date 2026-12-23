@@ -71,22 +71,22 @@ describe("ownerlessRefLocks", () => {
       "gitdir: ../.git/worktrees/sibling\n",
     );
     writeFileSync(join(gitDir, "commondir"), "../..\n");
-    expect(ownerlessRefLocks(worktree).map((entry) => entry.path)).toEqual([
-      lock,
-    ]);
+    expect(
+      ownerlessRefLocks(worktree).map((entry) => entry.path),
+    ).toStrictEqual([lock]);
   });
 
   test("does not report a fresh lock without an open holder", () => {
     const { root, lock } = fixture();
     const nowMs = Temporal.Now.instant().epochMilliseconds;
     utimesSync(lock, nowMs / 1_000, nowMs / 1_000);
-    expect(ownerlessRefLocks(root, { nowMs })).toEqual([]);
+    expect(ownerlessRefLocks(root, { nowMs })).toStrictEqual([]);
   });
 
   test("reports an old packed-refs lock with no open holder", () => {
     const { root, lock } = fixture();
     const locks = ownerlessRefLocks(root);
-    expect(locks.map((entry) => entry.path)).toEqual([lock]);
+    expect(locks.map((entry) => entry.path)).toStrictEqual([lock]);
     expect(locks[0]?.ageMs).toBeGreaterThan(REF_LOCK_STALE_MS);
   });
 
@@ -114,7 +114,7 @@ describe("ownerlessRefLocks", () => {
       await Bun.sleep(10);
     }
     expect(await Bun.file(ready).exists()).toBe(true);
-    expect(ownerlessRefLocks(root)).toEqual([]);
+    expect(ownerlessRefLocks(root)).toStrictEqual([]);
     holder.kill("SIGTERM");
     await holder.exited;
   });

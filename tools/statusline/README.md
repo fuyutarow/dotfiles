@@ -1,6 +1,5 @@
 # statusline
 
-Part of the [tools/ architecture](../spec/architecture.md) (report: invariant I-R3).
 
 Package-owned statusline, ported from the former Claude implementation. The first row ends
 with the version imported from `package.json`.

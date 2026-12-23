@@ -41,12 +41,6 @@
     "agents/reason-network": {
       "name": "@dotfiles/reason-network",
     },
-    "agents/research-control": {
-      "name": "@dotfiles/research-control",
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
-    },
     "agents/skills/codifying-doctrine": {
       "name": "@dotfiles/skill-codifying-doctrine",
       "version": "0.0.0",
@@ -507,8 +501,6 @@
     "@dotfiles/reason-network": ["@dotfiles/reason-network@workspace:agents/reason-network"],
 
     "@dotfiles/repo-retrieve": ["@dotfiles/repo-retrieve@workspace:tools/repo-retrieve"],
-
-    "@dotfiles/research-control": ["@dotfiles/research-control@workspace:agents/research-control"],
 
     "@dotfiles/scripts": ["@dotfiles/scripts@workspace:scripts"],
 

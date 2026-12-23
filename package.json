@@ -64,7 +64,6 @@
     "agents/claude",
     "agents/codex",
     "agents/goal-kernel",
-    "agents/research-control",
     "standard-presets",
     "config/wsl",
     "config/android",

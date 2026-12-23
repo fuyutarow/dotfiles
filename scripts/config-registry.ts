@@ -710,7 +710,6 @@ const OTHER: readonly Surface[] = [
       "agents/claude/package.json",
       "agents/codex/package.json",
       "agents/goal-kernel/package.json",
-      "agents/research-control/package.json",
       "config/android/package.json",
       "config/cocoindex/package.json",
       "scripts/fresh-machine/package.json",

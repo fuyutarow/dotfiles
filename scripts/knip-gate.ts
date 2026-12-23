@@ -161,8 +161,6 @@ export async function roots(root: string): Promise<string[]> {
   for (const plugin of lint.jsPlugins) await add(plugin.specifier);
   // Goal Kernel is a documented operator CLI even though it is not published as a package bin.
   await add("agents/goal-kernel/cli.ts");
-  // The research-control trace checker is invoked directly as documented in its README.
-  await add("agents/research-control/cli.ts");
   const tasks = await miseTasks(root);
   if (tasks.isErr()) return fatal(tasks.error.message);
   for (const task of Object.values(tasks.value)) {
@@ -295,16 +293,11 @@ export async function roots(root: string): Promise<string[]> {
     )
       await add(path);
   }
-  for (const doc of [
-    "agents/goal-kernel/README.md",
-    "agents/research-control/README.md",
-  ]) {
-    const text = await Bun.file(join(root, doc)).text();
-    for (const match of text.matchAll(
-      /agents\/(?:goal-kernel|research-control)\/[\w./-]+\.ts\b/gu,
-    ))
-      await add(match[0]);
-  }
+  const kernel = await Bun.file(
+    join(root, "agents/goal-kernel/README.md"),
+  ).text();
+  for (const match of kernel.matchAll(/agents\/goal-kernel\/[\w./-]+\.ts\b/gu))
+    await add(match[0]);
   for await (const manifest of new Bun.Glob(
     "standard-presets/*/preset.toml",
   ).scan({

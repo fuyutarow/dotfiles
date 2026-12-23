@@ -24,7 +24,6 @@
       "@dotfiles/prompt-archive/*": ["./tools/prompt-archive/*"],
       "@dotfiles/reason-network/*": ["./agents/reason-network/*"],
       "@dotfiles/repo-retrieve/*": ["./tools/repo-retrieve/*"],
-      "@dotfiles/research-control/*": ["./agents/research-control/*"],
       "@dotfiles/scripts/*": ["./scripts/*"],
       "@dotfiles/secrets-push/*": ["./tools/secrets-push/*"],
       "@dotfiles/serena-foreground/*": ["./tools/serena-foreground/*"],

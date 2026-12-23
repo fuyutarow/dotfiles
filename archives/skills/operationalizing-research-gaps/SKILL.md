@@ -15,7 +15,7 @@ description: >-
 # Operationalizing research gaps — from a signed position to a bill of work
 
 > **Version**: v2609.1.0 (2026-09-27) — opening specification is separate from local work selection; source position in
-> `agents/research-control/GENERATIVE-SOK.md`. Findings and waivers: `tests/forge-verification-ledger.md`.
+> `archives/research-control/GENERATIVE-SOK.md`. Findings and waivers: `tests/forge-verification-ledger.md`.
 
 ```bash
 for f in references/opening-types.md references/test-and-referee.md \

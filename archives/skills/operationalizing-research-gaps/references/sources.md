@@ -2,7 +2,7 @@
 
 > **SOLE owner** of this skill's source-grade table and of the rule→source map. The full corpus
 > position, its coverage contract, its counterevidence section, and its update conditions live in
-> `agents/research-control/GENERATIVE-SOK.md` — read there before changing any rule here. This file
+> `archives/research-control/GENERATIVE-SOK.md` — read there before changing any rule here. This file
 > exists so a maintainer can see, per rule, exactly how strong its basis is.
 
 ## 1. Verification classes

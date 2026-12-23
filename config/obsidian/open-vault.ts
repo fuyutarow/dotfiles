@@ -1,4 +1,8 @@
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { cli } from "cleye";
 import {
   access,
@@ -27,6 +31,53 @@ const Vaults = z.record(z.string(), z.unknown());
 const Vault = z.object({ path: z.string() });
 const WAIT_MS = 20_000;
 
+/** The obs registry exists but is not a JSON object with a usable `vaults` record; it is never replaced. */
+export class RegistryUnreadable extends TaggedError("RegistryUnreadable")<{
+  path: string;
+  message: string;
+}> {}
+
+/** `pgrep` failed, so whether Obsidian is running is unknown; nothing is changed. */
+export class ObsidianStateUnknown extends TaggedError("ObsidianStateUnknown")<{
+  message: string;
+}> {}
+
+/** Obsidian refused a graceful quit or did not exit in time; it is never force-quit. */
+export class ObsidianDidNotQuit extends TaggedError("ObsidianDidNotQuit")<{
+  message: string;
+}> {}
+
+/** Another obs registration holds the lock, or the lock cannot be created. */
+export class RegistrationLocked extends TaggedError("RegistrationLocked")<{
+  lock: string;
+  message: string;
+}> {}
+
+/** Obsidian refused the `obsidian://open` URI for the vault. */
+class VaultNotOpened extends TaggedError("VaultNotOpened")<{
+  uri: string;
+  message: string;
+}> {}
+
+/** The vault could not be registered, prepared, or handed to a relaunched Obsidian. */
+class VaultRegistrationFailed extends TaggedError("VaultRegistrationFailed")<{
+  message: string;
+}> {}
+
+/** The open request was refused before any state changed. */
+class OpenRequestRefused extends TaggedError("OpenRequestRefused")<{
+  message: string;
+}> {}
+
+/** Every failure that opening a vault can return, before the caller's own prepare and beforeOpen failures. */
+type VaultError =
+  | RegistryUnreadable
+  | ObsidianStateUnknown
+  | ObsidianDidNotQuit
+  | RegistrationLocked
+  | VaultNotOpened
+  | VaultRegistrationFailed;
+
 async function exists(path: string): Promise<boolean> {
   return access(path).then(
     () => true,
@@ -37,7 +88,7 @@ async function exists(path: string): Promise<boolean> {
 export async function readRegistry(): Promise<
   Result<
     { data: Record<string, unknown>; vaults: Record<string, unknown> },
-    string
+    RegistryUnreadable
   >
 > {
   const text = (await exists(REGISTRY))
@@ -46,11 +97,19 @@ export async function readRegistry(): Promise<
   const parsed = jsonOf(Registry).safeParse(text);
   if (!parsed.success)
     return Result.err(
-      `${REGISTRY}: invalid JSON object; refusing to replace it`,
+      new RegistryUnreadable({
+        path: REGISTRY,
+        message: `${REGISTRY}: invalid JSON object; refusing to replace it`,
+      }),
     );
   const vaults = Vaults.safeParse(parsed.data["vaults"] ?? {});
   if (!vaults.success)
-    return Result.err(`${REGISTRY}: invalid vaults; refusing to replace it`);
+    return Result.err(
+      new RegistryUnreadable({
+        path: REGISTRY,
+        message: `${REGISTRY}: invalid vaults; refusing to replace it`,
+      }),
+    );
   return Result.ok({ data: parsed.data, vaults: vaults.data });
 }
 
@@ -97,16 +156,29 @@ export async function command(
   return { exit, stderr: stderr.slice(0, 2_000) };
 }
 
-export async function running(): Promise<Result<boolean, string>> {
+export async function running(): Promise<
+  Result<boolean, ObsidianStateUnknown>
+> {
   const result = await command(["pgrep", "-x", "Obsidian"]);
-  if (result.exit > 1) return Result.err(`pgrep failed: ${result.stderr}`);
+  if (result.exit > 1)
+    return Result.err(
+      new ObsidianStateUnknown({
+        message: `pgrep failed: ${result.stderr}`,
+      }),
+    );
   return Result.ok(result.exit === 0);
 }
 
-export async function quit(): Promise<Result<void, string>> {
+export async function quit(): Promise<
+  Result<void, ObsidianDidNotQuit | ObsidianStateUnknown>
+> {
   const result = await command(["osascript", "-e", 'quit app "Obsidian"']);
   if (result.exit !== 0)
-    return Result.err(`Obsidian refused graceful quit: ${result.stderr}`);
+    return Result.err(
+      new ObsidianDidNotQuit({
+        message: `Obsidian refused graceful quit: ${result.stderr}`,
+      }),
+    );
   const deadline = performance.now() + WAIT_MS;
   while (performance.now() < deadline) {
     const active = await running();
@@ -115,7 +187,10 @@ export async function quit(): Promise<Result<void, string>> {
     await Bun.sleep(250);
   }
   return Result.err(
-    "Obsidian did not quit within 20 seconds; registry unchanged (no forced termination)",
+    new ObsidianDidNotQuit({
+      message:
+        "Obsidian did not quit within 20 seconds; registry unchanged (no forced termination)",
+    }),
   );
 }
 
@@ -139,7 +214,7 @@ async function openUri(
   id: string,
   root: string,
   target: string,
-): Promise<Result<void, string>> {
+): Promise<Result<void, VaultNotOpened>> {
   const query =
     target === root
       ? `vault=${encodeURIComponent(id)}`
@@ -147,12 +222,19 @@ async function openUri(
   const uri = `obsidian://open?${query}`;
   const result = await command(["open", uri]);
   if (result.exit !== 0)
-    return Result.err(`could not open ${uri}: ${result.stderr}`);
+    return Result.err(
+      new VaultNotOpened({
+        uri,
+        message: `could not open ${uri}: ${result.stderr}`,
+      }),
+    );
   process.stdout.write(`OPEN  ${uri}\n`);
   return Result.ok(undefined);
 }
 
-export async function acquireLock(lock: string): Promise<Result<void, string>> {
+export async function acquireLock(
+  lock: string,
+): Promise<Result<void, RegistrationLocked>> {
   const deadline = performance.now() + 120_000;
   while (performance.now() < deadline) {
     const locked = await mkdir(lock).then(
@@ -161,17 +243,27 @@ export async function acquireLock(lock: string): Promise<Result<void, string>> {
     );
     if (locked) return Result.ok(undefined);
     if (!(await exists(lock)))
-      return Result.err(`cannot create registration lock ${lock}`);
+      return Result.err(
+        new RegistrationLocked({
+          lock,
+          message: `cannot create registration lock ${lock}`,
+        }),
+      );
     await Bun.sleep(250);
   }
-  return Result.err(`timed out waiting for another obs registration: ${lock}`);
+  return Result.err(
+    new RegistrationLocked({
+      lock,
+      message: `timed out waiting for another obs registration: ${lock}`,
+    }),
+  );
 }
 
-async function register(
+async function register<P = never, B = never>(
   target: string,
-  prepare?: () => Promise<Result<void, string>>,
-  beforeOpen?: () => Promise<Result<void, string>>,
-): Promise<Result<void, string>> {
+  prepare?: () => Promise<Result<void, P>>,
+  beforeOpen?: () => Promise<Result<void, B>>,
+): Promise<Result<void, VaultError | P | B>> {
   const active = await running();
   if (active.isErr()) return Result.err(active.error);
   if (active.value) {
@@ -181,7 +273,7 @@ async function register(
   // Read AFTER graceful quit: Obsidian flushes its latest entries while exiting.
   // Restore the app even if validation, disk writes, or plugin application fail.
   let launched = false;
-  const outcome = await Promise.try(async (): Promise<Result<void, string>> => {
+  const outcome = await Promise.try(async () => {
     const latest = await readRegistry();
     if (latest.isErr()) return Result.err(latest.error);
     let match = await containing(latest.value.vaults, target);
@@ -213,7 +305,11 @@ async function register(
         120_000,
       );
       if (applied.exit !== 0 && prepare !== undefined)
-        return Result.err(`house settings incomplete: ${applied.stderr}`);
+        return Result.err(
+          new VaultRegistrationFailed({
+            message: `house settings incomplete: ${applied.stderr}`,
+          }),
+        );
       if (applied.exit !== 0)
         process.stderr.write(
           `WARN: house settings incomplete: ${applied.stderr}\nRun: bun ${JSON.stringify(join(import.meta.dir, "apply.ts"))} --vault ${JSON.stringify(target)}\n`,
@@ -225,7 +321,11 @@ async function register(
     }
     const launch = await command(["open", "-a", "Obsidian"]);
     if (launch.exit !== 0)
-      return Result.err(`could not relaunch Obsidian: ${launch.stderr}`);
+      return Result.err(
+        new VaultRegistrationFailed({
+          message: `could not relaunch Obsidian: ${launch.stderr}`,
+        }),
+      );
     launched = true;
     if (beforeOpen !== undefined) {
       const ready = await beforeOpen();
@@ -234,18 +334,18 @@ async function register(
     return openUri(match.id, match.root, target);
   }).then(
     (value) => value,
-    (error: unknown): Result<void, string> =>
-      Result.err(error instanceof Error ? error.message : String(error)),
+    (error: unknown): Result<void, VaultRegistrationFailed> =>
+      Result.err(new VaultRegistrationFailed({ message: errorMessage(error) })),
   );
   if (active.value && !launched) await command(["open", "-a", "Obsidian"]);
   return outcome;
 }
 
-export async function openVault(
+export async function openVault<P = never, B = never>(
   target: string,
-  prepare?: () => Promise<Result<void, string>>,
-  beforeOpen?: () => Promise<Result<void, string>>,
-): Promise<Result<void, string>> {
+  prepare?: () => Promise<Result<void, P>>,
+  beforeOpen?: () => Promise<Result<void, B>>,
+): Promise<Result<void, VaultError | P | B>> {
   const registry = await readRegistry();
   if (registry.isErr()) return Result.err(registry.error);
   const match = await containing(registry.value.vaults, target);
@@ -263,7 +363,7 @@ export async function openVault(
   return await register(target, prepare, beforeOpen);
 }
 
-async function main(): Promise<Result<void, string>> {
+async function main(): Promise<Result<void, OpenRequestRefused | VaultError>> {
   const parsed = cli({
     name: "open-vault.ts",
     strictFlags: true,
@@ -274,15 +374,24 @@ async function main(): Promise<Result<void, string>> {
         "Register a directory as an Obsidian vault and open it; OBS_DRY_RUN=1 writes nothing.",
     },
   });
-  if (parsed._.length > 1) return Result.err("usage: open-vault.ts [dir]");
+  if (parsed._.length > 1)
+    return Result.err(
+      new OpenRequestRefused({ message: "usage: open-vault.ts [dir]" }),
+    );
   if (
     (process.env["SSH_CONNECTION"] ?? "") !== "" ||
     (process.env["SSH_TTY"] ?? "") !== ""
   )
-    return Result.err("run obs in a local macOS shell");
+    return Result.err(
+      new OpenRequestRefused({
+        message: "run obs in a local macOS shell",
+      }),
+    );
   const target = await realpath(parsed._.dir ?? process.cwd());
   if (!(await stat(target)).isDirectory())
-    return Result.err(`${target}: not a directory`);
+    return Result.err(
+      new OpenRequestRefused({ message: `${target}: not a directory` }),
+    );
   const registry = await readRegistry();
   if (registry.isErr()) return Result.err(registry.error);
   const match = await containing(registry.value.vaults, target);
@@ -303,16 +412,11 @@ async function main(): Promise<Result<void, string>> {
 if (import.meta.main) {
   const outcome = await Promise.try(main).then(
     (result) => result,
-    (error: unknown): Result<void, string> =>
-      Result.err(error instanceof Error ? error.message : String(error)),
+    (error: unknown): Result<void, OpenRequestRefused> =>
+      Result.err(new OpenRequestRefused({ message: errorMessage(error) })),
   );
-  outcome.match({
-    ok: () => {
-      process.exitCode = 0;
-    },
-    err: (message) => {
-      process.stderr.write(`FATAL: ${message}\n`);
-      process.exitCode = 2;
-    },
-  });
+  if (outcome.isErr()) {
+    process.stderr.write(`FATAL: ${outcome.error.message}\n`);
+    process.exitCode = 2;
+  }
 }

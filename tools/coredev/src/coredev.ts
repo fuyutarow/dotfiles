@@ -13,9 +13,14 @@ import {
   type HostKind,
   type SelectionPhase,
 } from "#src/deployment.ts";
-import { readApprovedHost } from "#src/hosts.ts";
+import { HostNotApproved, readApprovedHost } from "#src/hosts.ts";
 import pkg from "#root/package.json" with { type: "json" };
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+
+/** The deploy target could not be turned into a host kind. */
+class TargetRefused extends TaggedError("TargetRefused")<{
+  message: string;
+}> {}
 
 const cliArgv = () => process.argv.slice(2);
 const cli = standardCli(cleyeCli, pkg, cliArgv);
@@ -47,17 +52,25 @@ function currentHostKind(): HostKind {
   return isWslDistro() ? "wsl" : "linux";
 }
 
-async function targetKind(target: string): Promise<HostKind | Error> {
-  if (target === "local") return currentHostKind();
+async function targetKind(
+  target: string,
+): Promise<Result<HostKind, TargetRefused | HostNotApproved>> {
+  if (target === "local") return Result.ok(currentHostKind());
   if (!isApprovedRemoteAlias(target))
-    return new Error(`invalid approved host alias: ${target}`);
+    return Result.err(
+      new TargetRefused({
+        message: `invalid approved host alias: ${target}`,
+      }),
+    );
   const loaded = await Result.tryPromise({
     try: () => readApprovedHost(target),
     catch: (error: unknown) => error,
   });
-  if (loaded.isErr()) return new Error(errorMessage(loaded.error));
-  const approved = loaded.value;
-  return approved.isErr() ? approved.error : approved.value.kind;
+  if (loaded.isErr())
+    return Result.err(
+      new TargetRefused({ message: errorMessage(loaded.error) }),
+    );
+  return loaded.value.map((approved) => approved.kind);
 }
 
 function dotfilesRoot(): string {
@@ -96,11 +109,12 @@ async function main(): Promise<void> {
     fail("deploy target is required", 2);
     return;
   }
-  const kind = await targetKind(target);
-  if (kind instanceof Error) {
-    fail(kind.message);
+  const resolved = await targetKind(target);
+  if (resolved.isErr()) {
+    fail(resolved.error.message);
     return;
   }
+  const kind = resolved.value;
   const dotfiles = dotfilesRoot();
   const runner =
     target === "local" ? systemRunner : remoteRunner(target, systemRunner);

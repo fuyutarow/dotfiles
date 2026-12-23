@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.4 — 2026-12-23
+
+- agent-resource-run: refusals are tagged errors; output is no longer cut by process.exit
+
 ## 1.15.3 — 2026-11-27
 
 - Paths follow the repository's move of topic directories under config/ (for example config/cocoindex, config/zsh).

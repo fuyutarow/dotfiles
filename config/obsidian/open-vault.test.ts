@@ -176,11 +176,11 @@ const result = await openVault(target, () => prepareShadow(target, {
  alias:'probe-host',path:'/remote/absolute/work',hostname:'box.invalid',port:22,user:'fixture-user'
 }), async () => {
  const text = await Bun.file(target+'/.obsidian/plugins/remote-ssh/data.json').text();
- if(!text.includes('autoConnectProfileId') || !text.includes('/remote/absolute/work')) return Result.err('not prepared before trust');
+ if(!text.includes('autoConnectProfileId') || !text.includes('/remote/absolute/work')) return Result.err({ message: 'not prepared before trust' });
  await Bun.write(process.env.HOME+'/trusted', '1');
  return Result.ok(undefined);
 });
-if(result.isErr()) console.error(result.error);
+if(result.isErr()) console.error(result.error.message);
 process.exitCode=result.isOk()?0:2;
 `,
   );

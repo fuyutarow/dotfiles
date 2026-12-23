@@ -1,4 +1,8 @@
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { $ } from "bun";
 import { cli } from "cleye";
 import { access, rm } from "node:fs/promises";
@@ -46,6 +50,28 @@ const EvaluateValueSchema = z.object({
   back: z.record(z.string(), z.unknown()),
 });
 
+/** Obsidian did not reach the state a step waited for within WAIT_MS. */
+class ObsidianTimedOut extends TaggedError("ObsidianTimedOut")<{
+  what: string;
+  message: string;
+}> {}
+/** Obsidian refused the osascript quit request. */
+class ObsidianQuitRefused extends TaggedError("ObsidianQuitRefused")<{
+  message: string;
+}> {}
+/** The DevTools protocol could not be reached or gave no result. */
+class DevToolsFailed extends TaggedError("DevToolsFailed")<{
+  message: string;
+}> {}
+/** Obsidian's Restricted mode is not confirmed off for every registered vault. */
+class RestrictedModeNotOff extends TaggedError("RestrictedModeNotOff")<{
+  message: string;
+}> {}
+/** The command line has an argument this script does not take. */
+class ArgumentRejected extends TaggedError("ArgumentRejected")<{
+  message: string;
+}> {}
+
 async function exists(path: string): Promise<boolean> {
   return access(path).then(
     () => true,
@@ -82,24 +108,31 @@ async function running(): Promise<boolean> {
 async function waitFor<T>(
   what: string,
   ok: () => Promise<T | null>,
-): Promise<Result<T, string>> {
+): Promise<Result<T, ObsidianTimedOut>> {
   const deadline = performance.now() + WAIT_MS;
   while (performance.now() < deadline) {
     const v = await ok();
     if (v !== null) return Result.ok(v);
     await Bun.sleep(250);
   }
-  return Result.err(`timed out after ${WAIT_MS} ms waiting for ${what}`);
+  return Result.err(
+    new ObsidianTimedOut({
+      what,
+      message: `timed out after ${WAIT_MS} ms waiting for ${what}`,
+    }),
+  );
 }
 
-async function quit(): Promise<Result<void, string>> {
+async function quit(): Promise<
+  Result<void, ObsidianQuitRefused | ObsidianTimedOut>
+> {
   if (!(await running())) return Result.ok(undefined);
   const command = await Promise.try(() =>
     $`osascript -e 'quit app "Obsidian"'`.quiet(),
   ).then(
     () => Result.ok(undefined),
-    (error: unknown): Result<void, string> =>
-      Result.err(error instanceof Error ? error.message : String(error)),
+    (error: unknown): Result<void, ObsidianQuitRefused> =>
+      Result.err(new ObsidianQuitRefused({ message: errorMessage(error) })),
   );
   if (command.isErr()) return Result.err(command.error);
   const stopped = await waitFor("Obsidian to quit", async () =>
@@ -109,7 +142,7 @@ async function quit(): Promise<Result<void, string>> {
   return Result.ok();
 }
 
-async function pageSocket(): Promise<Result<string, string>> {
+async function pageSocket(): Promise<Result<string, ObsidianTimedOut>> {
   const port = await waitFor("DevToolsActivePort", async () => {
     if (!(await exists(PORT_FILE))) return null;
     const first = (await Bun.file(PORT_FILE).text()).split("\n")[0];
@@ -136,9 +169,9 @@ async function pageSocket(): Promise<Result<string, string>> {
 async function evaluate(
   ws: string,
   expression: string,
-): Promise<Result<unknown, string>> {
+): Promise<Result<unknown, DevToolsFailed>> {
   const sock = new WebSocket(ws);
-  const opened = await new Promise<Result<void, string>>((resolve) => {
+  const opened = await new Promise<Result<void, DevToolsFailed>>((resolve) => {
     sock.addEventListener(
       "open",
       () => {
@@ -149,7 +182,13 @@ async function evaluate(
     sock.addEventListener(
       "error",
       () => {
-        resolve(Result.err("DevTools websocket connection failed"));
+        resolve(
+          Result.err(
+            new DevToolsFailed({
+              message: "DevTools websocket connection failed",
+            }),
+          ),
+        );
       },
       { once: true },
     );
@@ -172,16 +211,35 @@ async function evaluate(
       params: { expression, returnByValue: true },
     }),
   );
-  const msg = await Promise.race([reply, Bun.sleep(WAIT_MS).then(() => null)]);
+  // The timer is cleared once a reply arrives, so it cannot keep the process alive.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((done) => {
+    timer = setTimeout(() => {
+      done(null);
+    }, WAIT_MS);
+  });
+  const msg = await Promise.race([reply, timeout]);
+  clearTimeout(timer);
   sock.close();
   const parsed = EvaluateReplySchema.safeParse(msg);
   if (!parsed.success) {
-    return Result.err(`DevTools gave no result: ${JSON.stringify(msg)}`);
+    return Result.err(
+      new DevToolsFailed({
+        message: `DevTools gave no result: ${JSON.stringify(msg)}`,
+      }),
+    );
   }
   return Result.ok(parsed.data.result.result.value);
 }
 
-async function main(): Promise<Result<void, string>> {
+type MainError =
+  | ArgumentRejected
+  | RestrictedModeNotOff
+  | ObsidianQuitRefused
+  | ObsidianTimedOut
+  | DevToolsFailed;
+
+async function main(): Promise<Result<void, MainError>> {
   const parsed = cli(
     {
       name: "trust.ts",
@@ -196,7 +254,11 @@ async function main(): Promise<Result<void, string>> {
     Bun.argv.slice(2),
   );
   if (parsed._.length > 0)
-    return Result.err(`unexpected argument: ${parsed._.join(" ")}`);
+    return Result.err(
+      new ArgumentRejected({
+        message: `unexpected argument: ${parsed._.join(" ")}`,
+      }),
+    );
 
   const ids = await vaultIds();
   if (ids.length === 0) {
@@ -222,7 +284,11 @@ async function main(): Promise<Result<void, string>> {
   if (result.isErr()) return Result.err(result.error);
   const evaluated = EvaluateValueSchema.safeParse(result.value);
   if (!evaluated.success)
-    return Result.err(`unexpected read-back: ${JSON.stringify(result.value)}`);
+    return Result.err(
+      new RestrictedModeNotOff({
+        message: `unexpected read-back: ${JSON.stringify(result.value)}`,
+      }),
+    );
 
   // Chromium commits localStorage to leveldb on a delay; quitting at once lost the last key
   // (measured 2026-10-01). Wait out the commit, then prove each key reached disk.
@@ -235,7 +301,11 @@ async function main(): Promise<Result<void, string>> {
   const unsaved = await notOnDisk(evaluated.data.fresh);
   await $`open -a Obsidian`.quiet();
   if (unsaved.length > 0)
-    return Result.err(`not persisted to leveldb: ${unsaved.join(", ")}`);
+    return Result.err(
+      new RestrictedModeNotOff({
+        message: `not persisted to leveldb: ${unsaved.join(", ")}`,
+      }),
+    );
 
   const entries = Object.entries(evaluated.data.back);
   for (const [k, v] of entries) {
@@ -244,7 +314,12 @@ async function main(): Promise<Result<void, string>> {
     );
   }
   const bad = entries.filter(([, v]) => v !== "true").length;
-  if (bad > 0) return Result.err(`${bad} key(s) did not read back as "true"`);
+  if (bad > 0)
+    return Result.err(
+      new RestrictedModeNotOff({
+        message: `${bad} key(s) did not read back as "true"`,
+      }),
+    );
   process.stdout.write(
     "✅ Restricted mode is off for every registered vault; Obsidian relaunched normally.\n",
   );
@@ -253,13 +328,10 @@ async function main(): Promise<Result<void, string>> {
 
 const outcome = await Promise.try(main).then(
   (result) => result,
-  (error: unknown): Result<void, string> =>
-    Result.err(error instanceof Error ? error.message : String(error)),
+  (error: unknown): Result<void, RestrictedModeNotOff> =>
+    Result.err(new RestrictedModeNotOff({ message: errorMessage(error) })),
 );
-outcome.match({
-  ok: () => process.exit(0),
-  err: (message) => {
-    process.stderr.write(`FATAL: ${message}\n`);
-    process.exit(2);
-  },
-});
+if (outcome.isErr()) {
+  process.stderr.write(`FATAL: ${outcome.error.message}\n`);
+  process.exitCode = 2;
+}

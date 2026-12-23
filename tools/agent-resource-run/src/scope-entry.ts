@@ -2,7 +2,11 @@
 // task accounting before executing anything; unavailable cgroup enforcement fails closed.
 import { readFile } from "node:fs/promises";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { gpuAdmissionRefusal } from "#src/agent-resource-run.ts";
 import {
   effectiveMemoryLimitsMatch,
@@ -14,7 +18,14 @@ import {
   withDecision,
   saveDecision,
 } from "#src/lib/decision-record.ts";
-class HealthRefusal extends Error {}
+// The GPU owner or its recorded state refuses this launch (health, not enforcement).
+class ScopeHealthRefused extends TaggedError("ScopeHealthRefused")<{
+  message: string;
+}> {}
+// The scope cannot prove its RAM, swap, task or admission limits: nothing may run.
+class ScopeEnforcementUnavailable extends TaggedError(
+  "ScopeEnforcementUnavailable",
+)<{ message: string }> {}
 const inheritedId = process.env["AGENT_RESOURCE_DECISION_ID"];
 const decisionId =
   inheritedId !== undefined && /^[a-f0-9-]{36}$/u.test(inheritedId)
@@ -24,7 +35,9 @@ const record = new DecisionRecord(decisionId);
 record.stage = "scope-entry";
 record.reason = "scope-entry";
 
-async function main() {
+async function main(): Promise<
+  Result<number, ScopeHealthRefused | ScopeEnforcementUnavailable>
+> {
   const command = jsonOf(z.array(z.string()).min(1)).safeParse(
     process.env["AGENT_RESOURCE_SCOPE_COMMAND"],
   );
@@ -57,11 +70,17 @@ async function main() {
   await saveDecision(record.snapshot());
   if (!command.success || !receipt.success) {
     record.reason = "scope-enforcement-unavailable";
-    return Result.err(new Error("invalid scope payload"));
+    return Result.err(
+      new ScopeEnforcementUnavailable({ message: "invalid scope payload" }),
+    );
   }
   if (!invocationId.success) {
     record.reason = "invocation-id-unavailable";
-    return Result.err(new Error("systemd invocation ID unavailable"));
+    return Result.err(
+      new ScopeEnforcementUnavailable({
+        message: "systemd invocation ID unavailable",
+      }),
+    );
   }
   const cgroup = (await readFile("/proc/self/cgroup", "utf8"))
     .split("\n")
@@ -71,7 +90,9 @@ async function main() {
     cgroup === undefined ||
     !cgroup.split("/").includes(receipt.data.scope_unit)
   )
-    return Result.err(new Error("outside admitted scope"));
+    return Result.err(
+      new ScopeEnforcementUnavailable({ message: "outside admitted scope" }),
+    );
   if (receipt.data.device.kind === "gpu") {
     const { gpu_id, vram_peak_bytes } = receipt.data.device;
     const safetyMiB = receipt.data.gpu_safety_mib;
@@ -80,7 +101,11 @@ async function main() {
       vram_peak_bytes === undefined ||
       safetyMiB === undefined
     )
-      return Result.err(new Error("incomplete GPU admission receipt"));
+      return Result.err(
+        new ScopeEnforcementUnavailable({
+          message: "incomplete GPU admission receipt",
+        }),
+      );
     // Proc suspicion is advisory; recheck the owner incident before launch.
     const refusal = await gpuAdmissionRefusal(
       { gpu_id, vram_peak_bytes },
@@ -95,7 +120,7 @@ async function main() {
     if (refusal !== undefined) {
       process.stdout.write(`DENY ${refusal}\n`);
       record.reason = "gpu-health-refused";
-      return Result.err(new HealthRefusal(refusal));
+      return Result.err(new ScopeHealthRefused({ message: refusal }));
     }
   }
   const root = `/sys/fs/cgroup${cgroup}`;
@@ -120,7 +145,9 @@ async function main() {
     )
   )
     return Result.err(
-      new Error("scope RAM/swap ceiling or pids accounting unavailable"),
+      new ScopeEnforcementUnavailable({
+        message: "scope RAM/swap ceiling or pids accounting unavailable",
+      }),
     );
   process.stdout.write(
     `ADMIT job=${process.env["AGENT_RESOURCE_JOB_ID"]} scope=${receipt.data.scope_unit} ram=${memoryMax.trim()}\n`,
@@ -149,19 +176,29 @@ async function main() {
 }
 const result = await withDecision(record, async () =>
   (
-    await Result.tryPromise({ try: main, catch: (error: unknown) => error })
+    await Result.tryPromise({
+      try: main,
+      catch: (cause) =>
+        new ScopeEnforcementUnavailable({ message: errorMessage(cause) }),
+    })
   ).andThen((value) => value),
 );
 if (result.isErr() && record.reason === "scope-entry")
   record.reason = "scope-enforcement-unavailable";
 record.final_status = result.isOk() ? result.value : 69;
 await saveDecision(record.snapshot());
+// exitCode, not process.exit: exit would cut stdout past the pipe buffer. No handle outlives main.
 result.match({
-  ok: (code) => process.exit(code),
+  ok: (code) => {
+    process.exitCode = code;
+  },
   err: (error) => {
-    process.stderr.write(
-      `DENY ${error instanceof HealthRefusal ? "scope health refusal" : "scope enforcement unavailable"}: ${String(error)}\n`,
-    );
-    process.exit(69);
+    const label =
+      error._tag === "ScopeHealthRefused"
+        ? "scope health refusal"
+        : "scope enforcement unavailable";
+    // "Error: " is the prefix String() gave this text before; the printed bytes are unchanged.
+    process.stderr.write(`DENY ${label}: Error: ${error.message}\n`);
+    process.exitCode = 69;
   },
 });

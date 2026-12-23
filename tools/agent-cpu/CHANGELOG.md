@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 — 2026-12-23
+
+- agent-cpu recognises daemon-started Claude sessions (versioned binary, --session-id) and publishes running_runs with each run's dispatcher session
+
 ## 0.4.1 — 2026-12-11
 
 - Background Claude sessions (argv[0] 'claude bg-spare') are counted as agents, so their workers reach herdr's wkr

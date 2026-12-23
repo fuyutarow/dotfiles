@@ -6,7 +6,11 @@ import { mkdir, opendir, readFile, readdir, readlink } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { cli as cleyeCli } from "cleye";
 import { createConsola } from "consola";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import {
@@ -31,7 +35,35 @@ const consola = createConsola({ level: 4 });
 
 const cliArgv = () => process.argv.slice(2);
 const cli = standardCli(cleyeCli, pkg, cliArgv);
-class UsageError extends Error {}
+// Each tag is a refusal a caller acts on differently; `message` is the text printed for it.
+// RequestRefused exits 2 (USAGE); every other refusal exits 70 (ERROR).
+class RequestRefused extends TaggedError("RequestRefused")<{
+  message: string;
+}> {}
+class RuntimeDirUnavailable extends TaggedError("RuntimeDirUnavailable")<{
+  message: string;
+}> {}
+class StatusUnavailable extends TaggedError("StatusUnavailable")<{
+  message: string;
+}> {}
+class FileUnreadable extends TaggedError("FileUnreadable")<{
+  path: string;
+  message: string;
+}> {}
+class ScopeCleanupFailed extends TaggedError("ScopeCleanupFailed")<{
+  scope: string;
+  message: string;
+}> {}
+class LaunchWaitFailed extends TaggedError("LaunchWaitFailed")<{
+  message: string;
+}> {}
+class JobAborted extends TaggedError("JobAborted")<{ message: string }> {}
+type RunError =
+  | RequestRefused
+  | RuntimeDirUnavailable
+  | ScopeCleanupFailed
+  | LaunchWaitFailed
+  | JobAborted;
 const positive = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 const jobId = z
   .string()
@@ -95,11 +127,11 @@ export type ResourceManifest = Omit<
 > & { admission_wait_s?: number };
 export function validateManifest(
   input: unknown,
-): Result<ResourceManifest, Error> {
+): Result<ResourceManifest, RequestRefused> {
   const parsed = manifestSchema.safeParse(input);
   return parsed.success
     ? Result.ok(parsed.data)
-    : Result.err(new UsageError(parsed.error.message));
+    : Result.err(new RequestRefused({ message: parsed.error.message }));
 }
 export type ManifestSource = { path: string; sha256: string };
 const digest = (bytes: Uint8Array | string) =>
@@ -147,14 +179,16 @@ const missing = (error: unknown) =>
   z.object({ code: z.literal("ENOENT") }).safeParse(error).success;
 async function optionalText(
   path: string,
-): Promise<Result<string | undefined, Error>> {
+): Promise<Result<string | undefined, FileUnreadable>> {
   const read = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
     catch: (error: unknown) => error,
   });
   if (read.isOk()) return Result.ok(read.value);
   if (missing(read.error)) return Result.ok(undefined);
-  return Result.err(asError(read.error));
+  return Result.err(
+    new FileUnreadable({ path, message: errorMessage(read.error) }),
+  );
 }
 const procState = (stat: string) => /^\d+ \(.*\) ([A-Za-z]) /u.exec(stat)?.[1];
 // /proc/<id>/stat field 22 (starttime) is stable for one task incarnation.
@@ -593,19 +627,25 @@ async function policy() {
     process.env["AGENT_RESOURCE_POLICY"] ??
     join(REPO_ROOT, "tools/agent-resource-run/resource-policy.toml");
   if (!isAbsolute(path))
-    return Result.err(new UsageError("AGENT_RESOURCE_POLICY must be absolute"));
+    return Result.err(
+      new RequestRefused({ message: "AGENT_RESOURCE_POLICY must be absolute" }),
+    );
   const contents = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
     catch: (error: unknown) => error,
   });
   if (contents.isErr())
-    return Result.err(new UsageError(`cannot read policy ${path}`));
+    return Result.err(
+      new RequestRefused({ message: `cannot read policy ${path}` }),
+    );
   const toml = Result.try({
     try: () => Bun.TOML.parse(contents.value),
     catch: (error: unknown) => error,
   });
   if (toml.isErr())
-    return Result.err(new UsageError(`invalid policy TOML ${path}`));
+    return Result.err(
+      new RequestRefused({ message: `invalid policy TOML ${path}` }),
+    );
   const parsed = z
     .object({
       schema: z.literal(1),
@@ -631,15 +671,19 @@ async function policy() {
     .safeParse(toml.value);
   if (!parsed.success)
     return Result.err(
-      new UsageError(`invalid policy ${path}: ${parsed.error.message}`),
+      new RequestRefused({
+        message: `invalid policy ${path}: ${parsed.error.message}`,
+      }),
     );
   return Result.ok(parsed.data);
 }
-function runtimeDirectory() {
+function runtimeDirectory(): Result<string, RuntimeDirUnavailable> {
   const root = process.env["XDG_RUNTIME_DIR"];
   if (root === undefined || !isAbsolute(root))
     return Result.err(
-      new Error("XDG_RUNTIME_DIR must name the user runtime directory"),
+      new RuntimeDirUnavailable({
+        message: "XDG_RUNTIME_DIR must name the user runtime directory",
+      }),
     );
   return Result.ok(join(root, "agent-resource"));
 }
@@ -1182,12 +1226,17 @@ export function buildLockHolderLaunch(unit: string, command: string[]) {
     ...command,
   ];
 }
-async function stopScope(scope: string) {
+async function stopScope(
+  scope: string,
+): Promise<Result<undefined, ScopeCleanupFailed>> {
   const stopped = await output(["systemctl", "--user", "stop", scope], 45000);
   if (stopped.code === 0 || /not loaded|not found/iu.test(stopped.stderr))
     return Result.ok(undefined);
   return Result.err(
-    new Error(`scope cleanup failed for ${scope}: ${stopped.stderr.trim()}`),
+    new ScopeCleanupFailed({
+      scope,
+      message: `scope cleanup failed for ${scope}: ${stopped.stderr.trim()}`,
+    }),
   );
 }
 async function runDecision(
@@ -1195,10 +1244,12 @@ async function runDecision(
   command: string[],
   options: ExecuteOptions,
   checkOnly: boolean,
-): Promise<Result<ExecutionResult, Error>> {
+): Promise<Result<ExecutionResult, RunError>> {
   const report = options.report ?? reportLine;
   if (!checkOnly && command.length === 0)
-    return Result.err(new UsageError("a command is required after --"));
+    return Result.err(
+      new RequestRefused({ message: "a command is required after --" }),
+    );
   if (
     process.platform !== "linux" ||
     ["flock", "systemd-run", "systemctl"].some((bin) => Bun.which(bin) === null)
@@ -1383,7 +1434,7 @@ async function runDecision(
   process.on("SIGTERM", interrupt);
   const completed = await Result.tryPromise({
     try: () => child.exited,
-    catch: asError,
+    catch: (cause) => new LaunchWaitFailed({ message: errorMessage(cause) }),
   });
   process.off("SIGINT", interrupt);
   process.off("SIGTERM", interrupt);
@@ -1435,18 +1486,18 @@ async function run(
   command: string[],
   options: ExecuteOptions,
   checkOnly: boolean,
-): Promise<Result<ExecutionResult, Error>> {
+): Promise<Result<ExecutionResult, RunError>> {
   const record = new DecisionRecord();
   return withDecision(record, async () => {
     const result = (
       await Result.tryPromise({
         try: () => runDecision(manifest, command, options, checkOnly),
-        catch: asError,
+        catch: (cause) => new JobAborted({ message: errorMessage(cause) }),
       })
     ).andThen((value) => value);
     let finalStatus = 70;
     if (result.isOk()) finalStatus = result.value.exitCode;
-    else if (result.error instanceof UsageError) finalStatus = 2;
+    else if (result.error._tag === "RequestRefused") finalStatus = 2;
     if (result.isErr()) {
       record.reason = record.launched ? "cleanup-uncertain" : "admission-error";
       if (record.launched) record.stage = "cleanup";
@@ -1464,14 +1515,13 @@ export async function executeJob(
   return (
     await Result.tryPromise({
       try: () => run(manifest, command, options, false),
-      catch: asError,
+      catch: (cause) => new JobAborted({ message: errorMessage(cause) }),
     })
   ).andThen((result) => result);
 }
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error));
-}
-async function status(): Promise<Result<undefined, Error>> {
+async function status(): Promise<
+  Result<undefined, RuntimeDirUnavailable | StatusUnavailable>
+> {
   const runtime = runtimeDirectory();
   if (runtime.isErr()) return Result.err(runtime.error);
   const slots = join(runtime.value, "slots");
@@ -1480,7 +1530,9 @@ async function status(): Promise<Result<undefined, Error>> {
     catch: (error: unknown) => error,
   });
   if (names.isErr() && !missing(names.error))
-    return Result.err(asError(names.error));
+    return Result.err(
+      new StatusUnavailable({ message: errorMessage(names.error) }),
+    );
   const locks = await output([
     "lslocks",
     "--json",
@@ -1488,7 +1540,8 @@ async function status(): Promise<Result<undefined, Error>> {
     "--output",
     "PID,COMMAND,PATH",
   ]);
-  if (locks.code !== 0) return Result.err(new Error(locks.stderr));
+  if (locks.code !== 0)
+    return Result.err(new StatusUnavailable({ message: locks.stderr }));
   reportLine(`SLOTS directory=${slots} files=${names.unwrapOr([]).join(",")}`);
   const parsed = jsonOf(
     z.object({
@@ -1501,7 +1554,10 @@ async function status(): Promise<Result<undefined, Error>> {
       ),
     }),
   ).safeParse(locks.stdout.trim() === "" ? '{"locks":[]}' : locks.stdout);
-  if (!parsed.success) return Result.err(new Error("invalid lslocks output"));
+  if (!parsed.success)
+    return Result.err(
+      new StatusUnavailable({ message: "invalid lslocks output" }),
+    );
   reportLine(
     JSON.stringify(
       parsed.data.locks.filter(
@@ -1541,14 +1597,20 @@ async function main() {
   if (parsed.command === "status") {
     if (statusHasOperands(parsed))
       return Result.err(
-        new UsageError("status does not accept arguments or admission flags"),
+        new RequestRefused({
+          message: "status does not accept arguments or admission flags",
+        }),
       );
     return (await status()).map(() => 0);
   }
   if (parsed.flags.manifest === undefined || parsed.flags.manifest === "")
-    return Result.err(new UsageError("--manifest is required"));
+    return Result.err(
+      new RequestRefused({ message: "--manifest is required" }),
+    );
   if (parsed.flags.slot !== undefined && parsed.flags.slot !== "julia-compile")
-    return Result.err(new UsageError('--slot must be "julia-compile"'));
+    return Result.err(
+      new RequestRefused({ message: '--slot must be "julia-compile"' }),
+    );
   const wait = z
     .number()
     .int()
@@ -1558,9 +1620,9 @@ async function main() {
     .safeParse(parsed.flags.recoveryWaitSeconds);
   if (!wait.success)
     return Result.err(
-      new UsageError(
-        "--recovery-wait-seconds must be an integer from 0 to 86400",
-      ),
+      new RequestRefused({
+        message: "--recovery-wait-seconds must be an integer from 0 to 86400",
+      }),
     );
   const path = resolve(parsed.flags.manifest);
   const read = await Result.tryPromise({
@@ -1568,22 +1630,29 @@ async function main() {
     catch: (error: unknown) => error,
   });
   if (read.isErr())
-    return Result.err(new UsageError(`cannot read manifest '${path}'`));
+    return Result.err(
+      new RequestRefused({ message: `cannot read manifest '${path}'` }),
+    );
   const bytes = read.value;
   const decoded = jsonOf(manifestSchema).safeParse(bytes.toString());
   if (!decoded.success)
     return Result.err(
-      new UsageError(`invalid manifest ${path}: ${decoded.error.message}`),
+      new RequestRefused({
+        message: `invalid manifest ${path}: ${decoded.error.message}`,
+      }),
     );
   const override = jobId.safeParse(parsed.flags.jobId ?? decoded.data.job_id);
   if (!override.success)
     return Result.err(
-      new UsageError(
-        "--job-id must be a filesystem-safe id of at most 80 characters",
-      ),
+      new RequestRefused({
+        message:
+          "--job-id must be a filesystem-safe id of at most 80 characters",
+      }),
     );
   if (parsed.flags.checkOnly && parsed._.length > 0)
-    return Result.err(new UsageError("--check-only does not accept a command"));
+    return Result.err(
+      new RequestRefused({ message: "--check-only does not accept a command" }),
+    );
   const manifest = { ...decoded.data, job_id: override.data };
   return (
     await run(
@@ -1599,15 +1668,20 @@ async function main() {
 }
 if (import.meta.main) {
   const result = (
-    await Result.tryPromise({ try: main, catch: asError })
+    await Result.tryPromise({
+      try: main,
+      catch: (cause) => new JobAborted({ message: errorMessage(cause) }),
+    })
   ).andThen((value) => value);
+  // exitCode, not process.exit: exit would cut stdout past the pipe buffer.
   result.match({
-    ok: (code) => process.exit(code),
+    ok: (code) => {
+      process.exitCode = code;
+    },
     err: (error) => {
-      consola.error(
-        `${error instanceof UsageError ? "USAGE" : "ERROR"}: ${error.message}\n`,
-      );
-      process.exit(error instanceof UsageError ? 2 : 70);
+      const usage = error._tag === "RequestRefused";
+      consola.error(`${usage ? "USAGE" : "ERROR"}: ${error.message}\n`);
+      process.exitCode = usage ? 2 : 70;
     },
   });
 }

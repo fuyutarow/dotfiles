@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.8 — 2026-12-23
+
+- herdr-projector counts a pane's workers from agent-cpu's running_runs by the pane's session id instead of the process-attributed count
+
 ## 0.7.7 — 2026-12-11
 
 - A one-shot claude/codex CLI run (claude update, claude plugin ..., codex exec) in a shell pane no longer gets an agent row with a no-session-id alert

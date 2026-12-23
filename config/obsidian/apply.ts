@@ -1,4 +1,4 @@
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { cli } from "cleye";
 import type { Dirent } from "node:fs";
 import {
@@ -70,24 +70,74 @@ const LocalPluginSchema = z.object({
 const PluginSchema = z.union([ReleasePluginSchema, LocalPluginSchema]);
 type Plugin = z.output<typeof PluginSchema>;
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+/** A JSON file the declaration or the vault's own state depends on is not the JSON value its reader needs. */
+class JsonFileUnreadable extends TaggedError("JsonFileUnreadable")<{
+  path: string;
+  message: string;
+}> {}
+
+/** plugins.json declares a plugin this run cannot install or configure; nothing is written for it. */
+class PluginDeclarationInvalid extends TaggedError("PluginDeclarationInvalid")<{
+  id: string;
+  message: string;
+}> {}
+
+/** A pinned release asset could not be fetched, or its sha256 differs from plugins.json, so it is not installed. */
+class PluginAssetRefused extends TaggedError("PluginAssetRefused")<{
+  url: string;
+  message: string;
+}> {}
+
+/** A local plugin directory cannot be listed, so its files are unknown. */
+class LocalPluginUnreadable extends TaggedError("LocalPluginUnreadable")<{
+  path: string;
+  message: string;
+}> {}
+
+/** A local plugin directory could not be replaced; the previous copy is restored when it can be. */
+class LocalPluginInstallFailed extends TaggedError("LocalPluginInstallFailed")<{
+  message: string;
+}> {}
+
+/** The command line has an argument this script does not take. */
+class ArgumentRejected extends TaggedError("ArgumentRejected")<{
+  message: string;
+}> {}
+
+/** The run stopped with an unexpected error; no further vault is changed. */
+class ApplyFailed extends TaggedError("ApplyFailed")<{
+  message: string;
+}> {}
+
+/** Every failure that applying the declarations to the vaults can return. */
+type ApplyError =
+  | JsonFileUnreadable
+  | PluginDeclarationInvalid
+  | PluginAssetRefused
+  | LocalPluginUnreadable
+  | LocalPluginInstallFailed
+  | ArgumentRejected
+  | ApplyFailed;
 
 // A JSON syntax error keeps its parser text; any other mismatch is "not a <what>".
-function jsonFailure(path: string, what: string, error: z.ZodError): Error {
+function jsonFailure(path: string, what: string, error: z.ZodError): string {
   const syntax = error.issues.find(
     (i) => i.code === "invalid_format" && i.format === "json",
   );
-  return new Error(`${path}: ${syntax?.message ?? `not a ${what}`}`);
+  return `${path}: ${syntax?.message ?? `not a ${what}`}`;
 }
 
 async function readJsonObject(
   path: string,
-): Promise<Result<Record<string, unknown>, string>> {
+): Promise<Result<Record<string, unknown>, JsonFileUnreadable>> {
   const record = jsonOf(RecordSchema).safeParse(await Bun.file(path).text());
   if (!record.success)
-    return Result.err(jsonFailure(path, "JSON object", record.error).message);
+    return Result.err(
+      new JsonFileUnreadable({
+        path,
+        message: jsonFailure(path, "JSON object", record.error),
+      }),
+    );
   return Result.ok(record.data);
 }
 
@@ -117,11 +167,14 @@ async function atomicWrite(
 async function asPlugin(
   id: string,
   v: unknown,
-): Promise<Result<Plugin, string>> {
+): Promise<Result<Plugin, PluginDeclarationInvalid>> {
   const plugin = PluginSchema.safeParse(v);
   if (!plugin.success)
     return Result.err(
-      `plugins.json: ${id}: needs local or repo, version, sha256{file: hash}`,
+      new PluginDeclarationInvalid({
+        id,
+        message: `plugins.json: ${id}: needs local or repo, version, sha256{file: hash}`,
+      }),
     );
   const localPlugin = LocalPluginSchema.safeParse(plugin.data);
   if (localPlugin.success) {
@@ -134,11 +187,17 @@ async function asPlugin(
       declaredRel.startsWith(`..${sep}`)
     )
       return Result.err(
-        `plugins.json: ${id}: local path must stay inside obsidian/`,
+        new PluginDeclarationInvalid({
+          id,
+          message: `plugins.json: ${id}: local path must stay inside obsidian/`,
+        }),
       );
     if (!(await exists(source)) || !(await lstat(source)).isDirectory())
       return Result.err(
-        `plugins.json: ${id}: local plugin directory not found: ${localPlugin.data.local}`,
+        new PluginDeclarationInvalid({
+          id,
+          message: `plugins.json: ${id}: local plugin directory not found: ${localPlugin.data.local}`,
+        }),
       );
     const actualRel = relative(base, await realpath(source));
     if (
@@ -147,13 +206,16 @@ async function asPlugin(
       actualRel.startsWith(`..${sep}`)
     )
       return Result.err(
-        `plugins.json: ${id}: local path must stay inside obsidian/`,
+        new PluginDeclarationInvalid({
+          id,
+          message: `plugins.json: ${id}: local path must stay inside obsidian/`,
+        }),
       );
   }
   return Result.ok(plugin.data);
 }
 
-async function vaultPaths(): Promise<Result<string[], string>> {
+async function vaultPaths(): Promise<Result<string[], JsonFileUnreadable>> {
   if (!(await exists(REGISTRY))) return Result.ok([]);
   const reg = await readJsonObject(REGISTRY);
   if (reg.isErr()) return Result.err(reg.error);
@@ -184,17 +246,23 @@ const assetCache = new Map<string, Uint8Array>();
 async function asset(
   p: z.output<typeof ReleasePluginSchema>,
   file: string,
-): Promise<Result<Uint8Array, string>> {
+): Promise<Result<Uint8Array, PluginAssetRefused>> {
   const url = `https://github.com/${p.repo}/releases/download/${p.version}/${file}`;
   const hit = assetCache.get(url);
   if (hit !== undefined) return Result.ok(hit);
   const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_MS) });
-  if (!res.ok) return Result.err(`${url}: HTTP ${res.status}`);
+  if (!res.ok)
+    return Result.err(
+      new PluginAssetRefused({ url, message: `${url}: HTTP ${res.status}` }),
+    );
   const bytes = new Uint8Array(await res.arrayBuffer());
   const got = sha256(bytes);
   if (got !== p.sha256[file]) {
     return Result.err(
-      `${url}: sha256 ${got} != pinned ${p.sha256[file]} — refusing to install`,
+      new PluginAssetRefused({
+        url,
+        message: `${url}: sha256 ${got} != pinned ${p.sha256[file]} — refusing to install`,
+      }),
     );
   }
   assetCache.set(url, bytes);
@@ -202,12 +270,17 @@ async function asset(
 }
 
 // Each Fix names what drifted and how to repair it; --check only prints the names.
-type Fix = { what: string; apply: () => Promise<Result<void, string>> };
+type Fix = {
+  what: string;
+  apply: () => Promise<
+    Result<void, PluginAssetRefused | LocalPluginInstallFailed>
+  >;
+};
 
 async function appFixes(
   dir: string,
   want: Record<string, unknown>,
-): Promise<Result<Fix[], string>> {
+): Promise<Result<Fix[], JsonFileUnreadable>> {
   const target = join(dir, "app.json");
   const haveResult = (await exists(target))
     ? await readJsonObject(target)
@@ -236,7 +309,7 @@ async function pluginFixes(
   dir: string,
   id: string,
   p: Plugin,
-): Promise<Result<Fix[], string>> {
+): Promise<Result<Fix[], PluginDeclarationInvalid | LocalPluginUnreadable>> {
   const pdir = join(dir, "plugins", id);
   const localPluginResult = LocalPluginSchema.safeParse(p);
   if (localPluginResult.success) {
@@ -266,7 +339,10 @@ async function pluginFixes(
   const releasePlugin = ReleasePluginSchema.safeParse(p);
   if (!releasePlugin.success)
     return Result.err(
-      `plugins.json: ${id}: needs local or repo, version, sha256{file: hash}`,
+      new PluginDeclarationInvalid({
+        id,
+        message: `plugins.json: ${id}: needs local or repo, version, sha256{file: hash}`,
+      }),
     );
   const fixes: Fix[] = [];
   for (const [file, hash] of Object.entries(releasePlugin.data.sha256)) {
@@ -291,12 +367,18 @@ async function collectLocalEntries(
   includeSpecial = false,
   prefix = "",
   files: string[] = [],
-): Promise<Result<string[], string>> {
+): Promise<Result<string[], LocalPluginUnreadable>> {
   const entries = await Promise.try(() =>
     readdir(current, { withFileTypes: true }),
   ).then(
     (value) => Result.ok(value),
-    (error: unknown) => Result.err(errorMessage(error)),
+    (error: unknown) =>
+      Result.err(
+        new LocalPluginUnreadable({
+          path: current,
+          message: errorMessage(error),
+        }),
+      ),
   );
   if (entries.isErr()) return Result.err(entries.error);
   for (const entry of entries.value) {
@@ -320,14 +402,19 @@ async function collectLocalEntry(
   relativePath: string,
   includeSpecial: boolean,
   files: string[],
-): Promise<Result<string[], string>> {
+): Promise<Result<string[], LocalPluginUnreadable>> {
   if (entry.isDirectory())
     return collectLocalEntries(path, includeSpecial, relativePath, files);
   if (entry.isFile() || includeSpecial) {
     files.push(relativePath);
     return Result.ok(files);
   }
-  return Result.err(`unsupported local plugin entry: ${path}`);
+  return Result.err(
+    new LocalPluginUnreadable({
+      path,
+      message: `unsupported local plugin entry: ${path}`,
+    }),
+  );
 }
 
 async function changedLocalFiles(
@@ -354,7 +441,7 @@ async function replaceLocalPlugin(
   source: string,
   pdir: string,
   files: string[],
-): Promise<Result<void, string>> {
+): Promise<Result<void, LocalPluginInstallFailed>> {
   const parent = dirname(pdir);
   const stage = `${pdir}.${crypto.randomUUID()}.stage`;
   const backup = `${pdir}.${crypto.randomUUID()}.backup`;
@@ -371,7 +458,10 @@ async function replaceLocalPlugin(
     if (await exists(pdir)) await rename(pdir, backup);
   }).then(
     (value) => Result.ok(value),
-    (error: unknown) => Result.err(errorMessage(error)),
+    (error: unknown) =>
+      Result.err(
+        new LocalPluginInstallFailed({ message: errorMessage(error) }),
+      ),
   );
   if (prepared.isErr()) {
     if (await exists(stage)) await rm(stage, { recursive: true, force: true });
@@ -379,13 +469,19 @@ async function replaceLocalPlugin(
   }
   const installed = await Promise.try(() => rename(stage, pdir)).then(
     (value) => Result.ok(value),
-    (error: unknown) => Result.err(errorMessage(error)),
+    (error: unknown) =>
+      Result.err(
+        new LocalPluginInstallFailed({ message: errorMessage(error) }),
+      ),
   );
   if (installed.isErr()) {
     const restored = (await exists(backup))
       ? await Promise.try(() => rename(backup, pdir)).then(
           (value) => Result.ok(value),
-          (error: unknown) => Result.err(errorMessage(error)),
+          (error: unknown) =>
+            Result.err(
+              new LocalPluginInstallFailed({ message: errorMessage(error) }),
+            ),
         )
       : Result.ok(undefined);
     if (await exists(stage)) await rm(stage, { recursive: true, force: true });
@@ -398,13 +494,20 @@ async function replaceLocalPlugin(
       await rm(backup, { recursive: true, force: true });
   }).then(
     (value) => Result.ok(value),
-    (error: unknown) => Result.err(errorMessage(error)),
+    (error: unknown) =>
+      Result.err(
+        new LocalPluginInstallFailed({ message: errorMessage(error) }),
+      ),
   );
   if (removed.isErr()) {
     if (await exists(stage)) await rm(stage, { recursive: true, force: true });
     return Result.err(removed.error);
   }
   return Result.ok(undefined);
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function mergeDeclared(
@@ -427,7 +530,7 @@ async function pluginSettingsFixes(
   dir: string,
   id: string,
   want: Record<string, unknown> | undefined,
-): Promise<Result<Fix[], string>> {
+): Promise<Result<Fix[], JsonFileUnreadable>> {
   if (want === undefined) return Result.ok([]);
   const target = join(dir, "plugins", id, "data.json");
   const haveResult = (await exists(target))
@@ -454,12 +557,17 @@ async function pluginSettingsFixes(
 async function enableFix(
   dir: string,
   ids: string[],
-): Promise<Result<Fix[], string>> {
+): Promise<Result<Fix[], JsonFileUnreadable>> {
   const target = join(dir, "community-plugins.json");
   const text = (await exists(target)) ? await Bun.file(target).text() : "[]";
   const list = jsonOf(z.array(z.unknown())).safeParse(text);
   if (!list.success)
-    return Result.err(jsonFailure(target, "JSON array", list.error).message);
+    return Result.err(
+      new JsonFileUnreadable({
+        path: target,
+        message: jsonFailure(target, "JSON array", list.error),
+      }),
+    );
   const current = list.data;
   const missing = ids.filter((id) => !current.includes(id));
   if (missing.length === 0) return Result.ok([]);
@@ -477,7 +585,9 @@ async function enableFix(
   ]);
 }
 
-async function applyFixes(fixes: Fix[]): Promise<Result<void, string>> {
+async function applyFixes(
+  fixes: Fix[],
+): Promise<Result<void, PluginAssetRefused | LocalPluginInstallFailed>> {
   for (const fix of fixes) {
     const result = await fix.apply();
     if (result.isErr()) return result;
@@ -485,7 +595,7 @@ async function applyFixes(fixes: Fix[]): Promise<Result<void, string>> {
   return Result.ok(undefined);
 }
 
-async function main(): Promise<Result<void, string>> {
+async function main(): Promise<Result<void, ApplyError>> {
   const parsed = cli(
     {
       name: "apply.ts",
@@ -513,13 +623,20 @@ async function main(): Promise<Result<void, string>> {
     Bun.argv.slice(2),
   );
   if (parsed._.length > 0)
-    return Result.err(`unexpected argument: ${parsed._.join(" ")}`);
+    return Result.err(
+      new ArgumentRejected({
+        message: `unexpected argument: ${parsed._.join(" ")}`,
+      }),
+    );
 
   const wantAppResult = await readJsonObject(APP_SOURCE);
   if (wantAppResult.isErr()) return Result.err(wantAppResult.error);
   const pluginsResult = await readJsonObject(PLUGINS_SOURCE);
   if (pluginsResult.isErr()) return Result.err(pluginsResult.error);
-  const plugins: (readonly [string, Result<Plugin, string>])[] = [];
+  const plugins: (readonly [
+    string,
+    Result<Plugin, PluginDeclarationInvalid>,
+  ])[] = [];
   for (const [id, value] of Object.entries(pluginsResult.value))
     plugins.push([id, await asPlugin(id, value)] as const);
   const invalidPlugin = plugins.find(([, plugin]) => plugin.isErr());
@@ -619,13 +736,11 @@ async function main(): Promise<Result<void, string>> {
 
 const outcome = await Promise.try(main).then(
   (result) => result,
-  (error: unknown): Result<void, string> =>
-    Result.err(error instanceof Error ? error.message : String(error)),
+  (error: unknown): Result<void, ApplyFailed> =>
+    Result.err(new ApplyFailed({ message: errorMessage(error) })),
 );
-outcome.match({
-  ok: () => process.exit(process.exitCode ?? 0),
-  err: (message) => {
-    process.stderr.write(`FATAL: ${message}\n`);
-    process.exit(2);
-  },
-});
+// main sets process.exitCode (1 for drift under --check); otherwise the exit code is 0.
+if (outcome.isErr()) {
+  process.stderr.write(`FATAL: ${outcome.error.message}\n`);
+  process.exitCode = 2;
+}

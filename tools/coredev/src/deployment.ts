@@ -1,6 +1,6 @@
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { shellQuote } from "@dotfiles/shared/src/read-path.ts";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 
 export type HostKind = "linux" | "wsl" | "mac";
 export type SelectionPhase = "deploy" | "doctor";
@@ -24,6 +24,16 @@ export type CommandRunner = {
   ): Promise<CommandResult>;
 };
 
+/** The declared task selection for the target could not be read. */
+export class SelectionUnreadable extends TaggedError("SelectionUnreadable")<{
+  message: string;
+}> {}
+
+/** A selected task did not pass, so the tasks after it were not run. */
+export class SelectedTaskFailed extends TaggedError("SelectedTaskFailed")<{
+  message: string;
+}> {}
+
 export function isApprovedRemoteAlias(alias: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(alias);
 }
@@ -46,13 +56,11 @@ function boundedOutput(output: string): string {
     : `${trimmed.slice(0, 4_000)}\n… output truncated`;
 }
 
-function commandFailure(label: string, result: CommandResult): Error {
-  if (result.missing) return new Error(`${label}: command is unavailable`);
-  if (result.timedOut) return new Error(`${label}: timed out`);
+function commandFailure(label: string, result: CommandResult): string {
+  if (result.missing) return `${label}: command is unavailable`;
+  if (result.timedOut) return `${label}: timed out`;
   const detail = boundedOutput(result.output);
-  return new Error(
-    `${label}: exited ${result.status}${detail === "" ? "" : `\n${detail}`}`,
-  );
+  return `${label}: exited ${result.status}${detail === "" ? "" : `\n${detail}`}`;
 }
 
 export async function readSelection(
@@ -60,7 +68,7 @@ export async function readSelection(
   kind: HostKind,
   phase: SelectionPhase,
   runner: CommandRunner,
-): Promise<Result<Selection, Error>> {
+): Promise<Result<Selection, SelectionUnreadable>> {
   const result = await runner.run(
     {
       command: "bun",
@@ -76,15 +84,24 @@ export async function readSelection(
     { cwd: dotfiles, timeoutMs: 5_000 },
   );
   if (result.status !== 0)
-    return Result.err(commandFailure("coredev selection", result));
+    return Result.err(
+      new SelectionUnreadable({
+        message: commandFailure("coredev selection", result),
+      }),
+    );
   const selected = jsonOf(selectionSchema).safeParse(result.output);
   if (!selected.success)
-    return Result.err(new Error("coredev selection: invalid JSON selection"));
+    return Result.err(
+      new SelectionUnreadable({
+        message: "coredev selection: invalid JSON selection",
+      }),
+    );
   if (selected.data.kind !== kind || selected.data.phase !== phase)
     return Result.err(
-      new Error(
-        "coredev selection: declaration did not match requested target",
-      ),
+      new SelectionUnreadable({
+        message:
+          "coredev selection: declaration did not match requested target",
+      }),
     );
   return Result.ok(selected.data);
 }
@@ -104,7 +121,7 @@ export async function executeSelection(
   selection: Selection,
   runner: CommandRunner,
   write: (line: string) => void,
-): Promise<Result<void, Error>> {
+): Promise<Result<void, SelectedTaskFailed>> {
   for (const step of selection.tasks) {
     write(`RUN  ${step.task}`);
     const result = await runner.run(
@@ -113,7 +130,12 @@ export async function executeSelection(
     );
     if (result.status !== 0)
       return Result.err(
-        commandFailure(`coredev ${selection.phase} ${step.task}`, result),
+        new SelectedTaskFailed({
+          message: commandFailure(
+            `coredev ${selection.phase} ${step.task}`,
+            result,
+          ),
+        }),
       );
     write(`PASS ${step.task}`);
   }

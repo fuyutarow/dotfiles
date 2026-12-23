@@ -46,7 +46,7 @@ async function main(): Promise<void> {
             }
             const result = await record(argv._.rev, cmd);
             if (result.isErr()) {
-              fatal(result.error);
+              fatal(result.error.message);
               return;
             }
             process.stdout.write(render(result.value));

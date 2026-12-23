@@ -3,6 +3,7 @@
 import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
 import { access, readFile, realpath } from "node:fs/promises";
 import { jsonText } from "@dotfiles/hooks/zod.ts";
+import { type GoalKernelRefusal, OperationFailed } from "#root/errors.ts";
 import {
   asRecord,
   assertReadableRegularFile,
@@ -316,11 +317,11 @@ function transcriptFormat(
 
 async function parseTranscript(
   path: string,
-): Promise<Result<TranscriptReadout, Error>> {
+): Promise<Result<TranscriptReadout, GoalKernelRefusal>> {
   const exists = await Result.tryPromise({
     try: () => access(path),
     catch: (error: unknown) =>
-      error instanceof Error ? error : new Error(String(error)),
+      new OperationFailed({ message: errorMessage(error) }),
   });
   if (exists.isErr()) {
     return Result.ok({
@@ -337,7 +338,7 @@ async function parseTranscript(
   const opened = await Result.tryPromise({
     try: () => realpath(path),
     catch: (error: unknown) =>
-      error instanceof Error ? error : new Error(String(error)),
+      new OperationFailed({ message: errorMessage(error) }),
   });
   if (opened.isErr()) {
     return Result.ok({
@@ -372,7 +373,7 @@ async function parseTranscript(
   const source = await Result.tryPromise({
     try: () => readFile(realPath, "utf8"),
     catch: (error: unknown) =>
-      error instanceof Error ? error : new Error(String(error)),
+      new OperationFailed({ message: errorMessage(error) }),
   });
   if (source.isErr()) return Result.err(source.error);
 
@@ -439,7 +440,7 @@ function optionalString(value: unknown): string | undefined {
 
 async function readTranscript(
   locator: string | undefined,
-): Promise<Result<TranscriptReadout, Error>> {
+): Promise<Result<TranscriptReadout, GoalKernelRefusal>> {
   if (locator !== undefined) return parseTranscript(locator);
   return Result.ok({
     available: false,
@@ -546,7 +547,7 @@ export async function buildPostmortem(
   workspaceRoot: string,
   runId: string,
   options: Readonly<{ include_transcript?: boolean }> = {},
-): Promise<Result<PostmortemReport, Error>> {
+): Promise<Result<PostmortemReport, GoalKernelRefusal>> {
   const bindingResult = await readRunBinding(workspaceRoot, runId);
   if (bindingResult.isErr()) return Result.err(bindingResult.error);
   const binding = bindingResult.value;

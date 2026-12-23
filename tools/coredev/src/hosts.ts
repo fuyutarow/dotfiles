@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 import type { HostKind } from "#src/profiles.ts";
 
@@ -11,27 +11,35 @@ export type ApprovedHost = {
   transfers: readonly ("fnox" | "codex" | "claude" | "gh")[];
 };
 
+/** The alias cannot be used as a deployment target. */
+export class HostNotApproved extends TaggedError("HostNotApproved")<{
+  message: string;
+}> {}
+
 const hostKindSchema = z.enum(["linux", "wsl", "mac"]);
 
 export async function readApprovedHost(
   alias: string,
   file = join(homedir(), ".config/coredev/hosts.toml"),
-): Promise<Result<ApprovedHost, Error>> {
+): Promise<Result<ApprovedHost, HostNotApproved>> {
   const read = await Result.tryPromise({
     try: () => readFile(file, "utf8"),
     catch: (error: unknown) => error,
   });
   if (read.isErr())
     return Result.err(
-      new Error(
-        `approved host '${alias}' unavailable: host registry is missing or unreadable`,
-      ),
+      new HostNotApproved({
+        message: `approved host '${alias}' unavailable: host registry is missing or unreadable`,
+      }),
     );
   const source = read.value;
   const section = `[hosts.${alias}]`;
   const lines = source.split(/\r?\n/u);
   const start = lines.indexOf(section);
-  if (start < 0) return Result.err(new Error(`host is not approved: ${alias}`));
+  if (start < 0)
+    return Result.err(
+      new HostNotApproved({ message: `host is not approved: ${alias}` }),
+    );
   const body: string[] = [];
   for (const line of lines.slice(start + 1)) {
     if (/^\s*\[[^\]]+\]\s*$/u.test(line)) break;
@@ -42,14 +50,24 @@ export async function readApprovedHost(
     if (line.length === 0) continue;
     const match = /^(kind|transfers)\s*=\s*(.+)$/u.exec(line);
     if (match === null)
-      return Result.err(new Error(`invalid host registry entry: ${alias}`));
+      return Result.err(
+        new HostNotApproved({
+          message: `invalid host registry entry: ${alias}`,
+        }),
+      );
     const key = match[1];
     const value = match[2];
     if (key === undefined || value === undefined)
-      return Result.err(new Error(`invalid host registry entry: ${alias}`));
+      return Result.err(
+        new HostNotApproved({
+          message: `invalid host registry entry: ${alias}`,
+        }),
+      );
     if (values.has(key))
       return Result.err(
-        new Error(`duplicate host registry field '${key}' for ${alias}`),
+        new HostNotApproved({
+          message: `duplicate host registry field '${key}' for ${alias}`,
+        }),
       );
     values.set(key, value);
   }
@@ -57,12 +75,16 @@ export async function readApprovedHost(
   const kindValue = hostKindSchema.safeParse(kindInput);
   if (!kindValue.success)
     return Result.err(
-      new Error(`invalid target kind for approved host '${alias}'`),
+      new HostNotApproved({
+        message: `invalid target kind for approved host '${alias}'`,
+      }),
     );
   const transfersText = values.get("transfers");
   if (transfersText === undefined || !/^\[.*\]$/u.test(transfersText))
     return Result.err(
-      new Error(`invalid transfers for approved host '${alias}'`),
+      new HostNotApproved({
+        message: `invalid transfers for approved host '${alias}'`,
+      }),
     );
   const transferTokens = [...transfersText.matchAll(/"([a-z-]+)"/gu)].map(
     (match) => match[1],
@@ -74,9 +96,10 @@ export async function readApprovedHost(
   const oldTransfer = transferTokens.includes("codex-auth");
   if (oldTransfer)
     return Result.err(
-      new Error(
-        "invalid transfer 'codex-auth'; replace it with 'codex', 'claude' and/or 'gh'",
-      ),
+      new HostNotApproved({
+        message:
+          "invalid transfer 'codex-auth'; replace it with 'codex', 'claude' and/or 'gh'",
+      }),
     );
   const transferSchema = z.array(z.enum(["fnox", "codex", "claude", "gh"]));
   const parsedTransfers = stringTokens.success
@@ -84,7 +107,9 @@ export async function readApprovedHost(
     : stringTokens;
   if (residue.length > 0 || !parsedTransfers.success)
     return Result.err(
-      new Error(`invalid transfers for approved host '${alias}'`),
+      new HostNotApproved({
+        message: `invalid transfers for approved host '${alias}'`,
+      }),
     );
   return Result.ok({
     alias,

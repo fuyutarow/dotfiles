@@ -3,7 +3,11 @@
  * Consumer: agent/human. JSON mode emits one line. Exit 0 clean, 1 findings, 2 fatal.
  */
 
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { resolve } from "node:path";
 import { cli, command } from "cleye";
 import { jsonText, z } from "@dotfiles/hooks/zod.ts";
@@ -16,12 +20,18 @@ import {
   type GoalStatus,
 } from "#root/kernel.ts";
 import { buildPostmortem, type PostmortemReport } from "#root/postmortem.ts";
+import { type GoalKernelRefusal, OperationFailed } from "#root/errors.ts";
 
-class UsageError extends Error {}
+/** The command line, or a file the command reads, is not what the command accepts: exit 2. */
+class UsageRefused extends TaggedError("UsageRefused")<{ message: string }> {}
+
+const usageRefused = (text: string) => new UsageRefused({ message: text });
+
+type CliRefusal = UsageRefused | GoalKernelRefusal | OperationFailed;
 
 const RecordedDecisionSchema = z.object({ decision_id: z.unknown() });
 
-let commandError: Error | undefined;
+let commandError: CliRefusal | undefined;
 
 const commonFlags = {
   root: String,
@@ -30,15 +40,15 @@ const commonFlags = {
 
 async function workspaceRoot(
   explicit: string | undefined,
-): Promise<Result<string, Error>> {
+): Promise<Result<string, UsageRefused | OperationFailed>> {
   if (explicit !== undefined && explicit.trim() === "") {
-    return Result.err(new UsageError("flag value must not be empty"));
+    return Result.err(usageRefused("flag value must not be empty"));
   }
   if (explicit !== undefined) return Result.ok(resolve(explicit));
   return Result.tryPromise({
     try: () => resolveWorkspaceRoot(process.cwd()),
     catch: (error: unknown) =>
-      error instanceof Error ? error : new Error(String(error)),
+      new OperationFailed({ message: errorMessage(error) }),
   });
 }
 
@@ -56,22 +66,20 @@ async function requiredWorkspaceRoot(
 async function readJsonFile(
   path: string,
   locus: string,
-): Promise<Result<unknown, Error>> {
+): Promise<Result<unknown, UsageRefused>> {
   const text = await Result.tryPromise({
     try: () => Bun.file(resolve(path)).text(),
     catch: (e: unknown) => e,
   });
   if (text.isErr()) {
     return Result.err(
-      new UsageError(
-        `${locus} is unreadable JSON: ${errorMessage(text.error)}`,
-      ),
+      usageRefused(`${locus} is unreadable JSON: ${errorMessage(text.error)}`),
     );
   }
   const parsed = jsonText.safeParse(text.value);
   if (!parsed.success) {
     return Result.err(
-      new UsageError(
+      usageRefused(
         `${locus} is unreadable JSON: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
       ),
     );
@@ -128,7 +136,7 @@ function printPostmortem(
   process.stdout.write(`FINDINGS=${report.findings.length}\n`);
 }
 
-async function main(): Promise<Result<void, Error>> {
+async function main(): Promise<Result<void, CliRefusal>> {
   commandError = undefined;
   const cliResult = await Result.tryPromise({
     try: async () =>
@@ -157,7 +165,7 @@ async function main(): Promise<Result<void, Error>> {
               },
               async (parsed) => {
                 if (parsed._.length > 1) {
-                  commandError = new UsageError(
+                  commandError = usageRefused(
                     `unexpected argument '${parsed._[1]}'`,
                   );
                   return;
@@ -201,7 +209,7 @@ async function main(): Promise<Result<void, Error>> {
               },
               async (parsed) => {
                 if (parsed._.length > 0) {
-                  commandError = new UsageError(
+                  commandError = usageRefused(
                     `unexpected argument '${parsed._[0]}'`,
                   );
                   return;
@@ -240,7 +248,7 @@ async function main(): Promise<Result<void, Error>> {
               },
               async (parsed) => {
                 if (parsed._.length > 2) {
-                  commandError = new UsageError(
+                  commandError = usageRefused(
                     `unexpected argument '${parsed._[2]}'`,
                   );
                   return;
@@ -294,7 +302,7 @@ async function main(): Promise<Result<void, Error>> {
               },
               async (parsed) => {
                 if (parsed._.length > 1) {
-                  commandError = new UsageError(
+                  commandError = usageRefused(
                     `unexpected argument '${parsed._[1]}'`,
                   );
                   return;
@@ -330,7 +338,7 @@ async function main(): Promise<Result<void, Error>> {
           ],
         },
         (parsed) => {
-          commandError = new UsageError(
+          commandError = usageRefused(
             parsed._.verb === undefined
               ? "choose activate, status, decide, or postmortem"
               : `unknown command '${parsed._.verb}'`,
@@ -339,7 +347,7 @@ async function main(): Promise<Result<void, Error>> {
         Bun.argv.slice(2),
       ),
     catch: (error: unknown) =>
-      error instanceof Error ? error : new Error(String(error)),
+      new OperationFailed({ message: errorMessage(error) }),
   });
   if (cliResult.isErr()) return Result.err(cliResult.error);
   return commandError === undefined
@@ -352,8 +360,8 @@ if (import.meta.main) {
   result.match({
     ok: () => {},
     err: (error) => {
-      process.stderr.write(`FATAL: ${errorMessage(error)}\n`);
-      process.exit(2);
+      process.stderr.write(`FATAL: ${error.message}\n`);
+      process.exitCode = 2;
     },
   });
 }

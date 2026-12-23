@@ -1,18 +1,35 @@
 // Consumer: flock's foreground child. Retain inherited lock descriptors until systemd
 // has stopped every descendant, including processes that outlive the direct command.
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { readFile } from "node:fs/promises";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
-async function main() {
+// A stop that is not yet proven complete: the controller prints it and retries.
+class ScopeCleanupUnconfirmed extends TaggedError("ScopeCleanupUnconfirmed")<{
+  message: string;
+}> {}
+// The controller could not launch or wait for the command it owns.
+class ScopeControllerFailed extends TaggedError("ScopeControllerFailed")<{
+  message: string;
+}> {}
+
+async function main(): Promise<Result<number, ScopeControllerFailed>> {
   const payload = jsonOf(
     z.object({ argv: z.array(z.string()).min(1), scope: z.string() }),
   ).safeParse(process.env["AGENT_RESOURCE_SCOPE_LAUNCH"]);
   if (!payload.success)
-    return Result.err(new Error("invalid scope launch payload"));
+    return Result.err(
+      new ScopeControllerFailed({ message: "invalid scope launch payload" }),
+    );
   const { scope, argv } = payload.data;
   let cgroup: string | undefined;
-  const stop = async () => {
+  const stop = async (): Promise<
+    Result<undefined, ScopeCleanupUnconfirmed>
+  > => {
     // Remember the cgroup before stop/collection can clear ControlGroup. systemd
     // can finish a failed stop while an uninterruptible descendant still exists.
     const inspect = Bun.spawn(
@@ -32,10 +49,16 @@ async function main() {
       inspect.exited,
     ]);
     if (inspected !== 0 && !/not loaded|not found/iu.test(inspectionError))
-      return Result.err(new Error(inspectionError));
+      return Result.err(
+        new ScopeCleanupUnconfirmed({ message: inspectionError }),
+      );
     if (group.trim() !== "") {
       if (!group.trim().startsWith("/") || group.includes(".."))
-        return Result.err(new Error("invalid scope ControlGroup"));
+        return Result.err(
+          new ScopeCleanupUnconfirmed({
+            message: "invalid scope ControlGroup",
+          }),
+        );
       cgroup = `/sys/fs/cgroup${group.trim()}/cgroup.events`;
     }
     const child = Bun.spawn(["systemctl", "--user", "stop", scope], {
@@ -49,7 +72,7 @@ async function main() {
       child.exited,
     ]);
     if (code !== 0 && !/not loaded|not found/iu.test(stderr))
-      return Result.err(new Error(stderr));
+      return Result.err(new ScopeCleanupUnconfirmed({ message: stderr }));
     if (cgroup === undefined) return Result.ok(undefined);
     const eventsPath = cgroup;
     const events = await Result.tryPromise({
@@ -60,9 +83,17 @@ async function main() {
       return z.object({ code: z.literal("ENOENT") }).safeParse(events.error)
         .success
         ? Result.ok(undefined)
-        : Result.err(events.error);
+        : Result.err(
+            new ScopeCleanupUnconfirmed({
+              message: errorMessage(events.error),
+            }),
+          );
     if (!/^populated 0$/mu.test(events.value))
-      return Result.err(new Error(`scope cgroup still populated: ${cgroup}`));
+      return Result.err(
+        new ScopeCleanupUnconfirmed({
+          message: `scope cgroup still populated: ${cgroup}`,
+        }),
+      );
     return Result.ok(undefined);
   };
   const stopUntilEnded = async () => {
@@ -72,12 +103,14 @@ async function main() {
       const stopped = (
         await Result.tryPromise({
           try: stop,
-          catch: (error: unknown) => error,
+          catch: (cause) =>
+            new ScopeCleanupUnconfirmed({ message: errorMessage(cause) }),
         })
       ).andThen((value) => value);
       if (stopped.isOk()) return;
+      // "Error: " is the prefix String() gave this text before; the printed bytes are unchanged.
       process.stderr.write(
-        `HOLD scope=${scope} cleanup unconfirmed; retaining slots: ${String(stopped.error)}\n`,
+        `HOLD scope=${scope} cleanup unconfirmed; retaining slots: Error: ${stopped.error.message}\n`,
       );
       await Bun.sleep(1000);
     }
@@ -98,7 +131,8 @@ async function main() {
       });
       return child.exited;
     },
-    catch: (error: unknown) => error,
+    catch: (cause) =>
+      new ScopeControllerFailed({ message: errorMessage(cause) }),
   });
   await stopping;
   // Recheck after launch exits even if an earlier interrupt found no scope yet.
@@ -110,13 +144,18 @@ async function main() {
 const result = (
   await Result.tryPromise({
     try: main,
-    catch: (error: unknown) => error,
+    catch: (cause) =>
+      new ScopeControllerFailed({ message: errorMessage(cause) }),
   })
 ).andThen((value) => value);
+// exitCode, not process.exit: exit would cut stdout past the pipe buffer. No handle outlives main.
 result.match({
-  ok: (code) => process.exit(code),
+  ok: (code) => {
+    process.exitCode = code;
+  },
   err: (error) => {
-    process.stderr.write(`ERROR scope cleanup: ${String(error)}\n`);
-    process.exit(70);
+    // "Error: " is the prefix String() gave this text before; the printed bytes are unchanged.
+    process.stderr.write(`ERROR scope cleanup: Error: ${error.message}\n`);
+    process.exitCode = 70;
   },
 });

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.16.0 — 2026-12-23
+
+- A legacy watermark with an untracked settings.yml recovers the hashed file by removing up to 3 appended exclude lines until the digest matches, so an exclude-only change is charged incrementally
+- rr index admits a build by est_chunks alone: the seconds estimate, rate history and in-build max_seconds stop are removed, because a ccc build cannot be cancelled and the estimate overran (229 s planned, >600 s actual). Old rr.toml keys max_seconds/est_chunks_per_second are ignored.
+- rr index charges a .gitignore or exclude/max_file_size change as the newly visible files only (read from ccc's vec0 auxiliary table), not a full rebuild; an embedder change stays a full rebuild
+- rr index creates a root's DB directory before taking the request lock, so the first index of a never-indexed root no longer fails with ENOENT
+- rr index keeps a run that exits 0 after HEAD moved as stale, not failed, so status stops showing failed for a successful run and the next freshness check requests the catch-up
+
 ## 1.15.10 — 2026-12-11
 
 - The ccc-index comment points at the archived location of commanding-research-fleets.

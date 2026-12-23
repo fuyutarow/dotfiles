@@ -4,7 +4,7 @@
 // Consumer: a human running `mise run android:line` or `android:line:check`.
 // Verdicts: PASS/FAIL lines; exit 0 = policy holds, 1 = policy drift, 2 = tool failure.
 
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { cli } from "cleye";
 
 const LINE_PACKAGE = "jp.naver.line.android";
@@ -13,6 +13,34 @@ const INCOMING_CALL_CHANNEL = `${LINE_PACKAGE}.notification.VoIP.01.Incoming`;
 const MODE_NAME = "カナモード";
 const EXPECTED_MODEL = "Pixel 9a";
 const EXPECTED_ANDROID = "17";
+
+/** An adb command gave no usable answer. */
+class AdbCommandFailed extends TaggedError("AdbCommandFailed")<{
+  message: string;
+}> {}
+
+/** No single authorized device could be chosen. */
+class DeviceNotSelected extends TaggedError("DeviceNotSelected")<{
+  message: string;
+}> {}
+
+/** The policy cannot be audited because the current Android user is unknown. */
+class CurrentUserUnknown extends TaggedError("CurrentUserUnknown")<{
+  message: string;
+}> {}
+
+/** The connected device is not the one this policy may change. */
+class DeviceRefused extends TaggedError("DeviceRefused")<{
+  message: string;
+}> {}
+
+/** The command line or the host cannot start an audit. */
+class AuditNotStarted extends TaggedError("AuditNotStarted")<{
+  message: string;
+}> {}
+
+type InspectError = AdbCommandFailed | CurrentUserUnknown;
+type ApplyError = InspectError | DeviceRefused;
 
 type Probe = {
   code: number;
@@ -24,7 +52,7 @@ type Probe = {
 async function run(
   command: string[],
   timeoutMs = 15_000,
-): Promise<Result<Probe, Error>> {
+): Promise<Result<Probe, AdbCommandFailed>> {
   const spawned = await Result.tryPromise({
     try: async () => {
       const signal = AbortSignal.timeout(timeoutMs);
@@ -42,7 +70,9 @@ async function run(
       ]);
       if (stdout.length > 16_000_000) {
         return Result.err(
-          new Error(`${command[0]} output exceeded the safe inspection limit`),
+          new AdbCommandFailed({
+            message: `${command[0]} output exceeded the safe inspection limit`,
+          }),
         );
       }
       return Result.ok({
@@ -52,7 +82,7 @@ async function run(
         timedOut: signal.aborted,
       });
     },
-    catch: (error: unknown) => new Error(String(error)),
+    catch: (error: unknown) => new AdbCommandFailed({ message: String(error) }),
   });
   return spawned.andThen((value) => value);
 }
@@ -60,7 +90,7 @@ async function run(
 async function adb(
   args: string[],
   serial?: string,
-): Promise<Result<string, Error>> {
+): Promise<Result<string, AdbCommandFailed>> {
   const command = [
     "adb",
     ...(serial !== undefined && serial !== "" ? ["-s", serial] : []),
@@ -69,10 +99,15 @@ async function adb(
   const outcome = await run(command);
   if (outcome.isErr()) return Result.err(outcome.error);
   const result = outcome.value;
-  if (result.timedOut) return Result.err(new Error(`adb ${args[0]} timed out`));
+  if (result.timedOut)
+    return Result.err(
+      new AdbCommandFailed({ message: `adb ${args[0]} timed out` }),
+    );
   if (result.code !== 0) {
     return Result.err(
-      new Error(`adb ${args[0]} failed: ${result.stderr.trim()}`),
+      new AdbCommandFailed({
+        message: `adb ${args[0]} failed: ${result.stderr.trim()}`,
+      }),
     );
   }
   return Result.ok(result.stdout);
@@ -80,7 +115,7 @@ async function adb(
 
 async function connectedDevice(
   requestedSerial?: string,
-): Promise<Result<string, Error>> {
+): Promise<Result<string, AdbCommandFailed | DeviceNotSelected>> {
   const result = await adb(["devices"]);
   if (result.isErr()) return Result.err(result.error);
   const output = result.value;
@@ -94,21 +129,25 @@ async function connectedDevice(
   if (requestedSerial !== undefined && requestedSerial !== "") {
     if (!devices.includes(requestedSerial)) {
       return Result.err(
-        new Error("requested Android device is not connected and authorized"),
+        new DeviceNotSelected({
+          message: "requested Android device is not connected and authorized",
+        }),
       );
     }
     return Result.ok(requestedSerial);
   }
   if (devices.length !== 1) {
     return Result.err(
-      new Error(
-        `expected exactly one authorized Android device; found ${devices.length}`,
-      ),
+      new DeviceNotSelected({
+        message: `expected exactly one authorized Android device; found ${devices.length}`,
+      }),
     );
   }
   const serial = devices[0];
   if (serial === undefined)
-    return Result.err(new Error("Android device serial is missing"));
+    return Result.err(
+      new DeviceNotSelected({ message: "Android device serial is missing" }),
+    );
   return Result.ok(serial);
 }
 
@@ -248,7 +287,7 @@ function ringerMode(audioDump: string): string | undefined {
 
 async function inspect(
   serial: string,
-): Promise<Result<PolicyFinding[], Error>> {
+): Promise<Result<PolicyFinding[], InspectError>> {
   const [model, android, user, lockscreen, zen, notifications, audio] =
     await Promise.all([
       adb(["shell", "getprop", "ro.product.model"], serial),
@@ -290,7 +329,9 @@ async function inspect(
   const currentUser = Number(userText.trim());
   if (!Number.isSafeInteger(currentUser) || currentUser < 0) {
     return Result.err(
-      new Error(`unexpected Android current user: ${userText.trim()}`),
+      new CurrentUserUnknown({
+        message: `unexpected Android current user: ${userText.trim()}`,
+      }),
     );
   }
   return Result.ok([
@@ -314,7 +355,9 @@ async function inspect(
   ]);
 }
 
-async function assertTarget(serial: string): Promise<Result<void, Error>> {
+async function assertTarget(
+  serial: string,
+): Promise<Result<void, AdbCommandFailed | DeviceRefused>> {
   const [model, android] = await Promise.all([
     adb(["shell", "getprop", "ro.product.model"], serial),
     adb(["shell", "getprop", "ro.build.version.release"], serial),
@@ -326,9 +369,9 @@ async function assertTarget(serial: string): Promise<Result<void, Error>> {
     android.value.trim() !== EXPECTED_ANDROID
   ) {
     return Result.err(
-      new Error(
-        `refusing to change ${model.value.trim()} with Android ${android.value.trim()}; expected ${EXPECTED_MODEL} with Android ${EXPECTED_ANDROID}`,
-      ),
+      new DeviceRefused({
+        message: `refusing to change ${model.value.trim()} with Android ${android.value.trim()}; expected ${EXPECTED_MODEL} with Android ${EXPECTED_ANDROID}`,
+      }),
     );
   }
   return Result.ok(undefined);
@@ -343,7 +386,7 @@ function report(findings: PolicyFinding[]): number {
   return findings.every((item) => item.ok) ? 0 : 1;
 }
 
-async function applyPolicy(serial: string): Promise<Result<void, Error>> {
+async function applyPolicy(serial: string): Promise<Result<void, ApplyError>> {
   const target = await assertTarget(serial);
   if (target.isErr()) return Result.err(target.error);
   const hidden = await adb(
@@ -404,7 +447,9 @@ async function applyPolicy(serial: string): Promise<Result<void, Error>> {
   return Result.ok(undefined);
 }
 
-async function main(): Promise<Result<void, Error>> {
+async function main(): Promise<
+  Result<void, AuditNotStarted | DeviceNotSelected | ApplyError>
+> {
   const parsed = cli(
     {
       name: "line-notifications.ts",
@@ -424,10 +469,14 @@ async function main(): Promise<Result<void, Error>> {
     process.argv.slice(2),
   );
   if (parsed._.length > 0)
-    return Result.err(new Error("unexpected positional argument"));
+    return Result.err(
+      new AuditNotStarted({ message: "unexpected positional argument" }),
+    );
   if (Bun.which("adb") === null)
     return Result.err(
-      new Error("adb is missing; install Android Platform Tools"),
+      new AuditNotStarted({
+        message: "adb is missing; install Android Platform Tools",
+      }),
     );
   const connected = await connectedDevice(parsed.flags.serial);
   if (connected.isErr()) return Result.err(connected.error);
@@ -448,7 +497,7 @@ if (import.meta.main) {
     process.stderr.write(`FATAL: ${String(result.error)}\n`);
     process.exitCode = 2;
   } else if (result.value.isErr()) {
-    process.stderr.write(`FATAL: ${String(result.value.error)}\n`);
+    process.stderr.write(`FATAL: Error: ${result.value.error.message}\n`);
     process.exitCode = 2;
   }
 }

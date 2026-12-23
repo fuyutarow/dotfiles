@@ -1,7 +1,7 @@
 // Consumer: smart-open receiver. stdin is receiver-built, vouched SSH configuration.
 // Reference: obsidian-remote-ssh 1.1.11 plugin/src/shadow/ShadowVaultBootstrap.ts
 // and vaultNaming.ts. Identity lives in autoConnectProfileId, not the directory name.
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { createHash } from "node:crypto";
 import { access, mkdir, readdir, rename } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
@@ -19,6 +19,30 @@ export const RemoteRequest = z.object({
   action: z.enum(["open", "forget"]).optional(),
 });
 type Request = z.infer<typeof RemoteRequest>;
+
+/** A JSON file the declaration or the vault's own state depends on is not the JSON value its reader needs. */
+class JsonFileUnreadable extends TaggedError("JsonFileUnreadable")<{
+  path: string;
+  message: string;
+}> {}
+
+/** The receiver's stdin is not a valid request; nothing is opened or removed. */
+class RequestRejected extends TaggedError("RequestRejected")<{
+  message: string;
+}> {}
+/** The shadow vault cannot be prepared for the remote profile; its files are not written. */
+class ShadowNotPrepared extends TaggedError("ShadowNotPrepared")<{
+  message: string;
+}> {}
+/** The shadow vault was opened but Obsidian's Restricted mode could not be turned off for it. */
+class ShadowNotTrusted extends TaggedError("ShadowNotTrusted")<{
+  message: string;
+}> {}
+/** The receiver stopped with an unexpected error before the shadow vault was opened. */
+class ShadowNotOpened extends TaggedError("ShadowNotOpened")<{
+  message: string;
+}> {}
+
 const ObjectJson = jsonOf(z.record(z.string(), z.unknown()));
 const home = () => process.env["HOME"] ?? "";
 const exists = (path: string): Promise<boolean> =>
@@ -39,13 +63,18 @@ const segment = (raw: string): string => {
 };
 async function object(
   file: string,
-): Promise<Result<Record<string, unknown>, string>> {
+): Promise<Result<Record<string, unknown>, JsonFileUnreadable>> {
   if (!(await Bun.file(file).exists())) return Result.ok({});
   // An unreadable/corrupt existing state must never silently lose secrets or host keys.
   const parsed = ObjectJson.safeParse(await Bun.file(file).text());
   return parsed.success
     ? Result.ok(parsed.data)
-    : Result.err(`invalid JSON object: ${file}`);
+    : Result.err(
+        new JsonFileUnreadable({
+          path: file,
+          message: `invalid JSON object: ${file}`,
+        }),
+      );
 }
 export async function shadowPath(request: Request): Promise<string> {
   const base = join(home(), ".obsidian-remote/vaults");
@@ -76,14 +105,16 @@ export async function shadowPath(request: Request): Promise<string> {
 export async function prepareShadow(
   target: string,
   request: Request,
-): Promise<Result<void, string>> {
+): Promise<Result<void, ShadowNotPrepared | JsonFileUnreadable>> {
   const config = join(target, ".obsidian");
   const pluginDir = join(config, "plugins/remote-ssh");
   await mkdir(pluginDir, { recursive: true, mode: 0o700 });
   for (const file of ["main.js", "manifest.json"])
     if (!(await Bun.file(join(pluginDir, file)).exists()))
       return Result.err(
-        `Remote SSH is not installed: ${pluginDir}; run config/obsidian/apply.ts --vault ${target}`,
+        new ShadowNotPrepared({
+          message: `Remote SSH is not installed: ${pluginDir}; run config/obsidian/apply.ts --vault ${target}`,
+        }),
       );
   const id = profileId(request.alias, request.path);
   const dataFile = join(pluginDir, "data.json");
@@ -171,7 +202,7 @@ export async function prepareShadow(
   return Result.ok(undefined);
 }
 
-async function trust(): Promise<Result<void, string>> {
+async function trust(): Promise<Result<void, ShadowNotTrusted>> {
   const child = Bun.spawn(
     [process.execPath, join(import.meta.dir, "trust.ts")],
     {
@@ -187,12 +218,19 @@ async function trust(): Promise<Result<void, string>> {
   ]);
   return code === 0
     ? Result.ok(undefined)
-    : Result.err(`could not trust shadow vault: ${stderr.slice(0, 2000)}`);
+    : Result.err(
+        new ShadowNotTrusted({
+          message: `could not trust shadow vault: ${stderr.slice(0, 2000)}`,
+        }),
+      );
 }
 if (import.meta.main) {
   const result = await Promise.try(async () => {
     const parsed = jsonOf(RemoteRequest).safeParse(await Bun.stdin.text());
-    if (!parsed.success) return Result.err("invalid receiver request");
+    if (!parsed.success)
+      return Result.err(
+        new RequestRejected({ message: "invalid receiver request" }),
+      );
     const request = parsed.data;
     if (request.action === "forget") {
       const { forgetShadow } = await import("#root/forget-shadow.ts");
@@ -206,15 +244,11 @@ if (import.meta.main) {
     return openVault(target, () => prepareShadow(target, request), trust);
   }).then(
     (v) => v,
-    (e: unknown): Result<void, string> => Result.err(String(e)),
+    (e: unknown): Result<void, ShadowNotOpened> =>
+      Result.err(new ShadowNotOpened({ message: String(e) })),
   );
-  result.match({
-    ok: () => {
-      process.exitCode = 0;
-    },
-    err: (message) => {
-      process.stderr.write(`FATAL: ${message}\n`);
-      process.exitCode = 2;
-    },
-  });
+  if (result.isErr()) {
+    process.stderr.write(`FATAL: ${result.error.message}\n`);
+    process.exitCode = 2;
+  }
 }

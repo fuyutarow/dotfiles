@@ -22,6 +22,23 @@ import {
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { jsonText } from "@dotfiles/hooks/zod.ts";
+import {
+  configMismatch,
+  decisionDuplicate,
+  decisionParentUnknown,
+  type GoalKernelRefusal,
+  goalLineageRefused,
+  goalVersionConflict,
+  hookPayloadRefused,
+  integrityRefused,
+  OperationFailed,
+  runIdInvalid,
+  schemaRefused,
+  stateInvalid,
+  stateLocked,
+  statePermissionsRefused,
+  transcriptRefused,
+} from "#root/errors.ts";
 
 export type Provider = "claude" | "codex";
 
@@ -125,22 +142,13 @@ const GOAL_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
 const DECISION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/u;
 const RUN_ID_RE = /^gk-(claude|codex)-[a-f0-9]{24}$/u;
 
-class GoalKernelError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-  ) {
-    super(`${code}: ${message}`);
-  }
-}
-
-type KernelResult<T> = Result<T, Error>;
+type KernelResult<T> = Result<T, GoalKernelRefusal>;
 
 function caught<T>(operation: () => Awaited<T>): KernelResult<T> {
-  return Result.try<T, Error>({
+  return Result.try<T, OperationFailed>({
     try: operation,
     catch: (error: unknown) =>
-      error instanceof Error ? error : new Error(String(error)),
+      new OperationFailed({ message: errorMessage(error) }),
   });
 }
 
@@ -150,7 +158,7 @@ async function caughtAsync<T>(
   return Result.tryPromise({
     try: operation,
     catch: (error: unknown) =>
-      error instanceof Error ? error : new Error(String(error)),
+      new OperationFailed({ message: errorMessage(error) }),
   });
 }
 
@@ -177,16 +185,12 @@ function exactKeys(
   const allowed = new Set([...required, ...optional]);
   for (const key of Object.keys(value)) {
     if (!allowed.has(key)) {
-      return Result.err(
-        new GoalKernelError("GK_SCHEMA", `${locus} has unknown key '${key}'`),
-      );
+      return Result.err(schemaRefused(`${locus} has unknown key '${key}'`));
     }
   }
   for (const key of required) {
     if (!Object.hasOwn(value, key)) {
-      return Result.err(
-        new GoalKernelError("GK_SCHEMA", `${locus} is missing '${key}'`),
-      );
+      return Result.err(schemaRefused(`${locus} is missing '${key}'`));
     }
   }
   return Result.ok(undefined);
@@ -198,17 +202,12 @@ function boundedString(
   maxLength = 4_000,
 ): KernelResult<string> {
   if (typeof value !== "string" || value.trim() === "") {
-    return Result.err(
-      new GoalKernelError("GK_SCHEMA", `${locus} must be a non-empty string`),
-    );
+    return Result.err(schemaRefused(`${locus} must be a non-empty string`));
   }
   const normalized = value.trim();
   if (normalized.length > maxLength) {
     return Result.err(
-      new GoalKernelError(
-        "GK_SCHEMA",
-        `${locus} exceeds ${maxLength} characters`,
-      ),
+      schemaRefused(`${locus} exceeds ${maxLength} characters`),
     );
   }
   return Result.ok(normalized);
@@ -224,10 +223,7 @@ function stringArray(
   const itemMax = options.itemMax ?? 1_000;
   if (!Array.isArray(value) || value.length < min || value.length > max) {
     return Result.err(
-      new GoalKernelError(
-        "GK_SCHEMA",
-        `${locus} must contain ${min}..${max} strings`,
-      ),
+      schemaRefused(`${locus} must contain ${min}..${max} strings`),
     );
   }
   return Result.all(
@@ -260,9 +256,7 @@ async function parseAuthority(
 ): Promise<KernelResult<GoalAuthority>> {
   const value = asRecord(input);
   if (value === undefined) {
-    return Result.err(
-      new GoalKernelError("GK_SCHEMA", `${locus} must be an object`),
-    );
+    return Result.err(schemaRefused(`${locus} must be an object`));
   }
   const keys = exactKeys(value, ["actor", "approved_at"], ["source"], locus);
   if (keys.isErr()) return Result.err(keys.error);
@@ -275,10 +269,7 @@ async function parseAuthority(
   const approvedAt = approvedAtResult.value;
   if (!(await isIsoTimestamp(approvedAt))) {
     return Result.err(
-      new GoalKernelError(
-        "GK_SCHEMA",
-        `${locus}.approved_at must be an ISO-compatible timestamp`,
-      ),
+      schemaRefused(`${locus}.approved_at must be an ISO-compatible timestamp`),
     );
   }
   const sourceResult =
@@ -303,9 +294,7 @@ function parseDecision(
 ): KernelResult<GoalDecision> {
   const value = asRecord(input);
   if (value === undefined) {
-    return Result.err(
-      new GoalKernelError("GK_SCHEMA", `${locus} must be an object`),
-    );
+    return Result.err(schemaRefused(`${locus} must be an object`));
   }
   const keys = exactKeys(
     value,
@@ -323,34 +312,25 @@ function parseDecision(
   const decisionId = decisionIdResult.value;
   if (!DECISION_ID_RE.test(decisionId)) {
     return Result.err(
-      new GoalKernelError(
-        "GK_SCHEMA",
-        `${locus}.decision_id has an invalid shape`,
-      ),
+      schemaRefused(`${locus}.decision_id has an invalid shape`),
     );
   }
   const parent = value["parent_decision_id"];
   if (parent !== null && typeof parent !== "string") {
     return Result.err(
-      new GoalKernelError(
-        "GK_SCHEMA",
-        `${locus}.parent_decision_id must be a string or null`,
-      ),
+      schemaRefused(`${locus}.parent_decision_id must be a string or null`),
     );
   }
   const normalizedParentResult =
     parent === null
-      ? Result.ok<null, Error>(null)
+      ? Result.ok<null, GoalKernelRefusal>(null)
       : boundedString(parent, `${locus}.parent_decision_id`, 96);
   if (normalizedParentResult.isErr())
     return Result.err(normalizedParentResult.error);
   const normalizedParent = normalizedParentResult.value;
   if (normalizedParent !== null && !DECISION_ID_RE.test(normalizedParent)) {
     return Result.err(
-      new GoalKernelError(
-        "GK_SCHEMA",
-        `${locus}.parent_decision_id has an invalid shape`,
-      ),
+      schemaRefused(`${locus}.parent_decision_id has an invalid shape`),
     );
   }
   const summary = boundedString(value["summary"], `${locus}.summary`, 2_000);
@@ -380,10 +360,7 @@ function validateDecisionOrder(
   for (const decision of decisions) {
     if (seen.has(decision.decision_id)) {
       return Result.err(
-        new GoalKernelError(
-          "GK_DECISION_DUPLICATE",
-          `decision '${decision.decision_id}' already exists`,
-        ),
+        decisionDuplicate(`decision '${decision.decision_id}' already exists`),
       );
     }
     if (
@@ -391,8 +368,7 @@ function validateDecisionOrder(
       !seen.has(decision.parent_decision_id)
     ) {
       return Result.err(
-        new GoalKernelError(
-          "GK_DECISION_PARENT",
+        decisionParentUnknown(
           `decision '${decision.decision_id}' names unknown or later parent '${decision.parent_decision_id}'`,
         ),
       );
@@ -407,9 +383,7 @@ export async function parseGoalContract(
 ): Promise<KernelResult<GoalContract>> {
   const value = asRecord(input);
   if (value === undefined) {
-    return Result.err(
-      new GoalKernelError("GK_SCHEMA", "Goal contract must be an object"),
-    );
+    return Result.err(schemaRefused("Goal contract must be an object"));
   }
   const keys = exactKeys(
     value,
@@ -429,19 +403,14 @@ export async function parseGoalContract(
   );
   if (keys.isErr()) return Result.err(keys.error);
   if (value["schema_version"] !== STATE_SCHEMA) {
-    return Result.err(
-      new GoalKernelError("GK_SCHEMA", "schema_version must be 1"),
-    );
+    return Result.err(schemaRefused("schema_version must be 1"));
   }
   const goalIdResult = boundedString(value["goal_id"], "goal_id", 64);
   if (goalIdResult.isErr()) return Result.err(goalIdResult.error);
   const goalId = goalIdResult.value;
   if (!GOAL_ID_RE.test(goalId)) {
     return Result.err(
-      new GoalKernelError(
-        "GK_SCHEMA",
-        "goal_id must match [a-z0-9][a-z0-9._-]{0,63}",
-      ),
+      schemaRefused("goal_id must match [a-z0-9][a-z0-9._-]{0,63}"),
     );
   }
   if (
@@ -449,12 +418,7 @@ export async function parseGoalContract(
     !Number.isSafeInteger(value["goal_version"]) ||
     value["goal_version"] < 1
   ) {
-    return Result.err(
-      new GoalKernelError(
-        "GK_SCHEMA",
-        "goal_version must be a positive integer",
-      ),
-    );
+    return Result.err(schemaRefused("goal_version must be a positive integer"));
   }
   const supersedes = value["supersedes_goal_digest"];
   if (
@@ -462,32 +426,21 @@ export async function parseGoalContract(
     (typeof supersedes !== "string" || !SHA256_RE.test(supersedes))
   ) {
     return Result.err(
-      new GoalKernelError(
-        "GK_SCHEMA",
-        "supersedes_goal_digest must be a SHA-256 digest or null",
-      ),
+      schemaRefused("supersedes_goal_digest must be a SHA-256 digest or null"),
     );
   }
   if (value["goal_version"] === 1 && supersedes !== null) {
     return Result.err(
-      new GoalKernelError(
-        "GK_GOAL_LINEAGE",
-        "goal_version 1 cannot supersede another digest",
-      ),
+      goalLineageRefused("goal_version 1 cannot supersede another digest"),
     );
   }
   if (value["goal_version"] > 1 && supersedes === null) {
     return Result.err(
-      new GoalKernelError(
-        "GK_GOAL_LINEAGE",
-        "goal_version > 1 requires supersedes_goal_digest",
-      ),
+      goalLineageRefused("goal_version > 1 requires supersedes_goal_digest"),
     );
   }
   if (!Array.isArray(value["decisions"])) {
-    return Result.err(
-      new GoalKernelError("GK_SCHEMA", "decisions must be an array"),
-    );
+    return Result.err(schemaRefused("decisions must be an array"));
   }
   const decisionsResult = Result.all(
     value["decisions"].map((decision, index) =>
@@ -530,9 +483,7 @@ export async function parseRunDecision(
 ): Promise<KernelResult<RunDecision>> {
   const value = asRecord(input);
   if (value === undefined) {
-    return Result.err(
-      new GoalKernelError("GK_SCHEMA", "Run decision must be an object"),
-    );
+    return Result.err(schemaRefused("Run decision must be an object"));
   }
   const keys = exactKeys(
     value,
@@ -549,9 +500,7 @@ export async function parseRunDecision(
   );
   if (keys.isErr()) return Result.err(keys.error);
   if (value["schema_version"] !== STATE_SCHEMA) {
-    return Result.err(
-      new GoalKernelError("GK_SCHEMA", "schema_version must be 1"),
-    );
+    return Result.err(schemaRefused("schema_version must be 1"));
   }
   const decision = parseDecision(
     {
@@ -656,8 +605,7 @@ async function ensurePrivateDirectory(
     (stats.value.mode & 0o077) !== 0
   ) {
     return Result.err(
-      new GoalKernelError(
-        "GK_STATE_PERMISSIONS",
+      statePermissionsRefused(
         `${path} must be a private, non-symlink directory`,
       ),
     );
@@ -740,8 +688,7 @@ async function withExclusiveStateLock<T>(
     const exists = await caughtAsync(() => access(path));
     if (exists.isErr()) return Result.err(written.error);
     return Result.err(
-      new GoalKernelError(
-        "GK_BUSY",
+      stateLocked(
         `${purpose} is already in progress; inspect ${path} before recovering a stale lock`,
       ),
     );
@@ -760,18 +707,13 @@ async function readJson(
   locus: string,
 ): Promise<KernelResult<unknown>> {
   const text = (await caughtAsync(() => readFile(path, "utf8"))).mapError(
-    (error) =>
-      new GoalKernelError(
-        "GK_STATE",
-        `${locus} is unreadable: ${errorMessage(error)}`,
-      ),
+    (error) => stateInvalid(`${locus} is unreadable: ${errorMessage(error)}`),
   );
   if (text.isErr()) return Result.err(text.error);
   const parsed = jsonText.safeParse(text.value);
   if (!parsed.success) {
     return Result.err(
-      new GoalKernelError(
-        "GK_STATE",
+      stateInvalid(
         `${locus} is unreadable: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
       ),
     );
@@ -795,9 +737,7 @@ function resolveStateRelative(
 ): KernelResult<string> {
   const candidate = resolve(stateRoot, path);
   if (!inside(stateRoot, candidate)) {
-    return Result.err(
-      new GoalKernelError("GK_STATE", "state path escapes its workspace"),
-    );
+    return Result.err(stateInvalid("state path escapes its workspace"));
   }
   return Result.ok(candidate);
 }
@@ -840,8 +780,7 @@ async function readGoalSnapshot(
   const actualDigest = contractDigest(contract);
   if (expectedDigest !== undefined && actualDigest !== expectedDigest) {
     return Result.err(
-      new GoalKernelError(
-        "GK_INTEGRITY",
+      integrityRefused(
         `Goal snapshot digest mismatch: expected ${expectedDigest}, got ${actualDigest}`,
       ),
     );
@@ -856,9 +795,7 @@ async function readActivePointer(
   if (active.isErr()) return Result.err(active.error);
   const value = asRecord(active.value);
   if (value === undefined) {
-    return Result.err(
-      new GoalKernelError("GK_STATE", "ACTIVE.json must be an object"),
-    );
+    return Result.err(stateInvalid("ACTIVE.json must be an object"));
   }
   const keys = exactKeys(
     value,
@@ -883,9 +820,7 @@ async function readActivePointer(
     typeof value["snapshot_rel"] !== "string" ||
     typeof value["activated_at"] !== "string"
   ) {
-    return Result.err(
-      new GoalKernelError("GK_STATE", "ACTIVE.json has invalid fields"),
-    );
+    return Result.err(stateInvalid("ACTIVE.json has invalid fields"));
   }
   return Result.ok({
     schema_version: STATE_SCHEMA,
@@ -921,10 +856,7 @@ async function loadActiveGoal(
     goal.value.goal_version !== active.value.goal_version
   ) {
     return Result.err(
-      new GoalKernelError(
-        "GK_INTEGRITY",
-        "ACTIVE.json identity does not match its Goal snapshot",
-      ),
+      integrityRefused("ACTIVE.json identity does not match its Goal snapshot"),
     );
   }
   return Result.ok({
@@ -950,8 +882,7 @@ async function ensureConfig(
   }
   if (!(await isTrustedConfig(paths))) {
     return Result.err(
-      new GoalKernelError(
-        "GK_STATE_PERMISSIONS",
+      statePermissionsRefused(
         "config.json or its state directory is not private and trusted",
       ),
     );
@@ -960,8 +891,7 @@ async function ensureConfig(
   if (actual.isErr()) return Result.err(actual.error);
   if (canonicalJson(actual.value) !== canonicalJson(expected)) {
     return Result.err(
-      new GoalKernelError(
-        "GK_CONFIG",
+      configMismatch(
         "config.json does not match the installed Goal Kernel policy",
       ),
     );
@@ -1010,8 +940,7 @@ export async function activateGoal(
       const conflicting = sameVersion.find((path) => path !== snapshotPath);
       if (conflicting !== undefined) {
         return Result.err(
-          new GoalKernelError(
-            "GK_GOAL_VERSION_CONFLICT",
+          goalVersionConflict(
             `Goal '${contract.goal_id}' version ${contract.goal_version} already has a different digest`,
           ),
         );
@@ -1021,8 +950,7 @@ export async function activateGoal(
         const priorDigest = contract.supersedes_goal_digest;
         if (priorDigest === null) {
           return Result.err(
-            new GoalKernelError(
-              "GK_GOAL_LINEAGE",
+            goalLineageRefused(
               "goal_version > 1 requires supersedes_goal_digest",
             ),
           );
@@ -1035,8 +963,7 @@ export async function activateGoal(
         );
         if (!(await pathExists(priorPath))) {
           return Result.err(
-            new GoalKernelError(
-              "GK_GOAL_LINEAGE",
+            goalLineageRefused(
               `superseded Goal snapshot is missing: ${contract.supersedes_goal_digest}`,
             ),
           );
@@ -1086,9 +1013,7 @@ function runId(provider: Provider, sessionId: string): string {
 
 function validateRunId(value: string): KernelResult<void> {
   if (!RUN_ID_RE.test(value)) {
-    return Result.err(
-      new GoalKernelError("GK_RUN_ID", `invalid run id '${value}'`),
-    );
+    return Result.err(runIdInvalid(`invalid run id '${value}'`));
   }
   return Result.ok(undefined);
 }
@@ -1105,9 +1030,7 @@ function runDirectory(
 function parseBinding(input: unknown): KernelResult<RunBinding> {
   const value = asRecord(input);
   if (value === undefined) {
-    return Result.err(
-      new GoalKernelError("GK_STATE", "run binding must be an object"),
-    );
+    return Result.err(stateInvalid("run binding must be an object"));
   }
   const required = [
     "schema_version",
@@ -1145,9 +1068,7 @@ function parseBinding(input: unknown): KernelResult<RunBinding> {
     typeof value["binding_sha256"] !== "string" ||
     !SHA256_RE.test(value["binding_sha256"])
   ) {
-    return Result.err(
-      new GoalKernelError("GK_STATE", "run binding has invalid fields"),
-    );
+    return Result.err(stateInvalid("run binding has invalid fields"));
   }
   const binding: RunBinding = {
     schema_version: STATE_SCHEMA,
@@ -1168,8 +1089,7 @@ function parseBinding(input: unknown): KernelResult<RunBinding> {
   const actualDigest = sha256Value(body);
   if (actualDigest !== expectedDigest) {
     return Result.err(
-      new GoalKernelError(
-        "GK_INTEGRITY",
+      integrityRefused(
         `run binding digest mismatch: expected ${expectedDigest}, got ${actualDigest}`,
       ),
     );
@@ -1205,8 +1125,7 @@ export async function readBoundGoal(
     goal.value.goal_version !== binding.goal_version
   ) {
     return Result.err(
-      new GoalKernelError(
-        "GK_INTEGRITY",
+      integrityRefused(
         `binding ${binding.run_id} does not match its Goal snapshot`,
       ),
     );
@@ -1241,10 +1160,7 @@ async function ensureRunBinding(
       binding.workspace_root !== paths.root
     ) {
       return Result.err(
-        new GoalKernelError(
-          "GK_INTEGRITY",
-          `run id collision or binding mismatch for ${id}`,
-        ),
+        integrityRefused(`run id collision or binding mismatch for ${id}`),
       );
     }
     const boundGoal = await readBoundGoal(paths.root, binding);
@@ -1353,9 +1269,7 @@ export async function listRunEvents(
     if (stored.isErr()) return Result.err(stored.error);
     const value = asRecord(stored.value);
     if (value === undefined) {
-      return Result.err(
-        new GoalKernelError("GK_STATE", `event ${name} must be an object`),
-      );
+      return Result.err(stateInvalid(`event ${name} must be an object`));
     }
     const filenameDigest = name.match(/-([a-f0-9]{64})\.json$/u)?.[1];
     const eventDigest = value["event_sha256"];
@@ -1365,18 +1279,13 @@ export async function listRunEvents(
       !SHA256_RE.test(eventDigest)
     ) {
       return Result.err(
-        new GoalKernelError(
-          "GK_INTEGRITY",
-          `event ${name} has no valid content digest`,
-        ),
+        integrityRefused(`event ${name} has no valid content digest`),
       );
     }
     const { event_sha256: _storedDigest, ...body } = value;
     const actualDigest = sha256Value(body);
     if (eventDigest !== filenameDigest || eventDigest !== actualDigest) {
-      return Result.err(
-        new GoalKernelError("GK_INTEGRITY", `event ${name} digest mismatch`),
-      );
+      return Result.err(integrityRefused(`event ${name} digest mismatch`));
     }
     if (
       value["schema_version"] !== STATE_SCHEMA ||
@@ -1392,10 +1301,7 @@ export async function listRunEvents(
       typeof value["policy_digest"] !== "string"
     ) {
       return Result.err(
-        new GoalKernelError(
-          "GK_STATE",
-          `event ${name} has invalid required fields`,
-        ),
+        stateInvalid(`event ${name} has invalid required fields`),
       );
     }
     events.push({
@@ -1536,10 +1442,7 @@ function hookEvent(
   if (providerEvent === "UserPromptSubmit") {
     if (typeof input["prompt"] !== "string") {
       return Result.err(
-        new GoalKernelError(
-          "GK_HOOK_PAYLOAD",
-          "UserPromptSubmit is missing prompt",
-        ),
+        hookPayloadRefused("UserPromptSubmit is missing prompt"),
       );
     }
     event["prompt_sha256"] = sha256Text(input["prompt"]);
@@ -1843,8 +1746,7 @@ export async function readGoalStatus(
   }
   if (!(await isTrustedConfig(paths))) {
     return Result.err(
-      new GoalKernelError(
-        "GK_STATE_PERMISSIONS",
+      statePermissionsRefused(
         "config.json or its state directory is not private and trusted",
       ),
     );
@@ -1916,16 +1818,11 @@ export async function assertReadableRegularFile(
   const stats = await caughtAsync(() => stat(path));
   if (stats.isErr()) return Result.err(stats.error);
   if (!stats.value.isFile()) {
-    return Result.err(
-      new GoalKernelError("GK_TRANSCRIPT", "transcript is not a regular file"),
-    );
+    return Result.err(transcriptRefused("transcript is not a regular file"));
   }
   if (stats.value.size > maxBytes) {
     return Result.err(
-      new GoalKernelError(
-        "GK_TRANSCRIPT",
-        `transcript exceeds ${maxBytes} bytes`,
-      ),
+      transcriptRefused(`transcript exceeds ${maxBytes} bytes`),
     );
   }
   return Result.ok(undefined);

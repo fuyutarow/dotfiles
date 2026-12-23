@@ -4,11 +4,13 @@
   "type": "module",
   "dependencies": {
     "cleye": "2.7.0",
-    "consola": "3.4.2",
-    "yaml": "2.9.1"
+    "consola": "3.4.2"
   },
   "imports": {
     "#hooks/*": "./hooks/*",
     "#root/*": "./*"
+  },
+  "devDependencies": {
+    "yaml": "2.9.1"
   }
 }

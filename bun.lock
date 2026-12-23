@@ -7,7 +7,6 @@
       "dependencies": {
         "better-result": "3.0.1",
         "cleye": "2.7.0",
-        "consola": "3.4.2",
         "zod": "4.6.7",
       },
       "devDependencies": {
@@ -25,6 +24,8 @@
       "dependencies": {
         "cleye": "2.7.0",
         "consola": "3.4.2",
+      },
+      "devDependencies": {
         "yaml": "2.9.1",
       },
     },

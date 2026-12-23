@@ -1,7 +1,11 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { loadStorageHeadroom } from "@dotfiles/shared/src/storage-headroom.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 
@@ -34,12 +38,10 @@ const ReclaimConfig = z
   })
   .loose();
 
-export class CollectionPolicyError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "CollectionPolicyError";
-  }
-}
+/** The declared collection policy cannot be read, parsed or used, so no reclaim runs under it. */
+export class CollectionPolicyUnusable extends TaggedError(
+  "CollectionPolicyUnusable",
+)<{ message: string }> {}
 
 export type CollectionPolicy = {
   undoWindowMinutes: number;
@@ -60,16 +62,16 @@ const headroomPath = join(REPO_ROOT, "agents/hooks/storage-headroom.toml");
 export async function loadCollectionPolicy(
   path: string = process.env["RECLAIM_CONFIG"] ??
     join(REPO_ROOT, "tools/disk-reclaim/reclaim.toml"),
-): Promise<Result<CollectionPolicy, CollectionPolicyError>> {
+): Promise<Result<CollectionPolicy, CollectionPolicyUnusable>> {
   const file = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
     catch: (e: unknown) => e,
   });
   if (!file.isOk())
     return Result.err(
-      new CollectionPolicyError(
-        `collection policy: cannot read ${path}: ${errorMessage(file.error)}`,
-      ),
+      new CollectionPolicyUnusable({
+        message: `collection policy: cannot read ${path}: ${errorMessage(file.error)}`,
+      }),
     );
 
   const toml = Result.try({
@@ -78,9 +80,9 @@ export async function loadCollectionPolicy(
   });
   if (!toml.isOk())
     return Result.err(
-      new CollectionPolicyError(
-        `collection policy: invalid TOML in ${path}: ${errorMessage(toml.error)}`,
-      ),
+      new CollectionPolicyUnusable({
+        message: `collection policy: invalid TOML in ${path}: ${errorMessage(toml.error)}`,
+      }),
     );
 
   const parsed = ReclaimConfig.safeParse(toml.value);
@@ -92,15 +94,17 @@ export async function loadCollectionPolicy(
           : issue.path.map(String).join(".");
       return `${field}: ${issue.message}`;
     });
-    return Result.err(new CollectionPolicyError(issues.join("; ")));
+    return Result.err(
+      new CollectionPolicyUnusable({ message: issues.join("; ") }),
+    );
   }
 
   const headroom = loadStorageHeadroom(headroomPath);
   if (headroom.errors.length > 0)
     return Result.err(
-      new CollectionPolicyError(
-        `storage-headroom: ${headroom.errors.join("; ")}`,
-      ),
+      new CollectionPolicyUnusable({
+        message: `storage-headroom: ${headroom.errors.join("; ")}`,
+      }),
     );
   const guest = headroom.drives.find((drive) => drive.name === "guest");
   const host = headroom.drives.find((drive) => drive.name === "host");
@@ -110,9 +114,10 @@ export async function loadCollectionPolicy(
     host?.stop_gib === undefined
   ) {
     return Result.err(
-      new CollectionPolicyError(
-        "storage-headroom: drive.guest requires recover_gib above deny_gib and drive.host requires stop_gib",
-      ),
+      new CollectionPolicyUnusable({
+        message:
+          "storage-headroom: drive.guest requires recover_gib above deny_gib and drive.host requires stop_gib",
+      }),
     );
   }
 
@@ -120,9 +125,10 @@ export async function loadCollectionPolicy(
   const graveyardMinAgeMinutes = parsed.data.graveyard_min_age_hours * 60;
   if (graveyardMinAgeMinutes < undoWindowMinutes)
     return Result.err(
-      new CollectionPolicyError(
-        "graveyard_min_age_hours: must be at least graveyard_pressure_undo_minutes",
-      ),
+      new CollectionPolicyUnusable({
+        message:
+          "graveyard_min_age_hours: must be at least graveyard_pressure_undo_minutes",
+      }),
     );
   const recoverHeadroomGiB = guest.recover_gib;
   const denyHeadroomGiB = guest.deny_gib;

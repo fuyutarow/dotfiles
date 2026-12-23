@@ -2,7 +2,11 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 import { loadCollectionPolicy } from "#src/policy.ts";
 import type { Candidate } from "#src/model.ts";
@@ -21,16 +25,27 @@ const artifactNames = new Set([
 // The one declaration of the index DB root (relative to $HOME), shared with config/zsh/zshenv and the
 // daemon launcher. It is outside ~/.cache so this tool's cache rules cannot reach the live index.
 export const DB_ROOT_DECLARATION = join(REPO_ROOT, "config/cocoindex/db-root");
+/** The index DB root is not declared: its declaration cannot be read or names no path under $HOME. */
+export class IndexDbRootUndeclared extends TaggedError(
+  "IndexDbRootUndeclared",
+)<{
+  message: string;
+}> {}
+
 export async function declaredDbRoot(
   home: string,
   declaration: string = DB_ROOT_DECLARATION,
-): Promise<Result<string, Error>> {
+): Promise<Result<string, IndexDbRootUndeclared>> {
   const read = await Result.tryPromise({
     try: () => readFile(declaration, "utf8"),
     catch: (e: unknown) => e,
   });
   if (read.isErr())
-    return Result.err(new Error(`${declaration}: ${errorMessage(read.error)}`));
+    return Result.err(
+      new IndexDbRootUndeclared({
+        message: `${declaration}: ${errorMessage(read.error)}`,
+      }),
+    );
   const relativeRoot = read.value.trim();
   if (
     relativeRoot === "" ||
@@ -38,7 +53,9 @@ export async function declaredDbRoot(
     relativeRoot.split("/").includes("..")
   )
     return Result.err(
-      new Error(`${declaration}: expected a non-empty path relative to $HOME`),
+      new IndexDbRootUndeclared({
+        message: `${declaration}: expected a non-empty path relative to $HOME`,
+      }),
     );
   return Result.ok(join(home, relativeRoot));
 }
@@ -141,7 +158,9 @@ export function createCccIndexDbTarget(
   } = {},
 ): Target {
   const home = options.home ?? (() => process.env["HOME"] ?? homedir());
-  const dbRoot = async (root: string): Promise<Result<string, Error>> =>
+  const dbRoot = async (
+    root: string,
+  ): Promise<Result<string, IndexDbRootUndeclared>> =>
     options.dbRoot === undefined
       ? declaredDbRoot(root)
       : Result.ok(await options.dbRoot(root));
@@ -188,7 +207,7 @@ export function createCccIndexDbTarget(
       }
       const loaded = policyResult.value;
       if (loaded.isErr()) {
-        ctx.reportPlanError?.(String(loaded.error));
+        ctx.reportPlanError?.(loaded.error.message);
         return [];
       }
       const ttlDays = loaded.value.classRules.deregisteredIndexDb.ttlDays;

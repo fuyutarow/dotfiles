@@ -1,5 +1,5 @@
 import { open, stat, type FileHandle } from "node:fs/promises";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { toolFailed, unparsable, type ReadError } from "#src/errors.ts";
 import { jsonOf, jsonText, maybe, z } from "#src/zod.ts";
 import { writeFleetSession } from "@dotfiles/shared/src/fleet-session.ts";
@@ -22,23 +22,45 @@ const fleetUnavailable = (why: string) => ({ na: true as const, why });
 // err = the file could not be read or parsed (claude rewrites it constantly, so a read can land
 // mid-write), or a part has an unexpected shape: that part is then UNKNOWN, which render() says,
 // instead of reading as "no account" / "no cap". A part that is validly absent is the real absence.
-export async function readClaudeJsonAsync(): Promise<Result<unknown, string>> {
+/** ~/.claude.json could not be read or parsed: the account and the usage caps are unknown. */
+export class ClaudeConfigUnreadable extends TaggedError(
+  "ClaudeConfigUnreadable",
+)<{
+  message: string;
+}> {}
+/** ~/.claude.json parsed, but its oauthAccount part has a shape this reader does not know. */
+export class AccountShapeUnexpected extends TaggedError(
+  "AccountShapeUnexpected",
+)<{
+  message: string;
+}> {}
+
+export async function readClaudeJsonAsync(): Promise<
+  Result<unknown, ClaudeConfigUnreadable>
+> {
+  const unreadable = new ClaudeConfigUnreadable({
+    message: "~/.claude.json unreadable",
+  });
   const text = await Bun.file(`${HOME}/.claude.json`)
     .text()
     .catch(() => null);
-  if (text === null) return Result.err("~/.claude.json unreadable");
+  if (text === null) return Result.err(unreadable);
   const parsed = jsonText.safeParse(text);
-  return parsed.success
-    ? Result.ok(parsed.data)
-    : Result.err("~/.claude.json unreadable");
+  return parsed.success ? Result.ok(parsed.data) : Result.err(unreadable);
 }
 const AccountSchema = z.object({
   oauthAccount: maybe(z.object({ emailAddress: maybe(z.string()) })),
 });
-export function account(cj: unknown): Result<string | undefined, string> {
+export function account(
+  cj: unknown,
+): Result<string | undefined, AccountShapeUnexpected> {
   const parsed = AccountSchema.safeParse(cj);
   if (!parsed.success)
-    return Result.err("~/.claude.json has an unexpected account shape");
+    return Result.err(
+      new AccountShapeUnexpected({
+        message: "~/.claude.json has an unexpected account shape",
+      }),
+    );
   // `||` not `??`: an empty string is not an account either, and must drop the segment.
   const email = parsed.data.oauthAccount?.emailAddress;
   return Result.ok(email !== undefined && email !== "" ? email : undefined);

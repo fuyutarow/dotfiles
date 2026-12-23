@@ -121,7 +121,7 @@ export async function purgeCandidates(
         : { policyPath: options.policyPath }),
     });
     if (loadedAgePolicy.isErr()) {
-      const detail = String(loadedAgePolicy.error);
+      const detail = loadedAgePolicy.error.message;
       candidates.push({
         id: `graveyard age policy: ${graveyard.path}`,
         path: null,

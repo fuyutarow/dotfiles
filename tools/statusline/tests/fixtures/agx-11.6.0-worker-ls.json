@@ -75,10 +75,7 @@
     "dispatcher_session": "75f7601f-a75c-474f-8373-39c9776a5e18",
     "cwd": "/repo/ws_statusline-workers-1202",
     "workspace": "/repo/ws_statusline-workers-1202",
-    "writes": [
-      "tools/statusline/**",
-      ".changeset/**"
-    ],
+    "writes": ["tools/statusline/**", ".changeset/**"],
     "judgment": null,
     "report_path": null,
     "verify": [],

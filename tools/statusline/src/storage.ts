@@ -2,7 +2,7 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { loadStorageHeadroom } from "@dotfiles/shared/src/storage-headroom.ts";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import {
   missing,
   toolFailed,
@@ -112,11 +112,15 @@ export interface StatFsCounts {
   files: number;
   ffree: number;
 }
+/** statfs of /tmp (or a tmpfs drive) gave no counts: refused, timed out, or its error code. */
+export class StatfsUnavailable extends TaggedError("StatfsUnavailable")<{
+  message: string;
+}> {}
 export function tmpEntry(
-  counts: Result<StatFsCounts, string>,
+  counts: Result<StatFsCounts, StatfsUnavailable>,
   label = "tmp",
 ): TmpEntry {
-  if (counts.isErr()) return { kind: "miss", label, why: counts.error };
+  if (counts.isErr()) return { kind: "miss", label, why: counts.error.message };
   const { bsize, blocks, bavail, files, ffree } = counts.value;
   if (
     ![bsize, blocks, bavail].every((value) => Number.isFinite(value)) ||
@@ -141,19 +145,29 @@ export function tmpEntry(
 async function boundedTmpStatfs(
   read: (path: string) => Promise<StatFsCounts>,
   path: string,
-): Promise<Result<StatFsCounts, string>> {
+): Promise<Result<StatFsCounts, StatfsUnavailable>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<Result<StatFsCounts, string>>((resolve) => {
-    timer = setTimeout(() => {
-      resolve(Result.err("statfs timeout 150ms"));
-    }, 150);
-  });
+  const timeout = new Promise<Result<StatFsCounts, StatfsUnavailable>>(
+    (resolve) => {
+      timer = setTimeout(() => {
+        resolve(
+          Result.err(
+            new StatfsUnavailable({ message: "statfs timeout 150ms" }),
+          ),
+        );
+      }, 150);
+    },
+  );
   const pending = Promise.resolve()
     .then(() => read(path))
     .then(
-      (value): Result<StatFsCounts, string> => Result.ok(value),
-      (reason: unknown): Result<StatFsCounts, string> =>
-        Result.err(execError(reason).code ?? "statfs failed"),
+      (value): Result<StatFsCounts, StatfsUnavailable> => Result.ok(value),
+      (reason: unknown): Result<StatFsCounts, StatfsUnavailable> =>
+        Result.err(
+          new StatfsUnavailable({
+            message: execError(reason).code ?? "statfs failed",
+          }),
+        ),
     );
   const counts = await Promise.race([pending, timeout]);
   clearTimeout(timer);

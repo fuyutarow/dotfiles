@@ -27,9 +27,9 @@ async function identityFacts(): ReturnType<Sources["identity"]> {
   const workflow = await ultracodeConfiguredAsync();
   return {
     email: accountResult.unwrapOr(undefined),
-    accountWhy: accountResult.isErr() ? accountResult.error : undefined,
+    accountWhy: accountResult.isErr() ? accountResult.error.message : undefined,
     rlModel: capsResult.unwrapOr([]),
-    modelCapsWhy: capsResult.isErr() ? capsResult.error : undefined,
+    modelCapsWhy: capsResult.isErr() ? capsResult.error.message : undefined,
     wfOn: workflow ?? false,
     workflowWhy:
       workflow === undefined ? "workflow settings unavailable" : undefined,

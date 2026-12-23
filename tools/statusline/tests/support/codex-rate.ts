@@ -2,7 +2,7 @@ import { open, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { pad2 } from "#src/prompt-stamp.ts";
 import { readJsonlTail } from "@dotfiles/shared/src/jsonl.ts";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "#src/zod.ts";
 import type { CodexRate } from "#src/codex-rate.ts";
 const LiveRateEvent = z.object({
@@ -29,13 +29,25 @@ const LiveRateWindow = z.object({
   resets_at: z.number().optional(),
 });
 
+/** The process's own rollout file could not be read, so its live rate is unknown. */
+class LiveCodexRolloutUnreadable extends TaggedError(
+  "LiveCodexRolloutUnreadable",
+)<{
+  message: string;
+}> {}
+
 /** Standalone rendering uses only a process-associated rollout, never the account store. */
 export async function readLiveCodexRate(
   path?: string,
-): Promise<Result<CodexRate | undefined, string>> {
+): Promise<Result<CodexRate | undefined, LiveCodexRolloutUnreadable>> {
   if (path === undefined) return Result.ok(undefined);
   const tail = await readJsonlTail(path, 512 * 1024).catch(() => null);
-  if (tail === null) return Result.err("live Codex rollout unreadable");
+  if (tail === null)
+    return Result.err(
+      new LiveCodexRolloutUnreadable({
+        message: "live Codex rollout unreadable",
+      }),
+    );
   const now = Temporal.Now.instant().epochMilliseconds;
   for (const line of tail.text.split("\n").toReversed()) {
     if (!line.includes('"token_count"')) continue;

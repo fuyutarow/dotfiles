@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { ESC, GREY39, tmpInodeColor } from "#src/ansi.ts";
-import { tmpEntry, tmpReadingsAsync, type StatFsCounts } from "#src/storage.ts";
+import {
+  StatfsUnavailable,
+  tmpEntry,
+  tmpReadingsAsync,
+  type StatFsCounts,
+} from "#src/storage.ts";
 import { tmpSegment } from "#src/storage-display.ts";
 import { sysSegment } from "#src/host-display.ts";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
@@ -73,9 +78,13 @@ describe("tmp reading", () => {
     );
   });
   test("a statfs failure is named, never a blank or a throw", async () => {
-    expect(plain(tmpSegment(tmpEntry(Result.err("ENOENT"))))).toBe(
-      "tmp n/a (ENOENT)",
-    );
+    expect(
+      plain(
+        tmpSegment(
+          tmpEntry(Result.err(new StatfsUnavailable({ message: "ENOENT" }))),
+        ),
+      ),
+    ).toBe("tmp n/a (ENOENT)");
     const [missing] = await tmpReadingsAsync("/missing-config", () =>
       statfs(join(tmpdir(), "statusline-tmp-headroom-no-such-path")),
     );
@@ -148,7 +157,9 @@ describe("tmp entry", () => {
     expect(row(read(fixture(26.5, 1038090)))).toContain(
       "tmp 26.5GiB free · inodes 99% free",
     );
-    expect(row(tmpEntry(Result.err("EIO")))).toContain("tmp n/a (EIO)");
+    expect(
+      row(tmpEntry(Result.err(new StatfsUnavailable({ message: "EIO" })))),
+    ).toContain("tmp n/a (EIO)");
     expect(
       sysSegment(
         Result.ok(5),

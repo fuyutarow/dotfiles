@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadGraveyardAgePolicy } from "#src/graveyard-age.ts";
-import { CollectionPolicyError, loadCollectionPolicy } from "#src/policy.ts";
+import { loadCollectionPolicy } from "#src/policy.ts";
 
 const config = `
 graveyard_min_age_hours = 24
@@ -33,8 +33,8 @@ async function withPolicy(
 async function expectPolicyError(path: string, message: string): Promise<void> {
   const result = await loadCollectionPolicy(path);
   const error = result.isErr() ? result.error : null;
-  expect(error).toBeInstanceOf(CollectionPolicyError);
-  if (error instanceof CollectionPolicyError)
+  expect(error?._tag).toBe("CollectionPolicyUnusable");
+  if (error?._tag === "CollectionPolicyUnusable")
     expect(error.message).toContain(message);
 }
 
@@ -105,8 +105,8 @@ test("graveyard age resolution returns a named error when its policy cannot load
       });
       expect(result.isErr()).toBe(true);
       if (result.isErr()) {
-        expect(result.error).toBeInstanceOf(CollectionPolicyError);
-        if (result.error instanceof CollectionPolicyError)
+        expect(result.error._tag).toBe("CollectionPolicyUnusable");
+        if (result.error._tag === "CollectionPolicyUnusable")
           expect(result.error.message).toContain(
             "collection_policy.class_rules.deregistered_index_db",
           );

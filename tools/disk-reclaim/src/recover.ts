@@ -345,7 +345,7 @@ async function executeRecovery(
   });
   if (agePolicy.isErr()) {
     result.outcome = "unknown";
-    result.errors.push(`graveyard age policy: ${String(agePolicy.error)}`);
+    result.errors.push(`graveyard age policy: ${agePolicy.error.message}`);
     await saveReceipt(context);
     return result;
   }

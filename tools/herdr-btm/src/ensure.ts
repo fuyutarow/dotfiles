@@ -1,8 +1,40 @@
 import { mkdir, rm, stat } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { createConnection } from "node:net";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
+
+// The refusals of `btmp ensure`. Each class is one refused step; btmp prints `message`, and the
+// message is the text the command has always printed.
+class HerdrNotOnPath extends TaggedError("HerdrNotOnPath")<{
+  message: string;
+}> {}
+class HerdrCommandFailed extends TaggedError("HerdrCommandFailed")<{
+  message: string;
+}> {}
+class HerdrResponseInvalid extends TaggedError("HerdrResponseInvalid")<{
+  message: string;
+}> {}
+class LayoutApplyFailed extends TaggedError("LayoutApplyFailed")<{
+  message: string;
+}> {}
+class BtmNotRegistered extends TaggedError("BtmNotRegistered")<{
+  message: string;
+}> {}
+class SocketPathMissing extends TaggedError("SocketPathMissing")<{
+  message: string;
+}> {}
+class EnsureLockFailed extends TaggedError("EnsureLockFailed")<{
+  message: string;
+}> {}
+
+type HerdrRefusal = HerdrNotOnPath | HerdrCommandFailed | HerdrResponseInvalid;
+type EnsureRefusal =
+  | HerdrRefusal
+  | LayoutApplyFailed
+  | BtmNotRegistered
+  | SocketPathMissing
+  | EnsureLockFailed;
 
 const Agents = z.object({
   result: z.object({
@@ -61,14 +93,13 @@ const Created = z.object({
     tab: z.object({ tab_id: z.string(), workspace_id: z.string() }),
   }),
 });
-const errorOf = (error: unknown) => new Error(String(error));
 
 // https://herdr.dev/docs/socket-api/ documents layout.apply argv launches.
 // Herdr returns the actual tab it creates; no user's shell is targeted.
 async function launch(
   socketPath: string,
   tabId: string,
-): Promise<Result<string, Error>> {
+): Promise<Result<string, LayoutApplyFailed>> {
   return Result.tryPromise({
     try: () =>
       new Promise<string>((resolveLaunch, reject) => {
@@ -117,16 +148,17 @@ async function launch(
           reject(new Error("layout.apply disconnected"));
         });
       }),
-    catch: errorOf,
+    catch: (cause) => new LayoutApplyFailed({ message: String(cause) }),
   });
 }
 
 async function request<S extends z.ZodType>(
   args: string[],
   schema: S,
-): Promise<Result<z.output<S>, Error>> {
+): Promise<Result<z.output<S>, HerdrRefusal>> {
   const bin = Bun.which("herdr");
-  if (bin === null) return Result.err(new Error("herdr is not on PATH"));
+  if (bin === null)
+    return Result.err(new HerdrNotOnPath({ message: "herdr is not on PATH" }));
   const child = Bun.spawn([bin, ...args], {
     env: process.env,
     stdin: "ignore",
@@ -142,15 +174,21 @@ async function request<S extends z.ZodType>(
   ]);
   if (code !== 0)
     return Result.err(
-      new Error(`herdr ${args.join(" ")}: ${error.trim().slice(0, 1000)}`),
+      new HerdrCommandFailed({
+        message: `herdr ${args.join(" ")}: ${error.trim().slice(0, 1000)}`,
+      }),
     );
   const parsed = jsonOf(schema).safeParse(out);
   return parsed.success
     ? Result.ok(parsed.data)
-    : Result.err(new Error(`invalid herdr ${args.join(" ")} response`));
+    : Result.err(
+        new HerdrResponseInvalid({
+          message: `invalid herdr ${args.join(" ")} response`,
+        }),
+      );
 }
 
-async function hasBtm(tabId: string): Promise<Result<boolean, Error>> {
+async function hasBtm(tabId: string): Promise<Result<boolean, HerdrRefusal>> {
   return (await request(["agent", "list"], Agents)).map(({ result }) =>
     result.agents.some(
       (agent) => agent.agent === "btm" && agent.tab_id === tabId,
@@ -161,7 +199,7 @@ async function hasBtm(tabId: string): Promise<Result<boolean, Error>> {
 async function createBtm(
   socket: string,
   workspaceId: string | undefined,
-): Promise<Result<string, Error>> {
+): Promise<Result<string, EnsureRefusal>> {
   const args =
     workspaceId === undefined
       ? ["workspace", "create", "--label", "btm", "--no-focus"]
@@ -190,7 +228,7 @@ async function launchAndWait(
   socket: string,
   tabId: string,
   workspaceId: string,
-): Promise<Result<void, Error>> {
+): Promise<Result<void, EnsureRefusal>> {
   const launched = await launch(socket, tabId);
   if (launched.isErr()) return Result.err(launched.error);
   const marked = await markWorkspace(workspaceId);
@@ -202,14 +240,17 @@ async function launchAndWait(
     if (found.value) return Result.ok(undefined);
     await Bun.sleep(100);
   }
-  return Result.err(new Error("btm did not register within 8s"));
+  return Result.err(
+    new BtmNotRegistered({ message: "btm did not register within 8s" }),
+  );
 }
 
 async function markWorkspace(
   workspaceId: string,
-): Promise<Result<void, Error>> {
+): Promise<Result<void, EnsureRefusal>> {
   const bin = Bun.which("herdr");
-  if (bin === null) return Result.err(new Error("herdr is not on PATH"));
+  if (bin === null)
+    return Result.err(new HerdrNotOnPath({ message: "herdr is not on PATH" }));
   const child = Bun.spawn(
     [
       bin,
@@ -229,14 +270,16 @@ async function markWorkspace(
   ]);
   if (code !== 0)
     return Result.err(
-      new Error(`herdr workspace report-metadata: ${stderr.trim()}`),
+      new HerdrCommandFailed({
+        message: `herdr workspace report-metadata: ${stderr.trim()}`,
+      }),
     );
   return Result.ok(undefined);
 }
 
 async function markUnrecorded(
   workspaces: z.output<typeof Workspaces>["result"]["workspaces"],
-): Promise<Result<void, Error>> {
+): Promise<Result<void, EnsureRefusal>> {
   for (const workspace of workspaces) {
     if (workspace.tokens?.["btmp_ensured"] === "1") continue;
     const marked = await markWorkspace(workspace.workspace_id);
@@ -287,7 +330,7 @@ async function tabKind(
   return agent && kind === "unknown" ? "live" : kind;
 }
 
-async function btmTabs(): Promise<Result<BtmTab[], Error>> {
+async function btmTabs(): Promise<Result<BtmTab[], HerdrRefusal>> {
   const agents = await request(["agent", "list"], Agents);
   if (agents.isErr()) return Result.err(agents.error);
   const tabs = await request(["tab", "list"], Tabs);
@@ -325,7 +368,7 @@ async function btmTabs(): Promise<Result<BtmTab[], Error>> {
   return Result.ok(found);
 }
 
-async function markAll(): Promise<Result<void, Error>> {
+async function markAll(): Promise<Result<void, EnsureRefusal>> {
   const workspaces = await request(["workspace", "list"], Workspaces);
   if (workspaces.isErr()) return Result.err(workspaces.error);
   return markUnrecorded(workspaces.value.result.workspaces);
@@ -340,7 +383,7 @@ async function planBtm(
   socket: string,
   tabs: BtmTab[],
   recorded: boolean,
-): Promise<Result<Plan | undefined, Error>> {
+): Promise<Result<Plan | undefined, EnsureRefusal>> {
   const live =
     tabs.find((tab) => tab.agent) ?? tabs.find((tab) => tab.kind === "live");
   if (live !== undefined) return Result.ok({ keeper: live, tabs });
@@ -363,7 +406,10 @@ async function planBtm(
 }
 
 // Duplicates are closed only when btm's own: one pane, running btmp or idle.
-async function converge({ keeper, tabs }: Plan): Promise<Result<void, Error>> {
+async function converge({
+  keeper,
+  tabs,
+}: Plan): Promise<Result<void, EnsureRefusal>> {
   const done = z.object({ result: z.unknown() });
   for (const tab of tabs) {
     if (tab.tabId === keeper.tabId || !tab.closable) continue;
@@ -377,7 +423,9 @@ async function converge({ keeper, tabs }: Plan): Promise<Result<void, Error>> {
   return markAll();
 }
 
-async function ensureLocked(socket: string): Promise<Result<void, Error>> {
+async function ensureLocked(
+  socket: string,
+): Promise<Result<void, EnsureRefusal>> {
   const found = await btmTabs();
   if (found.isErr()) return Result.err(found.error);
   const workspaces = await request(["workspace", "list"], Workspaces);
@@ -401,10 +449,14 @@ async function ensureLocked(socket: string): Promise<Result<void, Error>> {
 
 // One lock per explicit socket serializes scheduler/manual ensures. A killed
 // ensure's lease expires after 30s; normal requests + registration finish in 15s.
-export async function ensureBtm(): Promise<Result<void, Error>> {
+export async function ensureBtm(): Promise<Result<void, EnsureRefusal>> {
   const socket = process.env["HERDR_SOCKET_PATH"];
   if (socket === undefined || socket === "")
-    return Result.err(new Error("ensure requires HERDR_SOCKET_PATH"));
+    return Result.err(
+      new SocketPathMissing({
+        message: "ensure requires HERDR_SOCKET_PATH",
+      }),
+    );
   const lock = `${resolve(socket)}.btm-ensure.lock`;
   const acquired = await Result.tryPromise({
     try: () => mkdir(lock),
@@ -414,7 +466,9 @@ export async function ensureBtm(): Promise<Result<void, Error>> {
     if (
       !z.object({ code: z.literal("EEXIST") }).safeParse(acquired.error).success
     )
-      return Result.err(errorOf(acquired.error));
+      return Result.err(
+        new EnsureLockFailed({ message: String(acquired.error) }),
+      );
     const age = await stat(lock).then(
       (info) => Temporal.Now.instant().epochMilliseconds - info.mtimeMs,
       () => 0,

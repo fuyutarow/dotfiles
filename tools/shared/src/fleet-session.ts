@@ -10,8 +10,22 @@ import {
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type as osType } from "node:os";
-import { errorMessage, Result } from "#src/result.ts";
+import { errorMessage, Result, TaggedError } from "#src/result.ts";
 import { jsonOf, z } from "#src/zod.ts";
+
+/** The record has no file path: no runtime directory, or a session id that cannot name a file. */
+export class FleetSessionPathRefused extends TaggedError(
+  "FleetSessionPathRefused",
+)<{ message: string }> {}
+
+/** The record is not written: it is invalid, its prior record is unusable, the lock timed out, or the write failed. */
+export class FleetSessionWriteRefused extends TaggedError(
+  "FleetSessionWriteRefused",
+)<{ message: string }> {}
+
+export type FleetSessionError =
+  | FleetSessionPathRefused
+  | FleetSessionWriteRefused;
 
 export const FleetSessionUnavailableSchema = z.strictObject({
   na: z.literal(true),
@@ -83,12 +97,16 @@ export type FleetSessionRead = FleetSession | FleetSessionUnavailable;
 function sessionPath(
   sessionId: string,
   env: NodeJS.ProcessEnv,
-): Result<string, Error> {
+): Result<string, FleetSessionPathRefused> {
   const runtimeDir = env["XDG_RUNTIME_DIR"];
   if (runtimeDir === undefined || runtimeDir === "")
-    return Result.err(new Error("XDG_RUNTIME_DIR is not set"));
+    return Result.err(
+      new FleetSessionPathRefused({ message: "XDG_RUNTIME_DIR is not set" }),
+    );
   if (!SessionIdSchema.safeParse(sessionId).success)
-    return Result.err(new Error("invalid session_id"));
+    return Result.err(
+      new FleetSessionPathRefused({ message: "invalid session_id" }),
+    );
   return Result.ok(join(runtimeDir, "fleet", "sessions", `${sessionId}.json`));
 }
 
@@ -180,13 +198,16 @@ async function writeTransition(
   session: unknown,
   env: NodeJS.ProcessEnv,
   ifChanged: boolean,
-): Promise<Result<FleetSession, unknown>> {
+): Promise<Result<FleetSession, FleetSessionError>> {
   const parsed = FleetSessionSchema.safeParse(session);
-  if (!parsed.success) return Result.err(parsed.error);
+  if (!parsed.success)
+    return Result.err(
+      new FleetSessionWriteRefused({ message: parsed.error.message }),
+    );
   const path = sessionPath(parsed.data.session_id, env);
   if (path.isErr()) return Result.err(path.error);
   const transition = await Result.tryPromise({
-    try: async (): Promise<Result<FleetSession, unknown>> => {
+    try: async (): Promise<Result<FleetSession, FleetSessionWriteRefused>> => {
       await mkdir(dirname(path.value), { recursive: true, mode: 0o700 });
       const lockDir = join(dirname(dirname(path.value)), "locks");
       await mkdir(lockDir, { recursive: true, mode: 0o700 });
@@ -199,7 +220,11 @@ async function writeTransition(
       const deadline = Temporal.Now.instant().epochMilliseconds + 3000;
       while (libc.symbols.flock(lock.fd, 2 | 4) !== 0) {
         if (Temporal.Now.instant().epochMilliseconds >= deadline)
-          return Result.err(new Error("fleet session lock timed out"));
+          return Result.err(
+            new FleetSessionWriteRefused({
+              message: "fleet session lock timed out",
+            }),
+          );
         await Bun.sleep(10);
       }
       const prior = await readFleetSession(parsed.data.session_id, env);
@@ -212,7 +237,9 @@ async function writeTransition(
         priorUnavailable.data.why !==
           `fleet session ${parsed.data.session_id} is missing`
       )
-        return Result.err(new Error(priorUnavailable.data.why));
+        return Result.err(
+          new FleetSessionWriteRefused({ message: priorUnavailable.data.why }),
+        );
       const next = {
         ...parsed.data,
         name:
@@ -238,7 +265,8 @@ async function writeTransition(
           });
           await rename(temp, path.value);
         },
-        catch: (e: unknown) => e,
+        catch: (e: unknown) =>
+          new FleetSessionWriteRefused({ message: errorMessage(e) }),
       });
       if (written.isErr()) {
         await Result.tryPromise({
@@ -249,7 +277,8 @@ async function writeTransition(
       }
       return Result.ok(next);
     },
-    catch: (e: unknown) => e,
+    catch: (e: unknown) =>
+      new FleetSessionWriteRefused({ message: errorMessage(e) }),
   });
   return transition.isOk() ? transition.value : Result.err(transition.error);
 }
@@ -257,9 +286,9 @@ async function writeTransition(
 /** The `{ ok, value | error }` shape that writeFleetSession callers in other tools read. */
 type Outcome<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: unknown };
+  | { readonly ok: false; readonly error: FleetSessionError };
 
-function outcome<T>(result: Result<T, unknown>): Outcome<T> {
+function outcome<T>(result: Result<T, FleetSessionError>): Outcome<T> {
   return result.isOk()
     ? { ok: true, value: result.value }
     : { ok: false, error: result.error };

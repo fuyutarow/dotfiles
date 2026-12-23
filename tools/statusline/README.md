@@ -249,31 +249,31 @@ outside this scaffolding step.
 
 ## Module map
 
-| Module                            | Lines | Responsibility                                                            |
-| --------------------------------- | ----: | ------------------------------------------------------------------------- |
-| src/session-status.ts             |    38 | Provider-neutral session facts consumed by the dataframe builder          |
-| src/adapters/claude-statusline.ts |    89 | Claude stdin schema and normalization boundary                            |
-| src/adapters/codex-rollout.ts     |   467 | Cached rollout selection with fresh streamed settings and context         |
-| src/ansi.ts                       |    32 | ANSI vocabulary, absence markers, percentage colors                       |
-| src/bounded.ts                    |   150 | Shared 4 s render deadline, bounded subprocesses, atomic cache writes     |
-| src/build-dataframe.ts            |   544 | Orchestrate enrichment and short-TTL source caches                        |
-| src/cgroup-memory.ts              |    64 | Read cgroup v1/v2 memory limits and working sets                          |
-| src/dataframe.ts                  |    54 | Typed facts passed to rendering                                           |
-| src/dispatch-runs.ts              |   102 | Adapt collected C2 listing rows for worker display                        |
-| src/dispatch-warning.ts           |    35 | Codex-share warning projected from public C5 routing statistics           |
-| src/dispatch-state.ts             |    46 | Project public C2 progress fields; preserve unknown values                 |
-| src/format.ts                     |   146 | Row assembly and prompt-head colors                                       |
-| src/host-load.ts                  |   537 | CPU/RAM/VRAM sampling, GPU lock/cache, Sys formatting                     |
-| src/identity.ts                   |   409 | Account, agent-name cache, Remote Control probe, herdr updates            |
-| src/jobs.ts                       |     7 | Worker elapsed formatting                                                 |
-| src/live.ts                       |     — | Serialized Codex TTY refresh loop and terminal cleanup                    |
-| src/model-context.ts              |    60 | Model normalization and context labels                                    |
-| src/prompt-stamp.ts               |    95 | Temporal clock, offset, tilde path and prompt fields                      |
-| src/rate-limits.ts                |   158 | Scoped model caps, window percentages and reset countdowns                |
-| src/repo-state.ts                 |    36 | Bounded branch lookup and explicit git failures                           |
-| src/statusline.ts                 |   359 | Claude/Codex entry, live refresh and snapshot writes        |
-| src/storage.ts                    |   130 | Storage TOML reads, disk measurements, shared threshold calculation       |
-| src/zod.ts                        |    44 | Local JSON codecs and nullable-field schema helper                        |
+| Module                            | Lines | Responsibility                                                        |
+| --------------------------------- | ----: | --------------------------------------------------------------------- |
+| src/session-status.ts             |    38 | Provider-neutral session facts consumed by the dataframe builder      |
+| src/adapters/claude-statusline.ts |    89 | Claude stdin schema and normalization boundary                        |
+| src/adapters/codex-rollout.ts     |   467 | Cached rollout selection with fresh streamed settings and context     |
+| src/ansi.ts                       |    32 | ANSI vocabulary, absence markers, percentage colors                   |
+| src/bounded.ts                    |   150 | Shared 4 s render deadline, bounded subprocesses, atomic cache writes |
+| src/build-dataframe.ts            |   544 | Orchestrate enrichment and short-TTL source caches                    |
+| src/cgroup-memory.ts              |    64 | Read cgroup v1/v2 memory limits and working sets                      |
+| src/dataframe.ts                  |    54 | Typed facts passed to rendering                                       |
+| src/dispatch-runs.ts              |   102 | Adapt collected C2 listing rows for worker display                    |
+| src/dispatch-warning.ts           |    35 | Codex-share warning projected from public C5 routing statistics       |
+| src/dispatch-state.ts             |    46 | Project public C2 progress fields; preserve unknown values            |
+| src/format.ts                     |   146 | Row assembly and prompt-head colors                                   |
+| src/host-load.ts                  |   537 | CPU/RAM/VRAM sampling, GPU lock/cache, Sys formatting                 |
+| src/identity.ts                   |   409 | Account, agent-name cache, Remote Control probe, herdr updates        |
+| src/jobs.ts                       |     7 | Worker elapsed formatting                                             |
+| src/live.ts                       |     — | Serialized Codex TTY refresh loop and terminal cleanup                |
+| src/model-context.ts              |    60 | Model normalization and context labels                                |
+| src/prompt-stamp.ts               |    95 | Temporal clock, offset, tilde path and prompt fields                  |
+| src/rate-limits.ts                |   158 | Scoped model caps, window percentages and reset countdowns            |
+| src/repo-state.ts                 |    36 | Bounded branch lookup and explicit git failures                       |
+| src/statusline.ts                 |   359 | Claude/Codex entry, live refresh and snapshot writes                  |
+| src/storage.ts                    |   130 | Storage TOML reads, disk measurements, shared threshold calculation   |
+| src/zod.ts                        |    44 | Local JSON codecs and nullable-field schema helper                    |
 
 ## Exact source import list
 

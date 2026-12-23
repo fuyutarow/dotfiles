@@ -1,4 +1,4 @@
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { maybe, z } from "#src/zod.ts";
 import {
   clockHM,
@@ -62,10 +62,23 @@ const CapsSchema = z.lazy(() =>
     ),
   }),
 );
-export function modelWeeklyLimits(cj: unknown): Result<ModelLimit[], string> {
+/** ~/.claude.json parsed, but its cached usage-limits part has a shape this reader does not know. */
+export class UsageLimitsUnexpected extends TaggedError(
+  "UsageLimitsUnexpected",
+)<{
+  message: string;
+}> {}
+
+export function modelWeeklyLimits(
+  cj: unknown,
+): Result<ModelLimit[], UsageLimitsUnexpected> {
   const parsed = CapsSchema.safeParse(cj);
   if (!parsed.success)
-    return Result.err("~/.claude.json has an unexpected usage-limits shape");
+    return Result.err(
+      new UsageLimitsUnexpected({
+        message: "~/.claude.json has an unexpected usage-limits shape",
+      }),
+    );
   const limits = parsed.data.cachedUsageUtilization?.utilization?.limits ?? [];
   const out: ModelLimit[] = [];
   for (const l of limits) {

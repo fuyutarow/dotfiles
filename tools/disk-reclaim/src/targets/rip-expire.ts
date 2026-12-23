@@ -401,7 +401,7 @@ export function createRipExpiryTarget(
       ...(policyPath === undefined ? {} : { policyPath }),
     });
     if (loadedAgePolicy.isErr()) {
-      const detail = String(loadedAgePolicy.error);
+      const detail = loadedAgePolicy.error.message;
       return [
         {
           id: "rip graveyard age policy",

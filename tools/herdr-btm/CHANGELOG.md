@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.11 — 2026-12-23
+
+- Failures are TaggedError classes named for each refused step of ensure; the text printed by btmp ensure is unchanged
+
 ## 0.2.10 — 2026-12-11
 
 - Status marks come from figures (✘ error, ⚠ warning without VS16), the same source as coralbase's CLIs

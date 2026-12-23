@@ -4,8 +4,13 @@
 // in coralbase that way (found 2026-12-23).
 import { readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { errorMessage, Result } from "#src/result.ts";
+import { errorMessage, Result, TaggedError } from "#src/result.ts";
 import { z } from "#src/zod.ts";
+
+/** A task file cannot be read, parsed or shaped as declared, so the task list is refused. */
+export class MiseTasksUnreadable extends TaggedError("MiseTasksUnreadable")<{
+  message: string;
+}> {}
 
 const Task = z.looseObject({ run: z.unknown().optional() });
 export type MiseTasks = Record<string, z.infer<typeof Task>>;
@@ -20,17 +25,24 @@ const Config = z.looseObject({
 async function readToml<T>(
   path: string,
   schema: z.ZodType<T>,
-): Promise<Result<T, Error>> {
+): Promise<Result<T, MiseTasksUnreadable>> {
   const read = await Result.tryPromise({
     try: async (): Promise<unknown> =>
       Bun.TOML.parse(await Bun.file(path).text()),
-    catch: (error: unknown) => new Error(`${path}: ${errorMessage(error)}`),
+    catch: (error: unknown) =>
+      new MiseTasksUnreadable({
+        message: `${path}: ${errorMessage(error)}`,
+      }),
   });
   if (read.isErr()) return Result.err(read.error);
   const parsed = schema.safeParse(read.value);
   return parsed.success
     ? Result.ok(parsed.data)
-    : Result.err(new Error(`${path}: ${z.prettifyError(parsed.error)}`));
+    : Result.err(
+        new MiseTasksUnreadable({
+          message: `${path}: ${z.prettifyError(parsed.error)}`,
+        }),
+      );
 }
 
 async function tomlFilesUnder(path: string): Promise<string[]> {
@@ -45,7 +57,7 @@ async function tomlFilesUnder(path: string): Promise<string[]> {
 /** The TOML files that declare tasks, mise.toml first; an error names the file that cannot be read. */
 export async function miseTaskFiles(
   root: string,
-): Promise<Result<string[], Error>> {
+): Promise<Result<string[], MiseTasksUnreadable>> {
   const main = join(root, "mise.toml");
   const config = await readToml(main, Config);
   if (config.isErr()) return Result.err(config.error);
@@ -58,14 +70,16 @@ export async function miseTaskFiles(
       return [main, ...included.flat()];
     },
     catch: (error: unknown) =>
-      new Error(`${main} [task_config] includes: ${errorMessage(error)}`),
+      new MiseTasksUnreadable({
+        message: `${main} [task_config] includes: ${errorMessage(error)}`,
+      }),
   });
 }
 
 /** Every declared task by name; an error when any file is unreadable, not TOML, or has another shape. */
 export async function miseTasks(
   root: string,
-): Promise<Result<MiseTasks, Error>> {
+): Promise<Result<MiseTasks, MiseTasksUnreadable>> {
   const files = await miseTaskFiles(root);
   if (files.isErr()) return Result.err(files.error);
   const tasks: MiseTasks = {};

@@ -3,7 +3,7 @@
 // is first loaded, which is process start for both consumers — the same moment as before.
 import { mkdir, rename, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "#src/zod.ts";
 
 export const recoverInvalid = <T extends z.ZodType>(schema: T) =>
@@ -81,12 +81,14 @@ export const renderStart = (): number => renderStartedAt;
 export function resetRenderBudget(): void {
   renderStartedAt = performance.now();
 }
-export interface ExecFailure {
-  why: string; // the n/a reason, from failWhy
+/** A bounded child that gave no usable output: it never started, hit its bound, or exited non-zero. */
+export class ChildFailed extends TaggedError("ChildFailed")<{
+  why: string; // the n/a reason, from failWhy; the same text as message
+  message: string;
   stderr: string; // trimmed; "" when the child printed none or never started
   ran: boolean; // false: never started (budget spent) — says nothing about the tool, so never cache it
   stdout?: string;
-}
+}> {}
 /** Run a child without blocking the event loop, killing it when its signal deadline expires. */
 export async function execAsyncWithin(
   tool: string,
@@ -94,7 +96,7 @@ export async function execAsyncWithin(
   args: string[],
   boundMs: number,
   env?: NodeJS.ProcessEnv,
-): Promise<Result<string, ExecFailure>> {
+): Promise<Result<string, ChildFailed>> {
   const timeout = AbortSignal.timeout(boundMs);
   const started = Result.try({
     try: () =>
@@ -108,12 +110,12 @@ export async function execAsyncWithin(
       }),
     catch: (e: unknown) => e,
   });
-  if (started.isErr())
-    return Result.err({
-      why: failWhy(started.error, tool, boundMs),
-      stderr: "",
-      ran: true,
-    });
+  if (started.isErr()) {
+    const why = failWhy(started.error, tool, boundMs);
+    return Result.err(
+      new ChildFailed({ why, message: why, stderr: "", ran: true }),
+    );
+  }
   const child = started.value;
   const completed = Promise.all([
     new Response(child.stdout).text(),
@@ -136,27 +138,31 @@ export async function execAsyncWithin(
   if (onAbort !== undefined) timeout.removeEventListener("abort", onAbort);
   if (outcome.kind === "timeout") {
     child.kill("SIGKILL");
-    return Result.err({
-      why: `${tool} timeout ${boundMs}ms`,
-      stderr: "",
-      ran: true,
-    });
+    const why = `${tool} timeout ${boundMs}ms`;
+    return Result.err(
+      new ChildFailed({ why, message: why, stderr: "", ran: true }),
+    );
   }
   const { stdout, stderr, status } = outcome;
   const trimmed = stderr.trim();
-  if (timeout.aborted)
-    return Result.err({
-      why: `${tool} timeout ${boundMs}ms`,
-      stderr: trimmed,
-      ran: true,
-    });
-  if (status !== 0)
-    return Result.err({
-      why: `${tool} exit ${status}`,
-      stderr: trimmed,
-      ran: true,
-      stdout,
-    });
+  if (timeout.aborted) {
+    const why = `${tool} timeout ${boundMs}ms`;
+    return Result.err(
+      new ChildFailed({ why, message: why, stderr: trimmed, ran: true }),
+    );
+  }
+  if (status !== 0) {
+    const why = `${tool} exit ${status}`;
+    return Result.err(
+      new ChildFailed({
+        why,
+        message: why,
+        stderr: trimmed,
+        ran: true,
+        stdout,
+      }),
+    );
+  }
   return Result.ok(stdout);
 }
 /** Apply a child bound and the remaining whole-render budget. */
@@ -166,16 +172,16 @@ export function execAsyncRenderBounded(
   args: string[],
   ownBoundMs: number,
   env?: NodeJS.ProcessEnv,
-): Promise<Result<string, ExecFailure>> {
+): Promise<Result<string, ChildFailed>> {
   const left = RENDER_BUDGET_MS - (performance.now() - renderStart());
-  if (left <= 0)
+  if (left <= 0) {
+    const why = `${tool} not run, render budget ${RENDER_BUDGET_MS}ms spent`;
     return Promise.resolve(
-      Result.err({
-        why: `${tool} not run, render budget ${RENDER_BUDGET_MS}ms spent`,
-        stderr: "",
-        ran: false,
-      }),
+      Result.err(
+        new ChildFailed({ why, message: why, stderr: "", ran: false }),
+      ),
     );
+  }
   return execAsyncWithin(
     tool,
     file,
@@ -191,7 +197,7 @@ export function execAsyncBounded(
   args: string[],
   ownBoundMs: number,
   env?: NodeJS.ProcessEnv,
-): Promise<Result<string, ExecFailure>> {
+): Promise<Result<string, ChildFailed>> {
   return execAsyncRenderBounded(
     tool,
     file,

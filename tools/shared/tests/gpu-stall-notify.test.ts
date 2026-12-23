@@ -4,6 +4,7 @@ import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  GpuStallNotifyFailed,
   gpuStallNotificationCommand,
   notifyGpuStall,
   pendingGpuStall,
@@ -92,9 +93,11 @@ test("persists one successful notification per stall across recovery and restart
 test("a failed notification leaves the stall pending for the next state change", async () => {
   const f = await fixture();
   await Bun.write(f.statePath, JSON.stringify(stalled));
+  const refused = new GpuStallNotifyFailed({ message: "desktop unavailable" });
   const failed = await notifyGpuStall({
     ...f,
-    send: () => Promise.resolve(Result.err(new Error("desktop unavailable"))),
+    send: (): Promise<Result<void, GpuStallNotifyFailed>> =>
+      Promise.resolve(Result.err(refused)),
   });
   expect(failed.isErr()).toBe(true);
   expect(await Bun.file(f.receiptPath).exists()).toBe(false);

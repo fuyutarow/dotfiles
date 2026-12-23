@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.7 — 2026-12-23
+
+- Failures are TaggedError classes named for each refusal (ClaudeConfigUnreadable, StatfsUnavailable, ChildFailed and others); the text printed is unchanged
+
 ## 0.25.6 — 2026-12-11
 
 - A shell row's description is dimmed, like the worker rows' secondary text

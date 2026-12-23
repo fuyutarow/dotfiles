@@ -2,10 +2,27 @@
 // The service serializes invocations; this module never queries the GPU driver.
 import { mkdir, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { errorMessage, Result } from "#src/result.ts";
+import { errorMessage, Result, TaggedError } from "#src/result.ts";
 import { GpuStateSchema, gpuStatePath, MAX_BYTES } from "#src/gpu-samples.ts";
 import { isWslDistro } from "#src/wsl.ts";
 import { jsonOf, z } from "#src/zod.ts";
+
+/** This host has no program that can show a desktop notification, so no stall can be announced. */
+export class DesktopNotifierMissing extends TaggedError(
+  "DesktopNotifierMissing",
+)<{ message: string }> {}
+
+/** The owner state or the receipt cannot be read or is not what the notifier wrote, so no stall is judged. */
+export class GpuStallStateUnusable extends TaggedError(
+  "GpuStallStateUnusable",
+)<{
+  message: string;
+}> {}
+
+/** The notification was not delivered, or its receipt could not be recorded, so the stall stays pending. */
+export class GpuStallNotifyFailed extends TaggedError("GpuStallNotifyFailed")<{
+  message: string;
+}> {}
 
 const StallState = GpuStateSchema.extend({
   unresponsiveSince: z.number().int().nonnegative().nullable().optional(),
@@ -30,14 +47,16 @@ export function gpuStallNotificationCommand(
   since: number,
   isWsl: boolean,
   which: (name: string) => string | null = Bun.which,
-): Result<string[], Error> {
+): Result<string[], DesktopNotifierMissing> {
   const title = "GPU stall";
   const body = `GPU unresponsive since ${Temporal.Instant.fromEpochMilliseconds(since).toString()}. Run gpu-sampler --check`;
   if (!isWsl) {
     const binary = which("notify-send");
     if (binary === null)
       return Result.err(
-        new Error("notify-send is required for GPU stall notifications"),
+        new DesktopNotifierMissing({
+          message: "notify-send is required for GPU stall notifications",
+        }),
       );
     return Result.ok([binary, "--urgency=critical", title, body]);
   }
@@ -46,7 +65,9 @@ export function gpuStallNotificationCommand(
     which("/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe");
   if (binary === null)
     return Result.err(
-      new Error("Windows powershell.exe is required for WSL GPU stall toasts"),
+      new DesktopNotifierMissing({
+        message: "Windows powershell.exe is required for WSL GPU stall toasts",
+      }),
     );
   // Fixed title and validated timestamp keep XML and PowerShell interpolation inert.
   const script = `$ErrorActionPreference = 'Stop'
@@ -67,43 +88,61 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
 
 async function readOptional(
   path: string,
-): Promise<Result<string | undefined, Error>> {
+): Promise<Result<string | undefined, GpuStallStateUnusable>> {
   const read = await Result.tryPromise({
     try: async () => {
       const file = Bun.file(path);
       if (file.size > MAX_BYTES)
         return Result.err(
-          new Error(`${path}: state exceeds ${MAX_BYTES} bytes`),
+          new GpuStallStateUnusable({
+            message: `${path}: state exceeds ${MAX_BYTES} bytes`,
+          }),
         );
       return Result.ok(await file.text());
     },
+    // The raw cause: an absent file is an answer, any other failure is not.
     catch: (e: unknown) => e,
   });
   if (read.isOk()) return read.value;
   if (z.object({ code: z.literal("ENOENT") }).safeParse(read.error).success)
     return Result.ok(undefined);
-  return Result.err(new Error(errorMessage(read.error)));
+  return Result.err(
+    new GpuStallStateUnusable({ message: errorMessage(read.error) }),
+  );
 }
 
 type NotifyOptions = {
   statePath?: string;
   receiptPath?: string;
-  send?: (since: number) => Promise<Result<void, Error>>;
+  send?: (
+    since: number,
+  ) => Promise<Result<void, DesktopNotifierMissing | GpuStallNotifyFailed>>;
 };
 
 export async function notifyGpuStall(
   options: NotifyOptions = {},
-): Promise<Result<boolean, Error>> {
+): Promise<
+  Result<
+    boolean,
+    DesktopNotifierMissing | GpuStallNotifyFailed | GpuStallStateUnusable
+  >
+> {
   const result = await Result.tryPromise({
     try: () => notify(options),
-    catch: (e: unknown) => e,
+    catch: (e: unknown) =>
+      new GpuStallNotifyFailed({ message: errorMessage(e) }),
   });
-  return result.isOk()
-    ? result.value
-    : Result.err(new Error(errorMessage(result.error)));
+  return result.isOk() ? result.value : Result.err(result.error);
 }
 
-async function notify(options: NotifyOptions): Promise<Result<boolean, Error>> {
+async function notify(
+  options: NotifyOptions,
+): Promise<
+  Result<
+    boolean,
+    DesktopNotifierMissing | GpuStallNotifyFailed | GpuStallStateUnusable
+  >
+> {
   const statePath = options.statePath ?? gpuStatePath();
   const receiptPath =
     options.receiptPath ?? join(dirname(statePath), "gpu-stall-notified.json");
@@ -116,14 +155,20 @@ async function notify(options: NotifyOptions): Promise<Result<boolean, Error>> {
   if (text.value === undefined) return Result.ok(false);
   const state = jsonOf(StallState).safeParse(text.value);
   if (!state.success)
-    return Result.err(new Error(`${statePath}: invalid GPU owner state`));
+    return Result.err(
+      new GpuStallStateUnusable({
+        message: `${statePath}: invalid GPU owner state`,
+      }),
+    );
   const receipt =
     receiptText.value === undefined
       ? { success: true, data: undefined }
       : jsonOf(Receipt).safeParse(receiptText.value);
   if (!receipt.success)
     return Result.err(
-      new Error(`${receiptPath}: invalid notification receipt`),
+      new GpuStallStateUnusable({
+        message: `${receiptPath}: invalid notification receipt`,
+      }),
     );
   const since = pendingGpuStall(state.data, receipt.data);
   if (since === undefined) return Result.ok(false);
@@ -139,7 +184,7 @@ async function notify(options: NotifyOptions): Promise<Result<boolean, Error>> {
 
 async function sendDesktopNotification(
   since: number,
-): Promise<Result<void, Error>> {
+): Promise<Result<void, DesktopNotifierMissing | GpuStallNotifyFailed>> {
   const command = gpuStallNotificationCommand(since, isWslDistro());
   if (command.isErr()) return Result.err(command.error);
   const child = Bun.spawn({
@@ -152,9 +197,9 @@ async function sendDesktopNotification(
   const exit = await child.exited;
   if (exit !== 0)
     return Result.err(
-      new Error(
-        `GPU desktop notification failed (exit ${exit}); receipt not recorded`,
-      ),
+      new GpuStallNotifyFailed({
+        message: `GPU desktop notification failed (exit ${exit}); receipt not recorded`,
+      }),
     );
   return Result.ok(undefined);
 }

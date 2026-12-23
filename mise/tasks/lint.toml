@@ -57,7 +57,6 @@ run = "bun scripts/lint-zsh.ts"
 
 ["lint:skills-index"]
 hide = true
-env = { SKILLS_LINT_WORKTREE = "1" }
 description = "Require every in-house skill in the catalog and reject third-party provenance under agents/skills"
 run = "bun scripts/lint-skills-index.ts"
 
@@ -85,8 +84,7 @@ run = "bun scripts/lint-skill-script-paths.ts"
 # what the collection charges every turn, against a declared ratchet.
 ["lint:skills-floor"]
 hide = true
-env = { SKILLS_LINT_WORKTREE = "1" }
-description = "Structural skill floor and listing budget over the worktree; commit hooks use BASE plus selected REV paths"
+description = "Structural skill floor and listing budget over agents/skills"
 run = "bun scripts/lint-skills-floor.ts"
 
 # Scope floor: a rule naming ONE repo belongs in that repo's .claude/, never in user

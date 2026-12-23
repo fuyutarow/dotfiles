@@ -5,12 +5,6 @@ import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
-import {
-  jjCandidate,
-  jjChanged,
-  jjContext,
-  jjExport,
-} from "@dotfiles/skill-wiring-mise-tasks/scripts/jj-precommit.ts";
 import { lintTmpLeaks } from "#root/lint-tmp-leaks.ts";
 
 const PATTERNS = [
@@ -198,55 +192,19 @@ async function main(): Promise<number> {
 }
 
 async function floor(): Promise<number> {
-  const context = await jjContext();
-  if (context === undefined) {
-    // A local verification run has no pre-commit candidate snapshot. Scan the declared production
-    // surfaces directly; this works in jj-only checkouts and includes newly created scripts.
-    const paths = await Promise.all(
-      PATTERNS.map(async (pattern) => {
-        const found: string[] = [];
-        for await (const path of new Bun.Glob(pattern).scan({
-          cwd: process.cwd(),
-          onlyFiles: true,
-        })) {
-          if (path !== EXCLUDE && (await exists(path))) found.push(path);
-        }
-        return found;
-      }),
-    );
-    return check([...new Set(paths.flat())].toSorted(), process.cwd());
-  }
-  const candidate = await jjCandidate(context);
-  const globs = PATTERNS.map((pattern) => new Bun.Glob(pattern));
-  const paths = (await jjChanged(context)).filter(
-    (path) =>
-      candidate.has(path) &&
-      path !== EXCLUDE &&
-      globs.some((glob) => glob.match(path)),
+  const paths = await Promise.all(
+    PATTERNS.map(async (pattern) => {
+      const found: string[] = [];
+      for await (const path of new Bun.Glob(pattern).scan({
+        cwd: process.cwd(),
+        onlyFiles: true,
+      })) {
+        if (path !== EXCLUDE && (await exists(path))) found.push(path);
+      }
+      return found;
+    }),
   );
-  if (paths.length === 0) return check([], process.cwd());
-  const tmp = await mkdtemp(join(tmpdir(), "lint-bun-jj-"));
-  await using cleanup = new AsyncDisposableStack();
-  cleanup.defer(async () => {
-    await rm(tmp, { recursive: true, force: true });
-  });
-  return await Promise.try(async () => {
-    // Preserve dependency declarations/zero-dep markers used by the floor, with the candidate
-    // version of each declaration; checker inputs themselves are always the selected REV bytes.
-    const entries = new Map(
-      [...candidate].filter(
-        ([path]) =>
-          paths.includes(path) ||
-          /(^|\/)(package\.json|bun\.lock|\.zero-dep)$/u.test(path) ||
-          path === "tsconfig.json",
-      ),
-    );
-    await jjExport(context, tmp, entries);
-    return check(
-      paths.map((path) => join(tmp, path)),
-      tmp,
-    );
-  });
+  return check([...new Set(paths.flat())].toSorted(), process.cwd());
 }
 
 async function exists(path: string): Promise<boolean> {

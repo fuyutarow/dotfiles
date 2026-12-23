@@ -79,6 +79,6 @@ describe("lint-ts-no-disable.ts", () => {
     const cwd = temporaryDirectory();
     const result = run(["bun", SCRIPT], cwd);
     expect(result.code).toBe(2);
-    expect(result.stderr).toContain("could not list tracked TypeScript files");
+    expect(result.stderr).toContain("could not list tracked files");
   });
 });

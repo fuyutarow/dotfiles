@@ -12,20 +12,12 @@
 // Exit: 0 ok · 1 --check found a finding (or Cleye rejected an unknown flag) · 2 usage/FATAL.
 
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { cli } from "cleye";
 import { consola } from "consola";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
-import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { type Kind, type Surface, surfaces } from "#root/config-registry.ts";
-import {
-  jjCandidate,
-  jjContent,
-  jjContext,
-  type JjPrecommit,
-} from "@dotfiles/skill-wiring-mise-tasks/scripts/jj-precommit.ts";
 
 // What "config-shaped" means for the gate: the extensions a declaration in this repo uses. A file
 // without one (config/zsh/zshenv, config/git/gitconfig, Brewfile) is still registered; the gate just cannot
@@ -51,11 +43,6 @@ const LOCAL_TREES = new Set([
 export class InventoryUnreadable extends TaggedError("InventoryUnreadable")<{
   message: string;
 }> {}
-
-/** The candidate registry could not be evaluated, so its rows are unknown. */
-export class CandidateRegistryUnreadable extends TaggedError(
-  "CandidateRegistryUnreadable",
-)<{ message: string }> {}
 
 /** A command-line argument this tool does not take. */
 export class UsageRefused extends TaggedError("UsageRefused")<{
@@ -235,70 +222,8 @@ function render(rows: readonly Surface[]): string {
   return `${out.join("\n").trimStart()}\n`;
 }
 
-async function snapshotRows(
-  context: JjPrecommit,
-  candidate: ReadonlyMap<string, string>,
-): Promise<Result<Surface[], CandidateRegistryUnreadable>> {
-  const path = "scripts/config-registry.ts";
-  const rev = candidate.get(path);
-  if (rev === undefined)
-    return Result.err(
-      new CandidateRegistryUnreadable({
-        message: `missing candidate registry: ${path}`,
-      }),
-    );
-  // The registry is a zero-dependency TS declaration. Evaluate its candidate copy, not an
-  // unrelated worktree edit, and validate the subprocess result at this boundary.
-  const tmp = await mkdtemp(join(tmpdir(), "config-map-jj-"));
-  const source = join(tmp, "registry.ts");
-  await writeFile(source, await jjContent(context, path, rev));
-  const result = Bun.spawn(
-    [
-      "bun",
-      "-e",
-      `import {surfaces} from ${JSON.stringify(source)}; process.stdout.write(JSON.stringify(surfaces()));`,
-    ],
-    { stdout: "pipe", stderr: "pipe", timeout: 30_000 },
-  );
-  const [stdout, stderr, exitCode] = await Promise.all([
-    result.stdout.text(),
-    result.stderr.text(),
-    result.exited,
-  ]);
-  await rm(tmp, { recursive: true, force: true });
-  if (exitCode !== 0)
-    return Result.err(
-      new CandidateRegistryUnreadable({
-        message: `candidate registry failed: ${stderr.trim()}`,
-      }),
-    );
-  const parsed = jsonOf(
-    z.array(
-      z.object({
-        kind: z.enum(ORDER),
-        when: z.enum(["all", "mac", "wsl", "linux", "not-mac"]),
-        sources: z.array(z.string()),
-        deployed: z.string(),
-        consumer: z.string(),
-        writer: z.string(),
-        verify: z.string(),
-      }),
-    ),
-  ).safeParse(stdout);
-  return parsed.success
-    ? Result.ok(parsed.data)
-    : Result.err(
-        new CandidateRegistryUnreadable({
-          message: `invalid candidate registry: ${parsed.error.message}`,
-        }),
-      );
-}
-
 async function main(): Promise<
-  Result<
-    number,
-    UsageRefused | InventoryUnreadable | CandidateRegistryUnreadable
-  >
+  Result<number, UsageRefused | InventoryUnreadable>
 > {
   const parsed = cli(
     {
@@ -331,30 +256,15 @@ async function main(): Promise<
       new UsageRefused({ message: `unexpected argument: ${parsed._[0]}` }),
     );
   if (parsed.flags.check) {
-    const context = await jjContext();
-    const candidate =
-      context === undefined ? undefined : await jjCandidate(context);
-    const rowsResult =
-      context !== undefined && candidate !== undefined
-        ? await snapshotRows(context, candidate)
-        : Result.ok(surfaces());
-    if (rowsResult.isErr()) return Result.err(rowsResult.error);
-    const rows = rowsResult.value;
-    // A precommit candidate remains immutable; ordinary checks judge current working-tree files.
-    const pathsResult =
-      candidate === undefined
-        ? await workingTreeConfigFiles()
-        : Result.ok([...candidate.keys()]);
+    const rows = surfaces();
+    const pathsResult = await workingTreeConfigFiles();
     if (pathsResult.isErr()) return Result.err(pathsResult.error);
-    const paths = pathsResult.value;
-    const files = paths.filter((f) => CONFIG_PATH.test(f));
+    const files = pathsResult.value.filter((f) => CONFIG_PATH.test(f));
     const found = await findings(rows, files, async (source) =>
-      context === undefined
-        ? access(join(REPO_ROOT, source)).then(
-            () => true,
-            () => false,
-          )
-        : paths.some((path) => covers(source, path)),
+      access(join(REPO_ROOT, source)).then(
+        () => true,
+        () => false,
+      ),
     );
     for (const f of found) consola.error(f);
     (found.length === 0 ? consola.success : consola.error)(

@@ -228,7 +228,6 @@ export async function roots(root: string): Promise<string[]> {
   // These declarations invoke Bun subprocesses or systemd services, not imports.
   for (const [source, reference, path] of [
     ["scripts/link-dots.ts", "scripts/render-home.ts"],
-    ["scripts/lint-skills-floor.ts", "scripts/tracked-files.ts"],
     [
       "config/wsl/guest-capacity-recover.service.wsl",
       "scripts/guest-capacity-recover.ts",

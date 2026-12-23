@@ -50,7 +50,6 @@ test("production roots follow the repository's entry declarations", async () => 
     "tools/shared/src/gpu-stall-notify.ts", // systemd service
     "tools/statusline/src/sampler.ts", // systemd service
     "scripts/render-home.ts", // subprocess
-    "scripts/tracked-files.ts", // subprocess
     "tools/agent-resource-run/src/scope-entry.ts", // dynamically spawned
     "tools/agent-resource-run/src/scope-controller.ts", // dynamically spawned
     "tools/smart-open/src/receive.ts", // launchd

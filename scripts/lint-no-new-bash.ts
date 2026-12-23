@@ -65,11 +65,19 @@ export async function shellFindings(
 }
 
 if (import.meta.main) {
-  cli({ name: "lint-no-new-bash", strictFlags: true, parameters: [] });
+  const parsed = cli({
+    name: "lint-no-new-bash",
+    strictFlags: true,
+    parameters: [],
+  });
   const root = (await jj(process.cwd(), ["root"])).trim();
   const base = await commitId(root, "heads(::@ & ::alpha@origin)");
-  if (base === "") {
-    process.stderr.write("lint:bash: no common commit with alpha@origin\n");
+  if (parsed._.length > 0 || base === "") {
+    process.stderr.write(
+      parsed._.length > 0
+        ? "lint:bash: takes no arguments\n"
+        : "lint:bash: no common commit with alpha@origin\n",
+    );
     process.exitCode = 2;
   } else {
     const findings = await shellFindings(root, base);

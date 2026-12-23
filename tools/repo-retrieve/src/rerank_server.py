@@ -101,7 +101,7 @@ class Reranker:
 
 
 def serve(listener: socket.socket) -> None:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "agents" / "resource-control"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools" / "agent-resource-run"))
     from gpu_partition import apply  # before torch: it decides what the process may see
 
     on_gpu = apply("rerank") == "cuda"

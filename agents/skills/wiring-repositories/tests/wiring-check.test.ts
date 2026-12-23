@@ -1,10 +1,11 @@
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const roots: string[] = [];
-const script = join(import.meta.dir, "../scripts/wiring-check.ts");
+const script = fileURLToPath(import.meta.resolve("#scripts/wiring-check.ts"));
 
 afterEach(async () => {
   for (const root of roots.splice(0)) {

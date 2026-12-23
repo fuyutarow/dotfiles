@@ -13,12 +13,13 @@
 // to the fake-grok.ts fixture (or a deliberately-bogus path) and never lets the
 // script fall through to a bare "grok" lookup against the real PATH.
 
+import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 
-const SCRIPT = resolve(import.meta.dir, "../scripts/probe-models.ts");
+const SCRIPT = fileURLToPath(import.meta.resolve("#scripts/probe-models.ts"));
 const FIXTURE = resolve(import.meta.dir, "fake-grok.ts");
 // The real bun binary's absolute path (bypasses any PATH lookup entirely —
 // important for the PATH-restricted GROK-unset test below, since the mise

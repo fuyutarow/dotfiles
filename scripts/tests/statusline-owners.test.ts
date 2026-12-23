@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -40,7 +41,7 @@ test("registry links all owner units; owner deployment enables triggers without 
   roots.push(home);
   const ctx: Ctx = {
     home,
-    dotfiles: join(import.meta.dir, "../.."),
+    dotfiles: REPO_ROOT,
     os: "linux",
     mode: "safe",
     drift: [],

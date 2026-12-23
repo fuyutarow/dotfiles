@@ -1,5 +1,5 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { tempRoot } from "#tests/fixtures/temp.ts";
 import assert from "node:assert/strict";
 import type { Config } from "#src/model.ts";
@@ -60,7 +60,7 @@ export class World {
     return path;
   }
   write(dir: string, file: string, text: string) {
-    mkdirSync(join(dir, file, ".."), { recursive: true });
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), text);
   }
   commitId(rev: string, dir = this.repo): string {

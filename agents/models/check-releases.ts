@@ -20,7 +20,7 @@
 
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { cli } from "cleye";
 import { consola } from "consola";
 import { z } from "@dotfiles/hooks/zod.ts";
@@ -60,7 +60,7 @@ const ReleasesSchema = z.object({
 type Model = z.output<typeof ModelSchema>;
 
 const HERE = import.meta.dirname;
-const SKILLS_DIR = join(HERE, "..", "skills");
+const SKILLS_DIR = join(dirname(HERE), "skills");
 
 // Statuses a skill body should not be steering work toward.
 const DISCOURAGED = new Set(["retired", "deprecated", "preview", "legacy"]);

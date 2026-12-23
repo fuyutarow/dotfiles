@@ -4,10 +4,10 @@
 //   bun test agents/skills/documenting-software
 
 import { expect, test } from "bun:test";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 
 const DIR = import.meta.dir;
-const SCRIPT = join(DIR, "..", "scripts", "fact-scan.ts");
+const SCRIPT = join(dirname(DIR), "scripts", "fact-scan.ts");
 const PAIRS = join(DIR, "pair-fixture");
 
 async function scan(): Promise<string> {

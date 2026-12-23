@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
   chmod,
@@ -11,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const wrapper = join(import.meta.dir, "../bun-exec.sh");
+const wrapper = join(REPO_ROOT, "scripts/bun-exec.sh");
 const temporary: string[] = [];
 afterEach(async () => {
   for (const path of temporary.splice(0))

@@ -1,7 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import {
   checkTools,
   commandFindings,
@@ -229,7 +230,7 @@ async function cli(root: string, ...flags: string[]) {
   const child = Bun.spawn(
     [
       process.execPath,
-      resolve(import.meta.dir, "../scripts/mise-contract.ts"),
+      fileURLToPath(import.meta.resolve("#scripts/mise-contract.ts")),
       ...flags,
       root,
     ],

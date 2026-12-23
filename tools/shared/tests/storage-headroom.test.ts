@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "#src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
@@ -14,15 +15,12 @@ import {
 } from "#src/storage-headroom.ts";
 
 const GiB = 1024 ** 3;
-const REAL_CONFIG = join(
-  import.meta.dir,
-  "../../../agents/hooks/storage-headroom.toml",
-);
+const REAL_CONFIG = join(REPO_ROOT, "agents/hooks/storage-headroom.toml");
 
 describe("storage headroom", () => {
   test("uncached measurement leaves hook cache untouched while existing caller writes and reuses it", async () => {
     const home = mkdtempSync(join(tmpdir(), "headroom-cache-"));
-    const module = join(import.meta.dir, "../src/storage-headroom.ts");
+    const module = join(REPO_ROOT, "tools/shared/src/storage-headroom.ts");
     const env = { ...process.env, HOME: home };
     const invoke = async (name: string) => {
       const child = Bun.spawn(

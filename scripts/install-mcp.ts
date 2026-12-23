@@ -46,6 +46,7 @@
 //        1 for Cleye's native ordinary-unknown-flag refusal, or for a genuinely unexpected
 //        internal error with no shell analogue (FATAL on stderr only for the latter).
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   access,
   readFile,
@@ -69,9 +70,7 @@ export async function installCccEntry(
 ): Promise<void> {
   const bin = join(home, ".local", "bin");
   const backend = await realpath(await cccBackend(entry));
-  const source = await readFile(
-    new URL("../config/cocoindex/ccc-entry", import.meta.url),
-  );
+  const source = await readFile(join(REPO_ROOT, "config/cocoindex/ccc-entry"));
   await mkdir(bin, { recursive: true });
   const backendTemp = join(bin, `ccc-backend.tmp-${process.pid}`);
   const entryTemp = join(bin, `ccc.tmp-${process.pid}`);

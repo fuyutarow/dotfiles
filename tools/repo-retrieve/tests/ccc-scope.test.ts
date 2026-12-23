@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { inScopeChanges } from "#src/ccc-scope.ts";
 
 // Uses the INSTALLED ccc on purpose: the whole point of ccc-scope is that ccc's own matcher
@@ -74,7 +74,7 @@ function git(dir: string, ...args: string[]): string {
 
 function commit(dir: string, files: Record<string, string>): string {
   for (const [path, body] of Object.entries(files)) {
-    mkdirSync(join(dir, path, ".."), { recursive: true });
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), body);
   }
   git(dir, "add", "--", ...Object.keys(files));

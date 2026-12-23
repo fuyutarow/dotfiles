@@ -24,6 +24,7 @@
 //   4. answer   at most --limit cards; a best score under the threshold is NO_DEFINITION with the
 //               nearest candidates shown, never a confident wrong answer.
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { createHash } from "node:crypto";
 import {
   access,
@@ -94,7 +95,7 @@ function configuredString(
   return Result.err(new Error(`${key} must be a string when present`));
 }
 
-const CONFIG = join(import.meta.dir, "..", "retrieval.toml");
+const CONFIG = join(REPO_ROOT, "tools/repo-retrieve/retrieval.toml");
 const JEV_TIMEOUT_MS = 20_000;
 const JEV_RETRIES = 3; // 429 / 529, exponential backoff — the API reference's guidance
 

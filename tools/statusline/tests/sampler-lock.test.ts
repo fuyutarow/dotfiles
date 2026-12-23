@@ -1,9 +1,10 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const modulePath = join(import.meta.dir, "../src/sampler-lock.ts");
+const modulePath = join(REPO_ROOT, "tools/statusline/src/sampler-lock.ts");
 const holder = `
   import { acquireSamplerLock } from ${JSON.stringify(modulePath)};
   await using owner = await acquireSamplerLock(process.env.TEST_LOCK);
@@ -76,7 +77,7 @@ test("sampler publishes after an interrupted owner", async () => {
   first.child.kill("SIGKILL");
   await first.child.exited;
   const sampler = Bun.spawn(
-    [process.execPath, join(import.meta.dir, "../src/sampler.ts")],
+    [process.execPath, join(REPO_ROOT, "tools/statusline/src/sampler.ts")],
     {
       env: {
         ...process.env,

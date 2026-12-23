@@ -7,13 +7,14 @@
 // reason per route when none did; it reads no SSH_*, HERDR_* or smart-open socket state to choose a
 // route; a caller with no controlling terminal still reaches the terminal of its nearest ancestor
 // that has one.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { osc52 } from "#src/terminal.ts";
 
-const SMART_COPY = join(import.meta.dir, "..", "src", "smart-copy.ts");
+const SMART_COPY = join(REPO_ROOT, "tools/smart-copy/src/smart-copy.ts");
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {

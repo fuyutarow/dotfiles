@@ -1,4 +1,5 @@
 // Consumer: land. Every subprocess runs with the host read-only and only its scratch tree writable.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   chmod,
   cp,
@@ -1135,7 +1136,7 @@ async function main(): Promise<void> {
   const argv = cli({
     name: "consumer-gate",
     parameters: ["[paths...]"],
-    flags: { root: { type: String, default: resolve(import.meta.dir, "..") } },
+    flags: { root: { type: String, default: REPO_ROOT } },
     strictFlags: true,
   });
   const root = resolve(argv.flags.root);

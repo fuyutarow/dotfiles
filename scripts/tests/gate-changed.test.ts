@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import {
   chmod,
@@ -9,19 +10,24 @@ import {
   symlink,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
-const ROOT = resolve(import.meta.dir, "../..");
-const SCRIPT = join(ROOT, "scripts/gate-changed.ts");
+const SCRIPT = join(REPO_ROOT, "scripts/gate-changed.ts");
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "gate-changed-test-"));
-  await symlink(join(ROOT, "node_modules"), join(root, "node_modules"));
-  await symlink(join(ROOT, "standard-presets"), join(root, "standard-presets"));
+  await symlink(join(REPO_ROOT, "node_modules"), join(root, "node_modules"));
+  await symlink(
+    join(REPO_ROOT, "standard-presets"),
+    join(root, "standard-presets"),
+  );
+  // The repository's own lint rules, which .oxlintrc.json names.
+  await mkdir(join(root, "scripts"));
+  await symlink(join(REPO_ROOT, "scripts/lint"), join(root, "scripts/lint"));
   for (const path of [".oxlintrc.json", ".oxfmtrc.json"])
-    await Bun.write(join(root, path), Bun.file(join(ROOT, path)));
+    await Bun.write(join(root, path), Bun.file(join(REPO_ROOT, path)));
   await Bun.write(
     join(root, "tsconfig.json"),
     JSON.stringify({
@@ -137,7 +143,7 @@ test(
 );
 
 test("invalid injected paths fail closed", async () => {
-  const result = await run(ROOT, ["../outside.ts"]);
+  const result = await run(REPO_ROOT, ["../outside.ts"]);
   expect(result.exit).toBe(2);
   expect(result.stderr).toContain("invalid repo-relative path");
 });

@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -99,7 +100,10 @@ test("Claude stdin publishes independently present windows for the shared reader
   };
   const run = async (rate_limits: unknown) => {
     const child = Bun.spawn(
-      [process.execPath, join(import.meta.dir, "../src/statusline-main.ts")],
+      [
+        process.execPath,
+        join(REPO_ROOT, "tools/statusline/src/statusline-main.ts"),
+      ],
       {
         env,
         stdin: new Blob([JSON.stringify({ cwd: root, rate_limits })]),

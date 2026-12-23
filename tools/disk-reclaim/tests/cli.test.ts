@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import assert from "node:assert/strict";
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import {
@@ -23,7 +24,7 @@ import { cliEnv } from "#tests/fixtures/cli-env.ts";
 import { tempRoot } from "#tests/fixtures/temp.ts";
 import { realTmpdir } from "#tests/fixtures/temp.ts";
 
-const script = resolve(import.meta.dir, "../src/reclaim.ts");
+const script = join(REPO_ROOT, "tools/disk-reclaim/src/reclaim.ts");
 // CLI cases may spawn several children; retain a bounded case budget above startup jitter.
 setDefaultTimeout(30_000);
 const dirs: string[] = [];
@@ -308,7 +309,7 @@ test("recover with the real config and no --yes leaves eligible payloads intact"
     ["recover", "--path", root, "--min-available", "100TiB", "--json"],
     join(state, "state"),
     {
-      RECLAIM_CONFIG: resolve(import.meta.dir, "../reclaim.toml"),
+      RECLAIM_CONFIG: join(REPO_ROOT, "tools/disk-reclaim/reclaim.toml"),
       RIP_GRAVEYARD: graveyard,
     },
   );
@@ -344,7 +345,7 @@ test("worker mutating commands refuse non-tmp HOME and state before touching any
   const candidate = join(root, "candidate");
   mkdirSync(candidate);
   writeFileSync(join(candidate, "data"), "fixture");
-  const nonTmpHome = resolve(import.meta.dir, "../worker-guard-test-home");
+  const nonTmpHome = `${REPO_ROOT}/tools/disk-reclaim/worker-guard-test-home`;
   const testConfig = cliEnv(root);
   const workerEnv = {
     ...testConfig,

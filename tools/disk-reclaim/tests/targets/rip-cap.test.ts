@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import {
   mkdir,
@@ -411,7 +412,10 @@ test("timer work budgets retain progress and converge over two fresh runs", asyn
         const child = Bun.spawn(
           [
             process.execPath,
-            join(import.meta.dir, "../fixtures/rip-budget-cli.ts"),
+            join(
+              REPO_ROOT,
+              "tools/disk-reclaim/tests/fixtures/rip-budget-cli.ts",
+            ),
             ...stage.argv.slice(5),
           ],
           { env, stdout: "pipe", stderr: "pipe", timeout: stage.timeoutMs },
@@ -490,7 +494,7 @@ test("a cancelled timer run logs completed graveyard expiry in its receipt", asy
   const child = Bun.spawn(
     [
       process.execPath,
-      join(import.meta.dir, "../fixtures/rip-budget-cli.ts"),
+      join(REPO_ROOT, "tools/disk-reclaim/tests/fixtures/rip-budget-cli.ts"),
       "run",
       "rip-expire",
       "--yes",

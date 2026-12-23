@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -100,7 +101,7 @@ async function fixture(mismatch = false): Promise<{
 
 async function run(root: string, env: Record<string, string>, args: string[]) {
   const proc = Bun.spawn(
-    ["bun", join(import.meta.dir, "../src/secrets-push.ts"), ...args],
+    ["bun", join(REPO_ROOT, "tools/secrets-push/src/secrets-push.ts"), ...args],
     {
       cwd: root,
       env,

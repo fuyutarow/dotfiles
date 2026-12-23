@@ -2,6 +2,7 @@
 // ORIGINAL shell body's behavior (see mise.toml's replaced run body / the behavior oracle this
 // port was built from). Every fixture is a throwaway tmp .mcp.json plus fake claude/codex/uv
 // binaries — the real claude/codex CLIs are NEVER invoked by these tests (Safety rule).
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,7 +16,7 @@ import {
   shellWords,
 } from "#root/install-mcp.ts";
 
-const SCRIPT = join(import.meta.dir, "..", "install-mcp.ts");
+const SCRIPT = join(REPO_ROOT, "scripts/install-mcp.ts");
 const FAKE_CLAUDE = join(import.meta.dir, "fake-claude-mcp.ts");
 const FAKE_CODEX = join(import.meta.dir, "fake-codex.ts");
 const FAKE_UV = join(import.meta.dir, "fake-uv.ts");

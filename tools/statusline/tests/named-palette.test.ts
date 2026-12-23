@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +14,7 @@ import { cleanupTempDirs, tempDir } from "#tests/helpers.ts";
 // rendered status, and every N that appears must be a row of the table in ansi.ts.
 const ESC = String.fromCodePoint(27);
 const SGR = new RegExp(`${ESC}\\[([0-9;]*)m`, "gu");
-const ANSI_SOURCE = join(import.meta.dir, "../src/ansi.ts");
+const ANSI_SOURCE = join(REPO_ROOT, "tools/statusline/src/ansi.ts");
 
 afterAll(cleanupTempDirs);
 

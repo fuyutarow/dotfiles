@@ -1,6 +1,7 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { join, relative, resolve } from "node:path";
+import { join, relative } from "node:path";
 import { discoverPresets } from "#src/manifests.ts";
 import hashes from "#root/template-hashes.json";
 import alphaHashes from "#tests/alpha-template-hashes.json";
@@ -12,7 +13,7 @@ test("the released alpha template hashes remain available", () => {
 });
 
 test("each managed template has its release hash recorded", async () => {
-  const root = resolve(import.meta.dir, "..");
+  const root = join(REPO_ROOT, "standard-presets");
   const catalog = await discoverPresets(root);
   expect(catalog.ok).toBe(true);
   if (!catalog.ok) return;

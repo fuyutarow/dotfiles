@@ -1,9 +1,9 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, symlink, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
-const root = resolve(import.meta.dir, "../..");
 const fixture = await mkdtemp(join(tmpdir(), "preset-vendored-scope-"));
 afterAll(async () => {
   await rm(fixture, { recursive: true, force: true });
@@ -25,10 +25,10 @@ async function run(args: string[]) {
 }
 
 test("consumer excludes installed contract files but checks its own code", async () => {
-  await symlink(join(root, "node_modules"), join(fixture, "node_modules"));
+  await symlink(join(REPO_ROOT, "node_modules"), join(fixture, "node_modules"));
   const apply = await run([
     process.execPath,
-    join(root, "standard-presets/src/cli.ts"),
+    join(REPO_ROOT, "standard-presets/src/cli.ts"),
     "apply",
     "typescript",
     "--to",
@@ -37,7 +37,7 @@ test("consumer excludes installed contract files but checks its own code", async
   expect(apply.exit, apply.stderr).toBe(0);
   const sync = await run([
     process.execPath,
-    join(root, "tools/preset/src/preset.ts"),
+    join(REPO_ROOT, "tools/preset/src/preset.ts"),
     "sync",
     fixture,
   ]);
@@ -62,7 +62,7 @@ test("consumer excludes installed contract files but checks its own code", async
   expect((await run([process.execPath, "check"])).exit).not.toBe(0);
   const diff = await run([
     process.execPath,
-    join(root, "standard-presets/src/cli.ts"),
+    join(REPO_ROOT, "standard-presets/src/cli.ts"),
     "diff",
     "typescript",
     "--to",

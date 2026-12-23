@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -118,7 +119,7 @@ for (const [signal, code] of [
         process.execPath,
         "--preload",
         join(import.meta.dir, "recovery-cli-preload.ts"),
-        join(import.meta.dir, "../src/agent-resource-run.ts"),
+        join(REPO_ROOT, "tools/agent-resource-run/src/agent-resource-run.ts"),
         "--manifest",
         manifest,
         "--",

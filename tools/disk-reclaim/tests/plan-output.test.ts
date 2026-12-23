@@ -1,6 +1,7 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
-import { resolve, join } from "node:path";
+import { join } from "node:path";
 import { jsonOf } from "@dotfiles/shared/src/zod.ts";
 import { Plan } from "#src/model.ts";
 import { cliEnv } from "#tests/fixtures/cli-env.ts";
@@ -21,7 +22,7 @@ test("native plan CLI drains a large JSON document before exiting", async () => 
   const child = Bun.spawn(
     [
       process.execPath,
-      resolve(import.meta.dir, "../src/reclaim.ts"),
+      join(REPO_ROOT, "tools/disk-reclaim/src/reclaim.ts"),
       "plan",
       "audit",
       "--json",

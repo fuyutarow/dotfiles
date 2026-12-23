@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { hookJson, hookStderr } from "#hooks/lib.ts";
 // Codex PreToolUse gate for spawn_agent (hook tool name "Agent"): every subagent names its model
@@ -36,7 +37,7 @@ const EFFORTS: Record<string, readonly string[] | "any"> = {
 
 const CONFIG_PATH =
   process.env["MODEL_FLOOR_CONFIG"] ??
-  join(import.meta.dir, "..", "..", "hooks", "model-floor.toml");
+  join(REPO_ROOT, "agents/hooks/model-floor.toml");
 
 function effortsFor(family: string): string {
   const efforts = EFFORTS[family];

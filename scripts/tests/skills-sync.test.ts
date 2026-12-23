@@ -1,4 +1,5 @@
 // Every sync test uses a throwaway HOME and a fake pinned CLI. No network or real HOME writes.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -17,7 +18,7 @@ import { join } from "node:path";
 import { prepareSkillCopy, sourceDigester } from "#root/skills-copy.ts";
 import { parseSkillLock } from "#root/skills-declaration.ts";
 
-const SCRIPT = join(import.meta.dir, "..", "skills-sync.ts");
+const SCRIPT = join(REPO_ROOT, "scripts/skills-sync.ts");
 const FAKE = join(import.meta.dir, "fake-skills.ts");
 const FAKE_CLAUDE = join(import.meta.dir, "fake-claude.ts");
 
@@ -244,7 +245,7 @@ describe("skills:sync", () => {
   });
 
   test("real in-house copies resolve without the checkout or a package installation in HOME", () => {
-    const dotfiles = join(import.meta.dir, "../..");
+    const dotfiles = REPO_ROOT;
     const home = makeHome();
     using _home = {
       [Symbol.dispose]() {

@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
 import { access as accessPath } from "node:fs/promises";
 
@@ -202,7 +203,7 @@ async function nextAgxRuns(
 
 async function workspaceRuns(
   workspace: string,
-  sourceRoot = resolve(import.meta.dir, ".."),
+  sourceRoot = REPO_ROOT,
 ): Promise<Result<WorkspaceRun[], Error>> {
   const target = await realpath(workspace);
   const next = await nextAgxRuns(sourceRoot, target);
@@ -237,7 +238,7 @@ export type WorkspacePreflightVerdict = {
 
 export function workspacePreflightVerdicts(
   workspace: string,
-  sourceRoot = resolve(import.meta.dir, ".."),
+  sourceRoot = REPO_ROOT,
 ): Promise<Result<WorkspacePreflightVerdict[], Error>> {
   return Result.gen(async function* () {
     const runs = yield* await workspaceRuns(workspace, sourceRoot);
@@ -840,7 +841,7 @@ function prepareLander(
 export function linkLanderModules(root: string): Promise<Result<void, Error>> {
   return Result.gen(async function* () {
     const link = join(root, "node_modules");
-    const modules = resolve(import.meta.dir, "../node_modules");
+    const modules = join(REPO_ROOT, "node_modules");
     const current = await lstat(link).catch(() => null);
     const correct =
       current?.isSymbolicLink() === true && (await readlink(link)) === modules;

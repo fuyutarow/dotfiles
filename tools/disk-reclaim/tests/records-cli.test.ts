@@ -1,6 +1,7 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { jsonOf } from "@dotfiles/shared/src/zod.ts";
 import { ReclaimRecord } from "#src/records.ts";
 import { cliEnv } from "#tests/fixtures/cli-env.ts";
@@ -19,7 +20,7 @@ test("explicit plan emits flat JSONL records without a presentation flag", () =>
   const result = Bun.spawnSync(
     [
       process.execPath,
-      resolve(import.meta.dir, "../src/reclaim.ts"),
+      join(REPO_ROOT, "tools/disk-reclaim/src/reclaim.ts"),
       "plan",
       "--target",
       "clean",

@@ -1,5 +1,6 @@
 // Linuxbrew installation and conservative retirement of the old dotfiles downloader links.
 // Never removes mise installs or changes processes: existing jobs can keep their original executable/PATH.
+
 import {
   access,
   lstat,
@@ -13,7 +14,7 @@ import {
   symlink,
   unlink,
 } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join, resolve, dirname } from "node:path";
 import { $ } from "bun";
 import { LINUXBREW } from "#root/core-tools.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
@@ -246,7 +247,7 @@ async function isReplacedLegacyLink(
   prefix: string,
 ): Promise<boolean> {
   if (!(await lstat(path)).isSymbolicLink()) return false;
-  const directory = resolve(path, "..");
+  const directory = dirname(resolve(path));
   const name = path.split("/").at(-1) ?? "";
   const target = resolve(
     directory,

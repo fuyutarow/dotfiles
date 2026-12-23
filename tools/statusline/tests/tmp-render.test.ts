@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -47,7 +48,7 @@ test.each([
         process.execPath,
         "--preload",
         join(import.meta.dir, "parity-preload.ts"),
-        join(import.meta.dir, "../src/statusline.ts"),
+        join(REPO_ROOT, "tools/statusline/src/statusline.ts"),
       ],
       {
         cwd: home,

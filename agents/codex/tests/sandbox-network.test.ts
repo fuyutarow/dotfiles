@@ -1,10 +1,10 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { drift, edit, readLive, type Declared } from "#root/sandbox-network.ts";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readdirSync, readFileSync as readRepoFile } from "node:fs";
-import { resolve } from "node:path";
 
 const statusLine = [
   "thread-id",
@@ -41,7 +41,7 @@ function visit(path: string): string[] {
 
 describe("Codex settings convergence", () => {
   test("the old task and executable names are absent from repository text", () => {
-    const root = resolve(import.meta.dir, "../../..");
+    const root = REPO_ROOT;
     const stale = [
       ["codex", "sandbox-network"].join(":"),
       ["codex", "sandbox-network.ts"].join("-"),

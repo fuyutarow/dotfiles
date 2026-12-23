@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,7 +17,7 @@ test("statusline --codex refuses selection without an explicit identity", async 
   homes.push(home);
   const sessions = join(home, ".codex", "sessions");
   await mkdir(sessions, { recursive: true });
-  const script = join(import.meta.dir, "..", "src", "statusline.ts");
+  const script = join(REPO_ROOT, "tools/statusline/src/statusline.ts");
   const result = Bun.spawnSync([process.execPath, script, "--codex"], {
     cwd: home,
     env: isolatedStatuslineEnv({

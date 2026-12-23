@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { test, expect } from "bun:test";
 import {
   mkdtemp,
@@ -362,7 +363,7 @@ test("macOS deploy bootstraps the declared agent-cpu plist", async () => {
   const f = await fixture();
   const dir = join(f.options.home, "Library/LaunchAgents");
   await mkdir(dir, { recursive: true });
-  const root = join(import.meta.dir, "../../..");
+  const root = REPO_ROOT;
   const plist = join(dir, "agent-cpu.plist");
   await symlink(join(root, "tools/agent-cpu/agent-cpu.plist"), plist);
   const calls: string[][] = [];

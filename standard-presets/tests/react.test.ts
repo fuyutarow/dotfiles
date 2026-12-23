@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import {
   chmod,
@@ -9,10 +10,9 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
-const ROOT = resolve(import.meta.dir, "../..");
 const scratch = await mkdtemp(join(tmpdir(), "preset-react-"));
 const bin = join(scratch, "bin");
 await mkdir(bin);
@@ -66,11 +66,14 @@ test("standard React override scopes hook diagnostics to declared packages", asy
     "lint-oxlint.ts",
     "house-plugin.js",
   ])
-    await cp(join(ROOT, "standard-presets/typescript", file), join(repo, file));
-  await symlink(join(ROOT, "node_modules"), join(repo, "node_modules"));
+    await cp(
+      join(REPO_ROOT, "standard-presets/typescript", file),
+      join(repo, file),
+    );
+  await symlink(join(REPO_ROOT, "node_modules"), join(repo, "node_modules"));
   const base = Bun.JSONC.parse(
     await Bun.file(
-      join(ROOT, "standard-presets/typescript/house.oxlintrc.json"),
+      join(REPO_ROOT, "standard-presets/typescript/house.oxlintrc.json"),
     ).text(),
   );
   const checked = Config.safeParse(base);
@@ -185,17 +188,17 @@ export function Bad({ enabled, value }: { enabled: boolean; value: string }) {
 test("lint runner fails loudly for silent exit 0, invalid reports, and zero files", async () => {
   const repo = await mkdtemp(join(scratch, "silent-"));
   await cp(
-    join(ROOT, "standard-presets/typescript/lint-oxlint.ts"),
+    join(REPO_ROOT, "standard-presets/typescript/lint-oxlint.ts"),
     join(repo, "lint-oxlint.ts"),
   );
   // The fixture codec resolves its pinned dependencies through this link.
   await symlink(
-    join(ROOT, "standard-presets/typescript/zod.ts"),
+    join(REPO_ROOT, "standard-presets/typescript/zod.ts"),
     join(repo, "zod.ts"),
   );
   await mkdir(join(repo, "node_modules/.bin"), { recursive: true });
   await symlink(
-    join(ROOT, "node_modules/cleye"),
+    join(REPO_ROOT, "node_modules/cleye"),
     join(repo, "node_modules/cleye"),
   );
   const fake = join(repo, "node_modules/.bin/oxlint");

@@ -10,15 +10,14 @@
 // Shared by smart-open (explorer.exe) and smart-copy (clip.exe); each names its own test-seam
 // variable and passes its value to repoHelperCommand.
 // Tests: tools/smart-open/tests/desktop-interop.test.ts.
-import { fileURLToPath } from "node:url";
+import { REPO_ROOT } from "#src/repo-root.ts";
+import { join } from "node:path";
 import { errorMessage, Result } from "#src/result.ts";
 
 /** The helper's own budget is 12 s (scripts/wsl-interop-session.ts BUDGET_MS); this is the outer cut. */
 export const HELPER_MS = 15_000;
 
-const REPO_HELPER = fileURLToPath(
-  new URL("../../../scripts/wsl-interop-session.ts", import.meta.url),
-);
+const REPO_HELPER = join(REPO_ROOT, "scripts/wsl-interop-session.ts");
 
 export type Interop =
   | { ok: true; socket: string }

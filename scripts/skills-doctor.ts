@@ -1,7 +1,8 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { homedir } from "node:os";
-import { basename, resolve } from "node:path";
+import { basename, resolve, dirname } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
   inHouseLayoutRefusals,
@@ -155,7 +156,7 @@ async function machineFindings(
   const files = await skillFiles(resolve(dotfiles, "agents/skills"));
   const groups = await Promise.all(
     files.map(async (file) => {
-      const name = basename(resolve(file.path, ".."));
+      const name = basename(dirname(resolve(file.path)));
       return Promise.all(
         [".claude/skills", ".agents/skills"].map(async (root) => {
           const finding = await copyFinding(home, root, name, file.content);
@@ -186,7 +187,7 @@ async function machineFindings(
 }
 
 async function main(): Promise<void> {
-  const dotfiles = process.env["DOTFILES"] ?? resolve(import.meta.dir, "..");
+  const dotfiles = process.env["DOTFILES"] ?? REPO_ROOT;
   const machineMode = process.env["SKILLS_DOCTOR_MACHINE"] === "1";
   const findings = machineMode
     ? await machineFindings(dotfiles, process.env["HOME"] ?? homedir())

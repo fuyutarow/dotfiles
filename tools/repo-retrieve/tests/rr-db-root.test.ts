@@ -1,14 +1,15 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { chmod, mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import {
   declaredDbEnv,
   DB_ROOT_DECLARATION,
   MAPPING_ENV,
 } from "#src/ccc-db-dir.ts";
 
-const entry = resolve(import.meta.dir, "../src/repo-retrieve.ts");
+const entry = join(REPO_ROOT, "tools/repo-retrieve/src/repo-retrieve.ts");
 
 test("declaration is validated and conflicting mappings are refused", async () => {
   const dir = await mkdtemp(join(tmpdir(), "rr-declaration-"));

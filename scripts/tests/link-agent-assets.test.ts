@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -10,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const SCRIPT = join(import.meta.dir, "..", "link-agent-assets.ts");
+const SCRIPT = join(REPO_ROOT, "scripts/link-agent-assets.ts");
 
 function fixture(): { root: string; home: string } {
   const root = mkdtempSync(join(tmpdir(), "agent-assets-repo-"));

@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,8 +17,7 @@ import {
 // input line — and fails when any part's color or text differs (the minute may tick between the
 // two renders, so the time's text is not compared, only its color).
 
-const REPO = join(import.meta.dir, "..", "..", "..");
-const STATUSLINE = join(import.meta.dir, "..", "src", "statusline.ts");
+const STATUSLINE = join(REPO_ROOT, "tools/statusline/src/statusline.ts");
 const PRELOAD = join(import.meta.dir, "parity-preload.ts");
 const HOST = "fixture-host";
 const SGR = new RegExp(`${String.fromCodePoint(27)}\\[([0-9;]*)m`, "u");
@@ -49,7 +49,7 @@ function zshHead(home: string): Part[] {
   writeFileSync(join(zdot, ".zshenv"), "");
   writeFileSync(
     join(zdot, ".zshrc"),
-    `source ${JSON.stringify(join(REPO, "config/zsh/zshrc"))}\n`,
+    `source ${JSON.stringify(join(REPO_ROOT, "config/zsh/zshrc"))}\n`,
   );
   const r = Bun.spawnSync(
     [
@@ -58,13 +58,13 @@ function zshHead(home: string): Part[] {
       'add-zsh-hook -d precmd _prompt_stamp; _prompt_stamp >/dev/null; print -rP -- "$_prompt_header"',
     ],
     {
-      cwd: REPO,
+      cwd: REPO_ROOT,
       env: {
         ...process.env,
         HOME: home,
         ZDOTDIR: zdot,
         HOST,
-        PWD: REPO,
+        PWD: REPO_ROOT,
         TERM: "xterm-256color",
         TZ: "UTC",
       },
@@ -78,7 +78,7 @@ function statuslineHead(home: string): Part[] {
   const r = Bun.spawnSync(
     [process.execPath, "--preload", PRELOAD, STATUSLINE],
     {
-      cwd: REPO,
+      cwd: REPO_ROOT,
       stdin: new Blob(["{}"]),
       env: isolatedStatuslineEnv({
         ...process.env,
@@ -87,7 +87,7 @@ function statuslineHead(home: string): Part[] {
         CLAUDE_CODE_EXECPATH: "",
         AGX_STATE_DIR: join(home, "state"),
         PATH: tempDir("prompt-bin-"),
-        PWD: REPO,
+        PWD: REPO_ROOT,
         TERM: "xterm-256color",
         TZ: process.env.TZ ?? "UTC",
       }),

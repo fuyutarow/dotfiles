@@ -1,7 +1,8 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import {
   changedPaths,
   defaultJobs,
@@ -19,7 +20,7 @@ import {
   type Outcome,
 } from "#root/test-units.ts";
 
-const RUNNER = join(import.meta.dir, "..", "test-units.ts");
+const RUNNER = join(REPO_ROOT, "scripts/test-units.ts");
 const HEADER = 'import { expect, test } from "bun:test";\n';
 
 // A synthetic tree: every unit shape the runner discovers, with real `bun test` fixtures.
@@ -42,7 +43,7 @@ let root = "";
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "test-units-"));
   for (const [path, body] of Object.entries(fixtures)) {
-    await mkdir(join(root, path, ".."), { recursive: true });
+    await mkdir(dirname(join(root, path)), { recursive: true });
     await Bun.write(join(root, path), body);
   }
 });
@@ -508,7 +509,7 @@ test("--changed reads `jj diff` against the base, working copy and rename source
     "tools/demo/src/old.ts": "export const moved = 1;\n",
   };
   for (const [path, body] of Object.entries(files)) {
-    await mkdir(join(repo, path, ".."), { recursive: true });
+    await mkdir(dirname(join(repo, path)), { recursive: true });
     await Bun.write(join(repo, path), body);
   }
   await jj(repo, "git", "init");

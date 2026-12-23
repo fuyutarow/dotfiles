@@ -1,4 +1,5 @@
 // Production Bun script floor: selected jj snapshot bytes, or local production-surface scan.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { access } from "node:fs/promises";
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,8 +34,8 @@ const PATTERNS = [
 ];
 const EXCLUDE = "agents/claude/hooks/repo-retrieve.ts";
 const checker = join(
-  import.meta.dir,
-  "../agents/skills/writing-bun-scripts/scripts/script-check.ts",
+  REPO_ROOT,
+  "agents/skills/writing-bun-scripts/scripts/script-check.ts",
 );
 const Manifest = jsonOf(
   z.object({
@@ -187,7 +188,7 @@ async function check(paths: string[], root: string): Promise<number> {
 // TESTS-OWN-TMP rides on this task because `lint` and `gate:land` already run it: the Bun-script
 // floor is where a test-support script's temp-dir discipline is judged (scripts/lint-tmp-leaks.ts).
 async function tmpLeaks(): Promise<number> {
-  const problems = await lintTmpLeaks(resolve(import.meta.dir, ".."));
+  const problems = await lintTmpLeaks(REPO_ROOT);
   for (const problem of problems) process.stderr.write(`FAIL: ${problem}\n`);
   return problems.length === 0 ? 0 : 1;
 }

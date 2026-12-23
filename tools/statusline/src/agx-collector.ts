@@ -1,4 +1,5 @@
 // Sampler-only subprocess boundary. Render modules never import this collector.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { execAsyncWithin } from "#src/bounded.ts";
 import { AgxStatusSchema } from "#src/agx-snapshot.ts";
 import { RoutingStatsSchema } from "#src/dispatch-warning.ts";
@@ -10,7 +11,6 @@ import {
   unparsable,
   type ReadError,
 } from "#src/errors.ts";
-import { resolve } from "node:path";
 
 async function collectAgx<S extends z.ZodType>(
   tool: string,
@@ -24,7 +24,7 @@ async function collectAgx<S extends z.ZodType>(
   const result = await execAsyncWithin(
     tool,
     executable,
-    ["-C", resolve(import.meta.dir, "../../.."), "exec", "--", "agx", ...args],
+    ["-C", REPO_ROOT, "exec", "--", "agx", ...args],
     5000,
     env,
   );

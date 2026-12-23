@@ -1,9 +1,10 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { pushAuth, type AuthPushDependencies } from "#root/auth-push.ts";
 
-const SCRIPT = join(import.meta.dir, "..", "auth-push.ts");
+const SCRIPT = join(REPO_ROOT, "scripts/auth-push.ts");
 setDefaultTimeout(20_000);
 const cli = async (args: string[]) =>
   spawn(["bun", SCRIPT, ...args], {

@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import {
@@ -13,7 +14,7 @@ import {
   utimes,
 } from "node:fs/promises";
 import { tmpdir, hostname } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { freeGraveyard, freeExit, requestedBytes } from "#src/free.ts";
 import { tryAcquire } from "@dotfiles/shared/src/dir-lock.ts";
 import { hasForegroundWaiter } from "#src/receipt.ts";
@@ -664,7 +665,7 @@ test("SI and IEC units and positive fractional sizes", () => {
 
 test("CLI invalid SIZE always emits one JSON document, including negative and flags", async () => {
   await using f = await fixture();
-  const cli = resolve(import.meta.dir, "../../src/reclaim.ts");
+  const cli = join(REPO_ROOT, "tools/disk-reclaim/src/reclaim.ts");
   for (const args of [
     [],
     ["0GiB"],
@@ -707,10 +708,10 @@ test("mise disk:free resolves and forwards SIZE to JSON command on temporary roo
   const procRoot = join(f.temp, "proc");
   await mkdir(procRoot);
   const proc = Bun.spawn(["mise", "run", "disk:free", "--", "1KiB"], {
-    cwd: resolve(import.meta.dir, "../../../.."),
+    cwd: REPO_ROOT,
     env: {
       ...process.env,
-      MISE_TRUSTED_CONFIG_PATHS: resolve(import.meta.dir, "../../../.."),
+      MISE_TRUSTED_CONFIG_PATHS: REPO_ROOT,
       RIP_GRAVEYARD: f.root,
       RECLAIM_STATE_DIR: f.options.state,
       RECLAIM_TEST_PROC_ROOT: procRoot,

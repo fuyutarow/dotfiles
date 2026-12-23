@@ -1,14 +1,14 @@
 // Consumer: workers (verdict lines). Read-only checks; no commit, formatting, or deployment.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { cli } from "cleye";
 import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/hooks/zod.ts";
 import { JJ_READ_ARGS } from "@dotfiles/shared/src/jj-read.ts";
 import { readonlyCommand } from "@dotfiles/shared/src/readonly-command.ts";
 
-const ROOT = resolve(import.meta.dir, "..");
 const TYPESCRIPT = /\.(?:[cm]?ts|tsx)$/u;
 
 type Output = { stdout: string; stderr: string; exit: number };
@@ -215,7 +215,7 @@ async function existingFiles(
 
 /** Files may be injected by fixture callers; the CLI always discovers them with jj. */
 export async function gateChanged(
-  root = ROOT,
+  root = REPO_ROOT,
   paths?: readonly string[],
 ): Promise<number> {
   const started = performance.now();

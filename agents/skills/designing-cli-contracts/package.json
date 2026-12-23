@@ -7,6 +7,7 @@
     "cleye": "2.6.0"
   },
   "imports": {
-    "#scripts/*": "./scripts/*"
+    "#scripts/*": "./scripts/*",
+    "#root/*": "./*"
   }
 }

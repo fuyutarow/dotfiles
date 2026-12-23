@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   chmodSync,
   existsSync,
@@ -29,16 +30,10 @@ afterAll(() => {
   setDefaultTimeout(5_000);
 });
 
-const ROUTER = join(import.meta.dir, "..", "src", "repo-retrieve.ts");
+const ROUTER = join(REPO_ROOT, "tools/repo-retrieve/src/repo-retrieve.ts");
 const COMPATIBILITY_PATH = join(
-  import.meta.dir,
-  "..",
-  "..",
-  "..",
-  "agents",
-  "claude",
-  "hooks",
-  "repo-retrieve.ts",
+  REPO_ROOT,
+  "agents/claude/hooks/repo-retrieve.ts",
 );
 
 const WrittenWatermarkSchema = z.object({
@@ -271,7 +266,7 @@ if [ "${name}" = ccc ] && [ "$1" = index ]; then
   if [ "\${FAKE_CCC_NO_ARTIFACT:-0}" != 1 ]; then touch "$PWD/.cocoindex_code/fake_target.db"; fi
   if [ -n "\${FAKE_CCC_REPLACE_REQUEST:-}" ]; then cat "$FAKE_CCC_REPLACE_REQUEST" > "$PWD/.cocoindex_code/INDEX_REQUEST.json"; fi
 fi
-if [ "${name}" = ccc ] && [ "$1" = index ] && [ "\${FAKE_CCC_INDEX_SLEEP:-0}" = 1 ]; then exec sleep 30; fi
+if [ "${name}" = ccc ] && [ "$1" = index ] && [ "\${FAKE_CCC_INDEX_SLEEP:-0}" = 1 ]; then exec sleep 2; fi
 # A slow but successful index: it still finishes and certifies HEAD, only later.
 if [ "${name}" = ccc ] && [ "$1" = index ] && [ -n "\${FAKE_CCC_INDEX_SECONDS:-}" ]; then sleep "$FAKE_CCC_INDEX_SECONDS"; fi
 if [ "${name}" = ccc ] && [ "$1" = search ] && [ "\${FAKE_CCC_INDEXING_AFTER_SEARCH:-0}" = 1 ]; then touch "$FAKE_SEARCH_LOG.search-started"; fi
@@ -284,7 +279,7 @@ if [ "${name}" = ccc ] && [ "$1" = search ] && [ -n "\${FAKE_CCC_SEARCH_BACKEND_
   wait
   exit 0
 fi
-if [ "${name}" = ccc ] && [ "\${FAKE_CCC_SLEEP:-0}" = 1 ]; then exec sleep 2; fi
+if [ "${name}" = ccc ] && [ "\${FAKE_CCC_SLEEP:-0}" = 1 ]; then exec sleep 30; fi
 if [ "${name}" = rg ] && [ "\${FAKE_RG_THREE_LINES:-0}" = 1 ]; then
   printf '%s\\n' first second third
   sleep 0.1

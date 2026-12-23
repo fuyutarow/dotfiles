@@ -1,9 +1,12 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 
-const REPO = resolve(import.meta.dir, "../..");
-const BASELINE = resolve(REPO, "scripts/lint/import-boundary-baseline.tsv");
+const BASELINE = resolve(
+  REPO_ROOT,
+  "scripts/lint/import-boundary-baseline.tsv",
+);
 
 type Token = { kind: "string" | "word" | "punct"; value: string };
 type Edge = { file: string; target: string };
@@ -162,11 +165,11 @@ function importedSpecifiers(source: string): string[] {
 
 function edgeFor(file: string, specifier: string): Edge | undefined {
   if (!specifier.startsWith(".")) return undefined;
-  const absoluteFile = resolve(REPO, file);
+  const absoluteFile = resolve(REPO_ROOT, file);
   const absoluteTarget = resolve(dirname(absoluteFile), specifier);
   return {
-    file: relative(REPO, absoluteFile).split(sep).join("/"),
-    target: relative(REPO, absoluteTarget).split(sep).join("/"),
+    file: relative(REPO_ROOT, absoluteFile).split(sep).join("/"),
+    target: relative(REPO_ROOT, absoluteTarget).split(sep).join("/"),
   };
 }
 
@@ -241,7 +244,7 @@ function check(
 describe("scripts/tests/import-boundary.test.ts", () => {
   test("tool src imports stay within the owning tool and tools/shared/; baseline only shrinks", () => {
     const rows = parseBaseline(readFileSync(BASELINE, "utf8"));
-    const result = check(scanSources(REPO), rows);
+    const result = check(scanSources(REPO_ROOT), rows);
     expect(result.added, "unrecorded cross-tool imports").toEqual([]);
     expect(result.stale, "stale import boundary baseline rows").toEqual([]);
   });

@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { createServer } from "node:net";
 import { spawn } from "node:child_process";
@@ -147,7 +148,7 @@ test("Codex hook writes and reports the exact rollout session id", async () => {
       }),
   };
 
-  const hook = join(import.meta.dir, "..", "report-herdr-metadata.ts");
+  const hook = join(REPO_ROOT, "agents/codex/hooks/report-herdr-metadata.ts");
   const runHook = (threadId: string, paneId = "fixture-pane") =>
     new Promise<{ status: number | null; stderr: string }>(
       (resolve, reject) => {

@@ -1,11 +1,11 @@
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const script = resolve(
-  import.meta.dir,
-  "../scripts/versioning-contract-check.ts",
+const script = fileURLToPath(
+  import.meta.resolve("#scripts/versioning-contract-check.ts"),
 );
 const validFixture = resolve(import.meta.dir, "fixtures/valid-contract.md");
 const temporaryDirectories: string[] = [];

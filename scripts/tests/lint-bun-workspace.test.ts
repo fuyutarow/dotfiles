@@ -1,9 +1,10 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
-const script = resolve(import.meta.dir, "../lint-bun.ts");
+const script = join(REPO_ROOT, "scripts/lint-bun.ts");
 
 // Workspace code resolves from files alone: `@dotfiles/<name>/…` through the root tsconfig
 // `paths`, `#<top>/…` through the nearest package.json "imports". Neither needs an install, so

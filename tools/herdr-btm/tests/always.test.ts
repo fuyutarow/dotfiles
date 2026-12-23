@@ -1,14 +1,12 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, mkdir, rm, symlink, stat } from "node:fs/promises";
-import { resolve, join } from "node:path";
+import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
-const entry = resolve(import.meta.dir, "../src/btmp.ts");
-const configPath = resolve(
-  import.meta.dir,
-  "../../../config/herdr/config.toml",
-);
+const entry = join(REPO_ROOT, "tools/herdr-btm/src/btmp.ts");
+const configPath = join(REPO_ROOT, "config/herdr/config.toml");
 const Agents = jsonOf(
   z.object({
     result: z.object({
@@ -178,7 +176,7 @@ test("ensure creates at most one btm across workspaces and respects close", asyn
 }, 60000);
 
 test("interactive zsh maps btm to btmp without recursion", async () => {
-  const aliases = resolve(import.meta.dir, "../../../config/zsh/aliases.zsh");
+  const aliases = join(REPO_ROOT, "config/zsh/aliases.zsh");
   const root = await mkdtemp(join(tmpdir(), "btm-zsh-"));
   await using _temp = {
     [Symbol.asyncDispose]: async () => {

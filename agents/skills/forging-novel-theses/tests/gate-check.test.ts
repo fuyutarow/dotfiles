@@ -1,10 +1,11 @@
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
-const script = resolve(import.meta.dir, "../scripts/gate-check.ts");
+const script = fileURLToPath(import.meta.resolve("#scripts/gate-check.ts"));
 const temporaryDirectories: string[] = [];
 const pendingWrites: Promise<void>[] = [];
 const recoveryRule =

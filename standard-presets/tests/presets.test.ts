@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,6 @@ import { dirname, join, resolve } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { bunVersionError } from "#typescript/require-bun.ts";
 
-const ROOT = join(import.meta.dir, "../..");
 const FIXTURES = join(import.meta.dir, "fixtures");
 const OXLINT_SCRATCH = await mkdtemp(join(tmpdir(), "preset-oxlint-"));
 afterAll(async () => {
@@ -40,7 +40,7 @@ async function showConfig(path: string): Promise<Record<string, unknown>> {
 
 async function typecheck(path: string): Promise<number> {
   const result = Bun.spawn(["bun", "check", "--project", path], {
-    cwd: ROOT,
+    cwd: REPO_ROOT,
     timeout: 60_000,
     stdout: "pipe",
     stderr: "pipe",
@@ -55,9 +55,9 @@ async function typecheck(path: string): Promise<number> {
 describe("TypeScript preset", () => {
   test("dotfiles root config cannot weaken any strictness flag from the preset", async () => {
     const preset = await showConfig(
-      join(ROOT, "standard-presets/typescript/tsconfig.json"),
+      join(REPO_ROOT, "standard-presets/typescript/tsconfig.json"),
     );
-    const dotfiles = await showConfig(join(ROOT, "tsconfig.json"));
+    const dotfiles = await showConfig(join(REPO_ROOT, "tsconfig.json"));
     const strictFlags = [
       "strict",
       "noImplicitAny",
@@ -126,12 +126,12 @@ describe("oxlint preset", () => {
             "--bun",
             "oxlint",
             "-c",
-            join(ROOT, "standard-presets/typescript/house.oxlintrc.json"),
+            join(REPO_ROOT, "standard-presets/typescript/house.oxlintrc.json"),
             "--format",
             "json",
             scratchFile,
           ],
-          { cwd: ROOT, timeout: 60_000, stdout: "pipe", stderr: "pipe" },
+          { cwd: REPO_ROOT, timeout: 60_000, stdout: "pipe", stderr: "pipe" },
         );
         const [stdout, stderr, exitCode] = await Promise.all([
           new Response(result.stdout).text(),

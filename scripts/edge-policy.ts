@@ -8,6 +8,7 @@
 //   EDGE_POLICY_DST  destination override, for tests (then the copy is plain, without sudo).
 // Exit: 0 the live policy matches / was deployed · 1 drift under --check, or deployment failed ·
 //       2 usage or FATAL.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { access, copyFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cli } from "cleye";
@@ -44,7 +45,7 @@ const argv = cli(
 if (argv._.length > 0)
   die(`unexpected argument: ${argv._[0]} (this command takes no positionals)`);
 
-const SRC = join(import.meta.dir, "..", "config", "edge", "policy.plist.mac");
+const SRC = join(REPO_ROOT, "config/edge/policy.plist.mac");
 const OVERRIDE = process.env["EDGE_POLICY_DST"];
 const MANAGED_DIR = "/Library/Managed Preferences";
 const DST = OVERRIDE ?? join(MANAGED_DIR, "com.microsoft.Edge.plist");

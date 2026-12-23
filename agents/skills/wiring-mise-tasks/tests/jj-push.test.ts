@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -8,9 +9,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
-const SCRIPT = resolve(import.meta.dir, "../scripts/jj-push.ts");
+const SCRIPT = fileURLToPath(import.meta.resolve("#scripts/jj-push.ts"));
 const dirs: string[] = [];
 const INTEGRATION_TIMEOUT_MS = 30_000;
 afterAll(() => {

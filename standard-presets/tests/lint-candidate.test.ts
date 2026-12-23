@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import {
   cp,
@@ -10,9 +11,8 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
-const root = resolve(import.meta.dir, "../..");
 test.each([".", "tools"])(
   "preset jj commit lints exactly selected TS files in %s and refuses violations",
   async (directory) => {
@@ -31,7 +31,7 @@ test.each([".", "tools"])(
       await mkdir(toolchain, { recursive: true });
       await symlink(
         join(
-          root,
+          REPO_ROOT,
           "agents/skills/wiring-mise-tasks/scripts/lint-ts-candidate.ts",
         ),
         join(bin, "lint-ts-candidate"),
@@ -75,7 +75,7 @@ test.each([".", "tools"])(
         return { out, err, exit };
       };
       const readme = await readFile(
-        join(root, "standard-presets/typescript/README.md"),
+        join(REPO_ROOT, "standard-presets/typescript/README.md"),
         "utf8",
       );
       const template = readme.match(/```toml\n([\s\S]*?)\n```/u)?.[1] ?? "";
@@ -93,13 +93,13 @@ test.each([".", "tools"])(
             )
           : fixtureTemplate;
       expect(template).not.toMatch(/git diff|\$\(|\bif\s/u);
-      const bunPin = (await readFile(join(root, "mise.toml"), "utf8")).match(
-        /^bun = ("[^"]+")$/mu,
-      )?.[1];
+      const bunPin = (
+        await readFile(join(REPO_ROOT, "mise.toml"), "utf8")
+      ).match(/^bun = ("[^"]+")$/mu)?.[1];
       expect(bunPin).toBeDefined();
       await writeFile(
         join(repo, "mise.toml"),
-        `[tools]\nbun = ${bunPin}\n${tasks}\n[tasks.commit]\nrun = ${JSON.stringify(`bun ${root}/agents/skills/wiring-mise-tasks/scripts/jj-commit.ts`)}\n`,
+        `[tools]\nbun = ${bunPin}\n${tasks}\n[tasks.commit]\nrun = ${JSON.stringify(`bun ${REPO_ROOT}/agents/skills/wiring-mise-tasks/scripts/jj-commit.ts`)}\n`,
       );
       await writeFile(
         join(repo, "mise.toml"),
@@ -109,26 +109,29 @@ test.each([".", "tools"])(
             .join(""),
       );
       await cp(
-        join(root, "standard-presets/typescript/lint-oxlint.ts"),
+        join(REPO_ROOT, "standard-presets/typescript/lint-oxlint.ts"),
         join(toolchain, "lint-oxlint.ts"),
       );
       await cp(
-        join(root, "standard-presets/typescript/zod.ts"),
+        join(REPO_ROOT, "standard-presets/typescript/zod.ts"),
         join(toolchain, "zod.ts"),
       );
       await cp(
-        join(root, "standard-presets/typescript/package.json"),
+        join(REPO_ROOT, "standard-presets/typescript/package.json"),
         join(repo, "package.json"),
       );
       const modules = join(repo, "node_modules");
       await mkdir(join(modules, ".bin"), { recursive: true });
-      for (const name of await readdir(join(root, "node_modules"))) {
+      for (const name of await readdir(join(REPO_ROOT, "node_modules"))) {
         if (name === ".bin") continue;
-        await symlink(join(root, "node_modules", name), join(modules, name));
-      }
-      for (const name of await readdir(join(root, "node_modules/.bin")))
         await symlink(
-          join(root, "node_modules/.bin", name),
+          join(REPO_ROOT, "node_modules", name),
+          join(modules, name),
+        );
+      }
+      for (const name of await readdir(join(REPO_ROOT, "node_modules/.bin")))
+        await symlink(
+          join(REPO_ROOT, "node_modules/.bin", name),
           join(modules, ".bin", name),
         );
       await writeFile(
@@ -146,7 +149,10 @@ test.each([".", "tools"])(
       expect((await run(["jj", "commit", "-m", "base"])).exit).toBe(0);
       const contract = await run([
         process.execPath,
-        join(root, "agents/skills/wiring-mise-tasks/scripts/mise-contract.ts"),
+        join(
+          REPO_ROOT,
+          "agents/skills/wiring-mise-tasks/scripts/mise-contract.ts",
+        ),
         repo,
       ]);
       expect(contract.exit, contract.out + contract.err).toBe(0);
@@ -185,7 +191,7 @@ test.each([".", "tools"])(
 
 test("candidate bin exposes help and rejects unknown flags and positionals", async () => {
   const script = join(
-    root,
+    REPO_ROOT,
     "agents/skills/wiring-mise-tasks/scripts/lint-ts-candidate.ts",
   );
   for (const [args, expected] of [

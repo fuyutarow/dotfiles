@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -27,7 +28,6 @@ import {
 } from "#root/codex-wsl.ts";
 import { bridgeHooks, deployWindowsAssets } from "#root/windows-assets.ts";
 
-const repo = join(import.meta.dir, "..", "..", "..");
 const roots: string[] = [];
 
 afterEach(() => {
@@ -43,9 +43,15 @@ function fixture(base = tmpdir()): string {
 
 describe("WSL dual Codex runtime", () => {
   test("declares the standalone provider for every host", async () => {
-    expect((await declaredProvider(repo, "wsl")).unwrap()).toBe("standalone");
-    expect((await declaredProvider(repo, "linux")).unwrap()).toBe("standalone");
-    expect((await declaredProvider(repo, "mac")).unwrap()).toBe("standalone");
+    expect((await declaredProvider(REPO_ROOT, "wsl")).unwrap()).toBe(
+      "standalone",
+    );
+    expect((await declaredProvider(REPO_ROOT, "linux")).unwrap()).toBe(
+      "standalone",
+    );
+    expect((await declaredProvider(REPO_ROOT, "mac")).unwrap()).toBe(
+      "standalone",
+    );
   });
 
   test("detects the three supported host kinds", () => {

@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 // argv-forwarding: Windows desktop Codex; no wrapper-owned flags.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { join } from "node:path";
 import {
   hasExplicitWorkingDirectory,
@@ -128,7 +129,7 @@ export async function desktopArguments(
 }
 
 async function main(): Promise<void> {
-  const runtime = await resolveDesktopRuntime(join(import.meta.dir, "../.."));
+  const runtime = await resolveDesktopRuntime(REPO_ROOT);
   const forwarded = Bun.argv.slice(2);
   const args = await desktopArguments(
     runtime.executable,

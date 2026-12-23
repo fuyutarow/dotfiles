@@ -5,10 +5,10 @@
 //   bun test agents/skills/documenting-software
 
 import { expect, test } from "bun:test";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 
 const DIR = import.meta.dir;
-const SCRIPT = join(DIR, "..", "scripts", "fact-scan.ts");
+const SCRIPT = join(dirname(DIR), "scripts", "fact-scan.ts");
 const FIXTURE = join(DIR, "fact-scan-fixture");
 const DOCS = join(FIXTURE, "docs");
 const GLOSSARY = ["--glossary", join(FIXTURE, "glossary.md")];
@@ -229,7 +229,7 @@ test("unreadable or missing input exits 2", async () => {
 });
 
 test("a directory with no Markdown or TOML files is an input error", async () => {
-  const empty = await run([join(FIXTURE, "..", "..", "scripts")]);
+  const empty = await run([join(dirname(dirname(FIXTURE)), "scripts")]);
   expect(empty.exitCode).toBe(2);
 });
 

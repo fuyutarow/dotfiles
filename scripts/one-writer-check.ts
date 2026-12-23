@@ -13,6 +13,7 @@
 // Zero-dep like render-home.ts; no argv, so no Cleye boundary (writing-bun-scripts BG1).
 // Inputs: DOTFILES (default: this checkout), HOME (default: os.homedir()).
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { lstat, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -26,7 +27,7 @@ import {
   thirdPartySkillFiles,
 } from "#root/skills-declaration.ts";
 
-const root = process.env["DOTFILES"] ?? join(import.meta.dir, "..");
+const root = process.env["DOTFILES"] ?? REPO_ROOT;
 const home = process.env["HOME"] ?? homedir();
 const violations: string[] = [];
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { access, readFile, realpath } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
 import { cli } from "cleye";
@@ -262,7 +263,7 @@ function declaredTools(source: string): Set<string> {
 // Transition: the previous house value "1.4" warns until registered consumers migrate.
 // A later ticket removes that exception; all other mismatches fail now.
 // Other tools still warn on patch pins, since their owners choose the version.
-const HOUSE_TOML = join(import.meta.dir, "..", "..", "..", "..", "mise.toml");
+const HOUSE_TOML = join(REPO_ROOT, "mise.toml");
 // preset sync replaces this declaration with the pin from its recorded source commit.
 const embeddedHousePin: string | undefined = undefined;
 async function exists(path: string): Promise<boolean> {

@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { generateKeyPair, type KeyObject } from "node:crypto";
 import {
@@ -70,7 +71,7 @@ async function run(
   };
   const args = [
     "bun",
-    join(import.meta.dir, "../src/sui-keystore-merge.ts"),
+    join(REPO_ROOT, "tools/sui-keystore-merge/src/sui-keystore-merge.ts"),
     "--config-dir",
     configDir,
   ];

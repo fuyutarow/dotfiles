@@ -1,6 +1,7 @@
 // Test helpers for the vendor-neutral hooks — each hook runs END-TO-END as a real process with a
 // synthetic payload on stdin, the same way both Claude Code and Codex invoke it.
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,7 +9,7 @@ import { join } from "node:path";
 import { expect } from "bun:test";
 import { at, obj, parseJson, strAt } from "#root/narrow.ts";
 
-const HOOKS_DIR = join(import.meta.dir, "..");
+const HOOKS_DIR = join(REPO_ROOT, "agents/hooks");
 
 export function runHook(
   name: string,

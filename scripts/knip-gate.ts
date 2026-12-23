@@ -1,11 +1,11 @@
 // Production roots are derived from the declarations that expose files to users.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { miseTaskFiles, miseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "@dotfiles/shared/src/zod.ts";
 
-const repoRoot = resolve(import.meta.dir, "..");
 const finding = z.object({
   file: z.string().min(1),
   kind: z.string().min(1),
@@ -152,6 +152,11 @@ export async function roots(root: string): Promise<string[]> {
     Bun.JSONC.parse(await Bun.file(join(root, "package.json")).text()),
   );
   for (const path of Object.values(pkg.bin)) await add(path);
+  const lint = readSchema(
+    z.object({ jsPlugins: z.array(z.object({ specifier: z.string() })) }),
+    Bun.JSONC.parse(await Bun.file(join(root, ".oxlintrc.json")).text()),
+  );
+  for (const plugin of lint.jsPlugins) await add(plugin.specifier);
   // Goal Kernel is a documented operator CLI even though it is not published as a package bin.
   await add("agents/goal-kernel/cli.ts");
   // The research-control trace checker is invoked directly as documented in its README.
@@ -331,40 +336,40 @@ async function main() {
         ignoreBinaries: z.array(z.string()).optional(),
       })
       .loose(),
-    Bun.JSONC.parse(await Bun.file(join(repoRoot, "knip.jsonc")).text()),
+    Bun.JSONC.parse(await Bun.file(join(REPO_ROOT, "knip.jsonc")).text()),
   );
   const rootConfig = config.workspaces["."];
   const toolsConfig = config.workspaces["tools/*"];
   if (rootConfig === undefined || toolsConfig === undefined)
     return fatal("missing workspace configuration");
-  const taskFiles = await miseTaskFiles(repoRoot);
+  const taskFiles = await miseTaskFiles(REPO_ROOT);
   if (taskFiles.isErr()) return fatal(taskFiles.error.message);
   config.ignoreBinaries = declaredBinaries(
     await Promise.all(
       ["Brewfile.core", "Brewfile.ondemand"].map((path) =>
-        Bun.file(join(repoRoot, path)).text(),
+        Bun.file(join(REPO_ROOT, path)).text(),
       ),
     ),
     await Bun.file(
-      join(repoRoot, "tools/tool-tiers/src/tool-commands.tsv"),
+      join(REPO_ROOT, "tools/tool-tiers/src/tool-commands.tsv"),
     ).text(),
     (
       await Promise.all(taskFiles.value.map((path) => Bun.file(path).text()))
     ).join("\n"),
-    await Bun.file(join(repoRoot, "scripts/install-mcp.ts")).text(),
+    await Bun.file(join(REPO_ROOT, "scripts/install-mcp.ts")).text(),
   );
   const manifest = readSchema(
     z.object({ workspaces: z.array(z.string()) }),
-    Bun.JSONC.parse(await Bun.file(join(repoRoot, "package.json")).text()),
+    Bun.JSONC.parse(await Bun.file(join(REPO_ROOT, "package.json")).text()),
   );
   const workspaces = new Set<string>();
   for (const pattern of manifest.workspaces) {
     for await (const path of new Bun.Glob(`${pattern}/package.json`).scan({
-      cwd: repoRoot,
+      cwd: REPO_ROOT,
     }))
       workspaces.add(dirname(path));
   }
-  const entries = await roots(repoRoot);
+  const entries = await roots(REPO_ROOT);
   rootConfig.entry = entries
     .filter(
       (p) =>
@@ -409,7 +414,7 @@ async function main() {
       "--config",
       configPath,
     ],
-    { cwd: repoRoot, stdout: "pipe", stderr: "pipe", timeout: 120_000 },
+    { cwd: REPO_ROOT, stdout: "pipe", stderr: "pipe", timeout: 120_000 },
   );
   const [stdout, stderr, exit] = await Promise.all([
     new Response(child.stdout).text(),
@@ -420,7 +425,7 @@ async function main() {
     return fatal(`knip exited ${exit}: ${stderr}`);
   const result = evaluateKnipOutput(
     stdout,
-    await Bun.file(join(repoRoot, "scripts/lint/knip-exceptions.toml")).text(),
+    await Bun.file(join(REPO_ROOT, "scripts/lint/knip-exceptions.toml")).text(),
   );
   for (const line of result.messages) process.stdout.write(`${line}\n`);
   if (result.messages.length === 0)

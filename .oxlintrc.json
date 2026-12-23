@@ -22,6 +22,10 @@
     {
       "name": "no-relative",
       "specifier": "./standard-presets/typescript/no-relative-plugin.js"
+    },
+    {
+      "name": "repo-path",
+      "specifier": "./scripts/lint/repo-path-plugin.ts"
     }
   ],
   "ignorePatterns": [
@@ -36,6 +40,7 @@
   ],
   "plugins": ["eslint", "typescript", "unicorn", "oxc", "node", "import", "promise"],
   "rules": {
+    "repo-path/exists": "error",
     // The rules below are on in coralbase too. Each names a failure; the tree has no finding of them (2026-12-23).
     "eslint/default-param-last": "error",
     "eslint/guard-for-in": "error",
@@ -165,10 +170,25 @@
       {
         "selector": "TSImportType[source.value=/^\\.{1,2}\\//]",
         "message": "Relative import() type: use the `#<top>/…` alias or `@dotfiles/<name>/…`, like a value import."
+      },
+      {
+        "selector": "CallExpression:matches([callee.name=/^(join|resolve)$/], [callee.property.name=/^(join|resolve)$/]) > Literal.arguments[value=/(^|\\/)\\.\\.(\\/|$)/]",
+        "message": "A path that climbs breaks silently when a file moves: write join(REPO_ROOT, \"tools/…\") with REPO_ROOT from `@dotfiles/shared/src/repo-root.ts`; inside a skill, import.meta.resolve(\"#scripts/…\"); for the parent of a runtime path, dirname(path)."
+      },
+      {
+        "selector": "NewExpression[callee.name='URL'] > Literal.arguments[value=/^\\.\\.\\//]",
+        "message": "A URL that climbs breaks silently when a file moves: use REPO_ROOT from `@dotfiles/shared/src/repo-root.ts`, or import.meta.resolve(\"#scripts/…\") inside a skill."
       }
     ]
   },
   "overrides": [
+    {
+      // The one file that climbs: every other path starts from its REPO_ROOT.
+      "files": ["tools/shared/src/repo-root.ts"],
+      "rules": {
+        "no-relative/no-restricted-syntax": "off"
+      }
+    },
     {
       // Obsidian loads its plugins, and only them, as CommonJS.
       "files": ["config/obsidian/local-plugins/**", "config/obsidian/doc-view.test.ts", "config/obsidian/obsidian.d.ts"],

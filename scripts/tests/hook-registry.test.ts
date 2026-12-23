@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -12,10 +13,8 @@ import {
   wire,
 } from "#root/hook-registry.ts";
 
-const ROOT = join(import.meta.dir, "..", "..");
-
 test("Codex metadata bridge is canonical, Codex-only and wired once without replacing external Herdr ownership", async () => {
-  const { specs, errors } = await loadRegistry(join(ROOT, "agents/hooks"));
+  const { specs, errors } = await loadRegistry(join(REPO_ROOT, "agents/hooks"));
   expect(errors).toEqual([]);
   const metadata = specs.filter(
     (spec) => spec.script === "report-codex-herdr-metadata.ts",
@@ -32,7 +31,7 @@ test("Codex metadata bridge is canonical, Codex-only and wired once without repl
     },
   ]);
   const vendor = jsonOf(z.object({ hooks: HooksConfigSchema })).safeParse(
-    await Bun.file(join(ROOT, "agents/codex/hooks.json")).text(),
+    await Bun.file(join(REPO_ROOT, "agents/codex/hooks.json")).text(),
   );
   expect(vendor.success).toBe(true);
   if (!vendor.success) return;
@@ -69,7 +68,7 @@ test("Codex metadata bridge is canonical, Codex-only and wired once without repl
     })
     .safeParse(
       Bun.TOML.parse(
-        await Bun.file(join(ROOT, "agents/hooks/hooks.toml")).text(),
+        await Bun.file(join(REPO_ROOT, "agents/hooks/hooks.toml")).text(),
       ),
     );
   expect(identities.success).toBe(true);
@@ -117,10 +116,10 @@ describe("wire", () => {
   test("the committed vendor files carry no registry-owned entry (one writer: lint:one-writer)", () => {
     const r = spawnSync(
       process.execPath,
-      [join(ROOT, "scripts/one-writer-check.ts")],
+      [join(REPO_ROOT, "scripts/one-writer-check.ts")],
       {
         encoding: "utf8",
-        env: { ...process.env, DOTFILES: ROOT },
+        env: { ...process.env, DOTFILES: REPO_ROOT },
       },
     );
     expect(r.stdout).not.toContain("two writers:");
@@ -218,11 +217,11 @@ describe("parseRegistry", () => {
 
   test("the real registry is valid", async () => {
     const raw = Bun.TOML.parse(
-      await Bun.file(join(ROOT, "agents/hooks/hooks.toml")).text(),
+      await Bun.file(join(REPO_ROOT, "agents/hooks/hooks.toml")).text(),
     );
     const { errors } = parseRegistry(
       raw,
-      (n) => Bun.file(join(ROOT, "agents/hooks", n)).size > 0,
+      (n) => Bun.file(join(REPO_ROOT, "agents/hooks", n)).size > 0,
     );
     expect(errors).toEqual([]);
   });

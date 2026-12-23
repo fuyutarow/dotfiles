@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -57,7 +58,7 @@ if (import.meta.main) {
     process.stderr.write("usage: bun absence.ts <retired-name> [...names]\n");
     process.exit(2);
   }
-  const root = resolve(import.meta.dir, "../../..");
+  const root = REPO_ROOT;
   const references = await findReferences(root, names);
   for (const reference of references)
     process.stdout.write(

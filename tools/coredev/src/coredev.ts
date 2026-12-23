@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
-import { join } from "node:path";
 import {
   executeSelection,
   isApprovedRemoteAlias,
@@ -61,7 +61,7 @@ async function targetKind(target: string): Promise<HostKind | Error> {
 }
 
 function dotfilesRoot(): string {
-  return process.env["DOTFILES"] ?? join(import.meta.dir, "../../..");
+  return process.env["DOTFILES"] ?? REPO_ROOT;
 }
 
 function errorMessage(error: unknown): string {

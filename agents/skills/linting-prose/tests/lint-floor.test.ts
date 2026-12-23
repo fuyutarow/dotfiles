@@ -2,17 +2,17 @@
 // skill-check.ts / mise-contract.ts / lint-floor.ts). This file pins the exact
 // refusal text, exit codes, and passthrough semantics as the bracket for the
 // upcoming refactor.
+import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "bun:test";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "@dotfiles/hooks/zod.ts";
 import { decodedJson } from "@dotfiles/hooks/tests/decode.ts";
 
 const RelayedSchema = z.array(z.string());
-const FLOOR = new URL("../scripts/lint-floor.ts", import.meta.url).pathname;
-const DEFAULT_CONFIG = new URL("../assets/textlintrc.json", import.meta.url)
-  .pathname;
+const FLOOR = fileURLToPath(import.meta.resolve("#scripts/lint-floor.ts"));
+const DEFAULT_CONFIG = join(dirname(import.meta.dir), "assets/textlintrc.json");
 const REFUSAL =
   "REFUSED: --fix is banned on the prose floor (detect-only; prh replacements are guidance, not text).\n" +
   "See references/machine-floor.md — the anti-auto-substitution rule.\n";

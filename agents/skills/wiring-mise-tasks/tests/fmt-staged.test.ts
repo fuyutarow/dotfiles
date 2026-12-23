@@ -1,3 +1,5 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, test } from "bun:test";
 import {
   mkdir,
@@ -8,11 +10,11 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
-const SCRIPT = resolve(import.meta.dir, "../scripts/fmt-staged.ts");
+const SCRIPT = fileURLToPath(import.meta.resolve("#scripts/fmt-staged.ts"));
 const dirs: string[] = [];
 afterAll(async () => {
   for (const dir of dirs) await rm(dir, { recursive: true, force: true });
@@ -196,19 +198,11 @@ describe("fmt-staged jj", () => {
     const f = await fixture();
     const pkgResult = jsonOf(
       z.object({ bin: z.record(z.string(), z.string()) }),
-    ).safeParse(
-      await Bun.file(
-        resolve(import.meta.dir, "../../../../package.json"),
-      ).text(),
-    );
+    ).safeParse(await Bun.file(join(REPO_ROOT, "package.json")).text());
     expect(pkgResult.success).toBe(true);
     if (!pkgResult.success) return;
     const pkg = pkgResult.data;
-    const bin = resolve(
-      import.meta.dir,
-      "../../../..",
-      pkg.bin["fmt-staged"] ?? "missing-bin",
-    );
+    const bin = join(REPO_ROOT, pkg.bin["fmt-staged"] ?? "missing-bin");
     expect(bin).toBe(SCRIPT);
     await symlink(bin, join(f.dir, "fmt-staged"));
     await writeFile(join(f.root, "a.md"), "hello\n");

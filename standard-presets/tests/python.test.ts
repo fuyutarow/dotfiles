@@ -1,11 +1,11 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { parse } from "yaml";
 import { discoverPresets } from "#src/manifests.ts";
 
-const ROOT = resolve(import.meta.dir, "../..");
 const scratch = await mkdtemp(join(tmpdir(), "preset-uv-"));
 afterAll(async () => {
   await rm(scratch, { recursive: true, force: true });
@@ -13,7 +13,7 @@ afterAll(async () => {
 
 async function run(...args: string[]) {
   const child = Bun.spawn(
-    [process.execPath, join(ROOT, "standard-presets/src/cli.ts"), ...args],
+    [process.execPath, join(REPO_ROOT, "standard-presets/src/cli.ts"), ...args],
     { cwd: scratch, stdout: "pipe", stderr: "pipe", timeout: 30_000 },
   );
   const [stdout, stderr, exit] = await Promise.all([
@@ -29,7 +29,7 @@ describe("uv preset", () => {
     const listed = await run("list");
     expect(listed.exit).toBe(0);
     expect(listed.stdout).toMatch(/^python\t/mu);
-    const catalog = await discoverPresets(join(ROOT, "standard-presets"));
+    const catalog = await discoverPresets(join(REPO_ROOT, "standard-presets"));
     if (!catalog.ok) expect.unreachable(catalog.error);
     const preset = catalog.presets.find((entry) => entry.name === "python");
     if (preset === undefined) expect.unreachable("uv manifest missing");
@@ -68,7 +68,7 @@ describe("uv preset", () => {
   }, 60_000);
 
   test("preserves the prescribed values and keeps optional examples separate", async () => {
-    const directory = join(ROOT, "standard-presets/python");
+    const directory = join(REPO_ROOT, "standard-presets/python");
     expect(
       Bun.TOML.parse(await Bun.file(join(directory, "pyproject.toml")).text()),
     ).toMatchObject({

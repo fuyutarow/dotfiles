@@ -1,5 +1,6 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { access } from "node:fs/promises";
-import { resolve } from "node:path";
+import { resolve, join } from "node:path";
 import {
   assess,
   loadStorageHeadroom,
@@ -32,10 +33,7 @@ export async function headroom(
     options.drives === undefined
       ? loadStorageHeadroom(
           options.policy ??
-            resolve(
-              import.meta.dir,
-              "../../../agents/hooks/storage-headroom.toml",
-            ),
+            join(REPO_ROOT, "agents/hooks/storage-headroom.toml"),
         )
       : { drives: options.drives, errors: [] };
   if (loaded.errors.length > 0)

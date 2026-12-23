@@ -3,6 +3,7 @@
 // with a fake PATH, so "nvidia-smi missing / hung / failing" and "ps missing" are real failures
 // of the real subprocess calls, not stubs of the functions.
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
@@ -30,7 +31,7 @@ import {
 import { decodedJson } from "#tests/decode.ts";
 import { repositoryRoot } from "#src/owner-state.ts";
 
-const STATUSLINE = join(import.meta.dir, "..", "src", "statusline.ts");
+const STATUSLINE = join(REPO_ROOT, "tools/statusline/src/statusline.ts");
 const ESC = String.fromCodePoint(27); // not a literal \u001b: the pattern then has no control character
 const ANSI = new RegExp(`${ESC}\\[[0-9;]*m`, "gu");
 const nowMs = (): number => Temporal.Now.instant().epochMilliseconds;

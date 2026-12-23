@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +13,7 @@ test.skipIf(Bun.which("uv") === null)(
       [Symbol.asyncDispose]: () => rm(dir, { recursive: true, force: true }),
     };
     const statePath = join(dir, "gpu-owner.json");
-    const script = `import runpy\nfree = runpy.run_path(${JSON.stringify(join(import.meta.dir, "../gpu_partition.py"))})['_free_bytes']\nprint(free(0))\n`;
+    const script = `import runpy\nfree = runpy.run_path(${JSON.stringify(join(REPO_ROOT, "tools/agent-resource-run/gpu_partition.py"))})['_free_bytes']\nprint(free(0))\n`;
     async function read(): Promise<string> {
       const child = Bun.spawn(
         ["uv", "run", "--no-project", "python", "-c", script],

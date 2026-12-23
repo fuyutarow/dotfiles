@@ -1,12 +1,13 @@
 // tex-oracle boxes / words over pdf-oxide — the PDF oracles' verdicts. pdf-oxide replaced poppler's
 // pdftotext here (owner choice 2026-12-04); poppler is no longer installed, so the old verdicts
 // cannot be rerun and these cases pin the new ones. Run: bun test agents/skills/compiling-latex/tests
+import { fileURLToPath } from "node:url";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const oracle = join(import.meta.dir, "..", "scripts/tex-oracle.ts");
+const oracle = fileURLToPath(import.meta.resolve("#scripts/tex-oracle.ts"));
 const scratch = await mkdtemp(join(tmpdir(), "tex-oracle-pdf-"));
 
 afterAll(async () => {

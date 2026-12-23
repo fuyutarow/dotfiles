@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { $ } from "bun";
 import { access } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -10,10 +11,7 @@ import { Result } from "@dotfiles/shared/src/result.ts";
 // のは結合の誤りである。強制は各 repo の check が持ち、ここは差分を見るための眺めに徹する。
 const check =
   process.env["WIRING_CHECK"] ??
-  join(
-    import.meta.dir,
-    "../agents/skills/wiring-repositories/scripts/wiring-check.ts",
-  );
+  join(REPO_ROOT, "agents/skills/wiring-repositories/scripts/wiring-check.ts");
 if (
   !(
     await Result.tryPromise({

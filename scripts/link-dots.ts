@@ -23,6 +23,7 @@
 // Inputs from the environment (so tests and doctor can point it at fixtures): HOME, DOTFILES.
 // Exit: 0 done / no drift · 1 drift or unreachable links · 2 FATAL or usage error.
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   chmodSync,
   existsSync,
@@ -1220,9 +1221,7 @@ async function main(): Promise<Error | void> {
   const ctx: Ctx = {
     home,
     dotfiles:
-      envDotfiles === undefined || envDotfiles === ""
-        ? join(import.meta.dir, "..")
-        : envDotfiles,
+      envDotfiles === undefined || envDotfiles === "" ? REPO_ROOT : envDotfiles,
     os: detectedOs,
     mode: parsed.flags.force ? "force" : mode,
     drift: [],

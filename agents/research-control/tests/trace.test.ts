@@ -1,7 +1,8 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { z } from "@dotfiles/hooks/zod.ts";
 import { checkTrace } from "#root/trace.ts";
 import { decoded, decodedJson } from "@dotfiles/hooks/tests/decode.ts";
@@ -297,7 +298,7 @@ function eventAt(value: TraceFixture, index: number): Rec {
   return nth(events(value), index);
 }
 if (process.env["WRITE_WIRE_FIXTURES"] === "1") {
-  const directory = resolve(import.meta.dir, "../fixtures");
+  const directory = join(REPO_ROOT, "agents/research-control/fixtures");
   const make = (mutate: (value: TraceFixture) => void) => {
     const value = trace();
     mutate(value);
@@ -401,7 +402,7 @@ if (process.env["WRITE_WIRE_FIXTURES"] === "1") {
   );
 }
 
-const fixtureDirectory = resolve(import.meta.dir, "../fixtures");
+const fixtureDirectory = join(REPO_ROOT, "agents/research-control/fixtures");
 const fixtureNames = await readdir(fixtureDirectory);
 const fixtureTexts = new Map(
   await Promise.all(
@@ -770,7 +771,7 @@ describe("research-section-trace/v2 exact wire", () => {
     const invalid = trace();
     eventAt(invalid, 1)["kind"] = "HIDDEN";
     await writeFile(bad, `${JSON.stringify(invalid)}\n`);
-    const cli = resolve(import.meta.dir, "../cli.ts");
+    const cli = join(REPO_ROOT, "agents/research-control/cli.ts");
     const run = async (args: string[]) => {
       const process = Bun.spawn({
         cmd: ["bun", cli, ...args],

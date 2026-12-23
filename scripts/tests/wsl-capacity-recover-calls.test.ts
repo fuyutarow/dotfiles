@@ -1,6 +1,7 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import type { StageRun } from "#root/wsl-capacity-recover.ts";
@@ -13,12 +14,11 @@ import {
   type ReclaimStage,
 } from "#root/wsl-capacity-recover.ts";
 
-const ROOT = resolve(import.meta.dir, "../..");
 const GiB = 1024 ** 3;
 // Executables resolve against the PATH the systemd unit gives the controller, not the test's.
 const SERVICE_PATH =
   readFileSync(
-    join(ROOT, "config/wsl/wsl-capacity-recover.service.wsl"),
+    join(REPO_ROOT, "config/wsl/wsl-capacity-recover.service.wsl"),
     "utf8",
   ).match(/^Environment=PATH=(.+)$/mu)?.[1] ?? "";
 
@@ -26,7 +26,7 @@ const MISE = Bun.which("mise") ?? "/home/linuxbrew/.linuxbrew/bin/mise";
 
 function declaredTasks(): Set<string> {
   const listed = Bun.spawnSync([MISE, "tasks", "--json"], {
-    cwd: ROOT,
+    cwd: REPO_ROOT,
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -73,7 +73,7 @@ function unresolved(
     missing.push(`${call.name}: script ${String(script)} does not exist`);
     return missing;
   }
-  if (script !== join(ROOT, "tools/disk-reclaim/src/reclaim.ts"))
+  if (script !== join(REPO_ROOT, "tools/disk-reclaim/src/reclaim.ts"))
     return missing;
   if (command[2] !== "run") {
     missing.push(`${call.name}: disk-reclaim subcommand ${String(command[2])}`);

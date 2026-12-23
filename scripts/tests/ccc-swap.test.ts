@@ -14,6 +14,7 @@
 //  3. A full build -> cutover -> rollback -> gc lifecycle against fake-ccc, including the
 //     explicit safety proof: sha256 + mtime of every file under the live `.cocoindex_code`
 //     before/after `build --yes`, asserted byte-for-byte and timestamp-for-timestamp identical.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   access,
@@ -52,7 +53,7 @@ import {
   snapshotDir,
 } from "#root/ccc-swap.ts";
 
-const SCRIPT = join(import.meta.dir, "..", "ccc-swap.ts");
+const SCRIPT = join(REPO_ROOT, "scripts/ccc-swap.ts");
 const FAKE_CCC = join(import.meta.dir, "fake-ccc.ts");
 
 setDefaultTimeout(30_000);

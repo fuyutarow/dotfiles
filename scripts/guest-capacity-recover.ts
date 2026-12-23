@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cli } from "cleye";
 import { access, readdir, readFile, statfs } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -21,10 +22,7 @@ import {
 // reclaimable. Stages run in a fixed fast-first order and the run stops as soon as the pressure
 // is gone. Every action is a line on stdout, which the journal keeps.
 
-const POLICY_PATH = join(
-  import.meta.dir,
-  "../agents/hooks/storage-headroom.toml",
-);
+const POLICY_PATH = join(REPO_ROOT, "agents/hooks/storage-headroom.toml");
 // Fast first: tmpfs and the graveyard free space in seconds; caches and build dirs take longer.
 export const DISK_RECLAIM_STAGES = [
   "tmpfs",

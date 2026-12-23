@@ -1,8 +1,9 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
-const hook = join(import.meta.dir, "..", "enforce-reply-rules.ts");
-const shellEntry = join(import.meta.dir, "..", "run-reply-rules.sh");
+const hook = join(REPO_ROOT, "agents/codex/hooks/enforce-reply-rules.ts");
+const shellEntry = join(REPO_ROOT, "agents/codex/hooks/run-reply-rules.sh");
 
 function run(payload: unknown) {
   return Bun.spawnSync([process.execPath, hook], {

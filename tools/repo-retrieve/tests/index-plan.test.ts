@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -10,14 +11,14 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { cccPython } from "#src/ccc-scope.ts";
 import { computeIndexPlan, planReport, summarize } from "#src/index-plan.ts";
 
 const ccc = Bun.which("ccc");
 const roots: string[] = [];
-const router = join(import.meta.dir, "../src/repo-retrieve.ts");
+const router = join(REPO_ROOT, "tools/repo-retrieve/src/repo-retrieve.ts");
 afterAll(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
@@ -308,7 +309,7 @@ describe.skipIf(ccc === null)(
       const child = Bun.spawn(
         [
           interpreter,
-          join(import.meta.dir, "../src/ccc_plan.py"),
+          join(REPO_ROOT, "tools/repo-retrieve/src/ccc_plan.py"),
           root,
           "--validate-excludes",
         ],
@@ -998,7 +999,7 @@ process.exit(await child.exited);
   writeFileSync(join(root, ".cocoindex_code", "rr.toml"), config);
   writeFileSync(join(root, ".candidates"), Object.keys(entries).join("\n"));
   for (const [name, content] of Object.entries(entries)) {
-    mkdirSync(join(root, name, ".."), { recursive: true });
+    mkdirSync(dirname(join(root, name)), { recursive: true });
     writeFileSync(join(root, name), typeof content === "string" ? content : "");
     if (typeof content === "number") truncateSync(join(root, name), content);
   }

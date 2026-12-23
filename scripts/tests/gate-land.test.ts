@@ -1,12 +1,10 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
-import { resolve } from "node:path";
 import { miseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 
-const ROOT = resolve(import.meta.dir, "../..");
-
 test("pre-commit runs exactly the gate:land checks plus staged formatting", async () => {
-  const declared = await miseTasks(ROOT);
+  const declared = await miseTasks(REPO_ROOT);
   expect(declared.isOk()).toBe(true);
   if (!declared.isOk()) return;
 

@@ -21,6 +21,7 @@
 // project's DB dir as a whole — recursive size, whole-directory rename — therefore sweeps up the
 // nested project's DB. Operate on DB_ARTIFACTS by name instead.
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import {
@@ -40,10 +41,7 @@ const resolveRealpath = (path: string) =>
 
 export const MAPPING_ENV = "COCOINDEX_CODE_DB_PATH_MAPPING";
 export const SETTINGS_DIR_NAME = ".cocoindex_code";
-export const DB_ROOT_DECLARATION = resolve(
-  import.meta.dir,
-  "../../../config/cocoindex/db-root",
-);
+export const DB_ROOT_DECLARATION = join(REPO_ROOT, "config/cocoindex/db-root");
 
 /** Establish the daemon's declared mapping before any watermark read or ccc child. */
 export async function declaredDbEnv(

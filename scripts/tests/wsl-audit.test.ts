@@ -10,6 +10,7 @@
 // shortage). Proving it now stays SILENT is only half a proof: a condition that can never speak
 // is indistinguishable from a deleted check, and it would sit in the monitor as dead code that
 // looks like coverage. So every corroboration branch is exercised in both directions.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtemp, chmod, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -137,7 +138,7 @@ process.stdout.write(host ? ${JSON.stringify(host)} : ${JSON.stringify(guest)});
       const proc = Bun.spawn(
         [
           process.execPath,
-          join(import.meta.dir, "../wsl-audit.ts"),
+          join(REPO_ROOT, "scripts/wsl-audit.ts"),
           "--guest",
           "audit-guest",
           "--host",
@@ -461,7 +462,7 @@ if (process.argv.includes('audit-host')) {
       const proc = Bun.spawn(
         [
           process.execPath,
-          join(import.meta.dir, "../wsl-audit.ts"),
+          join(REPO_ROOT, "scripts/wsl-audit.ts"),
           "--guest",
           "r99-u26",
           "--host",

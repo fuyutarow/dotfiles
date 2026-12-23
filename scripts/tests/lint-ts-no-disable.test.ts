@@ -1,10 +1,10 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const REPO = join(import.meta.dir, "..", "..");
-const SCRIPT = join(REPO, "scripts", "lint-ts-no-disable.ts");
+const SCRIPT = join(REPO_ROOT, "scripts", "lint-ts-no-disable.ts");
 const cleanups: (() => void)[] = [];
 
 afterEach(() => {

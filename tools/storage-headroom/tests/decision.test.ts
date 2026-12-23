@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
@@ -209,10 +210,7 @@ function cachedConfig(
 // with a few numbers changed, written to a temp file the hook reads via STORAGE_HEADROOM_CONFIG.
 // A threshold no real drive can satisfy makes the gate go red deterministically; a zero
 // threshold makes it green. The hook reads real statfs numbers either way.
-const REAL = join(
-  import.meta.dir,
-  "../../../agents/hooks/storage-headroom.toml",
-);
+const REAL = join(REPO_ROOT, "agents/hooks/storage-headroom.toml");
 
 // The shape of storage-headroom.toml as the fixtures edit it. Declared here and parsed with zod, so
 // the real file is checked on read; a Row is loose on purpose, because the invalid-config tests

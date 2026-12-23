@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +19,7 @@ const parseToml = (text: string): unknown => Bun.TOML.parse(text);
 // policy says (sol >= 6.1, grok >= 4.7, ...).
 const loaded = parseFloorConfig(
   parseToml(
-    readFileSync(join(import.meta.dir, "..", "model-floor.toml"), "utf8"),
+    readFileSync(join(REPO_ROOT, "agents/hooks/model-floor.toml"), "utf8"),
   ),
 );
 expect(loaded.ok).toBe(true);

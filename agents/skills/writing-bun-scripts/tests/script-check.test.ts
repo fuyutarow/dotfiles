@@ -3,6 +3,8 @@
 // including the evasions found by the 2026-07-23 verification fleet.
 // NOTE: this file embeds known-bad fixture SOURCE STRINGS — running the floor over this
 // test file flags them by design; the floor's targets are scripts, not tests.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "bun:test";
 
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -10,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { typeFlag } from "type-flag";
 
-const FLOOR = new URL("../scripts/script-check.ts", import.meta.url).pathname;
+const FLOOR = fileURLToPath(import.meta.resolve("#scripts/script-check.ts"));
 
 async function runBounded(args: string[]): Promise<{
   stdout: string;
@@ -637,7 +639,7 @@ test("the standard Cleye adapter retains the strictFlags floor check", async () 
 
 test("the shared CLI adapter passes BG1 after candidate export and rejects global argv reads", async () => {
   const source = await Bun.file(
-    new URL("../../../../tools/shared/src/cli.ts", import.meta.url),
+    join(REPO_ROOT, "tools/shared/src/cli.ts"),
   ).text();
   const dependencies = { cleye: "2.6.0", "type-flag": "4.5.0" };
   const exported = await runFloor(source, "cli.ts", dependencies);

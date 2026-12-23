@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -171,7 +172,7 @@ process.stdout.write(await Bun.file(${JSON.stringify(reply)}).text());
         process.execPath,
         "--eval",
         `
-import { gpuAdmissionRefusal } from ${JSON.stringify(join(import.meta.dir, "../src/agent-resource-run.ts"))};
+import { gpuAdmissionRefusal } from ${JSON.stringify(join(REPO_ROOT, "tools/agent-resource-run/src/agent-resource-run.ts"))};
 process.stdout.write(await gpuAdmissionRefusal(${JSON.stringify(request)}, 512, ${JSON.stringify(options)}) ?? "admit");
 `,
       ],

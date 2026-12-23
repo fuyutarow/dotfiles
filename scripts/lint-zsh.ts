@@ -1,6 +1,6 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { $ } from "bun";
 import { access } from "node:fs/promises";
-import { join } from "node:path";
 import { consola } from "consola";
 import { loadToolDeclarations } from "@dotfiles/shared/src/tool-declaration.ts";
 
@@ -17,7 +17,7 @@ const files = [
 ];
 
 // Shell fragments come from the tool declarations (tools/<name>/tool.toml `shell`), not a list here.
-const { declared } = await loadToolDeclarations(join(import.meta.dir, ".."));
+const { declared } = await loadToolDeclarations(REPO_ROOT);
 for (const { dir, declaration } of declared)
   if (declaration.shell !== undefined)
     files.push(`tools/${dir}/${declaration.shell}`);

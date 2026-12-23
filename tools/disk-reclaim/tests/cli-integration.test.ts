@@ -7,7 +7,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, dirname } from "node:path";
 import { jsonOf } from "@dotfiles/shared/src/zod.ts";
 import { plan } from "#src/engine.ts";
 import { createLivenessSnapshot, readSessions } from "#src/liveness/facts.ts";
@@ -30,7 +30,7 @@ function session(
   writeFileSync(join(dir, "scratch.txt"), `scratch ${state}`);
   mkdirSync(join(home, ".claude/sessions"), { recursive: true });
   const transcript = join(home, ".claude/projects/project", `${id}.jsonl`);
-  mkdirSync(join(transcript, ".."), { recursive: true });
+  mkdirSync(dirname(transcript), { recursive: true });
   if (state !== "unknown") {
     writeFileSync(transcript, "{}\n");
     if (state === "dead") utimesSync(transcript, 1, 1);

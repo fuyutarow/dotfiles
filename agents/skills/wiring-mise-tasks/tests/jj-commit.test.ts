@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   existsSync,
@@ -9,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
   jjCandidate,
@@ -20,7 +21,7 @@ import {
 
 // Each case builds real jj repositories and runs the gated commit in them.
 setDefaultTimeout(60_000);
-const SCRIPT = resolve(import.meta.dir, "../scripts/jj-commit.ts");
+const SCRIPT = fileURLToPath(import.meta.resolve("#scripts/jj-commit.ts"));
 const dirs: string[] = [];
 afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });

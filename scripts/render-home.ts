@@ -55,6 +55,7 @@
 //
 // Exit: 0 rendered or already current · 1 an input is missing or invalid (nothing written).
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   access,
   lstat,
@@ -106,7 +107,7 @@ function fatal(line: string, ...more: string[]): never {
 
 const home = process.env["HOME"] ?? homedir();
 const commandTargetHome = process.env["COMMAND_TARGET_HOME"] ?? home;
-const liveDotfiles = process.env["DOTFILES"] ?? join(import.meta.dir, "..");
+const liveDotfiles = process.env["DOTFILES"] ?? REPO_ROOT;
 const prepared = await Result.tryPromise({
   try: () =>
     prepareRenderSource(

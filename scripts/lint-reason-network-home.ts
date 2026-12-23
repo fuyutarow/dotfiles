@@ -1,5 +1,6 @@
 // Prevent declarations from overriding reason-network's state directory. No arguments; DOTFILES
 // selects a fixture root. Fail closed on unreadable declarations.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
@@ -41,9 +42,7 @@ export async function reasonNetworkHomeViolations(
 async function main(): Promise<number> {
   const result = await Result.tryPromise({
     try: () =>
-      reasonNetworkHomeViolations(
-        process.env["DOTFILES"] ?? join(import.meta.dir, ".."),
-      ),
+      reasonNetworkHomeViolations(process.env["DOTFILES"] ?? REPO_ROOT),
     catch: (e: unknown) => e,
   });
   if (!result.isOk()) {

@@ -1,5 +1,5 @@
 // Consumer: owner/agent. Dry-run is read-only; failure stops before retiring any legacy links.
-import { resolve } from "node:path";
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { $ } from "bun";
 import {
   coreCommands,
@@ -25,7 +25,7 @@ export async function migrateLinuxbrew(
   relink = true,
 ): Promise<void> {
   if (!dryRun && process.platform !== "linux") process.exit(2);
-  const root = resolve(import.meta.dir, "..");
+  const root = REPO_ROOT;
   const prefix = brewPrefix(home);
   say(`declared prefix: ${prefix}`);
   say(

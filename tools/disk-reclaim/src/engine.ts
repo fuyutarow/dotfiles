@@ -1,6 +1,7 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus, homedir, hostname } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 import { readHeadroom } from "#src/storage.ts";
@@ -46,7 +47,7 @@ const expand = (p: string) =>
 
 export function loadConfig(
   path = process.env["RECLAIM_CONFIG"] ??
-    resolve(import.meta.dir, "../reclaim.toml"),
+    join(REPO_ROOT, "tools/disk-reclaim/reclaim.toml"),
 ) {
   const raw = Result.try({
     try: (): unknown => Bun.TOML.parse(readFileSync(path, "utf8")),
@@ -55,7 +56,7 @@ export function loadConfig(
   if (raw.isErr())
     return { config: null, error: `${path}: ${errorMessage(raw.error)}` };
   const ignoreEntries = regenerableIgnoreEntries(
-    readFileSync(resolve(import.meta.dir, "../../..", ".gitignore"), "utf8"),
+    readFileSync(join(REPO_ROOT, ".gitignore"), "utf8"),
   );
   if (ignoreEntries === null)
     return {

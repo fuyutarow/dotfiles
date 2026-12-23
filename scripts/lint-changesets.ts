@@ -1,5 +1,6 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { join, relative } from "node:path";
 import { changesetDiagnostic, parseChangeset } from "#root/changeset.ts";
 
 export async function lintChangesets(root: string): Promise<string[]> {
@@ -27,7 +28,7 @@ async function problemsForFile(
 }
 
 if (import.meta.main) {
-  report(await lintChangesets(resolve(import.meta.dir, "..")));
+  report(await lintChangesets(REPO_ROOT));
 }
 
 function report(problems: string[]): void {

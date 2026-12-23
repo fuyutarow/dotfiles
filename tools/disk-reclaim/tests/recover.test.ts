@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, spyOn, test } from "bun:test";
 import { existsSync } from "node:fs";
 import {
@@ -10,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { tryAcquire } from "@dotfiles/shared/src/dir-lock.ts";
 import { run } from "#src/engine.ts";
 import { hasForegroundWaiter } from "#src/receipt.ts";
@@ -104,7 +105,7 @@ test("undo-window candidates report paths, eligibility and shortfall without del
 
 test("recover expires only payloads older than the collection age at available space", async () => {
   await using f = await fixture();
-  const policyPath = resolve(import.meta.dir, "../reclaim.toml");
+  const policyPath = join(REPO_ROOT, "tools/disk-reclaim/reclaim.toml");
   const loaded = await loadCollectionPolicy(policyPath);
   expect(loaded.isOk()).toBe(true);
   if (loaded.isErr()) return;
@@ -147,7 +148,7 @@ test("recover expires only payloads older than the collection age at available s
 
 test("recover rounds a fractional policy age up to integer milliseconds", async () => {
   await using f = await fixture();
-  const policyPath = resolve(import.meta.dir, "../reclaim.toml");
+  const policyPath = join(REPO_ROOT, "tools/disk-reclaim/reclaim.toml");
   const loaded = await loadCollectionPolicy(policyPath);
   expect(loaded.isOk()).toBe(true);
   if (loaded.isErr()) return;

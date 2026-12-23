@@ -1,11 +1,11 @@
 // Provider-selection fixtures for scripts/install-ai-clis.ts. These never invoke a vendor
 // installer: they inspect the bounded plan and execute only the script's --dry-run route.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { installPlan } from "#root/install-ai-clis.ts";
 
-const REPO = join(import.meta.dir, "..", "..");
-const SCRIPT = join(REPO, "scripts", "install-ai-clis.ts");
+const SCRIPT = join(REPO_ROOT, "scripts", "install-ai-clis.ts");
 
 describe("install-ai-clis provider selection", () => {
   test("WSL deploys its explicit desktop launcher without selecting a Linux vendor installer", () => {
@@ -43,9 +43,9 @@ describe("install-ai-clis provider selection", () => {
 
   test("dry-run resolves the declared local provider without executing an installer", () => {
     const proc = Bun.spawnSync(
-      [process.execPath, SCRIPT, "--dry-run", "--dotfiles", REPO],
+      [process.execPath, SCRIPT, "--dry-run", "--dotfiles", REPO_ROOT],
       {
-        env: { ...process.env, DOTFILES: REPO },
+        env: { ...process.env, DOTFILES: REPO_ROOT },
       },
     );
     const output = proc.stdout.toString() + proc.stderr.toString();

@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { loadStorageHeadroom } from "@dotfiles/shared/src/storage-headroom.ts";
@@ -25,13 +26,8 @@ import {
 // a syscall (no subprocess), cheap enough for every render. A drive whose path does not exist here
 // (/mnt/c on macOS) is skipped, as the gate skips it.
 export const STORAGE_CONFIG = join(
-  import.meta.dir,
-  "..",
-  "..",
-  "..",
-  "agents",
-  "hooks",
-  "storage-headroom.toml",
+  REPO_ROOT,
+  "agents/hooks/storage-headroom.toml",
 );
 export interface DiskReading {
   kind: "reading"; // discriminant: DiskEntry is told apart by this tag, not by probing for a key

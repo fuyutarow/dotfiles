@@ -1,10 +1,9 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findToolCommandShadows } from "#src/tool-tiers.ts";
-
-const repo = join(import.meta.dir, "../../..");
 
 async function fixture() {
   const home = await mkdtemp(join(tmpdir(), "brew-shadow-order-"));
@@ -78,12 +77,12 @@ test("doctor fails naming both paths and rip; without the shadow it passes", asy
     `${brew}:${system}`,
   ]) {
     const child = Bun.spawn(
-      [process.execPath, join(repo, "scripts/doctor.ts")],
+      [process.execPath, join(REPO_ROOT, "scripts/doctor.ts")],
       {
         env: {
           ...process.env,
           HOME: home,
-          DOTFILES: repo,
+          DOTFILES: REPO_ROOT,
           PATH: path,
           DOCTOR_ONLY: "brew-shadows",
           BUN_RUNTIME_TRANSPILER_CACHE_PATH: join(home, "cache"),

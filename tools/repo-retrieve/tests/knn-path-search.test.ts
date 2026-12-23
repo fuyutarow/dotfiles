@@ -4,6 +4,7 @@
 // row strictly closer than the worst returned, (d) no loss or duplicate outside the boundary tie
 // group; short at k=4096 -> full scan inside the same deadline, else exit 124.
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { Database } from "bun:sqlite";
 import {
   chmodSync,
@@ -569,7 +570,7 @@ describe("ccc --json decoding", () => {
 
 // End to end through the router with a stub ccc whose search obeys `--limit`, `--json`, `--path`
 // and `--lang`, and logs every call. Exercises the real child runner and the real deadline.
-const ROUTER = join(import.meta.dir, "..", "src", "repo-retrieve.ts");
+const ROUTER = join(REPO_ROOT, "tools/repo-retrieve/src/repo-retrieve.ts");
 
 function tempDir(prefix: string): string {
   return realpathSync(mkdtempSync(join(tmpdir(), prefix)));

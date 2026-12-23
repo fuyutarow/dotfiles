@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import {
   cp,
@@ -31,13 +32,13 @@ test("candidate render includes imported siblings and refuses an unselected decl
   for (const path of RENDER_INPUTS) {
     const dest = join(base, path);
     await mkdir(dirname(dest), { recursive: true });
-    await cp(join(import.meta.dir, "../..", path), dest, { recursive: true });
+    await cp(join(REPO_ROOT, path), dest, { recursive: true });
   }
   // The agx policy is a linked declaration but not a render input: copy the real
   // file so the candidate's deployed link has a target (no placeholder content).
   await mkdir(join(base, "agents/agx"), { recursive: true });
   await cp(
-    join(import.meta.dir, "../../agents/agx/agx.toml"),
+    join(REPO_ROOT, "agents/agx/agx.toml"),
     join(base, "agents/agx/agx.toml"),
   );
   for (const [, source] of LINKS) {
@@ -50,7 +51,7 @@ test("candidate render includes imported siblings and refuses an unselected decl
       continue;
     const dest = join(base, source);
     await mkdir(dirname(dest), { recursive: true });
-    if ((await lstat(join(import.meta.dir, "../..", source))).isDirectory()) {
+    if ((await lstat(join(REPO_ROOT, source))).isDirectory()) {
       await mkdir(dest, { recursive: true });
       await writeFile(join(dest, "fixture"), "fixture\n");
     } else await writeFile(dest, "fixture\n");
@@ -142,7 +143,7 @@ else process.exit(2);
   const run = async (selected: string[]) => {
     await writeFile(paths, `${selected.join("\0")}\0`);
     const child = Bun.spawn(
-      [process.execPath, join(import.meta.dir, "../live-refs.ts")],
+      [process.execPath, join(REPO_ROOT, "scripts/live-refs.ts")],
       {
         cwd: root,
         env: {

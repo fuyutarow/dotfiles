@@ -2,6 +2,7 @@
 // synthetic payload on stdin, asserting on exit code / stdout JSON / stderr. That tests
 // the actual hook contract, not just the library functions.
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,7 +12,7 @@ import { parseJson } from "@dotfiles/hooks/narrow.ts";
 import { decoded } from "@dotfiles/hooks/tests/decode.ts";
 import { AGX_WORKER_ENV } from "@dotfiles/shared/src/worker-env.ts";
 
-const HOOKS_DIR = join(import.meta.dir, "..");
+const HOOKS_DIR = join(REPO_ROOT, "agents/claude/hooks");
 
 export function runHook(
   name: string,

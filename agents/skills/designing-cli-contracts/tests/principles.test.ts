@@ -1,7 +1,11 @@
+import { fileURLToPath } from "node:url";
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 
-const skill = await readFile(new URL("../SKILL.md", import.meta.url), "utf8");
+const skill = await readFile(
+  fileURLToPath(import.meta.resolve("#root/SKILL.md")),
+  "utf8",
+);
 const triggers = await readFile(
   new URL("triggers.md", import.meta.url),
   "utf8",

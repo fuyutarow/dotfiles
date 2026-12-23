@@ -1,7 +1,8 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { readJevUsage } from "#src/jev-usage.ts";
 import { jevUsageSegment } from "#src/provider-display.ts";
 import { ESC } from "#src/ansi.ts";
@@ -20,7 +21,7 @@ afterEach(async () => {
 });
 const args = [
   "-C",
-  resolve(import.meta.dir, "../../.."),
+  REPO_ROOT,
   "exec",
   "--",
   "agx",
@@ -166,7 +167,7 @@ test("missing mise produces n/a", async () => {
 
 test("uses the dotfiles mise pin from an arbitrary cwd without agx on PATH", async () => {
   const env = await fakeCli(output(recorded));
-  const modulePath = resolve(import.meta.dir, "../src/jev-usage.ts");
+  const modulePath = join(REPO_ROOT, "tools/statusline/src/jev-usage.ts");
   const child = Bun.spawn({
     cmd: [
       process.execPath,

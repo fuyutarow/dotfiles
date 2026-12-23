@@ -7,7 +7,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { tempRoot } from "#tests/fixtures/temp.ts";
 import {
   liveExecutables,
@@ -52,7 +52,7 @@ const names = (releases: readonly { name: string }[]) =>
 function versionHome(store: VersionStore): string {
   const home = tempRoot("reclaim-version-store-");
   mkdirSync(join(home, store.dir), { recursive: true });
-  mkdirSync(join(home, store.pointer, ".."), { recursive: true });
+  mkdirSync(dirname(join(home, store.pointer)), { recursive: true });
   for (const version of ["1.0", "2.0"]) {
     const path = join(home, store.dir, version);
     mkdirSync(path, { recursive: true });

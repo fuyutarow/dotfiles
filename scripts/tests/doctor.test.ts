@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { DoctorStatus } from "@dotfiles/shared/src/doctor-record.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 // bun test for scripts/doctor.ts — spawned end-to-end against throwaway HOME / DOTFILES trees
@@ -239,10 +240,9 @@ import {
 const sshV = Bun.spawnSync(["ssh", "-V"], { stderr: "pipe" }).stderr.toString();
 const OLD_SSH = !sshSupportsAttachMatch(sshV);
 
-const REPO = join(import.meta.dir, "..", "..");
-const SCRIPT = join(REPO, "scripts", "doctor.ts");
-const BUN_EXEC = join(REPO, "scripts", "bun-exec.sh");
-const RENDER_HOME = join(REPO, "scripts", "render-home.ts");
+const SCRIPT = join(REPO_ROOT, "scripts", "doctor.ts");
+const BUN_EXEC = join(REPO_ROOT, "scripts", "bun-exec.sh");
+const RENDER_HOME = join(REPO_ROOT, "scripts", "render-home.ts");
 const tmpfsStats =
   (bavail: bigint, ffree = 35n) =>
   () => ({
@@ -509,7 +509,7 @@ describe("doctor", () => {
     mkdirSync(join(repo, ".git"), { recursive: true });
     const ctx = {
       home,
-      dotfiles: REPO,
+      dotfiles: REPO_ROOT,
       isMac: false,
       isWsl: true,
       isCoreBox: false,
@@ -536,7 +536,7 @@ describe("doctor", () => {
   test("tmpfs capacity FAILs for byte or inode pressure at the threshold", async () => {
     const ctx: Ctx = {
       home: tmp("doctor-tmpfs-home-"),
-      dotfiles: REPO,
+      dotfiles: REPO_ROOT,
       isMac: false,
       isWsl: true,
       isCoreBox: false,
@@ -566,7 +566,7 @@ describe("doctor", () => {
     const calls: string[][] = [];
     const ctx: Ctx = {
       home: tmp("doctor-recover-health-home-"),
-      dotfiles: REPO,
+      dotfiles: REPO_ROOT,
       isMac: false,
       isWsl: true,
       isCoreBox: false,
@@ -618,7 +618,7 @@ describe("doctor", () => {
     const queried: string[] = [];
     const ctx: Ctx = {
       home: tmp("doctor-guest-recover-health-home-"),
-      dotfiles: REPO,
+      dotfiles: REPO_ROOT,
       isMac: false,
       isWsl: true,
       isCoreBox: false,
@@ -648,7 +648,7 @@ describe("doctor", () => {
 
   test("skills fails when in-house copies are missing", () => {
     const home = tmp("doctor-skills-fresh-");
-    const result = doctor("skills", { HOME: home, DOTFILES: REPO });
+    const result = doctor("skills", { HOME: home, DOTFILES: REPO_ROOT });
     expect(result.code).toBe(1);
     expect(result.out).toContain("FAIL  skills");
     expect(result.out).toContain("mise run skills:sync");
@@ -670,7 +670,7 @@ describe("doctor", () => {
 
     const missing = doctor("skill-helper-paths", {
       HOME: home,
-      DOTFILES: REPO,
+      DOTFILES: REPO_ROOT,
     });
     expect(missing.code).toBe(1);
     expect(missing.out).toContain("fixture-repo/mise.toml");
@@ -684,11 +684,11 @@ describe("doctor", () => {
       "scripts",
       "jj-commit.ts",
     );
-    mkdirSync(join(helper, ".."), { recursive: true });
+    mkdirSync(dirname(helper), { recursive: true });
     writeFileSync(helper, "#!/usr/bin/env bun\n");
     const present = doctor("skill-helper-paths", {
       HOME: home,
-      DOTFILES: REPO,
+      DOTFILES: REPO_ROOT,
     });
     expect(present.code).toBe(0);
     expect(present.out).toContain("PASS  skill-helper-paths");
@@ -696,7 +696,7 @@ describe("doctor", () => {
 
   test("skills fails when in-house copies are symlinks and names the repair", () => {
     const home = tmp("doctor-skills-links-");
-    const skillRoot = join(REPO, "agents/skills");
+    const skillRoot = join(REPO_ROOT, "agents/skills");
     const skillNames = readdirSync(skillRoot, { withFileTypes: true })
       .filter(
         (entry) =>
@@ -708,7 +708,7 @@ describe("doctor", () => {
     for (const name of skillNames)
       symlinkSync(join(skillRoot, name), join(home, ".claude/skills", name));
 
-    const result = doctor("skills", { HOME: home, DOTFILES: REPO });
+    const result = doctor("skills", { HOME: home, DOTFILES: REPO_ROOT });
     expect(result.code).toBe(1);
     expect(result.out).toContain("FAIL  skills");
     expect(result.out).toContain(".claude/skills/");
@@ -719,7 +719,7 @@ describe("doctor", () => {
 
   test("skills passes when all declared Claude and Codex copies match", () => {
     const home = tmp("doctor-skills-codex-missing-");
-    const skillRoot = join(REPO, "agents/skills");
+    const skillRoot = join(REPO_ROOT, "agents/skills");
     const skillNames = readdirSync(skillRoot, { withFileTypes: true })
       .filter(
         (entry) =>
@@ -732,7 +732,7 @@ describe("doctor", () => {
         cpSync(join(skillRoot, name), join(home, root, name), {
           recursive: true,
         });
-    const result = doctor("skills", { HOME: home, DOTFILES: REPO });
+    const result = doctor("skills", { HOME: home, DOTFILES: REPO_ROOT });
     expect(result.code).toBe(0);
     expect(result.out).toContain("PASS  skills");
     rmSync(home, { recursive: true, force: true });
@@ -740,7 +740,7 @@ describe("doctor", () => {
 
   test("skills fails when an in-house copy is stale", () => {
     const home = tmp("doctor-skills-stale-");
-    const skillRoot = join(REPO, "agents/skills");
+    const skillRoot = join(REPO_ROOT, "agents/skills");
     const skillNames = readdirSync(skillRoot, { withFileTypes: true })
       .filter(
         (entry) =>
@@ -757,7 +757,7 @@ describe("doctor", () => {
       join(home, ".agents/skills/refactoring-code/SKILL.md"),
       "stale copy\n",
     );
-    const result = doctor("skills", { HOME: home, DOTFILES: REPO });
+    const result = doctor("skills", { HOME: home, DOTFILES: REPO_ROOT });
     expect(result.code).toBe(1);
     expect(result.out).toContain(
       ".agents/skills/refactoring-code/SKILL.md is missing or stale",
@@ -768,7 +768,7 @@ describe("doctor", () => {
 
   test("skills fails when the retired plugin remains installed", () => {
     const home = tmp("doctor-skills-plugin-");
-    const skillRoot = join(REPO, "agents/skills");
+    const skillRoot = join(REPO_ROOT, "agents/skills");
     const skillNames = readdirSync(skillRoot, { withFileTypes: true })
       .filter(
         (entry) =>
@@ -792,7 +792,7 @@ describe("doctor", () => {
         },
       }),
     );
-    const result = doctor("skills", { HOME: home, DOTFILES: REPO });
+    const result = doctor("skills", { HOME: home, DOTFILES: REPO_ROOT });
     expect(result.code).toBe(1);
     expect(result.out).toContain("dotfiles@dotfiles is still installed");
     expect(result.out).toContain("mise run skills:sync");
@@ -802,7 +802,13 @@ describe("doctor", () => {
   test("rip-graveyard warns when its bounded scan cannot confirm the cap", async () => {
     const home = tmp("doctor-rip-graveyard-bounded-");
     const finding = await checkRipGraveyard(
-      { home, dotfiles: REPO, isMac: false, isWsl: true, isCoreBox: false },
+      {
+        home,
+        dotfiles: REPO_ROOT,
+        isMac: false,
+        isWsl: true,
+        isCoreBox: false,
+      },
       () =>
         Promise.resolve({
           bytes: 512,
@@ -821,7 +827,13 @@ describe("doctor", () => {
   test("ccc-db-map names the bounded ccc doctor timeout", async () => {
     const home = tmp("doctor-ccc-timeout-");
     const finding = await checkCccDbMap(
-      { home, dotfiles: REPO, isMac: false, isWsl: true, isCoreBox: false },
+      {
+        home,
+        dotfiles: REPO_ROOT,
+        isMac: false,
+        isWsl: true,
+        isCoreBox: false,
+      },
       (_cmd, options) => {
         expect(options.ms).toBe(8_000);
         expect(options.cwd).toBe(home);
@@ -856,7 +868,7 @@ describe("doctor", () => {
     if (!(await inspectRipGraveyard(graveyard)).ramBacked) {
       const valid = doctor("rip-graveyard", {
         HOME: home,
-        DOTFILES: REPO,
+        DOTFILES: REPO_ROOT,
         GRAVEYARD: "/tmp/doctor-must-ignore-this-inherited-value",
         RIP_GRAVEYARD: "/tmp/doctor-must-ignore-this-inherited-value",
         XDG_DATA_HOME: xdg,
@@ -869,7 +881,7 @@ describe("doctor", () => {
     truncateSync(oversized, RIP_GRAVEYARD_MAX_BYTES + 1);
     const tooLarge = doctor("rip-graveyard", {
       HOME: home,
-      DOTFILES: REPO,
+      DOTFILES: REPO_ROOT,
       GRAVEYARD: graveyard,
       RIP_GRAVEYARD: graveyard,
       XDG_DATA_HOME: xdg,
@@ -920,7 +932,7 @@ describe("doctor", () => {
     expect(
       doctor("rip-graveyard-tmp", {
         HOME: tmp("doctor-stale-home-"),
-        DOTFILES: REPO,
+        DOTFILES: REPO_ROOT,
         DOCTOR_TEST_TMP_ROOT: root,
       }).code,
     ).toBe(0);
@@ -935,7 +947,7 @@ describe("doctor", () => {
     symlinkSync(personal, join(home, "Personal-Drive"));
     const ctx: Ctx = {
       home,
-      dotfiles: REPO,
+      dotfiles: REPO_ROOT,
       isMac: true,
       isWsl: false,
       isCoreBox: false,
@@ -954,7 +966,7 @@ describe("doctor", () => {
   test("google-drive: WSL reports when the Google Drive filesystem is not mounted", async () => {
     const finding = await checkGoogleDrive({
       home: tmp("doctor-drive-wsl-home-"),
-      dotfiles: REPO,
+      dotfiles: REPO_ROOT,
       isMac: false,
       isWsl: true,
       isCoreBox: false,
@@ -968,7 +980,7 @@ describe("doctor", () => {
   test("google-drive: WSL stale drvfs mount (listed, stat ENODEV) prints the unmount-first repair", async () => {
     const finding = await checkGoogleDrive({
       home: tmp("doctor-drive-stale-home-"),
-      dotfiles: REPO,
+      dotfiles: REPO_ROOT,
       isMac: false,
       isWsl: true,
       isCoreBox: false,
@@ -994,7 +1006,7 @@ describe("doctor", () => {
     mkdirSync(fixtureBin);
     writeFileSync(
       join(fixtureBin, "mise"),
-      `#!${process.execPath}\nconst args = process.argv.slice(2);\nif (JSON.stringify(args) !== ${JSON.stringify(JSON.stringify(["-C", REPO, "exec", "--", "agx", "worker", "roster", "--json"]))}) process.exit(99);\nprocess.stdout.write(await Bun.file(${JSON.stringify(join(import.meta.dir, "fixtures/agx-roster-schema1.json"))}).text());\n`,
+      `#!${process.execPath}\nconst args = process.argv.slice(2);\nif (JSON.stringify(args) !== ${JSON.stringify(JSON.stringify(["-C", REPO_ROOT, "exec", "--", "agx", "worker", "roster", "--json"]))}) process.exit(99);\nprocess.stdout.write(await Bun.file(${JSON.stringify(join(import.meta.dir, "fixtures/agx-roster-schema1.json"))}).text());\n`,
       { mode: 0o755 },
     );
     const privateOverlay = join(scratch, "missing-settings.private.json");
@@ -1004,7 +1016,7 @@ describe("doctor", () => {
         HOME: scratch,
         COMMAND_TARGET_HOME: target,
         PATH: `${fixtureBin}:${process.env["PATH"] ?? ""}`,
-        DOTFILES: REPO,
+        DOTFILES: REPO_ROOT,
         // This fixture checks Bun resolution against WIP code, explicitly into scratch HOME.
         DOTFILES_RENDER_FROM_WORKING_COPY: "1",
         DOTFILES_RENDER_REV: undefined,
@@ -1037,7 +1049,7 @@ describe("doctor", () => {
     writeFileSync(settingsPath, JSON.stringify(settings));
     const env = {
       HOME: scratch,
-      DOTFILES: REPO,
+      DOTFILES: REPO_ROOT,
       DOTFILES_RENDER_FROM_WORKING_COPY: "1",
     };
     const clean = doctor("rendered", env);
@@ -1056,7 +1068,7 @@ describe("doctor", () => {
     const home = tmp("doctor-home-");
     const r = doctor("brew", {
       HOME: home,
-      DOTFILES: REPO,
+      DOTFILES: REPO_ROOT,
       PATH: tmp("doctor-empty-path-"),
     });
     expect(r.code).toBe(1);
@@ -1073,7 +1085,7 @@ describe("doctor", () => {
     const home = tmp("doctor-home-");
     const r = doctor("brew-ondemand", {
       HOME: home,
-      DOTFILES: REPO,
+      DOTFILES: REPO_ROOT,
       PATH: tmp("doctor-empty-path-"),
     });
     expect(r.code).toBe(0);
@@ -1092,7 +1104,7 @@ describe("doctor", () => {
     chmodSync(join(bin, "brew"), 0o755);
     const r = doctor("brew-ondemand", {
       HOME: home,
-      DOTFILES: REPO,
+      DOTFILES: REPO_ROOT,
       PATH: bin,
     });
     expect(r.code).toBe(0);
@@ -1112,7 +1124,7 @@ describe("doctor", () => {
       });
       const r = doctor("brew", {
         HOME: home,
-        DOTFILES: REPO,
+        DOTFILES: REPO_ROOT,
         PATH: tmp("doctor-empty-path-"),
       });
       expect(r.code).toBe(1);
@@ -1130,7 +1142,11 @@ describe("doctor", () => {
     );
     chmodSync(join(bin, "codex"), 0o755);
     chmodSync(join(bin, "ps"), 0o755);
-    const r = doctor("codex-remote", { HOME: home, DOTFILES: REPO, PATH: bin });
+    const r = doctor("codex-remote", {
+      HOME: home,
+      DOTFILES: REPO_ROOT,
+      PATH: bin,
+    });
     expect(r.code).toBe(0);
     if (isWslDistro()) {
       expect(r.out).toContain("SKIP  codex-remote");
@@ -1156,7 +1172,7 @@ describe("doctor", () => {
     chmodSync(join(bin, "ps"), 0o755);
     const ctx = {
       home,
-      dotfiles: REPO,
+      dotfiles: REPO_ROOT,
       isMac: false,
       isWsl: false,
       isCoreBox: false,
@@ -1179,7 +1195,7 @@ describe("doctor", () => {
   test("codex-remote: WSL leaves the native Windows Desktop app-server alone", async () => {
     const finding = await checkCodexRemote({
       home: tmp("doctor-wsl-codex-home-"),
-      dotfiles: REPO,
+      dotfiles: REPO_ROOT,
       isMac: false,
       isWsl: true,
       isCoreBox: false,
@@ -1211,16 +1227,20 @@ describe("doctor", () => {
   test("codex-runtime: launcher diagnosis distinguishes missing, stale, and non-executable deployments", async () => {
     const home = tmp("doctor-launcher-home-");
     const launcher = join(home, ".local/bin/codex.exe");
-    const inspect = () => desktopLauncherProblem(home, process.execPath, REPO);
+    const inspect = () =>
+      desktopLauncherProblem(home, process.execPath, REPO_ROOT);
     expect(await inspect()).toContain("cannot read:");
     mkdirSync(dirname(launcher), { recursive: true });
-    writeFileSync(launcher, launcherContents("/retired/bun", REPO));
+    writeFileSync(launcher, launcherContents("/retired/bun", REPO_ROOT));
     expect(await inspect()).toContain("contents differ from declaration");
     expect(await inspect()).toContain("mise run codex:runtime");
-    writeFileSync(launcher, launcherContents(process.execPath, REPO));
+    writeFileSync(launcher, launcherContents(process.execPath, REPO_ROOT));
     chmodSync(launcher, 0o644);
     expect(await inspect()).toContain("not executable:");
-    await installDesktopFacade(home, launcherContents(process.execPath, REPO));
+    await installDesktopFacade(
+      home,
+      launcherContents(process.execPath, REPO_ROOT),
+    );
     expect(await inspect()).toBeUndefined();
     expect(existsSync(join(home, ".local/bin/codex"))).toBe(false);
   });
@@ -1249,7 +1269,7 @@ describe("doctor", () => {
   });
   test("post-merge runs codex:config after relinking dotfiles", async () => {
     const none: MiseTasks = {};
-    const tasks = (await miseTasks(REPO)).unwrapOr(none);
+    const tasks = (await miseTasks(REPO_ROOT)).unwrapOr(none);
     expect(String(tasks["hook:post-merge"]?.run)).toContain(
       'exec "$(mise which bun)" scripts/post-merge.ts',
     );
@@ -1262,7 +1282,7 @@ describe("doctor", () => {
 
   test("links: an empty HOME is all drift, reported without writing anything", () => {
     const home = tmp("doctor-home-");
-    const r = doctor("links", { HOME: home, DOTFILES: REPO });
+    const r = doctor("links", { HOME: home, DOTFILES: REPO_ROOT });
     expect(r.code).toBe(1);
     expect(r.out).toMatch(
       /^FAIL {2}links {2}\d+ declared link\(s\) not realized/mu,
@@ -1282,14 +1302,14 @@ describe("doctor", () => {
       if (!applies(when, os) || source.startsWith("@")) continue;
       const target = join(home, destination);
       await mkdir(dirname(target), { recursive: true });
-      await symlink(join(REPO, source), target);
+      await symlink(join(REPO_ROOT, source), target);
     }
     mkdirSync(join(home, ".local", "bin"), { recursive: true });
     symlinkSync(
-      join(REPO, "no-such-file.ts"),
+      `${REPO_ROOT}/no-such-file.ts`,
       join(home, ".local", "bin", "gone"),
     );
-    const r = doctor("links", { HOME: home, DOTFILES: REPO });
+    const r = doctor("links", { HOME: home, DOTFILES: REPO_ROOT });
     expect(r.out).toContain("gone (dangling link into the repo)");
     expect(readdirSync(join(home, ".local", "bin"))).toEqual(["gone"]);
   });
@@ -1305,7 +1325,7 @@ model_auto_compact_token_limit = 940000
 network_access = true
 `,
     );
-    const r = doctor("codex-config", { HOME: home, DOTFILES: REPO });
+    const r = doctor("codex-config", { HOME: home, DOTFILES: REPO_ROOT });
     expect(r.code).toBe(1);
     expect(r.out).toContain("model_context_window=100000, declared 1000000");
     expect(r.out).toContain(
@@ -1317,7 +1337,7 @@ network_access = true
 
   test("codex-config: skips when ~/.codex does not exist", () => {
     const home = tmp("doctor-home-");
-    const r = doctor("codex-config", { HOME: home, DOTFILES: REPO });
+    const r = doctor("codex-config", { HOME: home, DOTFILES: REPO_ROOT });
     expect(r.code).toBe(0);
     expect(r.out).toContain("SKIP  codex-config");
     expect(r.out).toContain("~/.codex does not exist yet");
@@ -1402,7 +1422,7 @@ network_access = true
       chmodSync(systemctl, 0o755);
       const env = {
         HOME: home,
-        DOTFILES: REPO,
+        DOTFILES: REPO_ROOT,
         PATH: `${bin}:${process.env["PATH"] ?? ""}`,
       };
       const missing = doctor("capacity-guard", env);
@@ -1413,9 +1433,9 @@ network_access = true
         home,
         ".config/systemd/user/timers.target.wants/wsl-capacity-recover.timer",
       );
-      mkdirSync(join(wants, ".."), { recursive: true });
+      mkdirSync(dirname(wants), { recursive: true });
       symlinkSync(
-        join(REPO, "config/wsl/wsl-capacity-recover.timer.wsl"),
+        join(REPO_ROOT, "config/wsl/wsl-capacity-recover.timer.wsl"),
         wants,
       );
       const enabled = doctor("capacity-guard", env);
@@ -1562,7 +1582,7 @@ network_access = true
   test("an unknown DOCTOR_ONLY name is FATAL (exit 2), never a silent empty PASS", () => {
     const r = doctor("links,nope", {
       HOME: tmp("doctor-home-"),
-      DOTFILES: REPO,
+      DOTFILES: REPO_ROOT,
     });
     expect(r.code).toBe(2);
     expect(r.out).toContain("FATAL: DOCTOR_ONLY names unknown check(s): nope");
@@ -1573,7 +1593,7 @@ network_access = true
     const binary = join(home, ".local/share/mise/installs/bun/1.3.14/bin/bun");
     const r = doctor("bun-floor", {
       HOME: home,
-      DOTFILES: REPO,
+      DOTFILES: REPO_ROOT,
       PATH: "/usr/bin:/bin",
     });
     expect(r.code).toBe(1);
@@ -1592,7 +1612,7 @@ network_access = true
       });
       const r = doctor("bun-floor", {
         HOME: home,
-        DOTFILES: REPO,
+        DOTFILES: REPO_ROOT,
         PATH: `${dirname(binary)}:/usr/bin:/bin`,
       });
       expect(r.code).toBe(version === "1.4.2" ? 1 : 0);
@@ -1609,7 +1629,11 @@ network_access = true
     await writeFile(join(bin, "bun"), "#!/bin/sh\necho unknown\n", {
       mode: 0o755,
     });
-    const r = doctor("bun-floor", { HOME: home, DOTFILES: REPO, PATH: bin });
+    const r = doctor("bun-floor", {
+      HOME: home,
+      DOTFILES: REPO_ROOT,
+      PATH: bin,
+    });
     expect(r.code).toBe(1);
     expect(r.out).toContain(`${bin}/bun: cannot determine Bun version`);
   });
@@ -1629,7 +1653,7 @@ network_access = true
 
     const shadow = doctor("brew-shadows", {
       HOME: home,
-      DOTFILES: REPO,
+      DOTFILES: REPO_ROOT,
       PATH: `${shadowBin}:${brewBin}:/usr/bin:/bin`,
     });
     expect(shadow.code).toBe(1);
@@ -1639,7 +1663,7 @@ network_access = true
 
     const laterDuplicate = doctor("brew-shadows", {
       HOME: home,
-      DOTFILES: REPO,
+      DOTFILES: REPO_ROOT,
       PATH: `${brewBin}:${shadowBin}:/usr/bin:/bin`,
     });
     expect(laterDuplicate.code).toBe(0);
@@ -1647,7 +1671,7 @@ network_access = true
 
     const clean = doctor("brew-shadows", {
       HOME: home,
-      DOTFILES: REPO,
+      DOTFILES: REPO_ROOT,
       PATH: `${brewBin}:/usr/bin:/bin`,
     });
     expect(clean.code).toBe(0);
@@ -1677,7 +1701,7 @@ function codexFixtureHome(): Ctx & { [Symbol.dispose]: () => void } {
   );
   return {
     home,
-    dotfiles: REPO,
+    dotfiles: REPO_ROOT,
     isMac: false,
     isWsl: false,
     isCoreBox: true,

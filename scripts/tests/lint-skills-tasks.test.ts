@@ -1,9 +1,8 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { chmod, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-
-const root = resolve(import.meta.dir, "../..");
+import { join } from "node:path";
 
 test("retired task in a skill fails, while documented consumer tasks are exempt", async () => {
   const directory = await mkdtemp(join(tmpdir(), "skill-tasks-"));
@@ -14,7 +13,7 @@ test("retired task in a skill fails, while documented consumer tasks are exempt"
   );
   await chmod(mise, 0o755);
   const child = Bun.spawn([process.execPath, "scripts/lint-skills-tasks.ts"], {
-    cwd: root,
+    cwd: REPO_ROOT,
     env: { ...process.env, PATH: `${directory}:${process.env["PATH"]}` },
     stdout: "pipe",
     stderr: "pipe",

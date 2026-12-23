@@ -1,13 +1,14 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
-const SCRIPT = join(import.meta.dir, "..", "check-releases.ts");
+const SCRIPT = join(REPO_ROOT, "agents/models/check-releases.ts");
 
 async function run(
   args: string[] = [],
 ): Promise<{ code: number; out: string }> {
   const p = Bun.spawn(["bun", SCRIPT, ...args], {
-    cwd: join(import.meta.dir, "..", "..", ".."),
+    cwd: REPO_ROOT,
     stdout: "pipe",
     stderr: "pipe",
   });

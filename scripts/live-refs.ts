@@ -1,5 +1,6 @@
 // Static liveness check for deployed $HOME surfaces that execute or link into this checkout.
 // Consumer: humans/CI running `mise run lint:live-refs`; output is verdict lines.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { constants } from "node:fs";
 import {
   access,
@@ -692,7 +693,7 @@ async function main(): Promise<void> {
     return;
   }
   const home = process.env["HOME"] ?? homedir();
-  const repo = process.env["DOTFILES"] ?? resolve(import.meta.dir, "..");
+  const repo = process.env["DOTFILES"] ?? REPO_ROOT;
   const os = systemOs();
   if (os === undefined) {
     process.stderr.write(`FATAL: unsupported platform: ${process.platform}\n`);

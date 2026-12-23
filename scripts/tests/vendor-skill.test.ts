@@ -1,5 +1,6 @@
 // Tests for skills:add. Every CLI invocation receives a throwaway HOME; the real HOME and network
 // are never touched. The fake preserves the pinned CLI's global target and find-skills behavior.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -15,7 +16,7 @@ import { join } from "node:path";
 import { parseSkillLock } from "#root/skills-declaration.ts";
 
 const FAKE = join(import.meta.dir, "fake-skills.ts");
-const SCRIPT = join(import.meta.dir, "..", "vendor-skill.ts");
+const SCRIPT = join(REPO_ROOT, "scripts/vendor-skill.ts");
 
 function run(
   args: string[],

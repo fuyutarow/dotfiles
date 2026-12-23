@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readCodexSessionStatus } from "#tests/support/codex-session.ts";
 import { afterEach, expect, test, spyOn } from "bun:test";
 import * as fs from "node:fs/promises";
@@ -294,7 +295,7 @@ test("finds Claude and Codex only in the selected cwd and builds recorded payloa
     context_window: payload.context_window,
   }).toEqual({ ...recorded, cwd });
 
-  const script = join(import.meta.dir, "..", "src", "statusline.ts");
+  const script = join(REPO_ROOT, "tools/statusline/src/statusline.ts");
   const ownerPath = join(home, "owner.json");
   await writeFile(
     ownerPath,
@@ -505,7 +506,7 @@ test("finds Claude and Codex only in the selected cwd and builds recorded payloa
 
 test("no-session invocation renders shared rows and the explicit absence line", async () => {
   const { home, cwd } = await fixture();
-  const script = join(import.meta.dir, "..", "src", "statusline.ts");
+  const script = join(REPO_ROOT, "tools/statusline/src/statusline.ts");
   const run = Bun.spawnSync([process.execPath, script], {
     cwd,
     env: {
@@ -546,7 +547,7 @@ test("Claude stdin payload performs no process discovery", async () => {
       process.execPath,
       "--preload",
       preload,
-      join(import.meta.dir, "../src/statusline.ts"),
+      join(REPO_ROOT, "tools/statusline/src/statusline.ts"),
     ],
     {
       cwd,

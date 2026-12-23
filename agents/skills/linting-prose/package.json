@@ -5,5 +5,8 @@
   "type": "module",
   "dependencies": {
     "type-flag": "4.5.0"
+  },
+  "imports": {
+    "#scripts/*": "./scripts/*"
   }
 }

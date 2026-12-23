@@ -1,4 +1,5 @@
 // Consumers own copies of the strict compiler settings, pinned packages and oxlint config.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,8 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { decodedJson } from "@dotfiles/hooks/tests/decode.ts";
 import { z } from "@dotfiles/hooks/zod.ts";
 
-const ROOT = join(import.meta.dir, "..", "..", "..", "..");
-const FIXTURE = join(ROOT, "standard-presets", "typescript");
+const FIXTURE = join(REPO_ROOT, "standard-presets", "typescript");
 const Pkg = z.looseObject({
   dependencies: z.record(z.string(), z.string()),
   devDependencies: z.record(z.string(), z.string()),
@@ -18,7 +18,7 @@ const ShowConfig = z.looseObject({
 });
 const read = (path: string): Promise<string> => readFile(path, "utf8");
 
-async function run(cmd: string[], cwd = ROOT) {
+async function run(cmd: string[], cwd = REPO_ROOT) {
   const proc = Bun.spawn(cmd, {
     cwd,
     timeout: 60_000,
@@ -57,7 +57,7 @@ async function effective(path: string): Promise<Record<string, unknown>> {
 describe("consumer-repo fixture", () => {
   test("every pinned package has exactly the dotfiles version", async () => {
     const [oursText, theirsText] = await Promise.all([
-      read(join(ROOT, "package.json")),
+      read(join(REPO_ROOT, "package.json")),
       read(join(FIXTURE, "package.json")),
     ]);
     const ours = decodedJson(Pkg, oursText);
@@ -74,17 +74,17 @@ describe("consumer-repo fixture", () => {
     const dir = await mkdtemp(join(tmpdir(), "consumer-tsconfig-"));
     const applied = await run([
       "bun",
-      join(ROOT, "standard-presets", "src", "cli.ts"),
+      join(REPO_ROOT, "standard-presets", "src", "cli.ts"),
       "apply",
       "typescript",
       "--to",
       dir,
     ]);
     expect(applied.exitCode).toBe(0);
-    await symlink(join(ROOT, "node_modules"), join(dir, "node_modules"));
+    await symlink(join(REPO_ROOT, "node_modules"), join(dir, "node_modules"));
     await writeFile(join(dir, "x.ts"), "export const x = 1;\n");
     expect(await effective(join(dir, "tsconfig.json"))).toEqual(
-      await effective(join(ROOT, "tsconfig.json")),
+      await effective(join(REPO_ROOT, "tsconfig.json")),
     );
     const checked = await run(["bun", "check"], dir);
     expect(checked.exitCode, checked.stdout + checked.stderr).toBe(0);
@@ -94,7 +94,7 @@ describe("consumer-repo fixture", () => {
     const dir = await mkdtemp(join(tmpdir(), "consumer-oxlint-"));
     const result = await run([
       process.execPath,
-      join(ROOT, "standard-presets/src/cli.ts"),
+      join(REPO_ROOT, "standard-presets/src/cli.ts"),
       "apply",
       "typescript",
       "--to",

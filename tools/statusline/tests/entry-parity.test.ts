@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { userInfo } from "node:os";
 import { afterAll, expect, test } from "bun:test";
 import {
@@ -8,7 +9,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { setDefaultTimeout } from "bun:test";
 import { decodedJson } from "#tests/decode.ts";
@@ -36,7 +37,7 @@ function presentationStrings(value: unknown): string[] {
     return Object.values(value).flatMap((entry) => presentationStrings(entry));
   return [];
 }
-const NEW = join(import.meta.dir, "..", "src", "statusline.ts");
+const NEW = join(REPO_ROOT, "tools/statusline/src/statusline.ts");
 const PRELOAD = join(import.meta.dir, "parity-preload.ts");
 const NOW = Temporal.Instant.from("2026-10-08T12:34:00Z").epochMilliseconds;
 const SLOW = { timeout: 30_000 };
@@ -246,8 +247,7 @@ const stateVariants: [string, (state: string) => void][] = [
     "Claude, Codex and Jev providers use pipes between groups",
     (state) => {
       const sessions = join(
-        state,
-        "..",
+        dirname(state),
         ".codex",
         "sessions",
         "2026",

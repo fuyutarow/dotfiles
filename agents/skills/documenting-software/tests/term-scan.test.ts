@@ -4,10 +4,10 @@
 // on stderr; sharding; and exit codes. Run from the repository root:  bun test agents/skills/documenting-software
 
 import { expect, test } from "bun:test";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 
 const DIR = import.meta.dir;
-const SCRIPT = join(DIR, "..", "scripts", "term-scan.ts");
+const SCRIPT = join(dirname(DIR), "scripts", "term-scan.ts");
 const FIXTURE = join(DIR, "term-scan-fixture");
 const DOCS = join(FIXTURE, "docs");
 const FULL = [

@@ -1,3 +1,5 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { pathToFileURL } from "node:url";
 import { expect, test } from "bun:test";
 import { lstatSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -82,7 +84,12 @@ test("tree scanner stops itself when heartbeat counters do not advance", async (
   const started = performance.now();
   const result = await treeBytes("fixture", undefined, undefined, {
     stallMs: 100,
-    workerUrl: new URL("../fixtures/stalled-tree-worker.ts", import.meta.url),
+    workerUrl: pathToFileURL(
+      join(
+        REPO_ROOT,
+        "tools/disk-reclaim/tests/fixtures/stalled-tree-worker.ts",
+      ),
+    ),
   }).then(
     () => null,
     (error: unknown) => error,
@@ -97,9 +104,11 @@ test("a progressing scan survives multiple inactivity windows", async () => {
   const result = await treeBytes("fixture", undefined, undefined, {
     stallMs: 80,
     timeoutMs: 60,
-    workerUrl: new URL(
-      "../fixtures/progressing-tree-worker.ts",
-      import.meta.url,
+    workerUrl: pathToFileURL(
+      join(
+        REPO_ROOT,
+        "tools/disk-reclaim/tests/fixtures/progressing-tree-worker.ts",
+      ),
     ),
   }).then(
     (bytes) => bytes,

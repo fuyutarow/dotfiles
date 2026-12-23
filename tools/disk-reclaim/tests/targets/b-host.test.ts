@@ -1,6 +1,7 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { chmodSync, readFileSync, rmSync, symlinkSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { jsonOf } from "@dotfiles/shared/src/zod.ts";
 import { Plan } from "#src/model.ts";
 import { ReclaimRecord } from "#src/records.ts";
@@ -174,14 +175,14 @@ test("non-WSL CLI uses only encoded SSH stubs, records per-lever deltas, and gat
   const stub = join(env.PATH, "ssh");
   await Bun.write(
     stub,
-    `#!/usr/bin/env bun\n${await Bun.file(resolve(import.meta.dir, "../fixtures/host-ssh.ts")).text()}`,
+    `#!/usr/bin/env bun\n${await Bun.file(join(REPO_ROOT, "tools/disk-reclaim/tests/fixtures/host-ssh.ts")).text()}`,
   );
   chmodSync(stub, 0o755);
   const invoke = (args: string[], overrides: Record<string, string> = {}) =>
     Bun.spawnSync(
       [
         process.execPath,
-        resolve(import.meta.dir, "../fixtures/cli-fixture.ts"),
+        join(REPO_ROOT, "tools/disk-reclaim/tests/fixtures/cli-fixture.ts"),
         ...args,
       ],
       { env: { ...env, ...overrides }, cwd: root, timeout: 120_000 },
@@ -305,7 +306,7 @@ test("Windows CLI times out a real SSH child and names its last PowerShell step"
   const stub = join(env.PATH, "ssh");
   await Bun.write(
     stub,
-    `#!/usr/bin/env bun\n${await Bun.file(resolve(import.meta.dir, "../fixtures/host-ssh.ts")).text()}`,
+    `#!/usr/bin/env bun\n${await Bun.file(join(REPO_ROOT, "tools/disk-reclaim/tests/fixtures/host-ssh.ts")).text()}`,
   );
   chmodSync(stub, 0o755);
   for (const connect of [false, true]) {
@@ -313,7 +314,10 @@ test("Windows CLI times out a real SSH child and names its last PowerShell step"
     const run = Bun.spawnSync(
       [
         process.execPath,
-        resolve(import.meta.dir, "../fixtures/host-timeout-cli.ts"),
+        join(
+          REPO_ROOT,
+          "tools/disk-reclaim/tests/fixtures/host-timeout-cli.ts",
+        ),
         "plan",
         "--on",
         "windows",

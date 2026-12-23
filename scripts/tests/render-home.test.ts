@@ -4,6 +4,7 @@
 // Every fixture is a throwaway tmp tree passed via env; the real $HOME is never touched.
 // The cases that matter are the failure modes: this file carries every security hook, so a
 // truncated render or a silently-dropped private rule is the damage to prevent.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -18,7 +19,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { resolve, join } from "node:path";
+import { join, dirname } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { brewPrefix } from "#root/core-tools.ts";
 import { resolveRole } from "#root/config-registry.ts";
@@ -34,7 +35,7 @@ import {
   testPathWithStub,
 } from "#tests/support/test-isolation.ts";
 
-const ROOT = realpathSync(resolve(import.meta.dir, "../.."));
+const ROOT = realpathSync(REPO_ROOT);
 const CLI_HOME = mkdtempSync(join(TEST_TMPDIR, "render-home-cli-"));
 afterAll(() => {
   rmSync(CLI_HOME, { recursive: true, force: true });
@@ -99,7 +100,7 @@ function writeOtherInputs(dir: string, productionCli = false): void {
       "bun.lock",
     ]) {
       const target = join(dir, path);
-      mkdirSync(join(target, ".."), { recursive: true });
+      mkdirSync(dirname(target), { recursive: true });
       cpSync(join(ROOT, path), target, {
         recursive: true,
         force: false,
@@ -213,7 +214,7 @@ test("role render is data only and invalid defaults leave outputs untouched", ()
 
 function writeRosterCli(dir: string, code: string): void {
   const path = join(dir, "bin/agx");
-  mkdirSync(join(path, ".."), { recursive: true });
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(
     path,
     `#!${process.execPath}\n` +
@@ -236,7 +237,7 @@ function writeAgxFailureSentinel(dir: string, marker: string): void {
 
 function writeMiseCli(dir: string): void {
   const path = join(dir, "bin/mise");
-  mkdirSync(join(path, ".."), { recursive: true });
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(
     path,
     "#!/bin/sh\n" +
@@ -832,7 +833,7 @@ function committedFixture() {
     "Brewfile.core",
   ]) {
     const target = join(dotfiles, path);
-    mkdirSync(join(target, ".."), { recursive: true });
+    mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, readFileSync(join(ROOT, path)));
   }
   writeFileSync(join(dotfiles, "scripts/link-dots.ts"), "// root fixture\n");
@@ -1257,7 +1258,7 @@ describe("render-home: Codex PreToolUse indices are declared, not listed", () =>
   });
 
   test("the live declarations keep today's Codex PreToolUse indices", async () => {
-    const root = join(import.meta.dir, "..", "..");
+    const root = REPO_ROOT;
     const live = await loadRegistry(join(root, "agents", "hooks"));
     expect(live.errors).toEqual([]);
     const codexFile = jsonOf(z.object({ hooks: HooksConfigSchema })).safeParse(

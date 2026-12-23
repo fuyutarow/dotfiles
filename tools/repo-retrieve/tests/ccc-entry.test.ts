@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import {
   mkdtemp,
@@ -17,8 +18,8 @@ const roots: string[] = [];
 afterAll(async () => {
   for (const root of roots) await rm(root, { recursive: true, force: true });
 });
-const router = join(import.meta.dir, "../src/repo-retrieve.ts");
-const installer = join(import.meta.dir, "../../../scripts/install-mcp.ts");
+const router = join(REPO_ROOT, "tools/repo-retrieve/src/repo-retrieve.ts");
+const installer = join(REPO_ROOT, "scripts/install-mcp.ts");
 async function fixture() {
   const home = await mkdtemp(join(tmpdir(), "ccc-entry-"));
   roots.push(home);
@@ -55,7 +56,7 @@ async function fixture() {
   const entry = join(bin, "ccc");
   const deployedEntry = join(vendor, "ccc-entry");
   const wrapper = await Bun.file(
-    join(import.meta.dir, "../../../config/cocoindex/ccc-entry"),
+    join(REPO_ROOT, "config/cocoindex/ccc-entry"),
   ).text();
   await writeFile(deployedEntry, wrapper);
   await chmod(deployedEntry, 0o755);

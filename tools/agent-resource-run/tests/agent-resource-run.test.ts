@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import {
   chmod,
@@ -57,7 +58,10 @@ await symlink(
 );
 const root = await mkdtemp(join(tmpdir(), "arr-thin-"));
 afterAll(() => rm(root, { recursive: true, force: true }));
-const runner = join(import.meta.dir, "../src/agent-resource-run.ts");
+const runner = join(
+  REPO_ROOT,
+  "tools/agent-resource-run/src/agent-resource-run.ts",
+);
 async function holderIdentity(processDir: string, pid: number, state = "S") {
   await mkdir(join(processDir, "task", String(pid)), { recursive: true });
   await Bun.write(
@@ -163,7 +167,9 @@ test("operator policy declares GPU concurrency and a sub-max memory-high fractio
     })
     .safeParse(
       Bun.TOML.parse(
-        await Bun.file(join(import.meta.dir, "../resource-policy.toml")).text(),
+        await Bun.file(
+          join(REPO_ROOT, "tools/agent-resource-run/resource-policy.toml"),
+        ).text(),
       ),
     );
   expect(parsed.success).toBe(true);
@@ -220,7 +226,7 @@ test.skipIf(!live)(
         "-F",
         lock,
         process.execPath,
-        join(import.meta.dir, "../src/scope-controller.ts"),
+        join(REPO_ROOT, "tools/agent-resource-run/src/scope-controller.ts"),
       ],
       {
         env: {
@@ -690,7 +696,9 @@ test("GPU VRAM re-check deduplicates scopes sharing one reservation receipt", as
 test("scope properties set MemoryHigh to the declared fraction below MemoryMax", async () => {
   const m = manifest();
   const policy = Bun.TOML.parse(
-    await Bun.file(join(import.meta.dir, "../resource-policy.toml")).text(),
+    await Bun.file(
+      join(REPO_ROOT, "tools/agent-resource-run/resource-policy.toml"),
+    ).text(),
   );
   const parsedPolicy = z
     .object({ memory_high_fraction: z.number().gt(0).lt(1) })
@@ -1349,7 +1357,7 @@ test.skipIf(!live)(
       .safeParse(
         Bun.TOML.parse(
           await readFile(
-            join(import.meta.dir, "../resource-policy.toml"),
+            join(REPO_ROOT, "tools/agent-resource-run/resource-policy.toml"),
             "utf8",
           ),
         ),

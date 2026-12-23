@@ -1,3 +1,5 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { pathToFileURL } from "node:url";
 import { afterEach, expect, test } from "bun:test";
 import {
   existsSync,
@@ -11,7 +13,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { tempRoot as allocateTempRoot } from "#tests/fixtures/temp.ts";
 import { purge, purgeRip } from "#src/targets/purge.ts";
 import { ripExpiryCandidates } from "#src/targets/rip-expire.ts";
@@ -73,7 +75,7 @@ async function purgeTty(
   );
   let raw = "";
   let typed = false;
-  const script = `const { main } = await import(${JSON.stringify(new URL("../../src/reclaim.ts", import.meta.url).href)}); const { purge } = await import(${JSON.stringify(new URL("../../src/targets/purge.ts", import.meta.url).href)}); process.exitCode = await main(["run", "purge", "--interactive"], [purge]);`;
+  const script = `const { main } = await import(${JSON.stringify(pathToFileURL(join(REPO_ROOT, "tools/disk-reclaim/src/reclaim.ts")).href)}); const { purge } = await import(${JSON.stringify(pathToFileURL(join(REPO_ROOT, "tools/disk-reclaim/src/targets/purge.ts")).href)}); process.exitCode = await main(["run", "purge", "--interactive"], [purge]);`;
   await using terminal = new Bun.Terminal({
     cols: 80,
     rows: 24,
@@ -327,7 +329,7 @@ test("purge uses the collection age from the graveyard filesystem policy", async
   const root = tempRoot("disk-reclaim-policy-purge-");
   const grave = join(root, "grave");
   mkdirSync(grave, { recursive: true });
-  const policyPath = resolve(import.meta.dir, "../../reclaim.toml");
+  const policyPath = join(REPO_ROOT, "tools/disk-reclaim/reclaim.toml");
   const loadedConfig = loadConfig(policyPath);
   expect(loadedConfig.error).toBeNull();
   expect(loadedConfig.config).not.toBeNull();
@@ -836,7 +838,7 @@ test("purge keeps young payloads and deletes old ones at a fractional policy age
   mkdirSync(grave, { recursive: true });
   mkdirSync(procDir);
   const now = Temporal.Now.instant().epochMilliseconds;
-  const policyPath = resolve(import.meta.dir, "../../reclaim.toml");
+  const policyPath = join(REPO_ROOT, "tools/disk-reclaim/reclaim.toml");
   const loaded = await loadCollectionPolicy(policyPath);
   expect(loaded.isOk()).toBe(true);
   if (loaded.isErr()) return;

@@ -1,10 +1,11 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const hook = join(import.meta.dir, "../enforce-coord-idle-turn.ts");
+const hook = join(REPO_ROOT, "agents/hooks/enforce-coord-idle-turn.ts");
 const user = (text: string) => ({
   type: "user",
   message: { content: [{ type: "text", text }] },
@@ -169,7 +170,7 @@ const commands = (
 test("registry wires the hook only to Claude Stop", async () => {
   const { loadRegistry, wire } =
     await import("@dotfiles/scripts/hook-registry.ts");
-  const registry = await loadRegistry(join(import.meta.dir, ".."));
+  const registry = await loadRegistry(join(REPO_ROOT, "agents/hooks"));
   expect(registry.errors).toEqual([]);
   const claude = wire({}, registry.specs, "claude");
   const codex = wire({}, registry.specs, "codex");

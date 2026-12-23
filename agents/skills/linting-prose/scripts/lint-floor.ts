@@ -1,4 +1,4 @@
-import { dirname, resolve } from "node:path";
+import { dirname, resolve, join } from "node:path";
 import { typeFlag } from "type-flag";
 
 // argv-forwarding: textlint
@@ -40,7 +40,7 @@ if (
 const here = dirname(resolve(import.meta.path));
 const config =
   process.env["LINT_PROSE_CONFIG"] ??
-  resolve(here, "../assets/textlintrc.json");
+  join(dirname(resolve(here)), "assets/textlintrc.json");
 // NOTE deliberately UNPINNED (floor W7 accepted, ledger-recorded 2026-07-23): the house
 // textlint RULES resolve from the bun global install; a pinned `textlint@x.y.z` switches
 // bunx to an isolated dir with no rule packages → "No rules found" (characterization test

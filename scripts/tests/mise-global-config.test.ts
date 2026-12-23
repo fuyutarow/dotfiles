@@ -1,10 +1,9 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
-
-const root = resolve(import.meta.dir, "../..");
 
 test.each([
   { name: "no global tool rows", main: "", extra: "", exit: 0 },
@@ -34,7 +33,7 @@ test.each([
       const child = Bun.spawn(
         ["zsh", "config/zsh/tests/mise-scope.test.zsh", "--global-config-only"],
         {
-          cwd: root,
+          cwd: REPO_ROOT,
           env: { ...process.env, XDG_CONFIG_HOME: fixture },
           stdout: "pipe",
           stderr: "pipe",

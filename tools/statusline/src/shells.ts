@@ -8,7 +8,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { DIM, pctColor, roles, RST } from "#src/ansi.ts";
 import { padDisplay, truncateDisplay } from "#src/dispatch-display.ts";
@@ -345,7 +345,7 @@ async function rememberedDescriptions(
     // Best effort: a cache that cannot be written only means the next render reads again.
     const temp = `${cachePath}.${process.pid}.tmp`;
     await settle(
-      mkdir(join(cachePath, ".."), { recursive: true })
+      mkdir(dirname(cachePath), { recursive: true })
         .then(() =>
           writeFile(temp, JSON.stringify(Object.fromEntries(remembered))),
         )

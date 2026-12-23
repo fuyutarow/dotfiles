@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
   copyFileSync,
@@ -109,10 +110,7 @@ test("AGX ticket files stay hidden while agent sources remain visible", async ()
   mkdirSync(join(root, ".agents/tickets"), { recursive: true });
   mkdirSync(join(root, "agents/skills"), { recursive: true });
   mkdirSync(join(root, "config", "git"), { recursive: true });
-  copyFileSync(
-    join(import.meta.dir, "../../.gitignore"),
-    join(root, ".gitignore"),
-  );
+  copyFileSync(join(REPO_ROOT, ".gitignore"), join(root, ".gitignore"));
   writeFileSync(join(root, "config/git/ignore"), "# Owner: fixture\n");
   writeFileSync(
     join(root, ".agents/tickets/probe-ticket.md"),

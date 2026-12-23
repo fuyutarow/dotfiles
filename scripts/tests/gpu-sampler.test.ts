@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import { chmod, mkdtemp, mkdir, readlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,6 @@ import { join } from "node:path";
 import { LINKS, unitSource } from "#root/config-registry.ts";
 import { deployGpuSampler, link, type Ctx } from "#root/link-dots.ts";
 
-const REPO = join(import.meta.dir, "../..");
 const scratch: string[] = [];
 afterEach(async () => {
   await Promise.all(
@@ -22,7 +22,7 @@ async function fixture() {
   const calls = join(home, "calls");
   const ctx: Ctx = {
     home,
-    dotfiles: REPO,
+    dotfiles: REPO_ROOT,
     os: "linux",
     mode: "safe",
     drift: [],
@@ -62,7 +62,7 @@ if (verb === "enable") {
   const env = {
     ...process.env,
     HOME: home,
-    DOTFILES: REPO,
+    DOTFILES: REPO_ROOT,
     PATH: `${bin}:${process.env["PATH"]}`,
     DOCTOR_ONLY: "gpu-sampler",
   };
@@ -83,7 +83,8 @@ if (verb === "enable") {
   };
   const probe = (args: string[]) =>
     run([join(bin, "systemctl"), "--user", ...args]);
-  const doctor = () => run([process.execPath, join(REPO, "scripts/doctor.ts")]);
+  const doctor = () =>
+    run([process.execPath, join(REPO_ROOT, "scripts/doctor.ts")]);
   return { home, ctx, calls, writeState, probe, doctor };
 }
 
@@ -98,10 +99,10 @@ test("GPU-SAMPLER-TIMER: registry links both units and service invokes only the 
     ]);
     if (row === undefined) return;
     link(f.ctx, row[1], join(f.home, row[2]));
-    expect(await readlink(join(f.home, row[2]))).toBe(join(REPO, row[1]));
+    expect(await readlink(join(f.home, row[2]))).toBe(join(REPO_ROOT, row[1]));
   }
   const service = await Bun.file(
-    join(REPO, "tools/shared/gpu-sampler.service"),
+    join(REPO_ROOT, "tools/shared/gpu-sampler.service"),
   ).text();
   expect(service.split("\n").filter((line) => line.startsWith("Exec"))).toEqual(
     ["ExecStart=/usr/bin/env bun %h/dotfiles/tools/shared/src/gpu-sampler.ts"],
@@ -110,7 +111,7 @@ test("GPU-SAMPLER-TIMER: registry links both units and service invokes only the 
   expect(service).toContain("TimeoutStartSec=30s");
   expect(service).not.toContain("nvidia-smi");
   const timer = await Bun.file(
-    join(REPO, "tools/shared/gpu-sampler.timer"),
+    join(REPO_ROOT, "tools/shared/gpu-sampler.timer"),
   ).text();
   expect(timer).toContain("OnBootSec=15s");
   expect(timer).toContain("OnUnitInactiveSec=60s");

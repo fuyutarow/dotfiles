@@ -3,12 +3,13 @@
 // chose — never the inherited WSL_INTEROP when a desktop-session socket is live — and when none
 // qualifies the child keeps the inherited value and stderr says so once.
 // A fake helper stands in for the Windows side; the opener records the WSL_INTEROP it was given.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { desktopInterop, helperCommand } from "#src/desktop-interop.ts";
 
-const SMART_OPEN = join(import.meta.dir, "..", "src", "smart-open.ts");
+const SMART_OPEN = join(REPO_ROOT, "tools/smart-open/src/smart-open.ts");
 const INHERITED = "/run/WSL/dead_interop";
 const DESKTOP = "/run/WSL/desktop_interop";
 

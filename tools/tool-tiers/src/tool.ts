@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import cliPackage from "#root/package.json" with { type: "json" };
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import {
   declaredToolCommands,
   findToolCommandShadows,
@@ -13,8 +14,6 @@ import {
 
 const cliArgv = () => process.argv.slice(2);
 const cli = standardCli(cleyeCli, cliPackage, cliArgv);
-
-const ROOT = join(import.meta.dir, "../../..");
 
 function auditCommand(declaration: ToolDeclaration): boolean {
   const installed = Bun.which(declaration.command) !== null;
@@ -49,7 +48,7 @@ async function main(): Promise<void> {
   }
   const [action, command] = parsed._;
   if (action === "audit" && command === undefined) {
-    const declarations = await declaredToolCommands(ROOT);
+    const declarations = await declaredToolCommands(REPO_ROOT);
     const missing = declarations
       .filter((declaration) => auditCommand(declaration))
       .map(({ command: name }) => name);
@@ -86,7 +85,7 @@ async function main(): Promise<void> {
     return;
   }
   if (action === "which") {
-    const declaration = await toolDeclaration(ROOT, command);
+    const declaration = await toolDeclaration(REPO_ROOT, command);
     process.stdout.write(
       declaration === undefined
         ? `${command} undeclared\n`
@@ -94,7 +93,7 @@ async function main(): Promise<void> {
     );
     return;
   }
-  const result = await getTool(ROOT, command);
+  const result = await getTool(REPO_ROOT, command);
   if (result.status === "undeclared") {
     process.stderr.write(
       "declare it in Brewfile.core or Brewfile.ondemand first, or run it via uvx/bunx\n",

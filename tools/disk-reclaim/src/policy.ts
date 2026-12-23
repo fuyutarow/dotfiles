@@ -1,5 +1,6 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { join } from "node:path";
 import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
 import { loadStorageHeadroom } from "@dotfiles/shared/src/storage-headroom.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
@@ -53,15 +54,12 @@ export type CollectionPolicy = {
   graveyardMinAgeMinutesAt(availableGiB: number): number;
 };
 
-const headroomPath = resolve(
-  import.meta.dir,
-  "../../../agents/hooks/storage-headroom.toml",
-);
+const headroomPath = join(REPO_ROOT, "agents/hooks/storage-headroom.toml");
 
 /** Load the declared collection policy and its authoritative drive thresholds. */
 export async function loadCollectionPolicy(
   path: string = process.env["RECLAIM_CONFIG"] ??
-    resolve(import.meta.dir, "../reclaim.toml"),
+    join(REPO_ROOT, "tools/disk-reclaim/reclaim.toml"),
 ): Promise<Result<CollectionPolicy, CollectionPolicyError>> {
   const file = await Result.tryPromise({
     try: () => readFile(path, "utf8"),

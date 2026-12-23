@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { statfs } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,10 +11,7 @@ import { sysSegment } from "#src/host-display.ts";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { loadStorageHeadroom } from "@dotfiles/shared/src/storage-headroom.ts";
 
-const REAL_CONFIG = join(
-  import.meta.dir,
-  "../../../agents/hooks/storage-headroom.toml",
-);
+const REAL_CONFIG = join(REPO_ROOT, "agents/hooks/storage-headroom.toml");
 
 const GiB = 1024 ** 3;
 const BSIZE = 4096;

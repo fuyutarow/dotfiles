@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { link, mkdir, mkdtemp, readdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -155,7 +156,10 @@ test("refuses an output hardlink into the read-only store", async () => {
 
 test("CLI works from another cwd and refuses bad arguments", async () => {
   const f = await fixture();
-  const script = join(import.meta.dir, "../views/research-record-v1.ts");
+  const script = join(
+    REPO_ROOT,
+    "tools/repo-retrieve/views/research-record-v1.ts",
+  );
   async function run(args: string[]) {
     const child = Bun.spawn([process.execPath, script, ...args], {
       cwd: f.root,

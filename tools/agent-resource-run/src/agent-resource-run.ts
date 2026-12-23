@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 // Consumer: humans and agents running one RAM-bounded command; Linux fails closed.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, opendir, readFile, readdir, readlink } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
@@ -590,7 +591,7 @@ async function stillStalled(
 async function policy() {
   const path =
     process.env["AGENT_RESOURCE_POLICY"] ??
-    join(import.meta.dir, "../resource-policy.toml");
+    join(REPO_ROOT, "tools/agent-resource-run/resource-policy.toml");
   if (!isAbsolute(path))
     return Result.err(new UsageError("AGENT_RESOURCE_POLICY must be absolute"));
   const contents = await Result.tryPromise({

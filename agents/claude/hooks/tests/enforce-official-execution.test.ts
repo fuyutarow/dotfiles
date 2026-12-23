@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { runVcs } from "#hooks/enforce-official-execution.ts";
 import {
   decisionOf as decisionResult,
@@ -47,7 +47,7 @@ function seed(root: string): void {
     "packages/FireOps.jl/test/edited.jl",
     "envs/gpu/Project.toml",
   ]) {
-    mkdirSync(join(root, f, ".."), { recursive: true });
+    mkdirSync(dirname(join(root, f)), { recursive: true });
     writeFileSync(join(root, f), "# seed\n");
   }
 }
@@ -562,7 +562,7 @@ test("a packages-2611 working copy is recognized: scratch julia into it is denie
   const fd2611 = join(base, "fd-2611");
   const plain = join(base, "plain");
   for (const f of ["launcher/launch.ts", "packages-2611/ModelRegistry.jl"]) {
-    mkdirSync(join(fd2611, f, ".."), { recursive: true });
+    mkdirSync(dirname(join(fd2611, f)), { recursive: true });
     writeFileSync(join(fd2611, f), "# seed\n");
   }
   mkdirSync(plain, { recursive: true });

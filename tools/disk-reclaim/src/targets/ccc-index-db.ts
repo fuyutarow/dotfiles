@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -19,10 +20,7 @@ const artifactNames = new Set([
 ]);
 // The one declaration of the index DB root (relative to $HOME), shared with config/zsh/zshenv and the
 // daemon launcher. It is outside ~/.cache so this tool's cache rules cannot reach the live index.
-export const DB_ROOT_DECLARATION = resolve(
-  import.meta.dir,
-  "../../../../config/cocoindex/db-root",
-);
+export const DB_ROOT_DECLARATION = join(REPO_ROOT, "config/cocoindex/db-root");
 export async function declaredDbRoot(
   home: string,
   declaration: string = DB_ROOT_DECLARATION,

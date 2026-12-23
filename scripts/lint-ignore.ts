@@ -1,4 +1,5 @@
 // IGNORE-DECLARED: declared ignore sources, no ignored tracked files, and no fresh-clone leftovers.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   access,
   cp,
@@ -10,10 +11,10 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { LINKS } from "#root/config-registry.ts";
 
-export const ROOT = resolve(import.meta.dir, "..");
+export const ROOT = REPO_ROOT;
 
 const run = async (
   command: string[],

@@ -1,6 +1,7 @@
 // Detach the Codex skills root and declared vendor links only. Individual in-house links remain
 // live so edits in the repo are still visible to the tools.
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   cp,
   lstat,
@@ -214,9 +215,7 @@ async function main(): Promise<void> {
   }
   const home = parsed.flags.home ?? process.env["HOME"] ?? homedir();
   const dotfiles =
-    parsed.flags.dotfiles ??
-    process.env["DOTFILES"] ??
-    resolve(import.meta.dir, "..");
+    parsed.flags.dotfiles ?? process.env["DOTFILES"] ?? REPO_ROOT;
   const declaration = await readDeclaration(dotfiles);
   if (declaration.isErr()) {
     fail(`cannot migrate skills: ${declaration.error}`);

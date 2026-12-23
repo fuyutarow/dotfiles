@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { mkdtempSync } from "node:fs";
@@ -6,7 +7,7 @@ import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { isolatedStatuslineEnv } from "#tests/helpers.ts";
 
-const script = join(import.meta.dir, "..", "src", "statusline.ts");
+const script = join(REPO_ROOT, "tools/statusline/src/statusline.ts");
 const esc = "\u001B[";
 const homes: string[] = [];
 const processes: ReturnType<typeof Bun.spawn>[] = [];

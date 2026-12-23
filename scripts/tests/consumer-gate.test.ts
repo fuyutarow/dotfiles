@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import {
   chmod,
@@ -147,7 +148,7 @@ async function syncPathFixture(
     | "package-candidate",
 ) {
   const f = await fixture({ surface: "standard-presets/typescript", gate: "" });
-  const repo = join(import.meta.dir, "../..");
+  const repo = REPO_ROOT;
   await cp(join(repo, "standard-presets"), join(f.root, "standard-presets"), {
     recursive: true,
   });
@@ -314,7 +315,7 @@ test("a symlinked TMPDIR permits writes inside the isolated export", async () =>
   const linkedTmp = join(f.temp, "linked-tmp");
   await mkdir(realTmp);
   await symlink(realTmp, linkedTmp);
-  const source = `import {runConsumerGates} from ${JSON.stringify(join(import.meta.dir, "../consumer-gate.ts"))}; const r = await runConsumerGates(${JSON.stringify(f.root)}, ['standard-presets/demo/rule']); console.log(JSON.stringify(r)); process.exitCode = r.ok ? 0 : 1;`;
+  const source = `import {runConsumerGates} from ${JSON.stringify(join(REPO_ROOT, "scripts/consumer-gate.ts"))}; const r = await runConsumerGates(${JSON.stringify(f.root)}, ['standard-presets/demo/rule']); console.log(JSON.stringify(r)); process.exitCode = r.ok ? 0 : 1;`;
   const child = Bun.spawn([process.execPath, "--eval", source], {
     env: { ...process.env, TMPDIR: linkedTmp },
     stdout: "pipe",
@@ -450,7 +451,7 @@ test("linked candidate dependencies resolve while bundling mise-contract", async
 const [out, err, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
 if (exit !== 0 || !out.includes('mise-contract')) { process.stderr.write(out + err); process.exit(4); }`,
   });
-  const repo = join(import.meta.dir, "../..");
+  const repo = REPO_ROOT;
   await mkdir(join(f.root, "agents/skills/wiring-mise-tasks/scripts"), {
     recursive: true,
   });
@@ -507,7 +508,7 @@ if (exit !== 0 || !out.includes('mise-contract')) { process.stderr.write(out + e
   const runner = join(f.temp, "linked-deps-probe.ts");
   await writeFile(
     runner,
-    `import {runConsumerGates} from ${JSON.stringify(join(import.meta.dir, "../consumer-gate.ts"))}; const result = await runConsumerGates(${JSON.stringify(f.root)}, ['agents/skills/wiring-mise-tasks/scripts/mise-contract.ts']); process.stdout.write(JSON.stringify(result)); process.exitCode = result.ok ? 0 : 1;`,
+    `import {runConsumerGates} from ${JSON.stringify(join(REPO_ROOT, "scripts/consumer-gate.ts"))}; const result = await runConsumerGates(${JSON.stringify(f.root)}, ['agents/skills/wiring-mise-tasks/scripts/mise-contract.ts']); process.stdout.write(JSON.stringify(result)); process.exitCode = result.ok ? 0 : 1;`,
   );
   const child = Bun.spawn([process.execPath, runner], {
     env: { ...process.env, HOME: home },
@@ -630,9 +631,7 @@ test("missing trunk is distinct from copy and gate failures", async () => {
 test("owner declarations select only the declared shared surfaces", async () => {
   const parsed = ConsumerRegistry.safeParse(
     Bun.TOML.parse(
-      await Bun.file(
-        new URL("../../standard-presets/consumers.toml", import.meta.url),
-      ).text(),
+      await Bun.file(join(REPO_ROOT, "standard-presets/consumers.toml")).text(),
     ),
   );
   expect(parsed.success).toBe(true);
@@ -960,7 +959,7 @@ test("land-style outer sandbox preserves setup executable reached through a shad
   const runner = join(f.temp, "land-consumer-probe.ts");
   await writeFile(
     runner,
-    `import {runConsumerGates} from ${JSON.stringify(join(import.meta.dir, "../consumer-gate.ts"))}; const r=await runConsumerGates(${JSON.stringify(f.root)}, ['standard-presets/demo/rule']); process.stdout.write(JSON.stringify(r)); process.exitCode=r.ok?0:1;`,
+    `import {runConsumerGates} from ${JSON.stringify(join(REPO_ROOT, "scripts/consumer-gate.ts"))}; const r=await runConsumerGates(${JSON.stringify(f.root)}, ['standard-presets/demo/rule']); process.stdout.write(JSON.stringify(r)); process.exitCode=r.ok?0:1;`,
   );
   const child = Bun.spawn(
     [
@@ -1067,7 +1066,7 @@ test("tasks can spawn sh by name through a symlinked bin in nested sandboxes", a
   const runner = join(f.temp, "land-child-shell-probe.ts");
   await writeFile(
     runner,
-    `import {runConsumerGates} from ${JSON.stringify(join(import.meta.dir, "../consumer-gate.ts"))}; const r=await runConsumerGates(${JSON.stringify(f.root)}, ['standard-presets/demo/rule']); process.stdout.write(JSON.stringify(r)); process.exitCode=r.ok?0:1;`,
+    `import {runConsumerGates} from ${JSON.stringify(join(REPO_ROOT, "scripts/consumer-gate.ts"))}; const r=await runConsumerGates(${JSON.stringify(f.root)}, ['standard-presets/demo/rule']); process.stdout.write(JSON.stringify(r)); process.exitCode=r.ok?0:1;`,
   );
   const p = Bun.spawn(
     [
@@ -1112,7 +1111,7 @@ test("direct CLI runs candidate gates and returns their diagnostics and status",
   const child = Bun.spawn(
     [
       process.execPath,
-      join(import.meta.dir, "../consumer-gate.ts"),
+      join(REPO_ROOT, "scripts/consumer-gate.ts"),
       "--root",
       f.root,
     ],

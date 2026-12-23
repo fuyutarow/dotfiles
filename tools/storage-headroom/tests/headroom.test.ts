@@ -1,5 +1,6 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
-import { resolve } from "node:path";
+import { join } from "node:path";
 import { z } from "@dotfiles/shared/src/zod.ts";
 import { headroom } from "#src/headroom.ts";
 
@@ -11,7 +12,10 @@ const drive = {
   warn_gib: 2,
   warn_pct: 20,
 };
-const script = resolve(import.meta.dir, "../src/storage-headroom.ts");
+const script = join(
+  REPO_ROOT,
+  "tools/storage-headroom/src/storage-headroom.ts",
+);
 
 test("injected measurements produce the agreed exit codes and headroom JSON shape", async () => {
   for (const [free, exit] of [

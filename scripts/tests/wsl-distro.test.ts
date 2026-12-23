@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import {
   mkdtempSync,
@@ -320,7 +321,7 @@ describe("~/.ssh/config.local writer", () => {
     const fixture =
       "# BEGIN dotfiles-wsl:box\nHost box\n    Tag smart-open\n# END dotfiles-wsl:box\n";
     writeFileSync(path, fixture, { mode: 0o600 });
-    const script = join(import.meta.dir, "..", "wsl-distro.ts");
+    const script = join(REPO_ROOT, "scripts/wsl-distro.ts");
     const runCheck = () =>
       Bun.spawn(["bun", script, "repair-config", "--check"], {
         env: { ...process.env, HOME: root },
@@ -588,7 +589,7 @@ describe("guest setup script", () => {
 describe("dry-run output", () => {
   test("prints the ProxyJump block and the adopt plan, with no wake and no r99-u24 dependency", async () => {
     const root = mkdtempSync(join(tmpdir(), "wsl-distro-dry-"));
-    const script = join(import.meta.dir, "..", "wsl-distro.ts");
+    const script = join(REPO_ROOT, "scripts/wsl-distro.ts");
     const proc = Bun.spawn(
       [
         "bun",

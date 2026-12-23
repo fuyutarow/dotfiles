@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -54,7 +55,10 @@ describe("remind-reply-language", () => {
   test("linked runtime emits the same reminder from an unrelated cwd", () => {
     const home = homeWithSettings(JSON.stringify({ language: "japanese" }));
     mkdirSync(join(home, ".agents"));
-    symlinkSync(join(import.meta.dir, ".."), join(home, ".agents", "hooks"));
+    symlinkSync(
+      join(REPO_ROOT, "agents/hooks"),
+      join(home, ".agents", "hooks"),
+    );
     const result = spawnSync(
       "sh",
       [join(home, ".agents", "hooks", "run.sh"), HOOK],

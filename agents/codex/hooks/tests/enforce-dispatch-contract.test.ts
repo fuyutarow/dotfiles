@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -6,7 +7,7 @@ import { join } from "node:path";
 import { z } from "@dotfiles/hooks/zod.ts";
 import { decodedJson } from "@dotfiles/hooks/tests/decode.ts";
 
-const hook = join(import.meta.dir, "..", "enforce-dispatch-contract.ts");
+const hook = join(REPO_ROOT, "agents/codex/hooks/enforce-dispatch-contract.ts");
 
 function run(payload: unknown) {
   const result = spawnSync(process.execPath, [hook], {

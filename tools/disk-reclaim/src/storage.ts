@@ -1,5 +1,6 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { access } from "node:fs/promises";
-import { resolve } from "node:path";
+import { resolve, join } from "node:path";
 import {
   assess,
   loadStorageHeadroom,
@@ -12,7 +13,7 @@ export async function readHeadroom(
   options: { measure?: (path: string) => StorageMeasurement | null } = {},
 ): Promise<Headroom> {
   const loaded = loadStorageHeadroom(
-    resolve(import.meta.dir, "../../../agents/hooks/storage-headroom.toml"),
+    join(REPO_ROOT, "agents/hooks/storage-headroom.toml"),
   );
   const drives: Headroom["drives"] = [];
   for (const drive of loaded.drives) {

@@ -1,4 +1,5 @@
 // Global skill paths are detached only in throwaway homes. These cases never touch the real HOME.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -13,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const SCRIPT = join(import.meta.dir, "..", "skills-migrate.ts");
+const SCRIPT = join(REPO_ROOT, "scripts/skills-migrate.ts");
 
 function run(dotfiles: string, home: string, dryRun = false) {
   const args = ["bun", SCRIPT, "--dotfiles", dotfiles, "--home", home];

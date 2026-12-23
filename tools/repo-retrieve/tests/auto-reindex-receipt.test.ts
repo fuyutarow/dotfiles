@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import {
   chmod,
@@ -18,9 +19,12 @@ import {
   superviseAutoReindex,
 } from "#src/auto-reindex-receipt.ts";
 
-const modulePath = join(import.meta.dir, "../src/ccc-index.ts");
-const receiptModule = join(import.meta.dir, "../src/auto-reindex-receipt.ts");
-const router = join(import.meta.dir, "../src/repo-retrieve.ts");
+const modulePath = join(REPO_ROOT, "tools/repo-retrieve/src/ccc-index.ts");
+const receiptModule = join(
+  REPO_ROOT,
+  "tools/repo-retrieve/src/auto-reindex-receipt.ts",
+);
+const router = join(REPO_ROOT, "tools/repo-retrieve/src/repo-retrieve.ts");
 
 test("auto-reindex supervisor retains each outcome and status displays the last", async () => {
   const root = await mkdtemp(join(tmpdir(), "rr-receipts-"));

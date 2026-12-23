@@ -1,18 +1,12 @@
 // The deployed hook path is a symlink into agents/hooks. Bun must resolve shim imports from the
 // hook's real path so they continue to reach tools/shared without touching $HOME.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const HOOK = join(
-  import.meta.dir,
-  "..",
-  "..",
-  "agents",
-  "hooks",
-  "enforce-repo-bash-deny.ts",
-);
+const HOOK = join(REPO_ROOT, "agents/hooks/enforce-repo-bash-deny.ts");
 setDefaultTimeout(20_000);
 
 async function runHook(

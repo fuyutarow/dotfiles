@@ -6,10 +6,11 @@
 // alone). wiring-repositories HOOK-1c: the commit gate judges only what is committed. So the index
 // copy of agents/skills/ and the budget file are exported to a temp dir and checked there.
 // J1 jj mode exports BASE with only selected REV paths overlaid; unrelated WIP is excluded.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cp, copyFile, mkdtemp, mkdir, rm, stat } from "node:fs/promises";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import {
   isInstallResidue,
   readDeclaration,
@@ -24,7 +25,6 @@ import {
 } from "@dotfiles/skill-wiring-mise-tasks/scripts/jj-precommit.ts";
 
 const BUDGET = "agents/skills-listing-budget.json";
-const ROOT = join(import.meta.dir, "..");
 const run = async (cmd: string[], stdin?: Uint8Array) => {
   const child = Bun.spawn(cmd, {
     stdin,
@@ -70,7 +70,7 @@ async function copyWorktreeInputs(
     )
       return path;
     const target = join(destination, path);
-    await mkdir(join(target, ".."), { recursive: true });
+    await mkdir(dirname(target), { recursive: true });
     await copyFile(source, target);
   }
   return undefined;
@@ -112,7 +112,7 @@ if (context !== undefined) {
     ),
   );
 } else if (process.env["SKILLS_LINT_WORKTREE"] === "1") {
-  const missing = await copyWorktreeInputs(ROOT, tmp);
+  const missing = await copyWorktreeInputs(REPO_ROOT, tmp);
   if (missing !== undefined) {
     process.stderr.write(`lint-skills-floor: missing ${missing}\n`);
     await rm(tmp, { recursive: true, force: true });
@@ -139,7 +139,7 @@ const candidateDeclaration = await readDeclaration(tmp);
 const declaration =
   candidateDeclaration.isOk() || context !== undefined
     ? candidateDeclaration
-    : await readDeclaration(join(import.meta.dir, ".."));
+    : await readDeclaration(REPO_ROOT);
 if (declaration.isErr()) {
   process.stderr.write(`lint-skills-floor: ${declaration.error}\n`);
   await rm(tmp, { recursive: true, force: true });
@@ -168,7 +168,7 @@ const dirs = [
 const child = Bun.spawn(
   [
     "bun",
-    join(import.meta.dir, "../tools/skill-check/src/skill-check.ts"),
+    join(REPO_ROOT, "tools/skill-check/src/skill-check.ts"),
     "--quiet",
     "--budget",
     join(tmp, BUDGET),

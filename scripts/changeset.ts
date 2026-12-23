@@ -1,8 +1,9 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
 import { access as accessPath } from "node:fs/promises";
 
 import { mkdir, stat, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { cli } from "cleye";
 import { z } from "@dotfiles/hooks/zod.ts";
 
@@ -144,7 +145,7 @@ if (import.meta.main) {
   } else
     writeResult(
       await writeChangeset(
-        resolve(import.meta.dir, ".."),
+        REPO_ROOT,
         String(parsed._[0]),
         String(parsed._[1]),
         String(parsed._[2]),

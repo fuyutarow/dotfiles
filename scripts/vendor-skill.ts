@@ -7,6 +7,7 @@
 // `-g`, run the child from a throwaway cwd, refuse repo-owned names/targets, and remove only new
 // lock entries that were not requested.
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
@@ -145,9 +146,7 @@ async function main(): Promise<void> {
 
   const home = parsed.flags.home ?? process.env["HOME"] ?? homedir();
   const dotfiles =
-    parsed.flags.dotfiles ??
-    process.env["DOTFILES"] ??
-    resolve(import.meta.dir, "..");
+    parsed.flags.dotfiles ?? process.env["DOTFILES"] ?? REPO_ROOT;
   const declarationPath = resolve(dotfiles, "agents/skills.thirdparty.toml");
   const declarationText = await Result.tryPromise({
     try: () => readFile(declarationPath, "utf8"),

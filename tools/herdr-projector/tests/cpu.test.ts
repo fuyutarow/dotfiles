@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -60,7 +61,7 @@ if (process.argv[2] === "agent") {
     const child = Bun.spawn(
       [
         process.execPath,
-        join(import.meta.dir, "../src/herdr-projector.ts"),
+        join(REPO_ROOT, "tools/herdr-projector/src/herdr-projector.ts"),
         ...args,
       ],
       {

@@ -12,10 +12,11 @@
 //   (d) non-zero rc + error lines  -> RESULT: INCONCLUSIVE (rc=N note)  (lines 92-105, 97, 99-104)
 //   +  version floor warning       -> WARNING: ... below the 1.1.2 floor (lines 54-60)
 //   +  AGY_BIN unresolvable        -> FATAL: agy not on PATH...         (lines 49-53, 111-115)
+import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 
-const SCRIPT = resolve(import.meta.dir, "../scripts/probe-models.ts");
+const SCRIPT = fileURLToPath(import.meta.resolve("#scripts/probe-models.ts"));
 const FIXTURE = resolve(import.meta.dir, "fake-agy.ts");
 
 type Run = { stdout: string; stderr: string; code: number };

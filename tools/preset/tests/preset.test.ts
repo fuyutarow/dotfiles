@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import {
@@ -10,10 +11,10 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
-const SCRIPT = resolve(import.meta.dir, "../src/preset.ts");
+const SCRIPT = join(REPO_ROOT, "tools/preset/src/preset.ts");
 const roots: string[] = [];
 afterAll(async () => {
   await Promise.all(
@@ -49,7 +50,7 @@ describe("preset sync", () => {
     await mkdir(root);
     await writeFile(join(parent, "mise.toml"), '[tools]\nbun = "9.9.9"\n');
     const house = Bun.TOML.parse(
-      await readFile(resolve(import.meta.dir, "../../../mise.toml"), "utf8"),
+      await readFile(join(REPO_ROOT, "mise.toml"), "utf8"),
     );
     const parsed = z
       .object({ tools: z.object({ bun: z.string() }) })

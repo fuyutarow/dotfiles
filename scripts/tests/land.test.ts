@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { access as accessPath } from "node:fs/promises";
 
 import {
@@ -47,8 +48,7 @@ const pathExists = (path: Parameters<typeof accessPath>[0]) =>
     () => false,
   );
 
-const script = join(import.meta.dir, "../land.ts");
-const REPO = join(import.meta.dir, "../..");
+const script = join(REPO_ROOT, "scripts/land.ts");
 const temporary: string[] = [];
 // Keep subprocess compilation cached across fixtures without depending on a writable HOME.
 const transpilerCache = await mkdtemp(join(tmpdir(), "land-transpiler-cache-"));
@@ -221,7 +221,7 @@ test("a stale real node_modules in the lander root is replaced by the running to
   );
   const link = join(lander, "node_modules");
   expect((await lstat(link)).isSymbolicLink()).toBe(true);
-  expect(await readlink(link)).toBe(join(REPO, "node_modules"));
+  expect(await readlink(link)).toBe(join(REPO_ROOT, "node_modules"));
   // The stale tree was renamed aside and removed through rip; nothing remains in the state dir.
   expect(await readdir(join(root, "state"))).toEqual(["workspace"]);
 });
@@ -250,7 +250,7 @@ test("package bin targets must be executable and start with a shebang", async ()
 });
 
 test("every repository package bin target is executable and has a shebang", async () => {
-  expect(await packageBinProblems(REPO)).toEqual([]);
+  expect(await packageBinProblems(REPO_ROOT)).toEqual([]);
 });
 
 test("workspace listing reports its command and timeout duration", async () => {
@@ -480,13 +480,13 @@ test("restored candidate reloads its inline registry schema after the same path 
   await mkdir(join(root, "scripts"));
   await mkdir(join(root, "standard-presets"));
   await mkdir(join(root, "tools"));
-  await symlink(join(REPO, "tools/shared"), join(root, "tools/shared"));
+  await symlink(join(REPO_ROOT, "tools/shared"), join(root, "tools/shared"));
   await symlink(
-    join(REPO, "standard-presets/src"),
+    join(REPO_ROOT, "standard-presets/src"),
     join(root, "standard-presets/src"),
   );
-  await symlink(join(REPO, "agents"), join(root, "agents"));
-  await symlink(join(REPO, "node_modules"), join(root, "node_modules"));
+  await symlink(join(REPO_ROOT, "agents"), join(root, "agents"));
+  await symlink(join(REPO_ROOT, "node_modules"), join(root, "node_modules"));
   const gate = join(root, "scripts/consumer-gate.ts");
   await writeFile(
     gate,
@@ -497,7 +497,7 @@ test("restored candidate reloads its inline registry schema after the same path 
   await import(pathToFileURL(gate).href);
   await writeFile(
     gate,
-    await Bun.file(join(REPO, "scripts/consumer-gate.ts")).text(),
+    await Bun.file(join(REPO_ROOT, "scripts/consumer-gate.ts")).text(),
   );
   await writeFile(
     join(root, "standard-presets/consumers.toml"),
@@ -659,7 +659,7 @@ if (argv[1] === 'commit' && process.env.LAND_CHECK_IGNORE === '1') {
  if (fs.existsSync(path.join(process.cwd(), 'config/git/ignore')) && fs.readFileSync(path.join(process.cwd(), 'config/git/ignore'), 'utf8').includes('INVALID-LINT')) { process.stderr.write('lint:ignore refused\\n'); process.exit(9); }
 }
 if (argv[1] === 'commit' && process.env.LAND_CHECK_TOOL_CHANGESETS === '1') {
- const { lintToolChangesets } = await import(${JSON.stringify(pathToFileURL(join(REPO, "scripts/lint-tool-changesets.ts")).href)});
+ const { lintToolChangesets } = await import(${JSON.stringify(pathToFileURL(join(REPO_ROOT, "scripts/lint-tool-changesets.ts")).href)});
  const problems = await lintToolChangesets(process.cwd());
  if (problems === undefined || problems.length > 0) { process.stderr.write('tool changesets: FAIL ' + JSON.stringify(problems)); process.exit(9); }
  await (await import('node:fs/promises')).appendFile(process.env.LAND_EVENTS, JSON.stringify(['tool-changesets', 'PASS']) + '\\n');
@@ -1217,7 +1217,7 @@ process.stdout.write(JSON.stringify([{ id: 'moved-run', ticket: 'moved-entry', w
     await mkdir(join(f.worker, "scripts"), { recursive: true });
     await writeFile(
       join(f.worker, "scripts/consumer-gate.ts"),
-      `export { runConsumerGates } from ${JSON.stringify(join(REPO, "scripts/consumer-gate.ts"))};\n`,
+      `export { runConsumerGates } from ${JSON.stringify(join(REPO_ROOT, "scripts/consumer-gate.ts"))};\n`,
     );
     await writeFile(
       join(f.worker, "standard-presets/consumers.toml"),
@@ -1508,7 +1508,7 @@ process.stdout.write(JSON.stringify([{ id: 'moved-run', ticket: 'moved-entry', w
 
   test("land requires an existing accept judgment and leaves agx state unchanged", async () => {
     const f = await fixture();
-    const state = join(f.main, "..", "agx-state", "legacy-v1");
+    const state = join(dirname(f.main), "agx-state", "legacy-v1");
     await mkdir(state, { recursive: true });
     await appendFile(
       join(state, "runs.jsonl"),
@@ -1565,7 +1565,7 @@ process.stdout.write(JSON.stringify([{ id: 'moved-run', ticket: 'moved-entry', w
 
   test("accept judgment in the listing covers the latest workspace ticket lineage", async () => {
     const f = await fixture();
-    const state = join(f.main, "..", "agx-state", "legacy-v1");
+    const state = join(dirname(f.main), "agx-state", "legacy-v1");
     await mkdir(state, { recursive: true });
     await appendFile(
       join(state, "runs-2026-10-13.jsonl"),
@@ -1629,7 +1629,7 @@ process.stdout.write(JSON.stringify([{ id: 'moved-run', ticket: 'moved-entry', w
 
   test("an unreported stopped predecessor does not block an accepted latest run", async () => {
     const f = await fixture();
-    const state = join(f.main, "..", "agx-state", "legacy-v1");
+    const state = join(dirname(f.main), "agx-state", "legacy-v1");
     await mkdir(state, { recursive: true });
     await appendFile(
       join(state, "runs.jsonl"),
@@ -1740,7 +1740,7 @@ process.stdout.write(JSON.stringify([{ id: 'moved-run', ticket: 'moved-entry', w
 
   test("a later reject in the same workspace ticket lineage overrides an earlier accept", async () => {
     const f = await fixture();
-    const state = join(f.main, "..", "agx-state", "legacy-v1");
+    const state = join(dirname(f.main), "agx-state", "legacy-v1");
     await mkdir(state, { recursive: true });
     await appendFile(
       join(state, "runs.jsonl"),
@@ -1805,7 +1805,7 @@ process.stdout.write(JSON.stringify([{ id: 'moved-run', ticket: 'moved-entry', w
 
   test("land prints the agx worker judge command with supplied review context", async () => {
     const f = await fixture();
-    const state = join(f.main, "..", "agx-state", "legacy-v1");
+    const state = join(dirname(f.main), "agx-state", "legacy-v1");
     await mkdir(state, { recursive: true });
     await appendFile(
       join(state, "runs.jsonl"),
@@ -1850,7 +1850,7 @@ process.stdout.write(JSON.stringify([{ id: 'moved-run', ticket: 'moved-entry', w
 
   test("land succeeds without deploying and records no acceptance judgment", async () => {
     const f = await fixture();
-    const state = join(f.main, "..", "agx-state", "legacy-v1");
+    const state = join(dirname(f.main), "agx-state", "legacy-v1");
     await mkdir(state, { recursive: true });
     await appendFile(
       join(state, "runs.jsonl"),
@@ -2261,9 +2261,7 @@ process.stdout.write(JSON.stringify([{ id: 'moved-run', ticket: 'moved-entry', w
       "origin",
     ]);
     // prepareLander links the running tool's installed packages, so they must exist.
-    expect(await pathExists(join(import.meta.dir, "../../node_modules"))).toBe(
-      true,
-    );
+    expect(await pathExists(join(REPO_ROOT, "node_modules"))).toBe(true);
     for (const name of ["second", "third"]) {
       const worker = join(dirname(f.worker), `dotfiles-arm-${name}`);
       await f.jj(f.main, [

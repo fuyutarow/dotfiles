@@ -1,7 +1,7 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { resolve } from "node:path";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
-const root = resolve(import.meta.dir, "..");
 // Consumer-owned tasks and illustrative placeholders, scoped to their document.
 const exceptions: Record<string, Record<string, string>> = {
   "agents/skills/compiling-latex/SKILL.md": {
@@ -27,7 +27,7 @@ const exceptions: Record<string, Record<string, string>> = {
 };
 
 const child = Bun.spawn(["mise", "tasks", "ls", "--json", "--hidden"], {
-  cwd: root,
+  cwd: REPO_ROOT,
   stdout: "pipe",
   stderr: "pipe",
   stdin: "ignore",
@@ -55,10 +55,12 @@ const tasks = new Set(
 const files = (
   await Promise.all([
     Array.fromAsync(
-      new Bun.Glob("agents/skills/*/SKILL.md").scan({ cwd: root }),
+      new Bun.Glob("agents/skills/*/SKILL.md").scan({ cwd: REPO_ROOT }),
     ),
     Array.fromAsync(
-      new Bun.Glob("agents/skills/*/references/**/*.md").scan({ cwd: root }),
+      new Bun.Glob("agents/skills/*/references/**/*.md").scan({
+        cwd: REPO_ROOT,
+      }),
     ),
   ])
 )
@@ -81,7 +83,7 @@ function checkDocument(file: string, source: string): void {
   }
 }
 for (const file of files) {
-  checkDocument(file, await Bun.file(resolve(root, file)).text());
+  checkDocument(file, await Bun.file(resolve(REPO_ROOT, file)).text());
 }
 if (failures > 0) process.exitCode = 1;
 else

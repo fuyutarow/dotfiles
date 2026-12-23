@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +21,7 @@ import { parseJson, strAt } from "@dotfiles/hooks/narrow.ts";
 
 // enforce-background-waits: a long or waiting foreground Bash call is denied with the resend to make.
 
-const HOOK = join(import.meta.dir, "..", "enforce-background-waits.ts");
+const HOOK = join(REPO_ROOT, "agents/claude/hooks/enforce-background-waits.ts");
 const TEST_STATE = mkdtempSync(join(tmpdir(), "background-waits-tests-"));
 const decide = (tool_input: Record<string, unknown>): string => {
   const env: NodeJS.ProcessEnv = {

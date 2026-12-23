@@ -8,7 +8,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { createLivenessSnapshot, scratchRef } from "#src/liveness/facts.ts";
 import { judge } from "#src/liveness/predicate.ts";
 import {
@@ -78,7 +78,7 @@ for (const via of ["cwd", "fd", "fd/3", "environ"]) {
         ".claude/projects/project",
         `${uuid}.jsonl`,
       );
-      mkdirSync(join(transcript, ".."), { recursive: true });
+      mkdirSync(dirname(transcript), { recursive: true });
       writeFileSync(transcript, "{}\n");
       utimesSync(transcript, 1, 1);
       const scratch = join(root, "scratch");

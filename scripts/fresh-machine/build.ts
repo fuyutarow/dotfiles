@@ -6,12 +6,12 @@
 // minutes. Run it when the init path changes. A container cannot show systemd user units, /etc
 // links, the login shell or WSL's services; a pass here does not cover those.
 // Exit: 0 the image built · 1 the bootstrap failed (its output says where) · 2 no runner or usage.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
 
-const ROOT = join(import.meta.dir, "../..");
 const say = (line: string): void => {
   process.stdout.write(`test:fresh: ${line}\n`);
 };
@@ -45,7 +45,7 @@ async function main(): Promise<number> {
   }
   const tracked = await capture(
     ["jj", "file", "list", "-T", 'path ++ "\\0"'],
-    ROOT,
+    REPO_ROOT,
   );
   if (tracked.isErr()) {
     say(tracked.error);
@@ -62,18 +62,18 @@ async function main(): Promise<number> {
     // A tracked path deleted in the working copy is simply absent from the seed. Tracked
     // symlinks are copied as their targets: wslc sends the context through a Windows share
     // that cannot read a link ("readlink …: function not implemented").
-    await cp(join(ROOT, path), target, {
+    await cp(join(REPO_ROOT, path), target, {
       dereference: true,
       recursive: true,
     }).catch(() => {});
   }
   await cp(
-    join(ROOT, "scripts/fresh-machine/Dockerfile"),
+    join(REPO_ROOT, "scripts/fresh-machine/Dockerfile"),
     join(context, "Dockerfile"),
   );
   let where = context;
   if (runner === "wslc.exe") {
-    const windows = await capture(["wslpath", "-w", context], ROOT);
+    const windows = await capture(["wslpath", "-w", context], REPO_ROOT);
     if (windows.isErr()) {
       say(windows.error);
       return 2;
@@ -84,7 +84,7 @@ async function main(): Promise<number> {
     `${runner} build: ${paths.length} tracked files, scripts/fresh-machine/Dockerfile`,
   );
   const build = Bun.spawn([runner, "build", "-t", "dotfiles-fresh", where], {
-    cwd: ROOT,
+    cwd: REPO_ROOT,
     stdin: "ignore",
     stdout: "inherit",
     stderr: "inherit",

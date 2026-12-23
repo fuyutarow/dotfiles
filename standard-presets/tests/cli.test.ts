@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   afterAll,
   beforeAll,
@@ -18,10 +19,9 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import housePackage from "#typescript/package.json";
 
-const ROOT = resolve(import.meta.dir, "../..");
 const scratch = await mkdtemp(join(tmpdir(), "preset-manifests-"));
 const fixtureRoot = join(scratch, "dotfiles");
 const cliPath = join(fixtureRoot, "standard-presets/src/cli.ts");
@@ -40,7 +40,7 @@ beforeAll(async () => {
     "latex",
   ])
     await cp(
-      join(ROOT, "standard-presets", directory),
+      join(REPO_ROOT, "standard-presets", directory),
       join(fixtureRoot, "standard-presets", directory),
       { recursive: true },
     );
@@ -50,9 +50,19 @@ beforeAll(async () => {
     "standard-presets/package.json",
     "tsconfig.json",
   ])
-    await cp(join(ROOT, path), join(fixtureRoot, path));
-  for (const directory of ["agents", "scripts", "tools", "node_modules"])
-    await symlink(join(ROOT, directory), join(fixtureRoot, directory));
+    await cp(join(REPO_ROOT, path), join(fixtureRoot, path));
+  for (const directory of ["agents", "scripts", "node_modules"])
+    await symlink(join(REPO_ROOT, directory), join(fixtureRoot, directory));
+  // Copied, not linked: REPO_ROOT is where tools/shared/src/repo-root.ts lies.
+  await cp(
+    join(REPO_ROOT, "tools/shared/src"),
+    join(fixtureRoot, "tools/shared/src"),
+    { recursive: true },
+  );
+  await cp(
+    join(REPO_ROOT, "tools/shared/package.json"),
+    join(fixtureRoot, "tools/shared/package.json"),
+  );
   await mkdir(join(fixtureRoot, "standard-presets/demo"));
   await writeFile(
     join(fixtureRoot, "standard-presets/demo/preset.toml"),
@@ -102,13 +112,13 @@ async function legacyTarget() {
     for (const name of names) {
       await rename(join(repo, directory, name), join(repo, name));
       await cp(
-        join(ROOT, "standard-presets/typescript", name),
+        join(REPO_ROOT, "standard-presets/typescript", name),
         join(repo, name),
       );
     }
   }
   await cp(
-    join(ROOT, "standard-presets/typescript/.oxlintrc.json"),
+    join(REPO_ROOT, "standard-presets/typescript/.oxlintrc.json"),
     join(repo, ".oxlintrc.json"),
   );
   return repo;
@@ -173,7 +183,11 @@ describe("manifest preset CLI", () => {
   test("every language applies to an empty repo and immediately has no diff", async () => {
     const languages = ["typescript", "python", "rust", "julia", "latex"];
     const listed = Bun.spawn(
-      [process.execPath, join(ROOT, "standard-presets/src/cli.ts"), "list"],
+      [
+        process.execPath,
+        join(REPO_ROOT, "standard-presets/src/cli.ts"),
+        "list",
+      ],
       {
         stdout: "pipe",
         stderr: "pipe",
@@ -286,7 +300,7 @@ describe("manifest preset CLI", () => {
       false,
     );
     expect(text).toContain('"./.oxlint/house.oxlintrc.json"');
-    expect(text).not.toContain(ROOT);
+    expect(text).not.toContain(REPO_ROOT);
     const housePath = join(repo, ".oxlint/house.oxlintrc.json");
     const house = await readFile(housePath, "utf8");
     expect(house).toContain("../node_modules/oxlint/configuration_schema.json");
@@ -442,7 +456,7 @@ describe("manifest preset CLI", () => {
     expect((await run("apply", "typescript", "--to", repo)).exit).toBe(0);
     await mkdir(join(repo, "node_modules"));
     await cp(
-      join(ROOT, "node_modules/oxlint-plugin-eslint"),
+      join(REPO_ROOT, "node_modules/oxlint-plugin-eslint"),
       join(repo, "node_modules/oxlint-plugin-eslint"),
       { recursive: true, dereference: true },
     );
@@ -451,7 +465,7 @@ describe("manifest preset CLI", () => {
       Bun.spawnSync(
         [
           process.execPath,
-          join(ROOT, "node_modules/oxlint/bin/oxlint"),
+          join(REPO_ROOT, "node_modules/oxlint/bin/oxlint"),
           "--format=json",
           file,
         ],
@@ -506,7 +520,7 @@ test("TypeScript apply delivers the single Bun engines declaration", async () =>
   expect((await run("apply", "typescript", "--to", consumer)).exit).toBe(0);
   const delivered = await readFile(join(consumer, "package.json"), "utf8");
   const source = await readFile(
-    join(ROOT, "standard-presets/typescript/package.json"),
+    join(REPO_ROOT, "standard-presets/typescript/package.json"),
     "utf8",
   );
   expect(delivered).toBe(source);

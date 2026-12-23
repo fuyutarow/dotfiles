@@ -2,14 +2,13 @@
 // skill-check.ts / mise-contract.ts / lint-floor.ts). This file pins the exact
 // stdout lines and exit codes as the bracket for the upcoming refactor — a
 // behavior-preserving refactor must keep every assertion here green.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const CHECK = new URL("../src/skill-check.ts", import.meta.url).pathname;
-// tests/ -> skill-check/ -> tools/ -> repo root
-const REPO_ROOT = new URL("../../../", import.meta.url).pathname;
+const CHECK = join(REPO_ROOT, "tools/skill-check/src/skill-check.ts");
 
 async function runCheck(...dirs: string[]): Promise<{
   out: string;

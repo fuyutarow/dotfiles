@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "#src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -181,7 +182,10 @@ test("service entrypoint sends through fixture executables once across separate 
   await Bun.write(f.statePath, JSON.stringify(stalled));
   async function run(exit = "0") {
     const child = Bun.spawn(
-      [process.execPath, join(import.meta.dir, "../src/gpu-stall-notify.ts")],
+      [
+        process.execPath,
+        join(REPO_ROOT, "tools/shared/src/gpu-stall-notify.ts"),
+      ],
       {
         env: {
           ...process.env,

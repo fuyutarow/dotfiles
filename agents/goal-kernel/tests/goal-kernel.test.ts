@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawn } from "node:child_process";
@@ -637,8 +638,8 @@ describe("decision lineage and postmortem reconstruction", () => {
 
 describe("real protocol adapters", () => {
   test.each([
-    ["claude", join(import.meta.dir, "../../claude/hooks/goal-kernel.ts")],
-    ["codex", join(import.meta.dir, "../../codex/hooks/goal-kernel.ts")],
+    ["claude", join(REPO_ROOT, "agents/claude/hooks/goal-kernel.ts")],
+    ["codex", join(REPO_ROOT, "agents/codex/hooks/goal-kernel.ts")],
   ] as const)(
     "%s emits provider-compatible SessionStart JSON",
     async (provider, hook) => {
@@ -664,7 +665,7 @@ describe("real protocol adapters", () => {
   test.each(["Stop", "SubagentStop"])(
     "the Codex adapter emits valid neutral JSON for %s",
     async (event) => {
-      const hook = join(import.meta.dir, "../../codex/hooks/goal-kernel.ts");
+      const hook = join(REPO_ROOT, "agents/codex/hooks/goal-kernel.ts");
       const result = await runProcess(process.execPath, [hook], {
         input: JSON.stringify(
           hookPayload(await workspace(), "codex-adapter-neutral", event),
@@ -677,8 +678,8 @@ describe("real protocol adapters", () => {
   );
 
   test.each([
-    ["claude", join(import.meta.dir, "../../claude/hooks/run-goal-kernel.sh")],
-    ["codex", join(import.meta.dir, "../../codex/hooks/run-goal-kernel.sh")],
+    ["claude", join(REPO_ROOT, "agents/claude/hooks/run-goal-kernel.sh")],
+    ["codex", join(REPO_ROOT, "agents/codex/hooks/run-goal-kernel.sh")],
   ] as const)(
     "%s runner blocks enforcement but not observation when Bun is unavailable",
     async (provider, runner) => {
@@ -723,8 +724,8 @@ describe("real protocol adapters", () => {
   );
 
   test.each([
-    ["claude", join(import.meta.dir, "../../claude/hooks/run-goal-kernel.sh")],
-    ["codex", join(import.meta.dir, "../../codex/hooks/run-goal-kernel.sh")],
+    ["claude", join(REPO_ROOT, "agents/claude/hooks/run-goal-kernel.sh")],
+    ["codex", join(REPO_ROOT, "agents/codex/hooks/run-goal-kernel.sh")],
   ] as const)(
     "%s no-Bun runner silently passes unconfigured and nested Git workspaces",
     async (provider, runner) => {
@@ -759,7 +760,7 @@ describe("real protocol adapters", () => {
 });
 
 describe("Cleye command boundary", () => {
-  const cli = join(import.meta.dir, "..", "cli.ts");
+  const cli = join(REPO_ROOT, "agents/goal-kernel/cli.ts");
   const run = async (args: string[]) => {
     const result = await runProcess(process.execPath, [cli, ...args]);
     return {

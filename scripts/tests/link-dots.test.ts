@@ -2,6 +2,7 @@
 // touched. The CLI is driven only in --check (read-only) and usage-error paths: --force would also
 // render settings and, on macOS, talk to launchd, so the mutating paths are tested through the
 // exported functions with a tmp ctx instead.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -34,11 +35,10 @@ import {
   sshSupportsAttachMatch,
 } from "#root/link-dots.ts";
 
-const SCRIPT = join(import.meta.dir, "..", "link-dots.ts");
+const SCRIPT = join(REPO_ROOT, "scripts/link-dots.ts");
 // What bun itself creates under a fresh HOME (its caches): macOS Library/ and .cache/, Linux .bun/.
 // link-dots writes none of these, so "nothing written" means nothing else.
 const BUN_OWN = new Set(["Library", ".cache", ".bun"]);
-const REPO = join(import.meta.dir, "..", "..");
 
 function tmp(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix));
@@ -65,7 +65,7 @@ const isLink = (p: string): boolean =>
   lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink() === true;
 
 async function ownerFixture(): Promise<Ctx> {
-  const ctx = { ...fixture("safe"), dotfiles: REPO };
+  const ctx = { ...fixture("safe"), dotfiles: REPO_ROOT };
   const directory = join(ctx.home, ".config/systemd/user");
   await mkdir(directory, { recursive: true });
   for (const unit of [
@@ -74,16 +74,22 @@ async function ownerFixture(): Promise<Ctx> {
     "agx-doctor.service",
     "agx-doctor.timer",
   ])
-    await symlink(join(REPO, unitSource(unit) ?? unit), join(directory, unit));
+    await symlink(
+      join(REPO_ROOT, unitSource(unit) ?? unit),
+      join(directory, unit),
+    );
   return ctx;
 }
 
 test("mac sampler agent is linked, bootstrapped idempotently, and check is read-only", async () => {
-  const ctx = { ...fixture("safe"), dotfiles: REPO, os: "mac" as const };
+  const ctx = { ...fixture("safe"), dotfiles: REPO_ROOT, os: "mac" as const };
   const dir = join(ctx.home, "Library/LaunchAgents");
   mkdirSync(dir, { recursive: true });
   const plist = join(dir, "statusline-sampler.plist");
-  symlinkSync(join(REPO, "tools/statusline/statusline-sampler.plist"), plist);
+  symlinkSync(
+    join(REPO_ROOT, "tools/statusline/statusline-sampler.plist"),
+    plist,
+  );
   const calls: string[][] = [];
   const launch = (args: string[]) => {
     calls.push(args);
@@ -114,7 +120,7 @@ test("mac sampler agent is linked, bootstrapped idempotently, and check is read-
   ).toBeUndefined();
   expect(calls).toEqual([]);
   const declaration = readFileSync(
-    join(REPO, "tools/statusline/statusline-sampler.plist"),
+    join(REPO_ROOT, "tools/statusline/statusline-sampler.plist"),
     "utf8",
   );
   expect(declaration).toContain("<integer>5</integer>");
@@ -166,11 +172,11 @@ test("mac sampler reloads changed definitions and bootstraps unloaded agents", a
 });
 
 test("mac sampler reports bootstrap failure", async () => {
-  const ctx = { ...fixture("safe"), dotfiles: REPO, os: "mac" as const };
+  const ctx = { ...fixture("safe"), dotfiles: REPO_ROOT, os: "mac" as const };
   const dir = join(ctx.home, "Library/LaunchAgents");
   mkdirSync(dir, { recursive: true });
   symlinkSync(
-    join(REPO, "tools/statusline/statusline-sampler.plist"),
+    join(REPO_ROOT, "tools/statusline/statusline-sampler.plist"),
     join(dir, "statusline-sampler.plist"),
   );
   const error = await deployStatuslineOwners(
@@ -187,11 +193,11 @@ test("mac sampler reports bootstrap failure", async () => {
 });
 
 test("mac sampler retries bootstrap error 5 after booting out a loaded agent", async () => {
-  const ctx = { ...fixture("safe"), dotfiles: REPO, os: "mac" as const };
+  const ctx = { ...fixture("safe"), dotfiles: REPO_ROOT, os: "mac" as const };
   const dir = join(ctx.home, "Library/LaunchAgents");
   mkdirSync(dir, { recursive: true });
   symlinkSync(
-    join(REPO, "tools/statusline/statusline-sampler.plist"),
+    join(REPO_ROOT, "tools/statusline/statusline-sampler.plist"),
     join(dir, "statusline-sampler.plist"),
   );
   const calls: string[][] = [];
@@ -239,7 +245,7 @@ test("doctor refresh deployment enables its timer without starting a collector",
   expect(calls).toContainEqual(["enable", "agx-doctor.timer"]);
   expect(calls.some((args) => args[0] === "start")).toBe(false);
   const unit = await Bun.file(
-    join(REPO, "agents/agx/agx-doctor.service"),
+    join(REPO_ROOT, "agents/agx/agx-doctor.service"),
   ).text();
   expect(unit).toMatch(/^SuccessExitStatus=1$/mu);
   expect(unit).not.toContain("ExecStartPre=");
@@ -309,7 +315,7 @@ test("retired path links are pruned without removing foreign links", async () =>
   const directory = join(ctx.home, ".config/systemd/user");
   mkdirSync(join(directory, "default.target.wants"));
   for (const rel of ["agx-doctor.path", "default.target.wants/agx-doctor.path"])
-    symlinkSync(join(REPO, "agx/agx-doctor.path"), join(directory, rel));
+    symlinkSync(`${REPO_ROOT}/agx/agx-doctor.path`, join(directory, rel));
   prune(ctx);
   expect(isLink(join(directory, "agx-doctor.path"))).toBe(false);
   expect(isLink(join(directory, "default.target.wants/agx-doctor.path"))).toBe(
@@ -346,7 +352,7 @@ test("applies: every When names its OSes explicitly", () => {
 test.each(["mac", "wsl", "linux"] as const)(
   "the user policy is declared and deployed verbatim on %s without touching host state",
   (os) => {
-    const ctx: Ctx = { ...fixture("safe"), dotfiles: REPO, os };
+    const ctx: Ctx = { ...fixture("safe"), dotfiles: REPO_ROOT, os };
     const entry = LINKS.find(([, source]) => source === "agents/agx/agx.toml");
     expect(entry).toEqual([
       "all",
@@ -361,9 +367,9 @@ test.each(["mac", "wsl", "linux"] as const)(
     writeFileSync(join(directory, "repos/kept.toml"), "repo fixture\n");
     const destination = join(ctx.home, entry[2]);
     link(ctx, entry[1], destination);
-    expect(readlinkSync(destination)).toBe(join(REPO, entry[1]));
+    expect(readlinkSync(destination)).toBe(join(REPO_ROOT, entry[1]));
     expect(readFileSync(destination, "utf8")).toBe(
-      readFileSync(join(REPO, entry[1]), "utf8"),
+      readFileSync(join(REPO_ROOT, entry[1]), "utf8"),
     );
     expect(readFileSync(join(directory, "host.toml"), "utf8")).toBe(
       "host fixture\n",
@@ -393,7 +399,7 @@ test("the WSL systemd environment drop-in is registered and linked into XDG conf
   const home = tmp("wsl-env-home-");
   const ctx: Ctx = {
     home,
-    dotfiles: REPO,
+    dotfiles: REPO_ROOT,
     os: "linux",
     mode: "safe",
     drift: [],
@@ -412,14 +418,14 @@ test("the WSL systemd environment drop-in is registered and linked into XDG conf
   expect(basename(entry[1]) > "99-environment.conf").toBe(true);
   const destination = join(home, entry[2]);
   link(ctx, entry[1], destination);
-  expect(readlinkSync(destination)).toBe(join(REPO, entry[1]));
+  expect(readlinkSync(destination)).toBe(join(REPO_ROOT, entry[1]));
 });
 
 test("the systemd user PATH drop-in is registered and linked into XDG config", () => {
   const home = tmp("systemd-path-home-");
   const ctx: Ctx = {
     home,
-    dotfiles: REPO,
+    dotfiles: REPO_ROOT,
     os: "linux",
     mode: "safe",
     drift: [],
@@ -438,7 +444,7 @@ test("the systemd user PATH drop-in is registered and linked into XDG config", (
   expect(basename(entry[1]) > "99-environment.conf").toBe(true);
   const destination = join(home, entry[2]);
   link(ctx, entry[1], destination);
-  expect(readlinkSync(destination)).toBe(join(REPO, entry[1]));
+  expect(readlinkSync(destination)).toBe(join(REPO_ROOT, entry[1]));
 });
 
 test("Google Drive targets are discovered without storing the account folder name", async () => {
@@ -453,7 +459,13 @@ test("Google Drive targets are discovered without storing the account folder nam
   mkdirSync(personal, { recursive: true });
   expect(await googleDriveTargets(home, "mac")).toEqual({ root, personal });
 
-  const ctx: Ctx = { home, dotfiles: REPO, os: "mac", mode: "safe", drift: [] };
+  const ctx: Ctx = {
+    home,
+    dotfiles: REPO_ROOT,
+    os: "mac",
+    mode: "safe",
+    drift: [],
+  };
   await linkGoogleDrive(ctx);
   expect(readlinkSync(join(home, "Google Drive"))).toBe(root);
   expect(readlinkSync(join(home, "Personal-Drive"))).toBe(personal);
@@ -676,7 +688,7 @@ test.each(["ENODEV", "ENOTCONN", "EIO", "ESTALE"])(
       `skip (unreachable ${code}): /mnt/g; repair: sudo umount -l /mnt/g && mise run wsl:drive-mount && sudo mount /mnt/g\n`,
     );
     expect(readlinkSync(join(ctx.home, ".zshenv"))).toBe(
-      join(REPO, "config/zsh/zshenv"),
+      join(REPO_ROOT, "config/zsh/zshenv"),
     );
     expect(readlinkSync(join(ctx.home, "Google Drive"))).toBe("/mnt/g");
     expect(result.stdout.toString()).toContain(
@@ -766,18 +778,18 @@ test("assertRoots: relative or foreign roots are refused before any mutation", a
   expect((await assertRoots("/h", "dotfiles"))?.message).toContain(
     "DOTFILES is not absolute",
   );
-  expect((await assertRoots("h", REPO))?.message).toContain(
+  expect((await assertRoots("h", REPO_ROOT))?.message).toContain(
     "HOME is not absolute",
   );
   expect((await assertRoots("/h", foreign))?.message).toContain(
     "not a dotfiles checkout",
   );
-  expect(await assertRoots("/h", REPO)).toBeUndefined();
+  expect(await assertRoots("/h", REPO_ROOT)).toBeUndefined();
 });
 
 function cli(args: string[], home: string): { code: number; out: string } {
   const r = Bun.spawnSync([process.execPath, SCRIPT, ...args], {
-    env: { ...process.env, HOME: home, DOTFILES: REPO },
+    env: { ...process.env, HOME: home, DOTFILES: REPO_ROOT },
   });
   return {
     code: r.exitCode,
@@ -822,7 +834,7 @@ describe("CLI", () => {
           env: {
             ...process.env,
             HOME: home,
-            DOTFILES: REPO,
+            DOTFILES: REPO_ROOT,
             COMMAND_TARGET_HOME: home,
             AGX_CONFIG: join(home, ".config/agx/agx.toml"),
           },
@@ -845,7 +857,7 @@ describe("CLI", () => {
           join(home, dst) === failed
         )
           continue;
-        expect(readlinkSync(join(home, dst))).toBe(join(REPO, src));
+        expect(readlinkSync(join(home, dst))).toBe(join(REPO_ROOT, src));
       }
       expect(existsSync(join(home, ".claude/settings.json"))).toBe(true);
       expect(r.stdout.toString()).toContain("done with 1 unreachable path(s).");

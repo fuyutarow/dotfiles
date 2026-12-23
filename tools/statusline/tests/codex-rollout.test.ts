@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readCodexSessionStatus } from "#tests/support/codex-session.ts";
 import {
   afterEach,
@@ -194,7 +195,10 @@ async function generatedRollout(
 }
 
 async function freshThreadStatus(id: string, root: string) {
-  const adapter = join(import.meta.dir, "../src/adapters/codex-rollout.ts");
+  const adapter = join(
+    REPO_ROOT,
+    "tools/statusline/src/adapters/codex-rollout.ts",
+  );
   const code = `performance.now = () => 0;
     const {readCodexThreadStatus} = await import(${JSON.stringify(adapter)});
     process.stdout.write(JSON.stringify(await readCodexThreadStatus(${JSON.stringify(id)}, ${JSON.stringify(root)})));`;

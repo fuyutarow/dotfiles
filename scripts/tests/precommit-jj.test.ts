@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   mkdir,
@@ -8,14 +9,13 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, dirname } from "node:path";
 import {
   jjCandidate,
   type JjPrecommit,
 } from "@dotfiles/skill-wiring-mise-tasks/scripts/jj-precommit.ts";
 import { findings } from "#root/config-map.ts";
 
-const ROOT = resolve(import.meta.dir, "../..");
 const DISABLE_COMMENT = ["// eslint", "disable\n"].join("-");
 // These fixtures exercise multiple real jj snapshots and gate subprocesses. Match the
 // suite's 30s integration guard so scheduling load cannot kill a valid child at 12s.
@@ -58,7 +58,7 @@ async function fixture() {
   };
   const write = async (path: string, content: string) => {
     const target = join(root, path);
-    await mkdir(resolve(target, ".."), { recursive: true });
+    await mkdir(dirname(resolve(target)), { recursive: true });
     await writeFile(target, content);
   };
   const command = async (...args: string[]) => {
@@ -137,7 +137,7 @@ async function fixture() {
       args: string[] = [],
       extra: Record<string, string> = {},
     ) =>
-      runProcess([process.execPath, join(ROOT, script), ...args], {
+      runProcess([process.execPath, join(REPO_ROOT, script), ...args], {
         cwd: root,
         env: {
           ...env,

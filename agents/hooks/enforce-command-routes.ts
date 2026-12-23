@@ -11,6 +11,7 @@
 // FAIL CLOSED (run.sh --fail-closed): an unreadable payload or routes file, or a runtime error,
 // denies.
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,10 +19,7 @@ import { decidePre, readStdinJson } from "#root/lib.ts";
 import { strAt } from "#root/narrow.ts";
 import { effective, parseShell } from "#root/shell-syntax.ts";
 
-const ROUTES = join(
-  import.meta.dir,
-  "../../tools/tool-tiers/src/command-routes.tsv",
-);
+const ROUTES = join(REPO_ROOT, "tools/tool-tiers/src/command-routes.tsv");
 
 /** command → route, from the declaration's `command<TAB>route` rows. */
 export function parseRoutes(text: string): Map<string, string> {

@@ -40,25 +40,21 @@ const checkpointError = (text: string) =>
   decodedJson(CheckpointErrorSchema, text);
 
 const temporaryDirectories: string[] = [];
-const skillDirectory = resolve(import.meta.dir, "..");
+const skillDirectory = dirname(import.meta.dir);
 const cli = join(skillDirectory, "scripts", "continuation-check.ts");
 const checkpoint = join(
   skillDirectory,
   "scripts",
   "continuation-checkpoint.ts",
 );
-const codexHook = resolve(
-  skillDirectory,
-  "..",
-  "..",
+const codexHook = join(
+  dirname(dirname(resolve(skillDirectory))),
   "codex",
   "hooks",
   "task-continuity.ts",
 );
-const claudeHook = resolve(
-  skillDirectory,
-  "..",
-  "..",
+const claudeHook = join(
+  dirname(dirname(resolve(skillDirectory))),
   "claude",
   "hooks",
   "task-continuity.ts",

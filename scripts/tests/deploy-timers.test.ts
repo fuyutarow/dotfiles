@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import { chmod, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,7 +11,6 @@ import {
   type Ctx,
 } from "#root/link-dots.ts";
 
-const root = join(import.meta.dir, "../..");
 const scratch: string[] = [];
 afterEach(async () => {
   await Promise.all(
@@ -21,7 +21,7 @@ afterEach(async () => {
 async function fixture(os: Ctx["os"] = "linux") {
   const home = await mkdtemp(join(tmpdir(), "deploy-triggers-"));
   scratch.push(home);
-  const ctx: Ctx = { home, dotfiles: root, os, mode: "safe", drift: [] };
+  const ctx: Ctx = { home, dotfiles: REPO_ROOT, os, mode: "safe", drift: [] };
   const statePath = join(home, "state.json");
   const callsPath = join(home, "calls.jsonl");
   const binary = join(home, "systemctl");

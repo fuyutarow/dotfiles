@@ -1,5 +1,6 @@
 // bun test for scripts/one-writer-check.ts (INV-8: one writer per file). The negative half matters:
 // each violation kind must fail on its own, and all of them must be reported in one run.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import {
   mkdirSync,
@@ -11,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const SCRIPT = join(import.meta.dir, "..", "one-writer-check.ts");
+const SCRIPT = join(REPO_ROOT, "scripts/one-writer-check.ts");
 const OWNED = {
   matcher: "Bash",
   hooks: [

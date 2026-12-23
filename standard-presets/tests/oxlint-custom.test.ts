@@ -1,11 +1,11 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
-const ROOT = resolve(import.meta.dir, "../..");
-const PRESET = join(ROOT, "standard-presets/typescript");
+const PRESET = join(REPO_ROOT, "standard-presets/typescript");
 const scratch = await mkdtemp(join(tmpdir(), "oxlint-standard-fixtures-"));
 afterAll(() => rm(scratch, { recursive: true, force: true }));
 await mkdir(join(scratch, "standard-presets/typescript"), { recursive: true });
@@ -29,10 +29,13 @@ await cp(
   join(PRESET, "house.oxlintrc.json"),
   join(scratch, "standard-presets/typescript/house.oxlintrc.json"),
 );
-await cp(join(ROOT, ".oxlintrc.json"), join(scratch, ".oxlintrc.json"));
+await cp(join(REPO_ROOT, ".oxlintrc.json"), join(scratch, ".oxlintrc.json"));
+// The repository's own lint rules, which .oxlintrc.json names.
+await mkdir(join(scratch, "scripts"));
+await symlink(join(REPO_ROOT, "scripts/lint"), join(scratch, "scripts/lint"));
 await mkdir(join(scratch, "node_modules"));
 await cp(
-  join(ROOT, "node_modules/oxlint-plugin-eslint"),
+  join(REPO_ROOT, "node_modules/oxlint-plugin-eslint"),
   join(scratch, "node_modules/oxlint-plugin-eslint"),
   { recursive: true, dereference: true },
 );
@@ -52,7 +55,7 @@ const cases = jsonOf(
 ).safeParse(await Bun.file(join(PRESET, "fixtures.json")).text());
 if (!cases.success) expect.unreachable(cases.error.message);
 const configs = await Promise.all(
-  [join(PRESET, "house.oxlintrc.json"), join(ROOT, ".oxlintrc.json")].map(
+  [join(PRESET, "house.oxlintrc.json"), join(REPO_ROOT, ".oxlintrc.json")].map(
     async (path) => {
       const parsed = Config.safeParse(
         Bun.JSONC.parse(await Bun.file(path).text()),
@@ -102,7 +105,7 @@ const proofCases = cases.data.flatMap((row) =>
     })),
   ),
 );
-// Separate files keep every nearest-neighbour case independent. One oxlint invocation
+// Separate files keep every nearest-neighbour case independent. One `bun lint` run
 // avoids loading the same ESLint plugin once per snippet; filenames identify each proof.
 await Promise.all(
   proofCases.map(({ file, source }) => writeFile(file, source)),
@@ -110,8 +113,8 @@ await Promise.all(
 const child = Bun.spawn(
   [
     process.execPath,
-    join(ROOT, "node_modules/oxlint/bin/oxlint"),
-    "-c",
+    "lint",
+    "--config",
     join(scratch, ".oxlintrc.json"),
     "--format=json",
     ...proofCases.map(({ file }) => file),

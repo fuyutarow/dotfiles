@@ -1,12 +1,13 @@
 // Proves the floor FIRES. A gate never seen red is decoration, and a green from it is theater.
 // Run: bun test tests/doctrine-check.test.ts  (from the skill directory)
 
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const SCRIPT = join(import.meta.dir, "..", "scripts", "doctrine-check.ts");
+const SCRIPT = fileURLToPath(import.meta.resolve("#scripts/doctrine-check.ts"));
 let dir: string;
 
 beforeAll(async () => {

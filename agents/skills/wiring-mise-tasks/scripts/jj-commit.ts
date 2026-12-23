@@ -18,6 +18,7 @@
 //            commit onto it and retry, bounded to three attempts (never force-push).
 // --bookmark / BOOKMARK env, default alpha outside agx workspaces.
 // Exit: 0 committed · 1 the gate refused (nothing committed) · 2 usage or empty selection.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { $ } from "bun";
 import { access, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -403,10 +404,7 @@ async function pushWithRetry(): Promise<void> {
 if (push) await pushWithRetry();
 
 // post-commit: warm the search index (fail-open, same as .githooks/post-commit)
-const postCommitHook = join(
-  import.meta.dir,
-  "../../../../.githooks/post-commit",
-);
+const postCommitHook = join(REPO_ROOT, ".githooks/post-commit");
 if (
   await access(postCommitHook).then(
     () => true,

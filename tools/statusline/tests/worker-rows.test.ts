@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { DoctorRecord } from "@dotfiles/shared/src/doctor-record.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -77,8 +78,8 @@ test("worker snapshot uses doctor's classification and hides vendor sessions", a
   await Bun.write(
     renderer,
     `
-    import { agxRouteRunsAsync } from ${JSON.stringify(join(import.meta.dir, "../src/dispatch-runs.ts"))};
-    import { routeLines } from ${JSON.stringify(join(import.meta.dir, "../src/dispatch-display.ts"))};
+    import { agxRouteRunsAsync } from ${JSON.stringify(join(REPO_ROOT, "tools/statusline/src/dispatch-runs.ts"))};
+    import { routeLines } from ${JSON.stringify(join(REPO_ROOT, "tools/statusline/src/dispatch-display.ts"))};
     const scan = await agxRouteRunsAsync(process.env, ${JSON.stringify(SESSION)}, false);
     const lines = routeLines(scan.runs.map(run => ({ ...run, secs: 90 })), ${JSON.stringify(SESSION)}, scan.unreadable, scan.fleet);
     process.stdout.write(JSON.stringify({

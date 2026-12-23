@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "#src/repo-root.ts";
 import { expect, test } from "bun:test";
 import {
   existsSync,
@@ -10,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { writeFile, access, mkdir, readdir, utimes } from "node:fs/promises";
 import {
   RUN_DIR_ENV,
@@ -21,7 +22,7 @@ import {
   sweepStaleRuns,
 } from "#src/test-tmp.ts";
 
-const MODULE = join(import.meta.dir, "../src/test-tmp.ts");
+const MODULE = join(REPO_ROOT, "tools/shared/src/test-tmp.ts");
 const BUN = process.execPath;
 const importHome = process.env["HOME"];
 let previousHome: string | undefined;
@@ -36,7 +37,7 @@ function runScript(
   body: string,
   extraEnv: Record<string, string> = {},
 ) {
-  const file = join(root, "..", `script-${crypto.randomUUID()}.ts`);
+  const file = join(dirname(root), `script-${crypto.randomUUID()}.ts`);
   writeFileSync(file, `import ${JSON.stringify(MODULE)};\n${body}\n`);
   const env: Record<string, string | undefined> = {
     ...process.env,
@@ -151,7 +152,7 @@ test("process.exit with a nonzero code still removes the run parent", () => {
 
 test("SIGTERM removes the run parent where the runtime delivers it", async () => {
   const root = scratch();
-  const file = join(root, "..", `sig-${crypto.randomUUID()}.ts`);
+  const file = join(dirname(root), `sig-${crypto.randomUUID()}.ts`);
   writeFileSync(
     file,
     `import ${JSON.stringify(MODULE)};\nconsole.log("ready");\nawait Bun.sleep(30000);\n`,
@@ -170,7 +171,7 @@ test("SIGTERM removes the run parent where the runtime delivers it", async () =>
 
 test("a nested bun test removes its parent even when a fixture forgets to restore 0555", () => {
   const root = scratch();
-  const spec = join(root, "..", `leaky-${crypto.randomUUID()}.test.ts`);
+  const spec = join(dirname(root), `leaky-${crypto.randomUUID()}.test.ts`);
   writeFileSync(
     spec,
     [

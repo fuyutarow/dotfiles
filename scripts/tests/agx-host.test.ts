@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtemp, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,7 +7,6 @@ import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { checkAgxHost, declareRentedCodexHost } from "#root/agx-host.ts";
 
 const FIXTURE = join(import.meta.dir, "fixtures/agx-host/command.ts");
-const ROOT = join(import.meta.dir, "../..");
 
 async function setup(check = 1, declare = 0) {
   const home = await mkdtemp(join(tmpdir(), "agx-host-"));
@@ -150,11 +150,11 @@ describe("mise release routing and CLI exit mapping", () => {
       // Fixture substituted for the driven binary; pass through the host arguments only.
       await Bun.write(
         mise,
-        `#!${process.execPath}\nconst args = process.argv.slice(2);\nif (JSON.stringify(args.slice(0, 8)) !== JSON.stringify(["-C", ${JSON.stringify(ROOT)}, "exec", "--", "agx", "worker", "host", "check"])) process.exit(99);\nconst child = Bun.spawn([${JSON.stringify(process.execPath)}, ${JSON.stringify(FIXTURE)}, ...args.slice(7)], { stdout: "inherit", stderr: "inherit" });\nprocess.exitCode = await child.exited;\n`,
+        `#!${process.execPath}\nconst args = process.argv.slice(2);\nif (JSON.stringify(args.slice(0, 8)) !== JSON.stringify(["-C", ${JSON.stringify(REPO_ROOT)}, "exec", "--", "agx", "worker", "host", "check"])) process.exit(99);\nconst child = Bun.spawn([${JSON.stringify(process.execPath)}, ${JSON.stringify(FIXTURE)}, ...args.slice(7)], { stdout: "inherit", stderr: "inherit" });\nprocess.exitCode = await child.exited;\n`,
       );
       await chmod(mise, 0o700);
       const proc = Bun.spawn(
-        [process.execPath, join(ROOT, "scripts/agx-host.ts"), "--check"],
+        [process.execPath, join(REPO_ROOT, "scripts/agx-host.ts"), "--check"],
         {
           env: {
             ...process.env,

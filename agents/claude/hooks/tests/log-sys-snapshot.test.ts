@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -233,19 +234,25 @@ describe("log-sys-snapshot", () => {
       mode: 0o755,
     });
     const runs = Array.from({ length: 4 }, () =>
-      Bun.spawn([process.execPath, join(import.meta.dir, "..", HOOK)], {
-        stdin: new Blob([
-          JSON.stringify({ hook_event_name: "PostToolUse", session_id: "s1" }),
-        ]),
-        stdout: "pipe",
-        env: {
-          ...process.env,
-          HOME: home,
-          PATH: `${bin}:/usr/bin:/bin`,
-          XDG_STATE_HOME: join(home, ".local", "state"),
-          XDG_RUNTIME_DIR: join(home, "runtime"),
+      Bun.spawn(
+        [process.execPath, join(REPO_ROOT, "agents/claude/hooks", HOOK)],
+        {
+          stdin: new Blob([
+            JSON.stringify({
+              hook_event_name: "PostToolUse",
+              session_id: "s1",
+            }),
+          ]),
+          stdout: "pipe",
+          env: {
+            ...process.env,
+            HOME: home,
+            PATH: `${bin}:/usr/bin:/bin`,
+            XDG_STATE_HOME: join(home, ".local", "state"),
+            XDG_RUNTIME_DIR: join(home, "runtime"),
+          },
         },
-      }),
+      ),
     );
     const outs = await Promise.all(
       runs.map(async (run) => (await new Response(run.stdout).text()).trim()),

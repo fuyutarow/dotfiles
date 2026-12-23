@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +30,7 @@ test("slow Homebrew installation checks can complete after three seconds", async
     chmodSync(path, 0o755);
   }
   const child = Bun.spawn(
-    [process.execPath, join(import.meta.dir, "../src/core-floor.ts")],
+    [process.execPath, join(REPO_ROOT, "tools/tool-tiers/src/core-floor.ts")],
     {
       env: { ...process.env, PATH: `${dir}:${process.env["PATH"] ?? ""}` },
       stdout: "pipe",

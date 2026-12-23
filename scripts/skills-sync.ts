@@ -1,6 +1,7 @@
 // Copy in-house skills to Claude Code and Codex, retire the local plugin, and reconcile declared vendors.
 // Upstream and Claude copies are staged in throwaway HOMEs; only verified results reach the live HOME.
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import {
   access,
@@ -19,7 +20,15 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { homedir, tmpdir } from "node:os";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+  dirname,
+} from "node:path";
 import { cli } from "cleye";
 import { consola } from "consola";
 import { Result } from "@dotfiles/shared/src/result.ts";
@@ -737,9 +746,7 @@ async function main(): Promise<void> {
   }
   const home = parsed.flags.home ?? process.env["HOME"] ?? homedir();
   const dotfiles =
-    parsed.flags.dotfiles ??
-    process.env["DOTFILES"] ??
-    resolve(import.meta.dir, "..");
+    parsed.flags.dotfiles ?? process.env["DOTFILES"] ?? REPO_ROOT;
   const declarationPath = resolve(dotfiles, "agents/skills.thirdparty.toml");
   const text = Result.try({
     try: () => ((path: string) => readFileSync(path, "utf8"))(declarationPath),
@@ -769,7 +776,7 @@ async function main(): Promise<void> {
   const names = declaration.value.skills.map((entry) => entry.skill);
   const inHouseNames = (
     await skillFiles(resolve(dotfiles, "agents/skills"))
-  ).map((skill) => basename(resolve(skill.path, "..")));
+  ).map((skill) => basename(dirname(resolve(skill.path))));
   const inHouseSet = new Set(inHouseNames);
   const overlap = names.filter((name) => inHouseSet.has(name));
   if (overlap.length > 0) {

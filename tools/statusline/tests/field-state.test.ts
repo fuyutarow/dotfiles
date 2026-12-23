@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -97,8 +98,8 @@ test("R3: every row kind renders when every reader times out before any good obs
     [
       process.execPath,
       "--eval",
-      `import {buildDataframe} from ${JSON.stringify(join(import.meta.dir, "../src/build-dataframe.ts"))};
-     import {render} from ${JSON.stringify(join(import.meta.dir, "../src/format.ts"))};
+      `import {buildDataframe} from ${JSON.stringify(join(REPO_ROOT, "tools/statusline/src/build-dataframe.ts"))};
+     import {render} from ${JSON.stringify(join(REPO_ROOT, "tools/statusline/src/format.ts"))};
      const names = ${JSON.stringify(Object.keys(sources))};
      const frame = await buildDataframe({}, {
        sources: Object.fromEntries(names.map(key => [key, () => new Promise(() => {})])),
@@ -169,7 +170,7 @@ test("unknown only before a good value; stale values survive restarts and never 
     [
       process.execPath,
       "--eval",
-      `import {retainField,observed} from ${JSON.stringify(join(import.meta.dir, "../src/field-state.ts"))}; console.log(JSON.stringify(await retainField("field",observed(undefined,"failed"),${JSON.stringify(store)},86401000)));`,
+      `import {retainField,observed} from ${JSON.stringify(join(REPO_ROOT, "tools/statusline/src/field-state.ts"))}; console.log(JSON.stringify(await retainField("field",observed(undefined,"failed"),${JSON.stringify(store)},86401000)));`,
     ],
     { stdout: "pipe", stderr: "pipe" },
   );
@@ -351,7 +352,7 @@ test("three disk-snapshot workers survive an outer dispatch timeout, including s
     },
     root,
   );
-  const entry = join(import.meta.dir, "../src/statusline.ts");
+  const entry = join(REPO_ROOT, "tools/statusline/src/statusline.ts");
   const input = JSON.stringify({
     session_id: payload.sessionId,
     cwd: root,
@@ -376,10 +377,10 @@ test("three disk-snapshot workers survive an outer dispatch timeout, including s
     [
       process.execPath,
       "--eval",
-      `import {buildDataframe} from ${JSON.stringify(join(import.meta.dir, "../src/build-dataframe.ts"))}; import {render} from ${JSON.stringify(join(import.meta.dir, "../src/format.ts"))}; import {Result} from ${JSON.stringify(join(import.meta.dir, "../../shared/src/result.ts"))}; import {stale} from ${JSON.stringify(join(import.meta.dir, "../src/errors.ts"))}; console.log(render(await buildDataframe(${JSON.stringify({ cwd: root, sessionId: payload.sessionId })}, {fieldStoreRoot: ${JSON.stringify(join(home, "reported-failure-fields"))}, sources: {routes: async () => Result.err(stale("fixture", "dispatch read failed"))}})));`,
+      `import {buildDataframe} from ${JSON.stringify(join(REPO_ROOT, "tools/statusline/src/build-dataframe.ts"))}; import {render} from ${JSON.stringify(join(REPO_ROOT, "tools/statusline/src/format.ts"))}; import {Result} from ${JSON.stringify(join(REPO_ROOT, "tools/shared/src/result.ts"))}; import {stale} from ${JSON.stringify(join(REPO_ROOT, "tools/statusline/src/errors.ts"))}; console.log(render(await buildDataframe(${JSON.stringify({ cwd: root, sessionId: payload.sessionId })}, {fieldStoreRoot: ${JSON.stringify(join(home, "reported-failure-fields"))}, sources: {routes: async () => Result.err(stale("fixture", "dispatch read failed"))}})));`,
     ],
     {
-      cwd: join(import.meta.dir, ".."),
+      cwd: join(REPO_ROOT, "tools/statusline"),
       env: { ...env, PATH: "", STATUSLINE_AGX_FORCE_TIMEOUT: "0" },
       stdout: "pipe",
       stderr: "pipe",

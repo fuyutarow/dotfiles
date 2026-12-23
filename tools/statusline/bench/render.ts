@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 // Fixture benchmark for the render coordinator. No host probes or cache writes are used.
+
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { resolve, join, dirname } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { stale } from "#src/errors.ts";
 import { ClaudeStatuslineInputSchema } from "#src/adapters/claude-statusline.ts";
@@ -13,7 +14,7 @@ import { render } from "#src/format.ts";
 import { jsonText } from "#src/zod.ts";
 
 const here = import.meta.dir;
-const fixturePath = resolve(here, "../tests/golden/fixture-0.json");
+const fixturePath = join(dirname(resolve(here)), "tests/golden/fixture-0.json");
 const sourceNames = [
   "identity",
   "agentName",

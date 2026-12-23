@@ -3,6 +3,8 @@
 // stdout lines and exit codes as the bracket for the upcoming refactor. Every
 // fixture spawns the REAL `mise` binary (no fake) — the contract under test is
 // this repo's `mise tasks ls --json` integration, not a mock of it.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,12 +21,8 @@ function resolveRealBun(): string {
   return process.execPath;
 }
 
-const CONTRACT = new URL("../scripts/mise-contract.ts", import.meta.url)
-  .pathname;
-// tests/ -> forging-skills/ -> skills/ -> agents/ -> repo root
-const REPO_ROOT = new URL("../../../../", import.meta.url).pathname.replace(
-  /\/$/u,
-  "",
+const CONTRACT = fileURLToPath(
+  import.meta.resolve("#scripts/mise-contract.ts"),
 );
 
 async function run(...args: string[]): Promise<{ out: string; code: number }> {

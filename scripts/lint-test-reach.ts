@@ -7,6 +7,7 @@
 // from `test` covers it, when a launcher script such as scripts/test-zsh.ts names it, or when
 // a reached zsh test sources it (config/zsh/tests/terminal-hygiene.test.zsh sources its siblings), or
 // when the task launches scripts/test-units.ts and the runner's discovery (`unitsOf`) covers it.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { resolve } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
@@ -286,7 +287,7 @@ function report(verdict: Verdict): void {
 }
 
 async function main(): Promise<number> {
-  const root = resolve(import.meta.dir, "..");
+  const root = REPO_ROOT;
   const listed = await trackedFiles(
     {
       pathspecs: [":(glob)**/*.test.ts", ":(glob)**/*.test.zsh"],

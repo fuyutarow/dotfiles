@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,7 +7,6 @@ import { HooksConfigSchema } from "@dotfiles/scripts/hook-registry.ts";
 import { decoded } from "#tests/decode.ts";
 import { jsonOf, z } from "#root/zod.ts";
 
-const ROOT = join(import.meta.dir, "../../..");
 const Registry = z.object({
   vendor_hook: z.array(
     z.object({ slug: z.string(), commands: z.array(z.string()).min(1) }),
@@ -49,9 +49,9 @@ async function unwiredVendorHooks(registryPath: string, vendorPaths: string[]) {
 describe("vendor hook event wiring", () => {
   test("every real vendor_hook is referenced by a Claude or Codex event", async () => {
     expect(
-      await unwiredVendorHooks(join(ROOT, "agents/hooks/hooks.toml"), [
-        join(ROOT, "agents/claude/settings.json"),
-        join(ROOT, "agents/codex/hooks.json"),
+      await unwiredVendorHooks(join(REPO_ROOT, "agents/hooks/hooks.toml"), [
+        join(REPO_ROOT, "agents/claude/settings.json"),
+        join(REPO_ROOT, "agents/codex/hooks.json"),
       ]),
     ).toEqual([]);
   });

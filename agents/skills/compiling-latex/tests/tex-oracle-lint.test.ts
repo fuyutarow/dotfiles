@@ -1,10 +1,11 @@
 // tex-oracle lint — teeth and boundary tests. Run: bun test agents/skills/compiling-latex/tests
+
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 
-const skill = join(import.meta.dir, "..");
+const skill = dirname(import.meta.dir);
 const oracle = join(skill, "scripts/tex-oracle.ts");
 const contract = join(skill, "assets/NOTATION.md");
 const dirty = join(import.meta.dir, "fixtures/lint/dirty/main.tex");

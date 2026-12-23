@@ -1,6 +1,7 @@
 // bun test for scripts/config-map.ts — the completeness gate over scripts/config-registry.ts.
 // The negative half matters: an unregistered config file and a row naming a missing source must
 // each be reported, all in one run; exclusions must stay narrow.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   mkdirSync,
@@ -169,7 +170,7 @@ describe("the live registry", () => {
 
   test("the gate passes on this checkout (mise run lint:config-map)", () => {
     const r = Bun.spawnSync(
-      ["bun", join(import.meta.dir, "..", "config-map.ts"), "--check"],
+      ["bun", join(REPO_ROOT, "scripts/config-map.ts"), "--check"],
       {
         timeout: 60_000,
         stdout: "pipe",

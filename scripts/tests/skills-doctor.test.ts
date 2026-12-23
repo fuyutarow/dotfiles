@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -9,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const SCRIPT = join(import.meta.dir, "..", "skills-doctor.ts");
+const SCRIPT = join(REPO_ROOT, "scripts/skills-doctor.ts");
 
 function makeDotfiles(
   skillNames: string[],

@@ -1,7 +1,8 @@
 // TESTS-OWN-TMP: no dotfiles test leaves anything in its temp directory.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { cli } from "cleye";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { RUN_DIR_ENV } from "@dotfiles/shared/src/test-tmp.ts";
@@ -236,6 +237,6 @@ if (import.meta.main) {
   const command = argv._.command;
   process.exitCode =
     command.length === 0
-      ? report(await lintTmpLeaks(resolve(import.meta.dir, "..")))
+      ? report(await lintTmpLeaks(REPO_ROOT))
       : await runAround(command);
 }

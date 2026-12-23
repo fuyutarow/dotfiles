@@ -1,6 +1,7 @@
 // Pure parts of the definition route and its hook. The end-to-end yardstick is
 // bench-definitions.ts against a real catalog (README "Measurements"); these pin the rules that
 // decide what a card says and what counts as internal.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -108,7 +109,7 @@ test("definitions resolve Python through the installed Bun entry's uv backend", 
 
 describe("retrieval.toml", () => {
   const shipped = readFileSync(
-    join(import.meta.dir, "..", "retrieval.toml"),
+    join(REPO_ROOT, "tools/repo-retrieve/retrieval.toml"),
     "utf8",
   );
   test("the shipped file carries the hardcoded values it replaced (pool since re-measured)", async () => {

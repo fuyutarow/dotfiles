@@ -6,6 +6,7 @@
 // The wire contract under test (src/receive.ts header): one JSON line in — {"url": ...} or
 // {"path", "kind", "host"} — one line out: `ok`, `refused: <why>` or `busy: <why>`. Each refusal case is paired with its accepting twin so a gate
 // that always refuses, or always accepts, is caught.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   chmod,
@@ -18,7 +19,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import {
   ACK_MS,
@@ -28,7 +29,7 @@ import {
 } from "@dotfiles/shared/src/sockets.ts";
 import pkg from "#root/package.json" with { type: "json" };
 
-const TOOL = join(import.meta.dir, "..");
+const TOOL = join(REPO_ROOT, "tools/smart-open");
 const RECEIVE = join(TOOL, "src", "receive.ts");
 const SMART_OPEN = join(TOOL, "src", "smart-open.ts");
 const exists = async (path: string): Promise<boolean> =>
@@ -516,7 +517,7 @@ test("Obsidian sender and receiver build a stable shadow only for a vouched dire
     `Host probe-host\n HostName box.invalid\n User remote-user\n Port 2226\n ProxyJump jump.invalid\n RemoteForward /tmp/probe.sock ${sock}\nHost elsewhere\n HostName elsewhere.invalid\n`,
   );
   const helper = join(dir, "obs-helper.ts");
-  const module = join(TOOL, "../../config/obsidian/open-remote.ts");
+  const module = join(dirname(dirname(TOOL)), "config/obsidian/open-remote.ts");
   await writeFile(
     helper,
     `

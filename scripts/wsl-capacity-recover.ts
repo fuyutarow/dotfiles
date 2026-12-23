@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cli } from "cleye";
 import { consola } from "consola";
 import {
@@ -27,10 +28,7 @@ import {
 const GiB = 1024 ** 3;
 const REGULAR_RECLAIM_COOLDOWN_MS = 60 * 60 * 1000;
 const EMERGENCY_RECLAIM_COOLDOWN_MS = 5 * 60 * 1000;
-const POLICY_PATH = join(
-  import.meta.dir,
-  "../agents/hooks/storage-headroom.toml",
-);
+const POLICY_PATH = join(REPO_ROOT, "agents/hooks/storage-headroom.toml");
 const STAMP_PATH = join(
   homedir(),
   ".local/state/wsl-capacity-recover/last-attempt",
@@ -309,10 +307,7 @@ async function measureTmpfs(): Promise<Result<TmpfsUsage, Error>> {
   return tmpfsUsage(await statfsAsync("/tmp", { bigint: true }));
 }
 
-const DISK_RECLAIM = join(
-  import.meta.dir,
-  "../tools/disk-reclaim/src/reclaim.ts",
-);
+const DISK_RECLAIM = join(REPO_ROOT, "tools/disk-reclaim/src/reclaim.ts");
 
 function miseBinary(): string {
   return Bun.which("mise") ?? "/home/linuxbrew/.linuxbrew/bin/mise";
@@ -483,7 +478,7 @@ async function cacheDropAllowed(): Promise<boolean> {
 async function runBounded(
   argv: string[],
   timeoutMs: number,
-  cwd = join(import.meta.dir, ".."),
+  cwd = REPO_ROOT,
   env?: NodeJS.ProcessEnv,
   outputLimit = 1200,
 ): Promise<{

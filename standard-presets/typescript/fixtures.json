@@ -3,9 +3,7 @@
     "id": "no-date",
     "entry": -1,
     "scope": "house",
-    "bad": [
-      "export const t = Date.now();\n"
-    ],
+    "bad": ["export const t = Date.now();\n"],
     "good": [
       "export const t = Temporal.Now.instant();\n",
       "export function now(Date: { now: () => number }): number { return Date.now(); }\n"
@@ -29,9 +27,7 @@
     "bad": [
       "export const f = (a: boolean, b: boolean): number => (a ? (b ? 1 : 2) : 3);\n"
     ],
-    "good": [
-      "export const f = (a: boolean): number => (a ? 1 : 3);\n"
-    ]
+    "good": ["export const f = (a: boolean): number => (a ? 1 : 3);\n"]
   },
   {
     "id": "no-try",
@@ -73,9 +69,7 @@
     "bad": [
       "process.stdin.once(\"data\", (d: Buffer) => {\n  void d;\n});\nexport {};\n"
     ],
-    "good": [
-      "export const answer = prompt(\"continue?\") ?? \"\";\n"
-    ]
+    "good": ["export const answer = prompt(\"continue?\") ?? \"\";\n"]
   },
   {
     "id": "no-type-predicate",
@@ -105,23 +99,15 @@
     "id": "no-as-cast",
     "entry": 8,
     "scope": "house",
-    "bad": [
-      "export const n = (v: unknown): number => v as number;\n"
-    ],
-    "good": [
-      "export const pair = [1, 2] as const;\n"
-    ]
+    "bad": ["export const n = (v: unknown): number => v as number;\n"],
+    "good": ["export const pair = [1, 2] as const;\n"]
   },
   {
     "id": "no-angle-cast",
     "entry": 9,
     "scope": "house",
-    "bad": [
-      "export const n = (v: unknown): number => <number>v;\n"
-    ],
-    "good": [
-      "export const pair = [1, 2] as const;\n"
-    ]
+    "bad": ["export const n = (v: unknown): number => <number>v;\n"],
+    "good": ["export const pair = [1, 2] as const;\n"]
   },
   {
     "id": "no-json-parse",
@@ -259,12 +245,35 @@
     "id": "no-relative-import-type",
     "entry": 1,
     "scope": "no-relative",
-    "bad": [
-      "export type V = import(\"../v.ts\").V;\n"
-    ],
+    "bad": ["export type V = import(\"../v.ts\").V;\n"],
     "good": [
       "export type V = import(\"#src/v.ts\").V;\n",
       "export type W = import(\"@dotfiles/shared/src/w.ts\").W;\n"
+    ]
+  },
+  {
+    "id": "no-climbing-path",
+    "entry": 2,
+    "scope": "no-relative",
+    "bad": [
+      "import { join } from \"node:path\";\nexport const a = join(import.meta.dir, \"..\", \"a.ts\");\n",
+      "import { resolve } from \"node:path\";\nconst here = import.meta.dir;\nexport const b = resolve(here, \"../b.ts\");\n",
+      "import path from \"node:path\";\nexport const parent = (file: string): string => path.join(file, \"..\");\n"
+    ],
+    "good": [
+      "import { dirname } from \"node:path\";\nexport const parent = (file: string): string => dirname(file);\n",
+      "export const parts = [\"..\", \"a\"].join(\"/\");\n",
+      "import { join } from \"node:path\";\nexport const dots = join(\"a..b\", \"c...ts\");\n"
+    ]
+  },
+  {
+    "id": "no-climbing-url",
+    "entry": 3,
+    "scope": "no-relative",
+    "bad": ["export const u = new URL(\"../u.json\", import.meta.url);\n"],
+    "good": [
+      "export const u = new URL(\"https://example.test/../u.json\");\n",
+      "export const v = import.meta.resolve(\"#src/v.ts\");\n"
     ]
   }
 ]

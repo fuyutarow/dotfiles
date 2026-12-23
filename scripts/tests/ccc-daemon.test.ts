@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import {
   access,
@@ -15,8 +16,6 @@ import { deployCccDaemon } from "@dotfiles/cocoindex/deploy-daemon.ts";
 import { checkCccDaemon } from "#root/doctor.ts";
 import { z } from "@dotfiles/hooks/zod.ts";
 
-const REPO = join(import.meta.dir, "../..");
-
 const deploy = (...args: Parameters<typeof deployCccDaemon>) =>
   deployCccDaemon(...args);
 const pathExists = async (path: string) =>
@@ -28,7 +27,7 @@ async function fixture(enabled = "disabled", active = "inactive") {
   const home = await mkdtemp(join(tmpdir(), "ccc-systemd-"));
   const state = { enabled, active };
   const calls: string[] = [];
-  const ctx = { home, dotfiles: REPO, os: "linux", mode: "safe" };
+  const ctx = { home, dotfiles: REPO_ROOT, os: "linux", mode: "safe" };
   const enableEdge = async () => {
     const dir = join(home, ".config/systemd/user/default.target.wants");
     await mkdir(dir, { recursive: true });
@@ -61,7 +60,13 @@ async function fixture(enabled = "disabled", active = "inactive") {
   };
   const doctor = () =>
     checkCccDaemon(
-      { home, dotfiles: REPO, isMac: false, isWsl: false, isCoreBox: true },
+      {
+        home,
+        dotfiles: REPO_ROOT,
+        isMac: false,
+        isWsl: false,
+        isCoreBox: true,
+      },
       async (cmd) => {
         const result = await run(cmd.slice(2));
         return {
@@ -79,7 +84,10 @@ test("deploy migrates the suffix alias, enables default.target without activatio
   const f = await fixture("alias", "active");
   const unit = join(f.home, ".config/systemd/user/ccc-daemon.service");
   await mkdir(join(f.home, ".config/systemd/user"), { recursive: true });
-  await symlink(join(REPO, "config/cocoindex/ccc-daemon.service.wsl"), unit);
+  await symlink(
+    join(REPO_ROOT, "config/cocoindex/ccc-daemon.service.wsl"),
+    unit,
+  );
   await f.enableEdge();
   expect((await f.doctor()).verdict).toBe("FAIL");
   expect(await deploy(f.ctx, f.run, true)).toBeUndefined();
@@ -123,7 +131,7 @@ test("an old enable edge pointing directly at the repo declaration migrates to t
   const dir = join(f.home, ".config/systemd/user/default.target.wants");
   await mkdir(dir, { recursive: true });
   await symlink(
-    join(REPO, "config/cocoindex/ccc-daemon.service.wsl"),
+    join(REPO_ROOT, "config/cocoindex/ccc-daemon.service.wsl"),
     join(dir, "ccc-daemon.service"),
   );
   const run = async (args: string[]) => {

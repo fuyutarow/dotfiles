@@ -1,6 +1,7 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { mkdir, mkdtemp, realpath, rm, statfs } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { isAbsolute, join, sep } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
 
 /** Includes directories, payloads, and engine state, not just candidate count. */
@@ -25,7 +26,7 @@ async function prepareScaleRoot(
       await mkdir(parent, { recursive: true });
       const actual = await realpath(parent);
       const [workspace, filesystem] = await Promise.all([
-        realpath(resolve(import.meta.dir, "../../../..")),
+        realpath(REPO_ROOT),
         statfs(actual, { bigint: true }),
       ]);
       return { actual, workspace, filesystem };

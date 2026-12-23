@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -9,8 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const root = join(import.meta.dir, "../..");
-const script = join(root, "scripts/deploy.ts");
+const script = join(REPO_ROOT, "scripts/deploy.ts");
 const scratch: string[] = [];
 
 afterEach(() => {
@@ -42,7 +42,7 @@ test("deploy reports host failures independently and continues later hosts", () 
   const result = Bun.spawnSync(
     [process.execPath, script, "--since", "deadbeef"],
     {
-      cwd: root,
+      cwd: REPO_ROOT,
       env: {
         ...process.env,
         DEPLOY_MISE: f.mise,
@@ -69,7 +69,7 @@ test("deploy reports host failures independently and continues later hosts", () 
 test("unresolvable deploy host is skipped without hiding later host results", () => {
   const f = fixture();
   const result = Bun.spawnSync([process.execPath, script], {
-    cwd: root,
+    cwd: REPO_ROOT,
     env: {
       ...process.env,
       DEPLOY_MISE: f.mise,
@@ -93,7 +93,7 @@ test("unresolvable deploy host is skipped without hiding later host results", ()
 test("deploy uses the final doctor RESULT counts rather than earlier summaries", () => {
   const f = fixture();
   const result = Bun.spawnSync([process.execPath, script], {
-    cwd: root,
+    cwd: REPO_ROOT,
     env: {
       ...process.env,
       DEPLOY_MISE: f.mise,
@@ -122,7 +122,7 @@ test("deploy relays started and preserved timer/path reports for local and remot
   const preservedPath =
     "left inactive: gpu-stall-notify.path (previously started; user stop preserved)";
   const result = Bun.spawnSync([process.execPath, script], {
-    cwd: root,
+    cwd: REPO_ROOT,
     env: {
       ...process.env,
       DEPLOY_MISE: f.mise,

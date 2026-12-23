@@ -1,9 +1,10 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 
-const script = join(import.meta.dir, "..", "lint-no-project-names.ts");
+const script = join(REPO_ROOT, "scripts/lint-no-project-names.ts");
 const temporary: string[] = [];
 afterEach(() => {
   for (const path of temporary.splice(0)) {
@@ -92,7 +93,7 @@ test("configured check fails closed if jj cannot list files", () => {
   const f = fixture("quuxword\n");
   const result = Bun.spawnSync([process.execPath, script], {
     cwd: tmpdir(),
-    env: { ...process.env, XDG_CONFIG_HOME: join(f.cwd, "..", "config") },
+    env: { ...process.env, XDG_CONFIG_HOME: join(dirname(f.cwd), "config") },
     stdout: "pipe",
     stderr: "pipe",
     timeout: 30_000,

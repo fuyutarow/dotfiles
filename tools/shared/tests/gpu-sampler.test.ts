@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "#src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
   mkdtemp,
@@ -129,7 +130,7 @@ test.skipIf(process.platform !== "linux")(
     const runtime = join(dir, "runtime");
     const slots = join(runtime, "agent-resource", "slots");
     await mkdir(slots, { recursive: true });
-    const module = join(import.meta.dir, "../src/gpu-sampler.ts");
+    const module = join(REPO_ROOT, "tools/shared/src/gpu-sampler.ts");
     const childOptions = {
       ...options,
       slotDirectory: undefined,
@@ -393,7 +394,7 @@ test("success and failure both persist the sixty-second cooldown across sampler 
 });
 test("concurrent owner requests and many consumers never multiply a hanging driver process", async () => {
   const { options, calls } = await fixture(true);
-  const module = join(import.meta.dir, "../src/gpu-sampler.ts");
+  const module = join(REPO_ROOT, "tools/shared/src/gpu-sampler.ts");
   const script = `import { runGpuSampler } from ${JSON.stringify(module)}; process.stdout.write(await runGpuSampler(${JSON.stringify({ ...options, timeoutMs: 1500 })}));`;
   const owners = Array.from({ length: 10 }, async () => {
     const child = Bun.spawn([process.execPath, "-e", script], {
@@ -542,7 +543,7 @@ test("dead-owner recovery still refuses any surviving nvidia-smi process", async
 test("concurrent reclaimers of a dead owner still start only one hanging driver", async () => {
   const { options, calls, dir } = await fixture(true);
   await crashedLock(options.statePath, 2147483647);
-  const module = join(import.meta.dir, "../src/gpu-sampler.ts");
+  const module = join(REPO_ROOT, "tools/shared/src/gpu-sampler.ts");
   const script = `import { runGpuSampler } from ${JSON.stringify(module)}; process.stdout.write(await runGpuSampler(${JSON.stringify({ ...options, timeoutMs: 1000 })}));`;
   const results = await Promise.all(
     Array.from({ length: 12 }, async () => {

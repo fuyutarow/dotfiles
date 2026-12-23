@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -115,7 +116,7 @@ recover_pct = 100
 
   test("the committed policy declares a valid guest drive with reclaim targets", () => {
     const drive = loadGuestDrive(
-      join(import.meta.dir, "../../agents/hooks/storage-headroom.toml"),
+      join(REPO_ROOT, "agents/hooks/storage-headroom.toml"),
     );
     expect(drive?.recover_gib).toBeGreaterThan(drive?.deny_gib ?? Infinity);
     expect(drive?.tmp_recover_pct).toBeDefined();

@@ -3,6 +3,7 @@
 //
 // J1 commit-gate calls read BASE with selected REV changes overlaid. Standalone mise calls opt
 // into a worktree view so an uncommitted declaration or removal is still checkable before review.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { consola } from "consola";
@@ -31,7 +32,6 @@ const git = async (args: string[]): Promise<{ code: number; out: string }> => {
 };
 
 const idx = "agents/skills/README.md";
-const ROOT = join(import.meta.dir, "..");
 const context = await jjContext();
 const candidate =
   context === undefined ? undefined : await jjCandidate(context);
@@ -41,7 +41,7 @@ async function readCandidateFile(
 ): Promise<{ code: number; out: string }> {
   if (context === undefined) {
     if (process.env["SKILLS_LINT_WORKTREE"] === "1") {
-      const result = await readFile(join(ROOT, path), "utf8").then(
+      const result = await readFile(join(REPO_ROOT, path), "utf8").then(
         (out) => ({ code: 0, out }),
         () => ({ code: 1, out: "" }),
       );
@@ -81,7 +81,7 @@ async function listSkillPaths(): Promise<{
       out: (
         await Array.fromAsync(
           new Bun.Glob("*/SKILL.md").scan({
-            cwd: join(ROOT, "agents/skills"),
+            cwd: join(REPO_ROOT, "agents/skills"),
             onlyFiles: true,
           }),
         )

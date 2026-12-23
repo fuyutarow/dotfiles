@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -10,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const SCRIPT = join(import.meta.dir, "..", "bootstrap-linux.sh");
+const SCRIPT = join(REPO_ROOT, "scripts/bootstrap-linux.sh");
 const roots: string[] = [];
 
 function executable(path: string, source: string): void {

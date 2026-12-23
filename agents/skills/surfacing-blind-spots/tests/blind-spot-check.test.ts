@@ -1,9 +1,12 @@
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
-const script = resolve(import.meta.dir, "../scripts/blind-spot-check.ts");
+const script = fileURLToPath(
+  import.meta.resolve("#scripts/blind-spot-check.ts"),
+);
 const temporaryDirectories: string[] = [];
 
 type RunResult = Readonly<{

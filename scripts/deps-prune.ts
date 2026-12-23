@@ -1,5 +1,6 @@
 // Consumer: owner/agent. deps prunes obsolete bin links owned by this checkout.
 // Zero-install, no argv boundary: safe after restoring deps on a fresh host.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   lstat,
   readdir,
@@ -133,7 +134,7 @@ if (import.meta.main) {
   const result = await Result.tryPromise({
     try: () =>
       pruneRepoBins(
-        join(import.meta.dir, ".."),
+        REPO_ROOT,
         join(
           process.env["BUN_INSTALL"] ??
             join(process.env["HOME"] ?? homedir(), ".bun"),

@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -6,12 +7,12 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { decisionOf, tempDir } from "@dotfiles/hooks/tests/helpers.ts";
 
 test("router degradation allows lexical search with context and keeps other gates closed", () => {
-  const root = resolve(import.meta.dir, "../../..");
+  const root = REPO_ROOT;
   const fixture = tempDir("search-route-router-");
   const hooks = join(fixture, "agents/hooks");
   const src = join(fixture, "tools/repo-retrieve/src");

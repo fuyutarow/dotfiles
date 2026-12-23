@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -17,8 +18,8 @@ test("ccc GPU policy and embedder adapter yield under the runner's admission loc
       "-q",
       "-p",
       "no:cacheprovider",
-      join(import.meta.dir, "../../config/cocoindex/test_gpu_yield.py"),
-      join(import.meta.dir, "../../config/cocoindex/test_gpu_launch.py"),
+      join(REPO_ROOT, "config/cocoindex/test_gpu_yield.py"),
+      join(REPO_ROOT, "config/cocoindex/test_gpu_launch.py"),
     ],
     {
       timeout: 60_000,

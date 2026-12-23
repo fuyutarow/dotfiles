@@ -58,6 +58,7 @@
 // WHAT THIS CANNOT DO: tell you from an agent running as you. A process that spends the bucket or
 // holds the connection slots makes YOUR `o` answer `busy` too (the client says so and suggests
 // --here). The limits protect the screen you sit at, not the availability of `o`.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { chmod, lstat, mkdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -419,7 +420,7 @@ async function openObsidian(
       // The helper receives only Mac-resolved SSH fields, never remote-supplied connection data.
       const helper =
         process.env["SMART_OPEN_OBSIDIAN_OPENER"] ??
-        join(import.meta.dir, "../../../config/obsidian/open-remote.ts");
+        join(REPO_ROOT, "config/obsidian/open-remote.ts");
       const proc = Bun.spawn([process.execPath, helper], {
         stdin: new Blob([
           JSON.stringify({

@@ -24,7 +24,7 @@
 //         1 = unknown flag (Cleye's strictFlags exit)
 
 import { readFile, readdir, stat } from "node:fs/promises";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { basename, join, relative, resolve, sep, dirname } from "node:path";
 import { cli } from "cleye";
 import { Result } from "better-result";
 
@@ -455,7 +455,7 @@ async function conventionFilesOf(
     conventions.map(async (c): Promise<ConventionFile[]> => {
       const abs = resolve(c);
       if (!(await stat(abs)).isDirectory()) {
-        return [{ root: resolve(abs, ".."), path: abs }];
+        return [{ root: dirname(resolve(abs)), path: abs }];
       }
       return (await listFiles(abs, CONVENTION)).map((path) => ({
         root: abs,

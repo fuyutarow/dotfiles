@@ -1,10 +1,10 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
-const ROOT = resolve(import.meta.dir, "../..");
 const scratch = await mkdtemp(join(tmpdir(), "preset-latex-"));
 afterAll(async () => {
   await rm(scratch, { recursive: true, force: true });
@@ -12,7 +12,7 @@ afterAll(async () => {
 
 async function run(...args: string[]) {
   const child = Bun.spawn(
-    [process.execPath, join(ROOT, "standard-presets/src/cli.ts"), ...args],
+    [process.execPath, join(REPO_ROOT, "standard-presets/src/cli.ts"), ...args],
     { cwd: scratch, stdout: "pipe", stderr: "pipe", timeout: 30_000 },
   );
   const [stdout, stderr, exit] = await Promise.all([
@@ -45,7 +45,7 @@ test("LaTeX preset applies to an empty repo and detects drift", async () => {
   );
   for (const [source, destination] of parsed.data)
     expect(await Bun.file(join(repo, destination)).bytes()).toEqual(
-      await Bun.file(join(ROOT, "standard-presets/latex", source)).bytes(),
+      await Bun.file(join(REPO_ROOT, "standard-presets/latex", source)).bytes(),
     );
   const tasks = Bun.TOML.parse(await Bun.file(join(repo, "mise.toml")).text());
   expect(tasks).toHaveProperty("env.LATEX_DIR", "papers/2606_001-title_name");

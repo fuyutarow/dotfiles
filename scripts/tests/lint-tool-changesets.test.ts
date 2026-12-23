@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { applyToolChangesets } from "#root/land-changesets.ts";
@@ -259,9 +260,9 @@ test("missing alpha fails closed instead of passing", async () => {
 
 test("repo guidance delegates tool release outputs to land", async () => {
   const [readme, skill] = await Promise.all([
-    readFile(join(import.meta.dir, "../../README.md"), "utf8"),
+    readFile(join(REPO_ROOT, "README.md"), "utf8"),
     readFile(
-      join(import.meta.dir, "../../agents/skills/writing-bun-scripts/SKILL.md"),
+      join(REPO_ROOT, "agents/skills/writing-bun-scripts/SKILL.md"),
       "utf8",
     ),
   ]);

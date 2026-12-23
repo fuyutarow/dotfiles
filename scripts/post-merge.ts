@@ -1,6 +1,7 @@
 // Consumer: deploy coordinator. Link findings are deferred; fatal failures and timeouts stop.
 // No argv boundary: this hook accepts no arguments and uses this checkout as its source.
-import { dirname, join } from "node:path";
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { dirname } from "node:path";
 
 export type Step = { name: string; args: string[]; boundMs: number };
 
@@ -75,7 +76,7 @@ export async function runSteps(
 }
 
 if (import.meta.main) {
-  process.exitCode = await runSteps(STEPS, join(import.meta.dir, "..")).catch(
+  process.exitCode = await runSteps(STEPS, REPO_ROOT).catch(
     (error: unknown) => {
       process.stderr.write(
         `FATAL: ${error instanceof Error ? error.message : String(error)}\n`,

@@ -6,11 +6,11 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 
 const DIR = import.meta.dir;
-const SCAN = join(DIR, "..", "scripts", "fact-scan.ts");
-const JUDGE = join(DIR, "..", "scripts", "fact-judgments.ts");
+const SCAN = join(dirname(DIR), "scripts", "fact-scan.ts");
+const JUDGE = join(dirname(DIR), "scripts", "fact-judgments.ts");
 const SCAN_FIXTURE = join(DIR, "fact-scan-fixture");
 const DOCS = join(SCAN_FIXTURE, "docs");
 const GLOSSARY = join(SCAN_FIXTURE, "glossary.md");

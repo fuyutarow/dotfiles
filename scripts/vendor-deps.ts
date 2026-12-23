@@ -10,6 +10,7 @@
 // re-exported, so nothing is asserted by hand.
 //
 // Exit: 0 written / up to date · 1 --check found drift (run `mise run vendor:deps`) · 2 FATAL.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cli } from "cleye";
@@ -19,8 +20,7 @@ import { cli } from "cleye";
 import { Result } from "better-result";
 import { consola } from "consola";
 
-const ROOT = join(import.meta.dir, "..");
-const OUT_DIR = join(ROOT, "agents", "hooks", "vendor");
+const OUT_DIR = join(REPO_ROOT, "agents", "hooks", "vendor");
 const JS_PATH = join(OUT_DIR, "deps.js");
 const ENTRY = 'export * from "zod";\nexport * from "better-result";\n';
 // The types of exactly what ENTRY exports, from the packages themselves (resolved at type-check
@@ -61,7 +61,7 @@ async function version(
 ): Promise<{ ok: true; value: string } | { ok: false; error: string }> {
   const result = await Result.tryPromise({
     try: () =>
-      readFile(join(ROOT, "node_modules", pkg, "package.json"), "utf8"),
+      readFile(join(REPO_ROOT, "node_modules", pkg, "package.json"), "utf8"),
     catch: (e: unknown) => e,
   });
   if (result.isErr())
@@ -79,7 +79,7 @@ async function version(
   return { ok: true, value: m[1] };
 }
 
-const entryPath = join(ROOT, "__vendor_deps_entry__.ts");
+const entryPath = `${REPO_ROOT}/__vendor_deps_entry__.ts`;
 const built = await Bun.build({
   entrypoints: ["virtual:vendor-deps"],
   target: "bun",
@@ -145,7 +145,7 @@ if (argv.flags.check) {
     process.exit(0);
   }
   consola.warn(
-    `vendor-deps: DRIFT in ${drift.map((f) => f.path.slice(ROOT.length + 1)).join(", ")} — the committed bundle is not what the pinned packages build to; run \`mise run vendor:deps\` and commit the result`,
+    `vendor-deps: DRIFT in ${drift.map((f) => f.path.slice(REPO_ROOT.length + 1)).join(", ")} — the committed bundle is not what the pinned packages build to; run \`mise run vendor:deps\` and commit the result`,
   );
   process.exit(1);
 }
@@ -153,5 +153,5 @@ for (const f of drift) await Bun.write(f.path, f.text);
 consola.success(
   drift.length === 0
     ? "vendor-deps: up to date"
-    : `vendor-deps: wrote ${drift.map((f) => f.path.slice(ROOT.length + 1)).join(", ")}`,
+    : `vendor-deps: wrote ${drift.map((f) => f.path.slice(REPO_ROOT.length + 1)).join(", ")}`,
 );

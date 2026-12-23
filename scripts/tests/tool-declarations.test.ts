@@ -1,5 +1,6 @@
 // Synthetic repos for scripts/lint-tool-declarations.ts: each test starts from a repo that passes and
 // breaks exactly one hand-written list (or the declaration), then names what the check must say.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -316,7 +317,7 @@ describe("parsers and the probe lookup", () => {
 
 describe("this repository", () => {
   test("smart-copy's lists agree with tools/smart-copy/tool.toml", async () => {
-    const root = join(import.meta.dir, "..", "..");
+    const root = REPO_ROOT;
     const { surfaces } = await import("#root/config-registry.ts");
     const result = await toolDeclarationProblems(root, {
       registrySources: new Set(

@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -7,7 +8,7 @@ import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
 const tempDirs: string[] = [];
 const servers: ReturnType<typeof createServer>[] = [];
-const SCRIPT = join(import.meta.dir, "..", "src", "btmp.ts");
+const SCRIPT = join(REPO_ROOT, "tools/herdr-btm/src/btmp.ts");
 const RequestSchema = jsonOf(z.record(z.string(), z.unknown()));
 const AgentRequestSchema = z.object({
   params: z.object({

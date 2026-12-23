@@ -12,7 +12,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import {
   inspectResearchDocs as inspectResearchDocsValue,
   type ResearchDocsInspection,
@@ -21,8 +21,9 @@ import {
 // Async fixture I/O counts toward the timeout, including local Git commands.
 setDefaultTimeout(30_000);
 
-const CHECKER = new URL("../scripts/research-docs-check.ts", import.meta.url)
-  .pathname;
+const CHECKER = fileURLToPath(
+  import.meta.resolve("#scripts/research-docs-check.ts"),
+);
 const temporaryDirectories: string[] = [];
 const RAW_CONTENT = '{"result":{"metrics":{"accuracy":0.91}}}\n';
 const EVIDENCE_NAME = "evi202608_001-route_measurement.md";

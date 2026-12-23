@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import {
   cpSync,
@@ -11,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { skillFiles } from "#root/skills-declaration.ts";
 import {
   prepareSkillCopy,
@@ -19,8 +20,6 @@ import {
   sourceDigester,
   unresolvedSkillImports,
 } from "#root/skills-copy.ts";
-
-const root = resolve(import.meta.dir, "../..");
 
 test("copy refuses an agents symlink before creating the deployment target", async () => {
   const home = mkdtempSync(join(tmpdir(), "skill-copy-layout-"));
@@ -50,7 +49,7 @@ test("every bundled skill entry resolves in isolated Claude and Codex homes", as
     },
   };
   let count = 0;
-  for (const { path } of await skillFiles(join(root, "agents/skills"))) {
+  for (const { path } of await skillFiles(join(REPO_ROOT, "agents/skills"))) {
     const source = dirname(path);
     const prepared = join(home, "prepared", basename(source));
     const built = await prepareSkillCopy(source, prepared);
@@ -78,7 +77,7 @@ test("the gate rejects an unbundled 2026-10-24 hooks/zod.ts copy", async () => {
       rmSync(home, { recursive: true, force: true });
     },
   };
-  const source = join(root, "agents/skills/driving-grok");
+  const source = join(REPO_ROOT, "agents/skills/driving-grok");
   for (const base of [".claude/skills", ".agents/skills"]) {
     const target = join(home, base, "driving-grok");
     expect((await prepareSkillCopy(source, target)).isOk()).toBe(true);
@@ -111,12 +110,14 @@ test("bundler input digest includes transitive resolved modules and dereferenced
       rmSync(home, { recursive: true, force: true });
     },
   };
-  const source = join(root, "agents/skills/driving-grok");
+  const source = join(REPO_ROOT, "agents/skills/driving-grok");
   const built = await prepareSkillCopy(source, join(home, "prepared"));
   expect(built.isOk()).toBe(true);
   if (built.isErr()) return;
-  expect(built.value.inputs).toContain(join(root, "agents/hooks/zod.ts"));
-  expect(built.value.inputs).toContain(join(root, "tools/shared/src/zod.ts"));
+  expect(built.value.inputs).toContain(join(REPO_ROOT, "agents/hooks/zod.ts"));
+  expect(built.value.inputs).toContain(
+    join(REPO_ROOT, "tools/shared/src/zod.ts"),
+  );
   const extra = join(home, "extra.ts");
   writeFileSync(extra, "first\n");
   symlinkSync(extra, join(home, "prepared/linked-resource.txt"));

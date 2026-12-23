@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { seedAgxSnapshot } from "#tests/helpers.ts";
 import { afterAll, afterEach, beforeEach, expect, test, spyOn } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
@@ -14,7 +15,7 @@ import { readCoreRuns } from "#src/core-runs.ts";
 
 const root = await mkdtemp(join(tmpdir(), "statusline-core-only-"));
 afterAll(() => rm(root, { recursive: true, force: true }));
-const source = join(import.meta.dir, "../src");
+const source = join(REPO_ROOT, "tools/statusline/src");
 const at = Temporal.Now.instant().epochMilliseconds;
 const env = {
   HOME: root,

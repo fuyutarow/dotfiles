@@ -1,11 +1,11 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { z } from "@dotfiles/hooks/zod.ts";
 import { discoverPresets } from "#src/manifests.ts";
 
-const ROOT = resolve(import.meta.dir, "../..");
 const scratch = await mkdtemp(join(tmpdir(), "preset-julia-"));
 const parsedFixture = z
   .object({
@@ -33,7 +33,7 @@ afterAll(async () => {
 
 async function run(...args: string[]) {
   const child = Bun.spawn(
-    [process.execPath, join(ROOT, "standard-presets/src/cli.ts"), ...args],
+    [process.execPath, join(REPO_ROOT, "standard-presets/src/cli.ts"), ...args],
     { cwd: scratch, stdout: "pipe", stderr: "pipe", timeout: 30_000 },
   );
   const [stdout, stderr, exit] = await Promise.all([
@@ -46,7 +46,7 @@ async function run(...args: string[]) {
 
 describe("Julia preset", () => {
   test("lists, applies to an empty repository, and detects drift", async () => {
-    const catalog = await discoverPresets(join(ROOT, "standard-presets"));
+    const catalog = await discoverPresets(join(REPO_ROOT, "standard-presets"));
     if (!catalog.ok) expect.unreachable(catalog.error);
     const preset = catalog.presets.find((entry) => entry.name === "julia");
     if (preset === undefined) expect.unreachable("missing Julia preset");

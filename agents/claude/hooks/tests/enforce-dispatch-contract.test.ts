@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
@@ -9,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { at, obj, parseJson, strAt } from "@dotfiles/hooks/narrow.ts";
 import {
   HOMEBREW_AGX,
@@ -18,7 +19,7 @@ import {
   TEST_TMPDIR,
   testPathWithStub,
 } from "@dotfiles/scripts/tests/support/test-isolation.ts";
-const dotfilesRoot = realpathSync(resolve(import.meta.dir, "../../../../"));
+const dotfilesRoot = realpathSync(join(REPO_ROOT, "."));
 const AGX_CONFIG = join(dotfilesRoot, "agents/agx/agx.toml");
 const NO_USE_FOR_FIXTURE = join(
   dotfilesRoot,
@@ -314,7 +315,10 @@ describe("enforce-dispatch-contract", () => {
   });
 
   test("the hook has no agents/models import", () => {
-    const source = readFileSync(join(import.meta.dir, "..", HOOK), "utf8");
+    const source = readFileSync(
+      join(REPO_ROOT, "agents/claude/hooks", HOOK),
+      "utf8",
+    );
     expect(source).not.toMatch(/(?:from\s*|import\s*\()["'][^"']*models\//u);
   });
 

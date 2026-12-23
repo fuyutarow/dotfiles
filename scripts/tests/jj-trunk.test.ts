@@ -1,10 +1,10 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const workspaceRoot = join(import.meta.dirname, "../..");
-const jjConfig = join(workspaceRoot, "config/jj/config.toml");
+const jjConfig = join(REPO_ROOT, "config/jj/config.toml");
 const temporary: string[] = [];
 
 afterEach(async () => {

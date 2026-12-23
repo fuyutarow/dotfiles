@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import {
   cpSync,
@@ -9,7 +10,7 @@ import {
   symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { rm } from "node:fs/promises";
 import {
   lintHookSlugs,
@@ -21,8 +22,6 @@ import { loadSlugs } from "@dotfiles/hooks/slugs.ts";
 import { jsonText } from "@dotfiles/hooks/zod.ts";
 import { loadRegistry, wire } from "#root/hook-registry.ts";
 
-const root = resolve(import.meta.dir, "../..");
-
 test("namespaced environment slug is emitted only once by both emitters", () => {
   expect(hookMessage("probe", "dotfiles:fixture")).toBe(
     "[dotfiles:fixture] probe",
@@ -33,7 +32,7 @@ test("namespaced environment slug is emitted only once by both emitters", () => 
       "-c",
       '. "$1"; hook_stderr probe',
       "sh",
-      join(root, "agents/hooks/slug.sh"),
+      join(REPO_ROOT, "agents/hooks/slug.sh"),
     ],
     { env: { ...process.env, HOOK_SLUG: "dotfiles:fixture" }, timeout: 5_000 },
   );
@@ -83,7 +82,7 @@ function fixture(): string {
   const dir = mkdtempSync(join(tmpdir(), "hook-slug-"));
   mkdirSync(join(dir, "agents"));
   for (const topic of ["hooks", "claude", "codex"]) {
-    cpSync(join(root, "agents", topic), join(dir, "agents", topic), {
+    cpSync(join(REPO_ROOT, "agents", topic), join(dir, "agents", topic), {
       recursive: true,
     });
   }
@@ -91,7 +90,7 @@ function fixture(): string {
 }
 
 test("all deployed owned hooks have unique identities and external hooks have explicit owners", async () => {
-  expect(await lintHookSlugs(root)).toEqual([]);
+  expect(await lintHookSlugs(REPO_ROOT)).toEqual([]);
   const registry = loadSlugs();
   expect(registry).not.toBeInstanceOf(Error);
   if (registry instanceof Error) return;
@@ -274,11 +273,11 @@ test("real hook process emits prefixed valid deny JSON", () => {
   const result = Bun.spawnSync(
     [
       process.execPath,
-      join(root, "agents/claude/hooks/enforce-dispatch-contract.ts"),
+      join(REPO_ROOT, "agents/claude/hooks/enforce-dispatch-contract.ts"),
     ],
     {
       stdin: Buffer.from(
-        JSON.stringify({ tool_name: "Agent", tool_input: {}, cwd: root }),
+        JSON.stringify({ tool_name: "Agent", tool_input: {}, cwd: REPO_ROOT }),
       ),
       timeout: 5_000,
     },
@@ -295,7 +294,7 @@ test("both Goal Kernel launchers prefix missing-runtime stderr without changing 
   for (const vendor of ["claude", "codex"]) {
     mkdirSync(join(dir, `.${vendor}`));
     symlinkSync(
-      join(root, `agents/${vendor}/hooks`),
+      join(REPO_ROOT, `agents/${vendor}/hooks`),
       join(dir, `.${vendor}/hooks`),
     );
     const result = Bun.spawnSync(
@@ -322,7 +321,10 @@ test("both Goal Kernel launchers prefix missing-runtime stderr without changing 
 test("Goal Kernel adapters retain malformed-input exits and diagnostic text", () => {
   for (const vendor of ["claude", "codex"]) {
     const result = Bun.spawnSync(
-      [process.execPath, join(root, `agents/${vendor}/hooks/goal-kernel.ts`)],
+      [
+        process.execPath,
+        join(REPO_ROOT, `agents/${vendor}/hooks/goal-kernel.ts`),
+      ],
       {
         stdin: Buffer.from("null"),
         timeout: 5_000,
@@ -348,7 +350,7 @@ test("shell fallback reads the declared slug independently of TOML field order",
       "-c",
       '. "$1"; hook_slug "$2" gate.ts',
       "sh",
-      join(root, "agents/hooks/slug.sh"),
+      join(REPO_ROOT, "agents/hooks/slug.sh"),
       dir,
     ],
     {

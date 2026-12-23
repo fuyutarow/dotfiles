@@ -1,5 +1,6 @@
 // bun test for scripts/box-init.ts — argv parsing end to end (spawned) and the step plan as a pure
 // function. No ssh anywhere: the plan only NAMES the commands.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import {
@@ -11,7 +12,7 @@ import {
   sq,
 } from "#root/box-init.ts";
 
-const SCRIPT = join(import.meta.dir, "..", "box-init.ts");
+const SCRIPT = join(REPO_ROOT, "scripts/box-init.ts");
 
 function spawn(args: string[]): { code: number; out: string; err: string } {
   const p = Bun.spawnSync(["bun", SCRIPT, ...args], {

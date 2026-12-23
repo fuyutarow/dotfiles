@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
   mkdir,
@@ -11,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { version } from "#root/package.json";
 import { readAgxSnapshotAsync } from "#src/agx-snapshot.ts";
 import { cleanRetiredCaches } from "#src/sampler.ts";
@@ -62,7 +63,7 @@ test("standalone and Claude stdin render owner files without any subprocess, net
     join(import.meta.dir, "fixtures/cached-context.json"),
     "utf8",
   );
-  await mkdir(join(transcript, ".."), { recursive: true });
+  await mkdir(dirname(transcript), { recursive: true });
   const recorded = jsonText.safeParse(fixture);
   expect(recorded.success).toBe(true);
   if (!recorded.success) return;
@@ -157,7 +158,7 @@ test("standalone and Claude stdin render owner files without any subprocess, net
         process.execPath,
         "--preload",
         join(import.meta.dir, "no-process-preload.ts"),
-        join(import.meta.dir, "../src/statusline.ts"),
+        join(REPO_ROOT, "tools/statusline/src/statusline.ts"),
       ],
       {
         cwd: selectedCwd,

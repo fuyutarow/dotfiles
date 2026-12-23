@@ -1,11 +1,12 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const runner = join(
-  import.meta.dir,
-  "../../tools/agent-resource-run/src/agent-resource-run.ts",
+  REPO_ROOT,
+  "tools/agent-resource-run/src/agent-resource-run.ts",
 );
 
 test("GPU launch ignores a held legacy CCC handoff lock and writes no wants", async () => {

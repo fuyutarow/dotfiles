@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import {
   chmod,
@@ -134,7 +135,10 @@ test("Claude statusline payload writes the session handoff on the entrypoint", a
   await writeFile(claudeBin, '#!/bin/sh\ncat "$STATUSLINE_AGENT_FIXTURE"\n');
   await chmod(claudeBin, 0o755);
   const child = Bun.spawn(
-    [process.execPath, join(import.meta.dir, "../src/statusline-main.ts")],
+    [
+      process.execPath,
+      join(REPO_ROOT, "tools/statusline/src/statusline-main.ts"),
+    ],
     {
       env: {
         ...process.env,
@@ -225,7 +229,7 @@ test("Codex rollout selection writes its session handoff on the entrypoint", asy
   const child = Bun.spawn(
     [
       process.execPath,
-      join(import.meta.dir, "../src/statusline-main.ts"),
+      join(REPO_ROOT, "tools/statusline/src/statusline-main.ts"),
       "--codex",
       "--thread",
       sessionId,

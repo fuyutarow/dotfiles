@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,8 +19,8 @@ import {
 } from "@dotfiles/shared/src/worker-env.ts";
 
 // bash-durations: a command kind's measured duration decides whether it may run in front.
-const HOOK = join(import.meta.dir, "..", "enforce-background-waits.ts");
-const POST = join(import.meta.dir, "..", "record-bash-duration.ts");
+const HOOK = join(REPO_ROOT, "agents/claude/hooks/enforce-background-waits.ts");
+const POST = join(REPO_ROOT, "agents/claude/hooks/record-bash-duration.ts");
 const scratch = (): string => mkdtempSync(join(tmpdir(), "bash-durations-"));
 const ordinarySessionEnv = (
   extra: Record<string, string>,

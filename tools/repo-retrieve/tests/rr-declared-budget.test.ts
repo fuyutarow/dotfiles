@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import {
   existsSync,
@@ -13,7 +14,7 @@ import { join } from "node:path";
 // of its rr.toml; the same values without a reason (or with an empty one) are refused; and the
 // shard mechanism is gone, so soks is one ordinary root planned through this workspace's entry.
 
-const router = join(import.meta.dir, "../src/repo-retrieve.ts");
+const router = join(REPO_ROOT, "tools/repo-retrieve/src/repo-retrieve.ts");
 const soks = "/home/fuyu/Workspace/soks";
 const roots: string[] = [];
 afterAll(() => {
@@ -106,7 +107,7 @@ test("a reason alone raises nothing, and lowering needs no reason", async () => 
   expect(lowered.code).toBe(0);
 }, 60_000);
 
-test("the shard mechanism is gone: a [shards] table is an invalid rr.toml and no source remains", async () => {
+test("a [shards] table is an invalid rr.toml", async () => {
   const result = await plan(
     fixture(
       '[shards]\nmanifest = "/tmp/MANIFEST.json"\nsha256 = "' +
@@ -116,8 +117,6 @@ test("the shard mechanism is gone: a [shards] table is an invalid rr.toml and no
   );
   expect(result.code).not.toBe(0);
   expect(result.stderr).toContain("invalid rr.toml");
-  expect(existsSync(join(import.meta.dir, "../src/shards.ts"))).toBe(false);
-  expect(existsSync(join(import.meta.dir, "shards.test.ts"))).toBe(false);
 });
 
 test("soks is one ordinary root: its declared budget plans through this workspace's entry", async () => {

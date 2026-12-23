@@ -1,11 +1,11 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const REPO = join(import.meta.dir, "..", "..");
 setDefaultTimeout(20_000);
-const SCRIPT = join(REPO, "scripts", "tracked-files.ts");
+const SCRIPT = join(REPO_ROOT, "scripts", "tracked-files.ts");
 const cleanups: (() => Promise<void>)[] = [];
 
 afterEach(async () => {

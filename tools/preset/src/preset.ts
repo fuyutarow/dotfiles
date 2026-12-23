@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { createHash } from "node:crypto";
 import { cli as cleyeCli } from "cleye";
 import {
@@ -19,7 +20,6 @@ import pkg from "#root/package.json" with { type: "json" };
 
 const cliArgv = () => process.argv.slice(2);
 const cli = standardCli(cleyeCli, pkg, cliArgv);
-const sourceRoot = resolve(import.meta.dir, "../../..");
 const names = [
   "jj-commit",
   "jj-push",
@@ -46,6 +46,7 @@ const tools = {
       "agents/skills/wiring-mise-tasks/tests/jj-commit.test.ts",
       "tests/jj-commit.test.ts",
     ],
+    ["tools/shared/src/repo-root.ts", "support/repo-root.ts"],
     ["tools/shared/src/zod.ts", "support/zod.ts"],
     ["agents/hooks/vendor/deps.js", "support/deps.js"],
   ],
@@ -92,6 +93,7 @@ const tools = {
       "agents/skills/wiring-mise-tasks/tests/fixtures/template-interpolation-counterexample.json",
       "tests/fixtures/template-interpolation-counterexample.json",
     ],
+    ["tools/shared/src/repo-root.ts", "support/repo-root.ts"],
     ["tools/shared/src/zod.ts", "support/zod.ts"],
     ["agents/hooks/vendor/deps.js", "support/deps.js"],
   ],
@@ -220,7 +222,8 @@ function rendered(bytes: Buffer, mapping: FileMapping, commit: string): Buffer {
   // A consumer has neither this repo's workspaces nor its `#` imports: name the copied file beside it.
   // The two climbing forms are how sources recorded before the aliases spelled the same imports.
   text = text
-    .replaceAll(/from "#(scripts|tests)\//gu, 'from "../$1/')
+    .replaceAll(/"#(scripts|tests|assets)\//gu, '"../$1/')
+    .replaceAll("@dotfiles/shared/src/repo-root.ts", "../support/repo-root.ts")
     .replaceAll("@dotfiles/hooks/zod.ts", "../support/zod.ts")
     .replaceAll("../../../hooks/zod.ts", "../support/zod.ts");
   if (mapping[1] === "support/zod.ts")
@@ -244,8 +247,8 @@ async function runJj(
   args: string[],
 ): Promise<Outcome<{ code: number; stdout: Buffer; stderr: string }>> {
   return fsResult(async () => {
-    const child = Bun.spawn(["jj", "--repository", sourceRoot, ...args], {
-      cwd: sourceRoot,
+    const child = Bun.spawn(["jj", "--repository", REPO_ROOT, ...args], {
+      cwd: REPO_ROOT,
       stdout: "pipe",
       stderr: "pipe",
       timeout: 15_000,
@@ -320,14 +323,14 @@ async function outputBytes(
     setup(build) {
       build.onLoad({ filter: /\.[cm]?[jt]sx?$/u }, async (args) => {
         if (
-          !inside(sourceRoot, args.path) ||
+          !inside(REPO_ROOT, args.path) ||
           args.path.includes(`${sep}node_modules${sep}`)
         )
           // Bun treats undefined as a request to use its normal loader.
           return void 0;
         const source = await sourceBytes(
           commit,
-          relative(sourceRoot, args.path),
+          relative(REPO_ROOT, args.path),
         );
         if (!source.ok) {
           loadError = source.error;
@@ -336,7 +339,7 @@ async function outputBytes(
         let contents = source.value.toString("utf8");
         if (
           houseToml !== undefined &&
-          relative(sourceRoot, args.path) === mapping[0]
+          relative(REPO_ROOT, args.path) === mapping[0]
         ) {
           const embedded = embedHousePin(contents, houseToml);
           if (!embedded.ok) {
@@ -353,7 +356,7 @@ async function outputBytes(
     },
   };
   const result = await fsResult(() =>
-    bundleEntry(join(sourceRoot, mapping[0]), [plugin]),
+    bundleEntry(join(REPO_ROOT, mapping[0]), [plugin]),
   );
   if (loadError !== undefined) return failure(loadError);
   if (!result.ok) return result;

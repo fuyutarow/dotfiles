@@ -18,6 +18,7 @@
 //   undeclared  a *.zsh file or a src/doctor-*.ts under the tool that its declaration does not name
 // Ratchet: scripts/lint/tool-declarations-baseline.txt lists the tools without tool.toml; a tool outside
 // the list without a declaration, or a listed tool that declares (or is gone), fails.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { miseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
@@ -356,7 +357,7 @@ function report(
 }
 
 if (import.meta.main) {
-  const root = join(import.meta.dir, "..");
+  const root = REPO_ROOT;
   const result = await Result.tryPromise({
     try: async () =>
       toolDeclarationProblems(root, {

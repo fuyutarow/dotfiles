@@ -1,10 +1,10 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
-const ROOT = resolve(import.meta.dir, "../..");
 const scratch = await mkdtemp(join(tmpdir(), "preset-consumer-types-"));
 afterAll(() => rm(scratch, { recursive: true, force: true }));
 
@@ -64,14 +64,14 @@ test("delivered runner retains its types with a consumer's own narrow include gl
   const applied = await run(
     scratch,
     process.execPath,
-    join(ROOT, "standard-presets/src/cli.ts"),
+    join(REPO_ROOT, "standard-presets/src/cli.ts"),
     "apply",
     "typescript",
     "--to",
     repo,
   );
   expect(applied.exit, applied.err).toBe(0);
-  await symlink(join(ROOT, "node_modules"), join(repo, "node_modules"));
+  await symlink(join(REPO_ROOT, "node_modules"), join(repo, "node_modules"));
   await mkdir(join(repo, "scripts"));
   await writeFile(join(repo, "scripts/keep.ts"), "export const keep = 1;\n");
   const configText = JSON.stringify(consumerConfig, null, 2) + "\n";

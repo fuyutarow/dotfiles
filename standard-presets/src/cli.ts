@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
 import {
   access,
@@ -27,8 +28,7 @@ import {
 
 consola.level = 3;
 
-const ROOT = resolve(import.meta.dir, "../..");
-const PRESETS = join(ROOT, "standard-presets");
+const PRESETS = join(REPO_ROOT, "standard-presets");
 
 function exists(path: string): Promise<boolean> {
   return access(path).then(

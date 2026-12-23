@@ -1,5 +1,5 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { access, readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { cli } from "cleye";
 import { consola } from "consola";
 import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
@@ -26,7 +26,7 @@ export type DeclarationResult = "written" | "existing" | "skipped" | "invalid";
 const HOST_COMMAND = [
   "mise",
   "-C",
-  join(import.meta.dir, ".."),
+  REPO_ROOT,
   "exec",
   "--",
   "agx",

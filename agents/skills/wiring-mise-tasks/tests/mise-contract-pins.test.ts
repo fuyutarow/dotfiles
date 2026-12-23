@@ -1,10 +1,11 @@
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 // C-C HOUSE-PINNED: bun matches the exact house pin, with a temporary previous-house warning.
-const script = resolve(import.meta.dir, "../scripts/mise-contract.ts");
+const script = fileURLToPath(import.meta.resolve("#scripts/mise-contract.ts"));
 const dirs: string[] = [];
 afterEach(async () => {
   for (const d of dirs.splice(0)) await rm(d, { recursive: true, force: true });

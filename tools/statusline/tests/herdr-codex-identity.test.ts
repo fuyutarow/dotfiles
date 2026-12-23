@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { jsonText, z } from "#src/zod.ts";
 import { createServer } from "node:net";
@@ -244,7 +245,7 @@ test("Claude status does not clear or report pane metadata on session start", as
 
 test("Codex and Claude sidebar rows use the same full name and vendor metadata tokens", async () => {
   const text = await Bun.file(
-    new URL("../../../config/herdr/config.toml", import.meta.url),
+    join(REPO_ROOT, "config/herdr/config.toml"),
   ).text();
   const toml = await Promise.try(() => Bun.TOML.parse(text)).catch(() => null);
   const config = z

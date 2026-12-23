@@ -1,9 +1,10 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { createHash } from "node:crypto";
-import { join, relative, resolve } from "node:path";
+import { join, relative } from "node:path";
 import { discoverPresets } from "#src/manifests.ts";
 import recorded from "#root/template-hashes.json";
 
-const root = resolve(import.meta.dir, "..");
+const root = join(REPO_ROOT, "standard-presets");
 const path = join(root, "template-hashes.json");
 const catalog = await discoverPresets(root);
 if (!catalog.ok) {

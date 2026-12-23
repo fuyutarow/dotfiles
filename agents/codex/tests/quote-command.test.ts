@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -105,7 +106,7 @@ function fixture(): {
 function run(args: string[], extraEnv: Record<string, string> = {}) {
   const f = fixture();
   const result = Bun.spawnSync(
-    ["bun", join(import.meta.dir, "..", "hooks", "quote-command.ts"), ...args],
+    ["bun", join(REPO_ROOT, "agents/codex/hooks/quote-command.ts"), ...args],
     {
       cwd: f.home,
       env: {
@@ -133,7 +134,7 @@ function run(args: string[], extraEnv: Record<string, string> = {}) {
 describe("Codex quote adapter", () => {
   test("quote prompt keeps valid shared frontmatter for the Claude hook", () => {
     const prompt = readFileSync(
-      join(import.meta.dir, "..", "..", "commands", "quote.md"),
+      join(REPO_ROOT, "agents/commands/quote.md"),
       "utf8",
     );
     expect(prompt.startsWith("---\n")).toBe(true);
@@ -161,7 +162,7 @@ describe("Codex quote adapter", () => {
     const codex = join(f.home, ".codex");
     mkdirSync(codex, { recursive: true });
     symlinkSync(
-      join(import.meta.dir, "..", "hooks"),
+      join(REPO_ROOT, "agents/codex/hooks"),
       join(codex, "hooks"),
       "dir",
     );
@@ -243,7 +244,7 @@ describe("Codex quote adapter", () => {
     const result = Bun.spawnSync(
       [
         "bun",
-        join(import.meta.dir, "..", "hooks", "quote-command.ts"),
+        join(REPO_ROOT, "agents/codex/hooks/quote-command.ts"),
         "--thread",
         thread,
       ],
@@ -269,7 +270,7 @@ describe("Codex quote adapter", () => {
     const result = Bun.spawnSync(
       [
         process.execPath,
-        join(import.meta.dir, "..", "hooks", "quote-command.ts"),
+        join(REPO_ROOT, "agents/codex/hooks/quote-command.ts"),
         "--thread",
         thread,
       ],
@@ -314,7 +315,7 @@ describe("Codex quote adapter", () => {
     const result = Bun.spawnSync(
       [
         "bun",
-        join(import.meta.dir, "..", "hooks", "quote-command.ts"),
+        join(REPO_ROOT, "agents/codex/hooks/quote-command.ts"),
         "--thread",
         thread,
         "--count",

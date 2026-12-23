@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import {
   cp,
@@ -10,12 +11,11 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { handleKnipResult } from "#typescript/lint-knip.ts";
 
-const ROOT = resolve(import.meta.dir, "../..");
-const PRESET = join(ROOT, "standard-presets/typescript");
+const PRESET = join(REPO_ROOT, "standard-presets/typescript");
 const SCRATCH = await mkdtemp(join(tmpdir(), "preset-knip-"));
 afterAll(() => rm(SCRATCH, { recursive: true, force: true }));
 
@@ -26,7 +26,7 @@ async function fixture(name: string, clean: boolean): Promise<string> {
   await cp(join(PRESET, "lint-knip.ts"), join(cwd, "lint-knip.ts"));
   await cp(join(PRESET, "zod.ts"), join(cwd, "zod.ts"));
   await cp(join(PRESET, "knip.jsonc"), join(cwd, "knip.jsonc"));
-  await symlink(join(ROOT, "node_modules"), join(cwd, "node_modules"));
+  await symlink(join(REPO_ROOT, "node_modules"), join(cwd, "node_modules"));
   await writeFile(
     join(cwd, "package.json"),
     JSON.stringify({
@@ -145,7 +145,7 @@ test("TypeScript preset type-aware lint works without knip installed", async () 
   );
   const fixtureModules = join(cwd, "node_modules");
   await mkdir(fixtureModules);
-  const rootModules = join(ROOT, "node_modules");
+  const rootModules = join(REPO_ROOT, "node_modules");
   for (const entry of await readdir(rootModules)) {
     if (entry === "knip" || entry === ".bin") continue;
     await symlink(join(rootModules, entry), join(fixtureModules, entry));
@@ -194,7 +194,7 @@ test("applying the TypeScript preset creates knip.jsonc and pins Knip", async ()
   await mkdir(target);
   const child = Bun.spawn(
     ["mise", "run", "preset", "--", "apply", "typescript", "--to", target],
-    { cwd: ROOT, stdout: "pipe", stderr: "pipe", timeout: 60_000 },
+    { cwd: REPO_ROOT, stdout: "pipe", stderr: "pipe", timeout: 60_000 },
   );
   const [stdout, stderr, exit] = await Promise.all([
     new Response(child.stdout).text(),
@@ -216,7 +216,7 @@ test("default placement keeps every preset-managed file clean in Knip", async ()
   await mkdir(target);
   const apply = Bun.spawn(
     ["mise", "run", "preset", "--", "apply", "typescript", "--to", target],
-    { cwd: ROOT, stdout: "pipe", stderr: "pipe", timeout: 60_000 },
+    { cwd: REPO_ROOT, stdout: "pipe", stderr: "pipe", timeout: 60_000 },
   );
   const [applyOut, applyErr, applyExit] = await Promise.all([
     new Response(apply.stdout).text(),
@@ -225,9 +225,9 @@ test("default placement keeps every preset-managed file clean in Knip", async ()
   ]);
   expect(applyExit, `${applyErr}\n${applyOut}`).toBe(0);
 
-  await symlink(join(ROOT, "node_modules"), join(target, "node_modules"));
+  await symlink(join(REPO_ROOT, "node_modules"), join(target, "node_modules"));
   await mkdir(join(target, "agents"), { recursive: true });
-  await symlink(join(ROOT, "agents/hooks"), join(target, "agents/hooks"));
+  await symlink(join(REPO_ROOT, "agents/hooks"), join(target, "agents/hooks"));
   await mkdir(join(target, "src"), { recursive: true });
   await writeFile(
     join(target, "src/main.ts"),

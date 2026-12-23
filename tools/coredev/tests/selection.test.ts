@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   chmod,
@@ -18,8 +19,7 @@ import {
 } from "#src/deployment.ts";
 
 const roots: string[] = [];
-const DOTFILES = join(import.meta.dir, "../../..");
-const COREDEV = join(DOTFILES, "tools/coredev/src/coredev.ts");
+const COREDEV = join(REPO_ROOT, "tools/coredev/src/coredev.ts");
 
 afterEach(async () => {
   await Promise.all(
@@ -141,10 +141,10 @@ async function invoke(
   failTask?: string,
 ): Promise<{ status: number | null; output: string }> {
   const proc = Bun.spawn([process.execPath, COREDEV, ...args], {
-    cwd: DOTFILES,
+    cwd: REPO_ROOT,
     env: {
       ...process.env,
-      DOTFILES,
+      DOTFILES: REPO_ROOT,
       COREDEV_MISE_LOG: log,
       ...(failTask === undefined ? {} : { COREDEV_FAIL_TASK: failTask }),
       PATH: `${bin}:${process.env["PATH"] ?? ""}`,
@@ -179,7 +179,7 @@ describe("coredev selection", () => {
         });
       },
     };
-    const selected = await readSelection(DOTFILES, "wsl", "deploy", runner);
+    const selected = await readSelection(REPO_ROOT, "wsl", "deploy", runner);
     expect(selected.isOk()).toBe(true);
     if (selected.isErr()) return;
     const selection = selected.value;
@@ -189,7 +189,7 @@ describe("coredev selection", () => {
     expect(calls).toEqual([
       [
         "bun",
-        `${DOTFILES}/scripts/deployment-selection.ts`,
+        `${REPO_ROOT}/scripts/deployment-selection.ts`,
         "--kind",
         "wsl",
         "--phase",
@@ -238,11 +238,11 @@ describe("coredev selection", () => {
       },
     };
     const runner = remoteRunner("sol", transport);
-    const selected = await readSelection(DOTFILES, "linux", "deploy", runner);
+    const selected = await readSelection(REPO_ROOT, "linux", "deploy", runner);
     expect(selected.isOk()).toBe(true);
     if (selected.isErr()) return;
     const executed = await executeSelection(
-      DOTFILES,
+      REPO_ROOT,
       selected.value,
       runner,
       () => {},
@@ -270,14 +270,14 @@ describe("coredev selection", () => {
     const remote = await fakeRemote(await fixture());
     const transport = openSshJoinRunner(remote);
     const runner = remoteRunner("fixture-host", transport.runner);
-    const selected = await readSelection(DOTFILES, "linux", "deploy", runner);
+    const selected = await readSelection(REPO_ROOT, "linux", "deploy", runner);
     expect(selected.isOk()).toBe(true);
     if (selected.isErr()) return;
     expect(selected.value.tasks).toEqual([
       { task: "core:install", timeoutSeconds: 1 },
     ]);
     const executed = await executeSelection(
-      DOTFILES,
+      REPO_ROOT,
       selected.value,
       runner,
       () => {},
@@ -312,7 +312,7 @@ describe("coredev selection", () => {
         });
       },
     });
-    const selected = await readSelection(DOTFILES, "linux", "deploy", runner);
+    const selected = await readSelection(REPO_ROOT, "linux", "deploy", runner);
     expect(selected.isErr()).toBe(true);
     if (selected.isOk()) return;
     expect(selected.error.message).toContain("ssh: connect to host sol failed");
@@ -344,7 +344,7 @@ describe("coredev selection", () => {
       },
     };
     const result = await executeSelection(
-      DOTFILES,
+      REPO_ROOT,
       selection,
       runner,
       () => {},

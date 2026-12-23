@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -198,10 +199,7 @@ test.each([false, true])(
       const child = Bun.spawn(
         [
           process.execPath,
-          join(
-            import.meta.dir,
-            "../../../agents/claude/hooks/log-sys-snapshot.ts",
-          ),
+          join(REPO_ROOT, "agents/claude/hooks/log-sys-snapshot.ts"),
         ],
         {
           env: { ...process.env, HOME: home },
@@ -336,7 +334,7 @@ test("snapshot publication composes same-session fleet Claude with cached Codex 
   const child = Bun.spawn(
     [
       process.execPath,
-      join(import.meta.dir, "../../../agents/claude/hooks/log-sys-snapshot.ts"),
+      join(REPO_ROOT, "agents/claude/hooks/log-sys-snapshot.ts"),
     ],
     {
       env: {

@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,10 @@ import { join } from "node:path";
 import { DecisionRecordSchema } from "#src/lib/decision-record.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
-const runner = join(import.meta.dir, "../src/agent-resource-run.ts");
+const runner = join(
+  REPO_ROOT,
+  "tools/agent-resource-run/src/agent-resource-run.ts",
+);
 const preload = join(import.meta.dir, "decision-record-preload.ts");
 const fixtures = join(import.meta.dir, "fixtures");
 const invocationId = "00112233445566778899aabbccddeeff";

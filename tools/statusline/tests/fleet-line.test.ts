@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import {
   chmod,
@@ -8,7 +9,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { workspaceCounts } from "#tests/support/workspace-counts.ts";
 import { seedAgxSnapshot } from "#tests/helpers.ts";
 import { fleetLine } from "#src/fleet-line.ts";
@@ -23,7 +24,7 @@ await writeFile(
 );
 await chmod(join(fixtureBin, "ps"), 0o755);
 const at = Temporal.Instant.from("2026-10-17T00:00:00Z").epochMilliseconds;
-const source = join(import.meta.dir, "../src");
+const source = join(REPO_ROOT, "tools/statusline/src");
 const env = {
   HOME: root,
   PATH: fixtureBin,
@@ -42,7 +43,7 @@ async function run(script: string, extra: NodeJS.ProcessEnv = {}) {
       `Temporal.Now.instant=()=>Temporal.Instant.fromEpochMilliseconds(${at});\n${script}`,
     ],
     {
-      cwd: join(import.meta.dir, "../../.."),
+      cwd: REPO_ROOT,
       env: { ...env, ...extra },
       stdout: "pipe",
       stderr: "pipe",
@@ -280,7 +281,7 @@ test("snapshot renders one fleet row in order from the actual agx fold; fresh, s
       `
       import {spyOn, expect} from "bun:test";
       import * as cp from "node:child_process";
-      import {Result} from ${JSON.stringify(join(source, "../../shared/src/result.ts"))};
+      import {Result} from ${JSON.stringify(join(dirname(dirname(source)), "shared/src/result.ts"))};
       import {agxRouteRunsAsync} from ${JSON.stringify(join(source, "dispatch-runs.ts"))};
       import {render} from ${JSON.stringify(join(source, "format.ts"))};
       Temporal.Now.instant = () => Temporal.Instant.fromEpochMilliseconds(${at});
@@ -341,7 +342,7 @@ test.each([
     const output = await run(
       `
     import {expect} from "bun:test";
-    import {Result} from ${JSON.stringify(join(source, "../../shared/src/result.ts"))};
+    import {Result} from ${JSON.stringify(join(dirname(dirname(source)), "shared/src/result.ts"))};
     import {agxRouteRunsAsync} from ${JSON.stringify(join(source, "dispatch-runs.ts"))};
     import {render} from ${JSON.stringify(join(source, "format.ts"))};
     const scan = await agxRouteRunsAsync(process.env, "here", false);

@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cccPython } from "#src/ccc-scope.ts";
 // P1: with a valid watermark a small change in a root larger than the budget is admitted with the
 // estimate of the changed files; a first index, a missing or unreadable watermark and a changed
@@ -18,7 +19,7 @@ import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { embedderDigest, settingsDigest } from "#src/index-basis.ts";
 
 const ccc = Bun.which("ccc");
-const router = join(import.meta.dir, "../src/repo-retrieve.ts");
+const router = join(REPO_ROOT, "tools/repo-retrieve/src/repo-retrieve.ts");
 const roots: string[] = [];
 afterAll(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });

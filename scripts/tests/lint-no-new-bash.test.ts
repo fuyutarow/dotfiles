@@ -1,9 +1,10 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const SCRIPT = join(import.meta.dir, "..", "lint-no-new-bash.ts");
+const SCRIPT = join(REPO_ROOT, "scripts/lint-no-new-bash.ts");
 const lines = (n: number) => "echo ok\n".repeat(n);
 function run(cwd: string, cmd: string[]) {
   const env = { ...process.env };

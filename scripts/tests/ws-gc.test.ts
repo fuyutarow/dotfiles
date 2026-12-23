@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import { chmod, mkdtemp, mkdir, readlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,7 +7,6 @@ import { checkWsGc } from "#root/doctor.ts";
 import { LINKS, unitSource } from "#root/config-registry.ts";
 import { deployWsGc, link, type Ctx } from "#root/link-dots.ts";
 
-const REPO = join(import.meta.dir, "../..");
 const scratch: string[] = [];
 afterEach(async () => {
   await Promise.all(
@@ -23,7 +23,7 @@ async function fixture() {
   const calls = join(home, "calls");
   const ctx: Ctx = {
     home,
-    dotfiles: REPO,
+    dotfiles: REPO_ROOT,
     os: "linux",
     mode: "safe",
     drift: [],
@@ -63,7 +63,7 @@ if (verb === "enable") {
   const env = {
     ...process.env,
     HOME: home,
-    DOTFILES: REPO,
+    DOTFILES: REPO_ROOT,
     PATH: `${bin}:${process.env["PATH"]}`,
     DOCTOR_ONLY: "ws-gc",
   };
@@ -86,9 +86,15 @@ if (verb === "enable") {
     run([join(bin, "systemctl"), "--user", ...args]);
   const doctor = async () => {
     if (process.platform !== "darwin")
-      return run([process.execPath, join(REPO, "scripts/doctor.ts")]);
+      return run([process.execPath, join(REPO_ROOT, "scripts/doctor.ts")]);
     const finding = await checkWsGc(
-      { home, dotfiles: REPO, isMac: false, isWsl: false, isCoreBox: true },
+      {
+        home,
+        dotfiles: REPO_ROOT,
+        isMac: false,
+        isWsl: false,
+        isCoreBox: true,
+      },
       async (cmd) => {
         const result = await run([join(bin, "systemctl"), ...cmd.slice(1)]);
         return { ...result, err: "", timedOut: false, missing: false };
@@ -113,16 +119,20 @@ test("WS-GC-TIMER: registry links both units and the only service command uses s
     ]);
     if (row === undefined) return;
     link(f.ctx, row[1], join(f.home, row[2]));
-    expect(await readlink(join(f.home, row[2]))).toBe(join(REPO, row[1]));
+    expect(await readlink(join(f.home, row[2]))).toBe(join(REPO_ROOT, row[1]));
   }
-  const service = await Bun.file(join(REPO, "agents/agx/ws-gc.service")).text();
+  const service = await Bun.file(
+    join(REPO_ROOT, "agents/agx/ws-gc.service"),
+  ).text();
   expect(service.split("\n").filter((line) => line.startsWith("Exec"))).toEqual(
     ["ExecStart=/usr/bin/env bun %h/dotfiles/scripts/ws-gc-log.ts"],
   );
   expect(service).toContain("StandardOutput=journal");
   expect(service).toContain("StandardError=journal");
   expect(service).not.toContain("--abandoned");
-  const timer = await Bun.file(join(REPO, "agents/agx/ws-gc.timer")).text();
+  const timer = await Bun.file(
+    join(REPO_ROOT, "agents/agx/ws-gc.timer"),
+  ).text();
   expect(timer).toContain("OnBootSec=5min");
   expect(timer).toContain("OnUnitActiveSec=1h");
   expect(timer).toContain("Unit=ws-gc.service");
@@ -205,7 +215,7 @@ test("WS-GC-TIMER: wrapper journals both streams and keeps the newest 48 run fil
   );
   await chmod(mise, 0o755);
   const child = Bun.spawn(
-    [process.execPath, join(REPO, "scripts/ws-gc-log.ts")],
+    [process.execPath, join(REPO_ROOT, "scripts/ws-gc-log.ts")],
     {
       env: {
         ...process.env,

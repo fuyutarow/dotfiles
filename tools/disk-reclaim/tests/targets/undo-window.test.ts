@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import {
   lstat,
@@ -12,7 +13,7 @@ import {
   symlink,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { loadConfig } from "#src/engine.ts";
 import { loadCollectionPolicy } from "#src/policy.ts";
 import {
@@ -69,7 +70,7 @@ test("foreign graveyard expires old entries and preserves undo records and symli
   const processResult = Bun.spawn(
     [
       process.execPath,
-      resolve(import.meta.dir, "../../src/reclaim.ts"),
+      join(REPO_ROOT, "tools/disk-reclaim/src/reclaim.ts"),
       "run",
       "rip-expire",
       "--yes",
@@ -288,7 +289,7 @@ test("rip expiry timer resolves its age from engine config and filesystem space"
   await using _cleanup = {
     [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
   };
-  const policyPath = resolve(import.meta.dir, "../../reclaim.toml");
+  const policyPath = join(REPO_ROOT, "tools/disk-reclaim/reclaim.toml");
   const loadedConfig = loadConfig(policyPath);
   expect(loadedConfig.error).toBeNull();
   expect(loadedConfig.config).not.toBeNull();
@@ -497,7 +498,7 @@ test("rip expiry uses a ceiled fractional policy age for deletion eligibility", 
   await using _cleanup = {
     [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
   };
-  const policyPath = resolve(import.meta.dir, "../../reclaim.toml");
+  const policyPath = join(REPO_ROOT, "tools/disk-reclaim/reclaim.toml");
   const loaded = await loadCollectionPolicy(policyPath);
   expect(loaded.isOk()).toBe(true);
   if (loaded.isErr()) return;

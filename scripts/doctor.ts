@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { DoctorStatus } from "@dotfiles/shared/src/doctor-record.ts";
 import { miseTaskFiles } from "@dotfiles/shared/src/mise-tasks.ts";
 import { render, type Finding } from "@dotfiles/shared/src/finding.ts";
@@ -838,7 +839,7 @@ export async function missingSkillHelpers(
 // the clipboard, so it is the declared probe (tools/smart-copy/tool.toml `probes`), a mise task of
 // its own. Both the bins and the probe tasks named here come from that declaration.
 export async function checkSmartCopy(
-  root: string = join(import.meta.dir, ".."),
+  root: string = REPO_ROOT,
 ): Promise<Finding> {
   const { declared } = await loadToolDeclarations(root);
   const tool = declared.find(({ dir }) => dir === "smart-copy");
@@ -2641,7 +2642,7 @@ async function main(): Promise<void> {
   const home = process.env["HOME"] ?? homedir();
   const ctx: Ctx = {
     home,
-    dotfiles: process.env["DOTFILES"] ?? join(import.meta.dir, ".."),
+    dotfiles: process.env["DOTFILES"] ?? REPO_ROOT,
     isMac: process.platform === "darwin",
     isWsl: isWslDistro(),
     isCoreBox: process.platform === "linux" && !isWslDistro(),

@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import {
   chmod,
@@ -7,7 +8,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   adaptAgxStatus,
@@ -100,7 +101,7 @@ process.exit(Number(process.env.AGX_STATUS_EXIT ?? 0));
     join(bin, "mise"),
     `#!${process.execPath}
 const args = process.argv.slice(2);
-const prefix = ${JSON.stringify(["-C", resolve(import.meta.dir, "../../.."), "exec", "--", "agx"])};
+const prefix = ${JSON.stringify(["-C", REPO_ROOT, "exec", "--", "agx"])};
 if (prefix.some((value, index) => args[index] !== value)) process.exit(91);
 const command = args.slice(5);
 if (!(command.length === 4 && command[0] === "status" && command[1] === "--json" && command[2] === "--cwd") && JSON.stringify(command) !== JSON.stringify(["worker", "stats", "--routing", "--window", "24h"])) process.exit(91);
@@ -336,7 +337,7 @@ test("render route reader uses cache with process, network and writes forbidden"
       "--preload",
       join(import.meta.dir, "no-process-preload.ts"),
       "--eval",
-      `import { readCoreRuns } from ${JSON.stringify(join(import.meta.dir, "../src/core-runs.ts"))};
+      `import { readCoreRuns } from ${JSON.stringify(join(REPO_ROOT, "tools/statusline/src/core-runs.ts"))};
 process.stdout.write(JSON.stringify(await readCoreRuns(process.env, "session", process.env.HOME)));`,
     ],
     {
@@ -461,7 +462,7 @@ test.each([false, true])(
         "--preload",
         join(import.meta.dir, "no-process-preload.ts"),
         "--eval",
-        `import { buildDataframe } from ${JSON.stringify(join(import.meta.dir, "../src/build-dataframe.ts"))};
+        `import { buildDataframe } from ${JSON.stringify(join(REPO_ROOT, "tools/statusline/src/build-dataframe.ts"))};
 const frame = await buildDataframe({ cwd: process.env.HOME });
 process.stdout.write(frame.dispatchWarning ?? "absent");`,
       ],

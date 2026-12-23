@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { classifyJapanesePrimary } from "#src/classify.ts";
@@ -103,7 +104,7 @@ test.each([
 });
 
 test("CLI emits structured outcomes with meaningful exit statuses", async () => {
-  const cli = join(import.meta.dir, "../src/cli.ts");
+  const cli = join(REPO_ROOT, "tools/detect-japanese/src/cli.ts");
   for (const [text, code, outcome] of [
     ["結果を日本語で報告します。", 0, "japanese-primary"],
     ["This response is English prose.", 1, "non-japanese"],

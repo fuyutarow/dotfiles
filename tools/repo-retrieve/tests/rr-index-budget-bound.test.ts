@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import {
   chmod,
@@ -15,7 +16,7 @@ import { installCccEntry } from "@dotfiles/scripts/install-mcp.ts";
 import { cccBackend } from "#src/ccc-entry.ts";
 import { declaredDbEnv, MAPPING_ENV } from "#src/ccc-db-dir.ts";
 
-const router = join(import.meta.dir, "../src/repo-retrieve.ts");
+const router = join(REPO_ROOT, "tools/repo-retrieve/src/repo-retrieve.ts");
 const fixture = join(import.meta.dir, "ccc-slow-daemon-fixture.py");
 
 // P1: after rr stops its own client, what happens to the build is proved on a disposable daemon

@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -140,7 +141,7 @@ test("quiet zshenv uses the rendered prefix in both shell modes", () => {
   exe(join(prefix, "bin/brew"));
   exe(join(prefix, "bin/bun"));
   writeFileSync(join(home, ".config/dotfiles/brew-prefix"), `${prefix}\n`);
-  const source = join(import.meta.dir, "../../config/zsh/zshenv");
+  const source = join(REPO_ROOT, "config/zsh/zshenv");
   for (const mode of ["-fc", "-fic"]) {
     const result = Bun.spawnSync(
       ["zsh", mode, 'source "$SOURCE"; command -v bun'],
@@ -194,7 +195,7 @@ test("conditional Bun providers retain one pair of Homebrew runtime commands", a
     'if OS.linux?\n  brew "oven-sh/bun/bun", trusted: true\nelse\n  brew "bun"\nend\nbrew "uv"\n',
   );
   expect(await coreCommands(root)).toEqual(["bun", "bunx", "uv", "uvx"]);
-  const commands = await coreCommands(join(import.meta.dir, "../.."), {
+  const commands = await coreCommands(REPO_ROOT, {
     isWsl: false,
   });
   // The property, not a count: a count restates Brewfile.core and went stale with every edit.

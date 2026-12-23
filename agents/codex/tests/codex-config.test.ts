@@ -1,11 +1,11 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "@dotfiles/hooks/zod.ts";
 
-const repo = join(import.meta.dir, "..", "..", "..");
-const script = join(repo, "agents/codex/codex-config.ts");
+const script = join(REPO_ROOT, "agents/codex/codex-config.ts");
 const expectedItems = [
   "thread-id",
   "model-with-reasoning",
@@ -20,7 +20,7 @@ function run(home: string, args: string[] = []) {
       ...process.env,
       HOME: home,
       CODEX_CONFIG_HOME: home,
-      DOTFILES: repo,
+      DOTFILES: REPO_ROOT,
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: join(home, "cache"),
     },
     stdout: "pipe",
@@ -31,7 +31,10 @@ function run(home: string, args: string[] = []) {
 describe("codex:config", () => {
   test("declares the owner-approved native 0.162.1 items in display order", () => {
     const parsed = Bun.TOML.parse(
-      readFileSync(join(repo, "agents/codex/config.declared.toml"), "utf8"),
+      readFileSync(
+        join(REPO_ROOT, "agents/codex/config.declared.toml"),
+        "utf8",
+      ),
     );
     expect(parsed).toMatchObject({ tui: { status_line: expectedItems } });
     expect(parsed).toMatchObject({ tui: { fullscreen_transcript: true } });
@@ -50,7 +53,7 @@ describe("codex:config", () => {
       writeFileSync(
         join(dotfiles, "agents/codex/config.declared.toml"),
         readFileSync(
-          join(repo, "agents/codex/config.declared.toml"),
+          join(REPO_ROOT, "agents/codex/config.declared.toml"),
           "utf8",
         ).replace('"thread-id"', '"unknown-status-item"'),
       );
@@ -71,7 +74,7 @@ describe("codex:config", () => {
       const home = mkdtempSync(join(tmpdir(), "codex-config-approval-check-"));
       mkdirSync(join(home, ".codex"));
       const declared = readFileSync(
-        join(repo, "agents/codex/config.declared.toml"),
+        join(REPO_ROOT, "agents/codex/config.declared.toml"),
         "utf8",
       );
       const stale = declared.replace(
@@ -199,13 +202,13 @@ describe("codex:config", () => {
     writeFileSync(
       join(dotfiles, "agents/codex/config.declared.toml"),
       readFileSync(
-        join(repo, "agents/codex/config.declared.toml"),
+        join(REPO_ROOT, "agents/codex/config.declared.toml"),
         "utf8",
       ).replaceAll("mcp_servers.reason-network", "mcp_servers.ghost"),
     );
     writeFileSync(
       join(dotfiles, ".mcp.json"),
-      readFileSync(join(repo, ".mcp.json")),
+      readFileSync(join(REPO_ROOT, ".mcp.json")),
     );
     const result = Bun.spawnSync([process.execPath, script, "--check"], {
       env: { ...process.env, HOME: home, DOTFILES: dotfiles },

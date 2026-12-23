@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
   access,
@@ -107,7 +108,7 @@ if(name === "kill" || name === "killall") process.exit(99);
   const env = {
     ...process.env,
     HOME: home,
-    DOTFILES: join(import.meta.dir, "../.."),
+    DOTFILES: REPO_ROOT,
     PATH: `${bin}:${process.env["PATH"]}`,
     OBSIDIAN_APP_SOURCE: join(home, "app.json"),
     OBSIDIAN_PLUGINS_SOURCE: join(home, "plugins.json"),
@@ -169,7 +170,7 @@ test("remote shadow is applied and prepared before trust and opening, including 
     `
 import { openVault } from ${JSON.stringify(join(import.meta.dir, "open-vault.ts"))};
 import { prepareShadow } from ${JSON.stringify(join(import.meta.dir, "open-remote.ts"))};
-import { Result } from ${JSON.stringify(join(import.meta.dir, "../../tools/shared/src/result.ts"))};
+import { Result } from ${JSON.stringify(join(REPO_ROOT, "tools/shared/src/result.ts"))};
 const target = ${JSON.stringify(f.target)};
 const result = await openVault(target, () => prepareShadow(target, {
  alias:'probe-host',path:'/remote/absolute/work',hostname:'box.invalid',port:22,user:'fixture-user'
@@ -186,7 +187,7 @@ process.exitCode=result.isOk()?0:2;
   // Resolve dependencies from the repository even though the entry fixture has a temporary HOME.
   const run = async () => {
     const child = Bun.spawn([process.execPath, script], {
-      env: { ...f.env, NODE_PATH: join(import.meta.dir, "../node_modules") },
+      env: { ...f.env, NODE_PATH: join(REPO_ROOT, "node_modules") },
       stdout: "pipe",
       stderr: "pipe",
       timeout: 30_000,

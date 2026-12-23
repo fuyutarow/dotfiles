@@ -1,5 +1,6 @@
 // Consumer: lint aggregate. No argv; DOTFILES optionally selects a fixture checkout.
 // Fail closed: malformed registry, missing/duplicate identities or raw visible emission fail.
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
@@ -183,8 +184,7 @@ export async function lintHookSlugs(root: string): Promise<string[]> {
 
 async function main(): Promise<void> {
   const result = await Result.tryPromise({
-    try: () =>
-      lintHookSlugs(process.env["DOTFILES"] ?? join(import.meta.dir, "..")),
+    try: () => lintHookSlugs(process.env["DOTFILES"] ?? REPO_ROOT),
     catch: (e: unknown) => e,
   });
   if (!result.isOk()) {

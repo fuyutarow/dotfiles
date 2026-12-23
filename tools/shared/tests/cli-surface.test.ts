@@ -1,5 +1,6 @@
+import { REPO_ROOT } from "#src/repo-root.ts";
 import { expect, test } from "bun:test";
-import { join, resolve } from "node:path";
+import { join, resolve, dirname } from "node:path";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { jsonOf, z } from "#src/zod.ts";
@@ -15,8 +16,6 @@ const environments = [
   { tty: true, color: false },
   { tty: true, color: true },
 ];
-
-const ROOT = resolve(import.meta.dir, "../../..");
 
 async function run(
   entry: string,
@@ -74,7 +73,7 @@ async function run(
 
 // Derive the acceptance surface from package declarations, including every bin alias.
 for await (const packagePath of new Bun.Glob("tools/*/package.json").scan({
-  cwd: ROOT,
+  cwd: REPO_ROOT,
 })) {
   // Released suite CLIs own their acceptance tests in agx.
   if (
@@ -91,7 +90,7 @@ for await (const packagePath of new Bun.Glob("tools/*/package.json").scan({
   )
     continue;
   const decoded = PackageSchema.safeParse(
-    await Bun.file(join(ROOT, packagePath)).text(),
+    await Bun.file(join(REPO_ROOT, packagePath)).text(),
   );
   expect(decoded.success).toBe(true);
   if (!decoded.success) continue;
@@ -108,7 +107,10 @@ for await (const packagePath of new Bun.Glob("tools/*/package.json").scan({
       };
       {
         const entry = join(root, name);
-        await symlink(resolve(ROOT, packagePath, "..", source), entry);
+        await symlink(
+          join(dirname(resolve(REPO_ROOT, packagePath)), source),
+          entry,
+        );
         for (const flag of ["-V", "--version"]) {
           const result = await run(entry, [flag]);
           expect(result).toEqual({
@@ -155,19 +157,19 @@ test("CLI template produces the same surface", async () => {
   };
   {
     const template = await Bun.file(
-      join(ROOT, "agents/skills/writing-bun-scripts/assets/cli.ts.txt"),
+      join(REPO_ROOT, "agents/skills/writing-bun-scripts/assets/cli.ts.txt"),
     ).text();
     const source = template
       .replace(
         '"../../shared/src/cli.ts"',
-        JSON.stringify(join(ROOT, "tools/shared/src/cli.ts")),
+        JSON.stringify(join(REPO_ROOT, "tools/shared/src/cli.ts")),
       )
       .replace('"../package.json"', '"./package.json"');
     await writeFile(
       join(root, "package.json"),
       JSON.stringify({ version: "1.2.3", bin: { example: "cli.ts" } }),
     );
-    await symlink(join(ROOT, "node_modules"), join(root, "node_modules"));
+    await symlink(join(REPO_ROOT, "node_modules"), join(root, "node_modules"));
     const entry = join(root, "cli.ts");
     await writeFile(entry, source);
     for (const flag of ["-V", "--version"])

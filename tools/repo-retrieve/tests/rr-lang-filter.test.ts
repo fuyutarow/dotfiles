@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   chmodSync,
   existsSync,
@@ -15,18 +16,10 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 // Each case starts a Bun router child; the live case also waits for the ccc daemon.
 setDefaultTimeout(60_000);
 
-const ROUTER = join(import.meta.dir, "..", "src", "repo-retrieve.ts");
+const ROUTER = join(REPO_ROOT, "tools/repo-retrieve/src/repo-retrieve.ts");
 // The indexed ccc root the workspace is a worktree of; the workspace itself is not indexed.
 const INDEXED_ROOT = join(userInfo().homedir, "dotfiles");
-const DB_ROOT_DECLARATION = join(
-  import.meta.dir,
-  "..",
-  "..",
-  "..",
-  "config",
-  "cocoindex",
-  "db-root",
-);
+const DB_ROOT_DECLARATION = join(REPO_ROOT, "config/cocoindex/db-root");
 
 // Environment for a search against the live daemon.
 //  - bunfig.toml's test preload points HOME at a throwaway directory, but ccc finds its daemon

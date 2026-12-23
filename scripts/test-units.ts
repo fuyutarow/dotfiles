@@ -34,6 +34,7 @@
 // EXIT: 0 every selected unit passed or is known-red · 1 a unit failed or timed out, or a
 // known-red unit passed · 2 usage error (bad flag or value, a selector that matches no unit, no
 // unit found, an unreadable or wrong known-red list, a failed `jj diff`).
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { availableParallelism } from "node:os";
 import { basename, resolve } from "node:path";
 import { cli } from "cleye";
@@ -534,7 +535,7 @@ async function main(): Promise<number> {
   const timeout = parsed.flags.timeout;
   if (!Number.isFinite(timeout) || timeout <= 0)
     return usage("--timeout must be a positive number of seconds");
-  const root = resolve(parsed.flags.root ?? resolve(import.meta.dir, ".."));
+  const root = resolve(parsed.flags.root ?? REPO_ROOT);
   const units = await discover(root);
   if (units.length === 0)
     return usage(`no unit found under ${TEST_GLOBS.join(", ")}`);

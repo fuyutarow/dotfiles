@@ -11,6 +11,7 @@
 //
 // Exit: 0 ok · 1 --check found a finding (or Cleye rejected an unknown flag) · 2 usage/FATAL.
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,8 +26,6 @@ import {
   jjContext,
   type JjPrecommit,
 } from "@dotfiles/skill-wiring-mise-tasks/scripts/jj-precommit.ts";
-
-const ROOT = join(import.meta.dir, "..");
 
 // What "config-shaped" means for the gate: the extensions a declaration in this repo uses. A file
 // without one (config/zsh/zshenv, config/git/gitconfig, Brewfile) is still registered; the gate just cannot
@@ -50,7 +49,7 @@ const LOCAL_TREES = new Set([
 
 /** Files inventory: current, non-ignored paths; never consults a VCS index. */
 export async function workingTreeConfigFiles(
-  root: string = ROOT,
+  root: string = REPO_ROOT,
 ): Promise<Result<string[], Error>> {
   // Use the ignore engine for nested/negated .gitignore rules and global/local Git exclusions.
   // --no-require-git also applies these rules in non-colocated jj workspaces.
@@ -157,7 +156,7 @@ export async function findings(
   rows: readonly Surface[],
   files: readonly string[],
   sourceExists: (source: string) => boolean | Promise<boolean> = (source) =>
-    access(join(ROOT, source)).then(
+    access(join(REPO_ROOT, source)).then(
       () => true,
       () => false,
     ),
@@ -319,7 +318,7 @@ async function main(): Promise<Result<number, Error>> {
     const files = paths.filter((f) => CONFIG_PATH.test(f));
     const found = await findings(rows, files, async (source) =>
       context === undefined
-        ? access(join(ROOT, source)).then(
+        ? access(join(REPO_ROOT, source)).then(
             () => true,
             () => false,
           )

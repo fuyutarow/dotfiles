@@ -31,6 +31,7 @@
 // Authored in the example-repo session 2026-09-21 (host C: at 96%), installed here by the dotfiles
 // owner the same night; config split out 2026-09-22.
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { createHash } from "node:crypto";
 import {
   validateStorageHeadroom,
@@ -81,7 +82,7 @@ const GiB = 1024 ** 3;
 const MAX_SCRATCHPAD_WRITE_BYTES = 64 * 1024;
 const CONFIG_PATH =
   process.env["STORAGE_HEADROOM_CONFIG"] ??
-  resolve(import.meta.dir, "../../../agents/hooks/storage-headroom.toml");
+  join(REPO_ROOT, "agents/hooks/storage-headroom.toml");
 
 // --- Config: shape and validation -------------------------------------------------------------
 

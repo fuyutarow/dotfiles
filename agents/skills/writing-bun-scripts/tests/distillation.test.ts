@@ -1,6 +1,9 @@
+import { fileURLToPath } from "node:url";
 import { expect, test } from "bun:test";
 
-const skill = await Bun.file(new URL("../SKILL.md", import.meta.url)).text();
+const skill = await Bun.file(
+  fileURLToPath(import.meta.resolve("#root/SKILL.md")),
+).text();
 
 test("description and opening carry the current implementation decisions and route", () => {
   const opening = skill.split("## Runtime and distribution")[0];

@@ -17,6 +17,7 @@
 // whose sshd lacks StreamLocalBindUnlink would otherwise refuse the next real attach.
 // Consumer: a human or agent reading verdict lines. Exit: 0 no FAIL · 1 a FAIL · 2 usage/FATAL.
 
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -316,7 +317,7 @@ async function checkAgents(host: string): Promise<Finding> {
 // TZ whose zone file is missing would silently fall back to UTC — so this asks the clock itself.
 // The zone NAME is read from this checkout's config/zsh/timezone (its one home); the offset to expect is
 // that zone's offset NOW, in `date +%z` form, so a DST zone is judged at the moment of the probe.
-const ZONE_PATH = join(import.meta.dir, "..", "config", "zsh", "timezone");
+const ZONE_PATH = join(REPO_ROOT, "config/zsh/timezone");
 
 /** `date +%z` for `zone` at this instant: "+09:00" -> "+0900". */
 export function wantOffset(zone: string): string {

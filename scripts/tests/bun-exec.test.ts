@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
   chmod,
@@ -10,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const wrapper = join(import.meta.dir, "../bun-exec.sh");
+const wrapper = join(REPO_ROOT, "scripts/bun-exec.sh");
 const temporary: string[] = [];
 afterEach(async () => {
   for (const path of temporary.splice(0))
@@ -43,7 +44,7 @@ test("bun-exec replaces itself with Bun and clears MISE_CONFIG_FILE", async () =
         ...process.env,
         HOME: home,
         DOTFILES: "",
-        TEST_CONFIG: join(import.meta.dir, "../../mise.toml"),
+        TEST_CONFIG: join(REPO_ROOT, "mise.toml"),
         MISE_CONFIG_FILE: "/caller/override.toml",
         PATH: `${fakeBin}:${process.env["PATH"] ?? ""}`,
         TEST_BUN_PATH: process.execPath,

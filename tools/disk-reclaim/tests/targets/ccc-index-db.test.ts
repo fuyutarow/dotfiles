@@ -9,7 +9,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, dirname } from "node:path";
 import { tempRoot } from "#tests/fixtures/temp.ts";
 import { loadCollectionPolicy } from "#src/policy.ts";
 import { createCccIndexDbTarget } from "#src/targets/ccc-index-db.ts";
@@ -24,7 +24,7 @@ afterAll(() => {
 const now = Temporal.Instant.from("2026-10-27T00:00:00Z").epochMilliseconds;
 const dayMs = 24 * 60 * 60 * 1_000;
 const writeArtifact = (path: string, ageDays: number) => {
-  mkdirSync(join(path, ".."), { recursive: true });
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, "fixture ccc database");
   const touchedSeconds = (now - ageDays * dayMs) / 1_000 + 0.12345;
   utimesSync(path, touchedSeconds, touchedSeconds);

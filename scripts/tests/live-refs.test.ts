@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import {
   mkdir,
@@ -8,7 +9,7 @@ import {
   rm,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { findings, candidateFindings } from "#root/live-refs.ts";
 
 async function fixture(): Promise<{ home: string; repo: string }> {
@@ -130,11 +131,11 @@ describe("live repo references", () => {
     const { home, repo } = await fixture();
     await using _cleanup = {
       [Symbol.asyncDispose]: () =>
-        rm(join(repo, ".."), { recursive: true, force: true }),
+        rm(dirname(repo), { recursive: true, force: true }),
     };
-    const root = join(import.meta.dir, "../..");
+    const root = REPO_ROOT;
     for (const path of ["package.json", "bun.lock"]) {
-      await mkdir(join(repo, path, ".."), { recursive: true });
+      await mkdir(dirname(join(repo, path)), { recursive: true });
       await writeFile(join(repo, path), await readFile(join(root, path)));
     }
     const lockBefore = await readFile(join(repo, "bun.lock"));
@@ -281,7 +282,7 @@ describe("live repo references", () => {
       '{\n  "hooks": {"PreToolUse": [{"hooks": [{"command": "sh ~/.claude/hooks/run.sh gone.ts"}]}]}\n}\n',
     );
     const run = () =>
-      Bun.spawn([process.execPath, join(import.meta.dir, "../live-refs.ts")], {
+      Bun.spawn([process.execPath, join(REPO_ROOT, "scripts/live-refs.ts")], {
         env: {
           ...process.env,
           HOME: home,

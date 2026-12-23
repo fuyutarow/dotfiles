@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { access as accessPath } from "node:fs/promises";
 
 import { afterEach, expect, test } from "bun:test";
@@ -12,8 +13,6 @@ const pathExists = (path: Parameters<typeof accessPath>[0]) =>
     () => true,
     () => false,
   );
-
-const repo = join(import.meta.dir, "../..");
 
 const temporary: string[] = [];
 afterEach(async () => {
@@ -98,11 +97,11 @@ test("the repo Markdown formatter output parses as one changeset entry", async (
       "rumdl",
       "fmt",
       "--config",
-      join(repo, ".rumdl.toml"),
+      join(REPO_ROOT, ".rumdl.toml"),
       change,
     ],
     {
-      cwd: repo,
+      cwd: REPO_ROOT,
       env: {
         ...process.env,
         PATH: `${bin}:${process.env["PATH"] ?? ""}`,

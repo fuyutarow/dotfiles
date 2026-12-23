@@ -1,3 +1,4 @@
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import {
   mkdirSync,
@@ -7,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import {
   leakedBy,
   lintStatic,
@@ -16,8 +17,6 @@ import {
   staticFindings,
   SYSTEM_TMP,
 } from "#root/lint-tmp-leaks.ts";
-
-const REPO = resolve(import.meta.dir, "../..");
 
 function scratch(): string {
   return mkdtempSync(join(tmpdir(), "lint-tmp-leaks-"));
@@ -94,7 +93,7 @@ test("lintStatic reports file:line for a test under tests/", async () => {
 });
 
 test("the repository's own tests pass the static check", async () => {
-  expect(await lintStatic(REPO)).toEqual([]);
+  expect(await lintStatic(REPO_ROOT)).toEqual([]);
 });
 
 test("leakedBy names an entry the run leaves and ignores one it removes", async () => {
@@ -124,7 +123,7 @@ test("leakedBy ignores an entry that disappears within the settle window", async
 test("probeProblems names a descendant's leak and removes its private parent", async () => {
   const ambientTmp = scratch();
   const leaker = `require("node:fs").mkdirSync(require("node:path").join(require("node:os").tmpdir(), "leaky-fixture"))`;
-  const problems = await probeProblems(REPO, {
+  const problems = await probeProblems(REPO_ROOT, {
     command: [
       "bun",
       "-e",
@@ -140,7 +139,7 @@ test("probeProblems names a descendant's leak and removes its private parent", a
 
 test("probeProblems fails when the probe exits nonzero", async () => {
   const ambientTmp = scratch();
-  const problems = await probeProblems(REPO, {
+  const problems = await probeProblems(REPO_ROOT, {
     command: ["bun", "-e", "process.exit(7)"],
     ambientTmp,
   });
@@ -150,7 +149,7 @@ test("probeProblems fails when the probe exits nonzero", async () => {
 });
 
 test("probeProblems passes for the real preload probe", async () => {
-  expect(await probeProblems(REPO, { ambientTmp: scratch() })).toEqual([]);
+  expect(await probeProblems(REPO_ROOT, { ambientTmp: scratch() })).toEqual([]);
 });
 
 test("an unrelated process writing shared /tmp cannot change clean or leaky verdicts", async () => {
@@ -175,7 +174,7 @@ test("an unrelated process writing shared /tmp cannot change clean or leaky verd
       ],
       { timeout: 10_000, stdout: "pipe", stderr: "pipe" },
     );
-    const problems = await probeProblems(REPO, {
+    const problems = await probeProblems(REPO_ROOT, {
       ambientTmp: control,
       command: [
         process.execPath,
@@ -209,11 +208,11 @@ test("four concurrent lint:bun invocations all pass", async () => {
   const results = await Promise.all(
     Array.from({ length: 4 }, async () => {
       const child = Bun.spawn(["mise", "run", "lint:bun"], {
-        cwd: REPO,
+        cwd: REPO_ROOT,
         env: {
           ...process.env,
           MISE_STATE_DIR: miseState,
-          MISE_TRUSTED_CONFIG_PATHS: REPO,
+          MISE_TRUSTED_CONFIG_PATHS: REPO_ROOT,
         },
         timeout: 120_000,
         stdout: "pipe",

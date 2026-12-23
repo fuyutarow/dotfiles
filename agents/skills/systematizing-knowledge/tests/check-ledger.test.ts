@@ -1,12 +1,12 @@
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
-const script = resolve(import.meta.dir, "../scripts/check-ledger.ts");
-const example = resolve(
-  import.meta.dir,
-  "../assets/claim-ledger.example.jsonl",
+const script = fileURLToPath(import.meta.resolve("#scripts/check-ledger.ts"));
+const example = fileURLToPath(
+  import.meta.resolve("#assets/claim-ledger.example.jsonl"),
 );
 const temporaryDirectories: string[] = [];
 

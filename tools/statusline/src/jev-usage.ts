@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import {
   missing,
@@ -52,7 +52,7 @@ export async function readJevUsage(
     executable,
     [
       "-C",
-      resolve(import.meta.dir, "../../.."),
+      REPO_ROOT,
       "exec",
       "--",
       "agx",

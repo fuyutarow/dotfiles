@@ -970,7 +970,7 @@ export async function deployWsGc(
         `systemctl --user ${args.join(" ")} failed: ${result.out}; repair: mise run link:dots`,
       );
   }
-  say("enabled: ws-gc.timer (hourly and after boot)");
+  say("enabled: ws-gc.timer (once a night)");
   return undefined;
 }
 

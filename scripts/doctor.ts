@@ -732,7 +732,7 @@ export async function checkDeps(ctx: Ctx): Promise<Finding> {
     : fail(
         "deps",
         `${off.length} dependency pin(s) not realized`,
-        "mise run deps",
+        "mise run deps  (still there: `rip node_modules` first; Bun leaves a package folder of an older layout as it is)",
         off,
       );
 }

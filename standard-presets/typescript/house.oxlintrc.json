@@ -216,7 +216,8 @@
     // process.exit() after output cuts a pipe at 65,536 bytes: set process.exitCode, or deliver the output first.
     "unicorn/no-process-exit": "error",
     // A condition that always has one value hides a wrong comparison: Bun.which(x) === undefined was never true, seven times.
-    "typescript/no-unnecessary-condition": "error",
+    // `while (true)` is no such mistake.
+    "typescript/no-unnecessary-condition": ["error", { "allowConstantLoopConditions": true }],
     // An expect that did not run passes; toEqual ignores a field that is undefined; a title that is no string names nothing.
     "bun:test/no-conditional-expect": "error",
     "bun:test/prefer-strict-equal": "error",

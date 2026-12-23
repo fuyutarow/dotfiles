@@ -85,6 +85,23 @@ async function linkOnTheWay(
   return undefined;
 }
 
+/** The folder of a preset's own files, when the repository's formatter would rewrite them. */
+async function formattedFolder(
+  target: string,
+  preset: Preset,
+): Promise<string | undefined> {
+  if (preset.checksums === undefined) return undefined;
+  const folder = dirname(preset.checksums);
+  const ignores = await Promise.all(
+    [".prettierignore", ".oxfmtrc.json"].map((name) =>
+      current(join(target, name)),
+    ),
+  );
+  return ignores.some((text) => text?.includes(folder) === true)
+    ? undefined
+    : folder;
+}
+
 async function apply(
   target: string,
   files: Copy[],
@@ -172,6 +189,11 @@ async function run(
     return refused(`no directory at ${target}`);
   const files = await copies(preset);
   if (action === "apply") {
+    const unprotected = await formattedFolder(target, preset);
+    if (unprotected !== undefined)
+      say(
+        `add ${unprotected}/ to .prettierignore: a formatter that rewrites the copy breaks its checksum`,
+      );
     // The checksums are what an earlier apply left.
     const again =
       preset.checksums !== undefined &&

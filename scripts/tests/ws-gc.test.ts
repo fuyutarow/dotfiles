@@ -135,8 +135,9 @@ test("WS-GC-TIMER: registry links both units and the only service command uses s
   const timer = await Bun.file(
     join(REPO_ROOT, "agents/agx/ws-gc.timer"),
   ).text();
-  expect(timer).toContain("OnBootSec=5min");
-  expect(timer).toContain("OnUnitActiveSec=1h");
+  // One run takes about 25 minutes of a CPU: once a night, never by the hour.
+  expect(timer).toMatch(/^OnCalendar=\*-\*-\* \d\d:\d\d$/mu);
+  expect(timer).not.toContain("OnUnitActiveSec");
   expect(timer).toContain("Unit=ws-gc.service");
   expect(await deployWsGc(f.ctx, f.probe, true)).toBeUndefined();
   expect(await Bun.file(f.calls).text()).toBe(

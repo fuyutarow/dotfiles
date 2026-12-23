@@ -10,4 +10,9 @@ ExecStart=/usr/bin/env bun %h/dotfiles/scripts/ws-gc-log.ts
 StandardOutput=journal
 StandardError=journal
 TimeoutStartSec=30min
+# It waits for whoever works at the machine. Reading every workspace filled 38 GB of memory, page cache included.
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=10
+MemoryHigh=4G
 

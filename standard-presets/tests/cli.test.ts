@@ -104,7 +104,7 @@ test("applying again keeps the repository's own files", async () => {
   const own = join(repo, ".oxlintrc.json");
   await Bun.write(own, '{ "extends": ["./.oxlint/house.oxlintrc.json"] }\n');
   const again = await preset("apply", "typescript", "--to", repo);
-  expect(again.text).toBe("kept .oxlintrc.json: this repository's own\n");
+  expect(again.text).toContain("kept .oxlintrc.json: this repository's own\n");
   expect(await Bun.file(own).text()).toContain('{ "extends"');
 });
 
@@ -118,6 +118,15 @@ test("a file the repository moved is not written again, and a template names the
   expect(again.exit).toBe(0);
   expect(await Bun.file(join(repo, "src/zod.ts")).exists()).toBe(false);
   expect((await preset("diff", "typescript", "--to", repo)).exit).toBe(0);
+});
+
+test("apply says when the repository's formatter would rewrite the copy", async () => {
+  const repo = await mkdtemp(join(scratch, "formatted-"));
+  const first = await preset("apply", "publishing", "--to", repo);
+  expect(first.text).toContain("add .publishing/ to .prettierignore");
+  await Bun.write(join(repo, ".prettierignore"), ".publishing/\n");
+  const again = await preset("apply", "publishing", "--to", repo);
+  expect(again).toStrictEqual({ text: "", exit: 0 });
 });
 
 test("a symlink on the way is refused before anything is written", async () => {

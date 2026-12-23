@@ -5,9 +5,7 @@
 # mirroring example-repo. Markdown = rumdl (.rumdl.toml). Shell = shfmt + shellcheck for
 # bash. TypeScript = Bun's built-ins, pinned with Bun itself: `bun fmt` for FORMAT (reads .oxfmtrc.json)
 # + `bun lint` for LINT (reads .oxlintrc.json, plus bunfig.toml [lint], see lint:ts) + `bun check` for
-# TYPES (tsconfig.json, see typecheck). They replaced oxfmt and oxlint on 2026-12-23: zero format
-# diff on 868 files, and type-aware lint fell from 13.3 s to 3.8 s. The oxlint/oxfmt packages stay
-# in package.json only for standard-presets, whose consumers still run them. zsh is syntax-gated with `zsh -n`
+# TYPES (tsconfig.json, see typecheck). zsh is syntax-gated with `zsh -n`
 # ONLY: shfmt's zsh dialect (v3.13+) is real but incomplete, and these zsh files are
 # boot-critical config (break = no interactive shell), so we do NOT auto-format them.
 # Bash file discovery is centralised via `shfmt -f <dirs>` (extension+shebang

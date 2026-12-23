@@ -20,12 +20,12 @@ hide = true
 description = "Bounded resource admission and explicit Serena lifecycle tests (wrapped in the runner's own envelope where a user systemd can admit it)"
 run = "bun ~/dotfiles/scripts/test-resource-control.ts"
 
-# Explicit invocation admits the live audit; directory discovery stays repository-only.
-# Deliberately outside test and check.
-["test:doctor"]
+# What only this machine can answer: its deployed files and its running index. A fresh clone has neither, so these are outside
+# test and check: run it after a deploy, or when search or the doctor behaves oddly.
+["test:live"]
 hide = true
-description = "Doctor-only integration tests against deployed machine state"
-run = "bun test ./scripts/tests/doctor-live.ts"
+description = "Tests against this machine's deployed state and its running index"
+run = "bun test ./scripts/tests/doctor-live.ts ./tools/repo-retrieve/tests/live-index.ts"
 
 # The one non-Bun test suite, and deliberately so: it exercises zsh functions whose behaviour is
 # defined by tty-ness, a zle precmd hook and raw DEC escapes, via a real pty from `zsh/zpty`.

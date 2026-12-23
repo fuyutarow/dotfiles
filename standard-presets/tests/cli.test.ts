@@ -108,6 +108,18 @@ test("applying again keeps the repository's own files", async () => {
   expect(await Bun.file(own).text()).toContain('{ "extends"');
 });
 
+test("a file the repository moved is not written again, and a template names the versions dotfiles runs", async () => {
+  const repo = await applied();
+  const template = await Bun.file(join(repo, "package.json")).text();
+  expect(template).not.toContain('"*"');
+  expect(template).toContain(`"@types/bun": "${Bun.version}"`);
+  await rm(join(repo, "src/zod.ts"));
+  const again = await preset("apply", "typescript", "--to", repo);
+  expect(again.exit).toBe(0);
+  expect(await Bun.file(join(repo, "src/zod.ts")).exists()).toBe(false);
+  expect((await preset("diff", "typescript", "--to", repo)).exit).toBe(0);
+});
+
 test("a symlink on the way is refused before anything is written", async () => {
   const repo = await mkdtemp(join(scratch, "linked-"));
   const outside = await mkdtemp(join(scratch, "outside-"));
@@ -138,7 +150,14 @@ test("every language preset is listed and can be applied", async () => {
     .trim()
     .split("\n")
     .map((line) => line.split("\t")[0]);
-  expect(names).toEqual(["julia", "latex", "python", "rust", "typescript"]);
+  expect(names).toEqual([
+    "julia",
+    "latex",
+    "publishing",
+    "python",
+    "rust",
+    "typescript",
+  ]);
   for (const name of names) {
     const repo = await mkdtemp(join(scratch, `${name}-`));
     const result = await preset("apply", name ?? "", "--to", repo);

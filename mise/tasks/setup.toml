@@ -2,9 +2,13 @@
 
 [up]
 alias = "u"
-description = "Update system packages"
+description = "Update this machine through topgrade. The packages this repository pins are up:deps"
 # scripts/up.ts: never a silent success, and never a sudo attempt where we have no sudo.
 run = "bun ~/dotfiles/scripts/up.ts"
+
+["up:deps"]
+description = "Move every package this repository pins to its newest version, and the bundle hooks import from; then run check"
+run = ["bun update --latest --recursive", "bun scripts/vendor-deps.ts"]
 
 # ── shell ────────────────────────────────────────────────────────────────────
 # The zsh alias in config/zsh/aliases.zsh is the primary `relogin`; this is its mise-side entrypoint.

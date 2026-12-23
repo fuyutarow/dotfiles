@@ -7,9 +7,9 @@
     "btmp": "src/btmp.ts"
   },
   "dependencies": {
-    "cleye": "2.6.0",
+    "cleye": "2.7.0",
     "figures": "6.1.0",
-    "type-flag": "4.5.0"
+    "type-flag": "4.5.2"
   },
   "imports": {
     "#root/*": "./*",

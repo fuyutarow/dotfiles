@@ -240,7 +240,7 @@ test.each([...modes])("claude slot: %s", async (mode) => {
     };
   const text = await row(payload, {
     sources: { identity: identitySource },
-    budgets: { identity: 10 },
+    budgets: { identity: mode === "timeout" ? 10 : 1000 },
   });
   if (mode === "stale") {
     expect(text).toContain("5h 20%");

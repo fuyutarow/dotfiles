@@ -6,13 +6,17 @@
 //   publish.ts push                                 the only way to the shared alpha: put the commits below @ on the newest
 //     alpha@origin, take the pusher's own from the bottom up, check that very tree in a checkout of its own, and push it.
 //     When someone came first it starts again, up to ATTEMPTS times. No option skips the check.
+//   publish.ts check                                run check:parts, and record that this content passed
+//   publish.ts require <revision>                   print where that content passed, or exit 1; a deploy asks
 //
-// What differs between repositories is in their tasks, run in the tree that leaves:
+// What differs between repositories is in their tasks. In the checkout itself:
+//   check:parts    everything, tests included.
+// In the tree that leaves:
 //   push:check     required; what must hold. Installs what it needs, since the checkout is new.
 //   push:release   optional; changes files, such as versions, and prints the title of the commit that will hold them.
 // Exit: 0 done, or nothing to push; 1 refused, the shared branch untouched; 2 usage.
 import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir, userInfo } from "node:os";
+import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { $ } from "bun";
@@ -393,9 +397,57 @@ const declared: Steps = {
   },
 };
 
+/** What a revision holds: every path, type and content id. A new message keeps it, an edit does not. */
+export async function contentOf(
+  root: string,
+  revision: string,
+): Promise<string> {
+  const listed = await jj(root, [
+    "file",
+    "list",
+    "-r",
+    revision,
+    "-T",
+    'json(path) ++ "\\t" ++ file_type ++ "\\t" ++ normal_value ++ "\\n"',
+  ]);
+  return new Bun.CryptoHasher("sha256").update(listed).digest("hex");
+}
+
+/** One file per content, shared by every checkout of this machine. */
+const recordOf = (content: string): string =>
+  join(
+    process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state"),
+    "publishing/passed",
+    content,
+  );
+
+/** Runs everything on this checkout and records its content when that passed and is still the same. */
+async function check(root: string): Promise<number> {
+  const before = await contentOf(root, "@");
+  const run = await $`mise run check:parts`.cwd(root).nothrow();
+  if (run.exitCode !== 0) return 1;
+  if ((await contentOf(root, "@")) !== before) {
+    process.stderr.write(
+      "check: passed, but files changed while it ran, so nothing is recorded; run it again\n",
+    );
+    return 1;
+  }
+  // Content alone does not say it passes elsewhere: another machine has other versions of the tools.
+  const jjVersion = (await jj(root, ["--version"])).trim();
+  const where = `${hostname()} (${process.platform} ${process.arch}, Bun ${Bun.version}, ${jjVersion})`;
+  await Bun.write(
+    recordOf(before),
+    `passed on ${where} at ${Temporal.Now.instant().toString({ smallestUnit: "second" })}\n`,
+  );
+  process.stdout.write(`check: content ${before.slice(0, 12)} passed\n`);
+  return 0;
+}
+
 const USAGE = `usage:
   publish.ts commit (-m <message> | -F <file>) -- <path>...
-  publish.ts push`;
+  publish.ts push
+  publish.ts check
+  publish.ts require <revision>`;
 
 const usage = (problem: string): number => {
   process.stderr.write(`${problem}\n${USAGE}\n`);
@@ -433,6 +485,21 @@ async function main(argv: string[]): Promise<number> {
     }
     process.stdout.write(`${recorded.value}\n`);
     return 0;
+  }
+  if (action === "check" && paths.length === 0)
+    return check((await jj(process.cwd(), ["root"])).trim());
+  if (action === "require" && paths.length === 1) {
+    const [revision = ""] = paths;
+    const content = await contentOf(process.cwd(), revision);
+    const record = Bun.file(recordOf(content));
+    if (await record.exists()) {
+      process.stdout.write(await record.text());
+      return 0;
+    }
+    process.stderr.write(
+      `require: the content of ${revision} has not passed: run \`mise run check\` on it\n`,
+    );
+    return 1;
   }
   if (action !== "push") return usage(`unknown action ${action ?? "(none)"}`);
   if (paths.length > 0 || message !== undefined || file !== undefined)

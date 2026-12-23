@@ -398,7 +398,7 @@ for (const target of ["leader", "task", "task leader"] as const)
         wchanReads += 1;
         if (wchanReads === 2) await fs.writeFile(malformedPath, "malformed\n");
       }
-      return readFile(path, options);
+      return readFile(path, options ?? null);
     }
     const read = spyOn(fs, "readFile").mockImplementation(readAfterWchan);
     using _restore = {
@@ -487,7 +487,7 @@ for (const transition of ["exit", "wake", "reuse"])
             }),
           );
       }
-      return readFile(path, options);
+      return readFile(path, options ?? null);
     }
     const read = spyOn(fs, "readFile").mockImplementation(readDuringTransition);
     using _restore = {
@@ -667,7 +667,7 @@ for (const transition of ["exit", "wake"])
         if (transition === "exit") await fs.rm(f.base, { recursive: true });
         else await fs.writeFile(join(f.base, "stat"), stat("S"));
       }
-      return readFile(path, options);
+      return readFile(path, options ?? null);
     }
     const read = spyOn(fs, "readFile").mockImplementation(readDuringTransition);
     using _restore = {
@@ -819,7 +819,7 @@ for (const scenario of [
         if (cgroupReads === 2 && scenario === "cgroup-unreadable")
           return denied();
       }
-      return readFile(path, options);
+      return readFile(path, options ?? null);
     }
     const read = spyOn(fs, "readFile").mockImplementation(readHolder);
     let cgroupReads = 0;

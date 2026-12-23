@@ -46,11 +46,11 @@ Japanese), and corpus artifacts quoted as evidence (mise.toml header comments st
 A person types `up`, `fix`, `check`, `commit` and `push`; `fmt`, `lint` and `test` are parts that also run alone. The names are
 worth having only because the same things hold in every repository. Two groups receive a change, and they need different checks:
 
-| Receiver | Task | What it guarantees | Time |
-|---|---|---|---|
-| nobody yet | `commit` | Exactly the named files, recorded locally; no shared bookmark moves. `.` is for a workspace of one's own | instant |
-| people who build it | `push` | Types, lint and format hold on the very tree that leaves, so nobody else's work stops | seconds |
-| people who use it | release, deploy | The full `check` passed on that content | minutes |
+| Receiver            | Task            | What it guarantees                                                                                       | Time    |
+| ------------------- | --------------- | -------------------------------------------------------------------------------------------------------- | ------- |
+| nobody yet          | `commit`        | Exactly the named files, recorded locally; no shared bookmark moves. `.` is for a workspace of one's own | instant |
+| people who build it | `push`          | Types, lint and format hold on the very tree that leaves, so nobody else's work stops                    | seconds |
+| people who use it   | release, deploy | The full `check` passed on that content                                                                  | minutes |
 
 1. **`push` is the only way to the shared branch.** It puts the change on the newest remote head, checks that tree, pushes it, and
    tries again a bounded number of times when someone came first. It refuses to publish another person's unpushed commits and
@@ -85,32 +85,30 @@ skill now closes.
 
 ## The verb contract
 
-| Token(s) | Tier | Meaning |
-|---|---|---|
-| `fmt` / `f` | HARD / HARD | format in place; >1 language → depends-only aggregate over `fmt:<lang>` |
-| `fmt:check` | HARD | non-mutating format verification (the CI form of fmt) |
-| `fmt:staged` | SOFT | in jj mode, verify selected snapshot files in a temporary candidate copy and refuse files needing formatting; in Git migration mode, format staged files and re-stage exactly them, refusing partial hunks. The consumer owns a copied `tools/fmt-staged.ts`. |
-| `lint` / `l` | HARD / SOFT | static analysis, report-only (fixes belong to `fix`) |
-| `fix` | SOFT | apply the linter's safe fixes, then format; a finding without a safe fix is printed and fails |
-| `test` / `t` | HARD / SOFT | the test surface; blocked-with-pointer is legal (body may `exit 2` naming focused `test:*` — the TOKEN must still resolve) |
-| `up` / `u` | HARD / SOFT | dependency update — the lockfile-moving verb |
-| `check` / `c` | HARD / SOFT | ALL-GATES AGGREGATE: depends-only, never a body; CI = `mise run check` |
-| `setup` / `i` | SOFT / SOFT | instantiate deps/toolchain (Rust legitimately waives: cargo resolves at build) |
+| Token(s)      | Tier        | Meaning                                                                                                                                                                                                                                                       |
+| ------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fmt` / `f`   | HARD / HARD | format in place; >1 language → depends-only aggregate over `fmt:<lang>`                                                                                                                                                                                       |
+| `fmt:check`   | HARD        | non-mutating format verification (the CI form of fmt)                                                                                                                                                                                                         |
+| `fmt:staged`  | SOFT        | in jj mode, verify selected snapshot files in a temporary candidate copy and refuse files needing formatting; in Git migration mode, format staged files and re-stage exactly them, refusing partial hunks. The consumer owns a copied `tools/fmt-staged.ts`. |
+| `lint` / `l`  | HARD / SOFT | static analysis, report-only (fixes belong to `fix`)                                                                                                                                                                                                          |
+| `fix`         | SOFT        | apply the linter's safe fixes, then format; a finding without a safe fix is printed and fails                                                                                                                                                                 |
+| `test` / `t`  | HARD / SOFT | the test surface; blocked-with-pointer is legal (body may `exit 2` naming focused `test:*` — the TOKEN must still resolve)                                                                                                                                    |
+| `up` / `u`    | HARD / SOFT | dependency update — the lockfile-moving verb                                                                                                                                                                                                                  |
+| `check` / `c` | HARD / SOFT | ALL-GATES AGGREGATE: depends-only, never a body; CI = `mise run check`                                                                                                                                                                                        |
+| `setup` / `i` | SOFT / SOFT | instantiate deps/toolchain (Rust legitimately waives: cargo resolves at build)                                                                                                                                                                                |
 
 **jj repos** (a `.jj/`, with or without a colocated `.git/`) add three HARD verbs.
 jj runs no git hooks, so these provide the commit gate, post-merge step, and guarded bookmark push:
 
-| Token | Tier | Meaning |
-|---|---|---|
-| `commit` | HARD in a jj repo | record exactly the named files, both names of a rename, on this workspace's line of work; move no bookmark, check nothing. `.` only in a workspace with one writer. |
-| `pull` | HARD in a jj repo | `jj git fetch`, then `jj rebase -b @ -d 'trunk()'`; a repo with `hook:post-merge` runs it last |
-| `push` | HARD in a jj repo | rebase this workspace's commits on the newest `alpha@origin`, apply pending releases, run `push:check` in a checkout that holds only the tree that leaves, then move alpha and push in one step; up to three times when someone came first. Refuse a conflict (taking the rebase back) and another session's unpushed commits (naming them). |
+| Token    | Tier              | Meaning                                                                                                                                                                                                                                                                                                                                      |
+| -------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `commit` | HARD in a jj repo | record exactly the named files, both names of a rename, on this workspace's line of work; move no bookmark, check nothing. `.` only in a workspace with one writer.                                                                                                                                                                          |
+| `pull`   | HARD in a jj repo | `jj git fetch`, then `jj rebase -b @ -d 'trunk()'`; a repo with `hook:post-merge` runs it last                                                                                                                                                                                                                                               |
+| `push`   | HARD in a jj repo | rebase this workspace's commits on the newest `alpha@origin`, apply pending releases, run `push:check` in a checkout that holds only the tree that leaves, then move alpha and push in one step; up to three times when someone came first. Refuse a conflict (taking the rebase back) and another session's unpushed commits (naming them). |
 
-Both are one file that needs only Bun, jj and mise: `mise run preset -- apply publishing --to <repo>` from dotfiles writes
-`.publishing/publish.ts` and its checksum. Add the tasks `commit = "bun .publishing/publish.ts commit"` and
-`push = "bun .publishing/publish.ts push"`, and `shasum -a 256 --check --quiet .publishing/SHA256SUMS` to `lint`. What differs
-between repositories goes into two tasks that run in the checkout that leaves, never into the copy: `push:check` (required;
-installs what it needs) and `push:release` (optional; changes files such as versions and prints the title of their commit).
+Both, with `check` and the record a deploy asks for, are one file that needs only Bun, jj and mise:
+`mise run preset -- apply publishing --to <repo>` from dotfiles. The tasks to add are in `standard-presets/README.md` there.
+What differs between repositories goes into its own tasks (`push:check`, `check:parts`, `push:release`), never into the copy.
 
 A worker's result leaves from its own workspace: read it, `agx worker judge <run> accept`, then in that workspace
 `mise run commit -- -m '<message>' -- .` and `mise run push`, and `agx ws rm <slug>`. Deployment is separate.
@@ -141,12 +139,12 @@ Invoke `mise run commit -- -m '<message>' [--push] -- <repo-relative-path>...`.
 The wrapper snapshots the working copy before running the task `hook:pre-commit`.
 The hook receives:
 
-| Variable | Value |
-|---|---|
-| `PRECOMMIT_VCS` | `jj` |
+| Variable               | Value                                                                                                                                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PRECOMMIT_VCS`        | `jj`                                                                                                                                                                                    |
 | `PRECOMMIT_PATHS_FILE` | Temporary file outside the checkout: UTF-8 paths separated and terminated by NUL. Explicit arguments after `--` are preserved exactly, including order, duplicates and directory paths. |
-| `PRECOMMIT_REV` | Full commit ID of the snapshotted `@`; immutable even if the worktree changes. |
-| `PRECOMMIT_BASE` | Full commit ID of `@-`; a single parent is required. |
+| `PRECOMMIT_REV`        | Full commit ID of the snapshotted `@`; immutable even if the worktree changes.                                                                                                          |
+| `PRECOMMIT_BASE`       | Full commit ID of `@-`; a single parent is required.                                                                                                                                    |
 
 Consumers enumerate `jj diff --from "$PRECOMMIT_BASE" --to "$PRECOMMIT_REV" --name-only`,
 filter the result to the paths file, then read each file with
@@ -216,15 +214,15 @@ Missing or malformed jj variables must fail closed; never silently use the Git f
 Verified snapshot + provenance + conflict rulings: `references/recipes.md` — read it BEFORE
 deviating from a cell; the matrix here is the working summary.
 
-| Verb | Julia | Rust | Python (uv) | TS (bun) |
-|---|---|---|---|---|
-| setup | `Pkg.instantiate(); Pkg.precompile()` | *(waived)* | `uv sync` | `bun install --frozen-lockfile` |
-| fmt | `-m Runic --inplace .` | `cargo fmt --all` | `uv run ruff format` | `bun fmt` |
-| fmt:check | `-m Runic --check .` | `cargo fmt --all -- --check` | `uv run ruff format --check` | `bun fmt --check` |
-| fmt:staged `--tool` | `jl=julia --project=. -m Runic --inplace` | `rs=rustfmt --edition <Cargo.toml edition>` | `py,pyi=uv run ruff format` | `ts,tsx,js,json=bun fmt --no-error-on-unmatched-pattern` |
-| lint | tiered: fmt:check reuse → Aqua+ExplicitImports+JET | `cargo clippy --workspace --all-targets -- -D warnings` | `uv run ruff check` | `bun lint` (rules and type check; level → `configuring-typescript-projects`) |
-| test | `Pkg.test()` | `cargo test --workspace` | `uv run pytest` | `bun test` |
-| up | `Pkg.update()` | cargo-edit: `cargo upgrade --incompatible allow` + `cargo update` | `uv lock --upgrade && uv sync` | `bun update` |
+| Verb                | Julia                                              | Rust                                                              | Python (uv)                    | TS (bun)                                                                     |
+| ------------------- | -------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------- |
+| setup               | `Pkg.instantiate(); Pkg.precompile()`              | _(waived)_                                                        | `uv sync`                      | `bun install --frozen-lockfile`                                              |
+| fmt                 | `-m Runic --inplace .`                             | `cargo fmt --all`                                                 | `uv run ruff format`           | `bun fmt`                                                                    |
+| fmt:check           | `-m Runic --check .`                               | `cargo fmt --all -- --check`                                      | `uv run ruff format --check`   | `bun fmt --check`                                                            |
+| fmt:staged `--tool` | `jl=julia --project=. -m Runic --inplace`          | `rs=rustfmt --edition <Cargo.toml edition>`                       | `py,pyi=uv run ruff format`    | `ts,tsx,js,json=bun fmt --no-error-on-unmatched-pattern`                     |
+| lint                | tiered: fmt:check reuse → Aqua+ExplicitImports+JET | `cargo clippy --workspace --all-targets -- -D warnings`           | `uv run ruff check`            | `bun lint` (rules and type check; level → `configuring-typescript-projects`) |
+| test                | `Pkg.test()`                                       | `cargo test --workspace`                                          | `uv run pytest`                | `bun test`                                                                   |
+| up                  | `Pkg.update()`                                     | cargo-edit: `cargo upgrade --incompatible allow` + `cargo update` | `uv lock --upgrade && uv sync` | `bun update`                                                                 |
 
 TeX: leaf tasks (`latex:*`) are owned by `compiling-latex`; the repo-level `check` aggregates
 `latex:check`. That skill's template instantiates THIS grammar for TeX.
@@ -235,10 +233,10 @@ Additional workspaces and supported feature combinations need named leaf tasks, 
 
 ## Two rules the task graph cannot be sound without (2026-07-25, measured)
 
-| Rule | Artifact | Origin |
-|---|---|---|
-| **RUNTIME-DECLARED** — every recognized runtime a task body invokes (including Go, Python, Ruby and Java) is declared and pinned in `[tools]`. | `mise-contract.ts` prints `OK tools: <x> declared`; an invoked-but-undeclared runtime FAILs. | Census 2026-07-25, 3 repos: two had no `[tools]` section at all, the third declared one runtime of four. Every one of them invoked runtimes from task bodies regardless. |
-| **BODY-IS-DECLARATION** — a task body is a launcher, not a program. Over 10 non-blank lines, **or any branching/parsing logic**, moves to a script file. | `mise-contract.ts` FAILs on BOTH halves (2026-08-30). Control flow = `if`/`for`/`while`/`until`/`case`/`[` test/`test` at command position. Comments and quoted spans are stripped first. `&&`/`||` are not tells. | `cc:install-mcp` was a 52-line body that pruned nothing for weeks, invisibly. A body in TOML **cannot be imported or tested**. |
+| Rule                                                                                                                                                     | Artifact                                                                                                                                                                                         | Origin                                                                                                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **RUNTIME-DECLARED** — every recognized runtime a task body invokes (including Go, Python, Ruby and Java) is declared and pinned in `[tools]`.           | `mise-contract.ts` prints `OK tools: <x> declared`; an invoked-but-undeclared runtime FAILs.                                                                                                     | Census 2026-07-25, 3 repos: two had no `[tools]` section at all, the third declared one runtime of four. Every one of them invoked runtimes from task bodies regardless. |
+| **BODY-IS-DECLARATION** — a task body is a launcher, not a program. Over 10 non-blank lines, **or any branching/parsing logic**, moves to a script file. | `mise-contract.ts` FAILs on BOTH halves (2026-08-30). Control flow = `if`/`for`/`while`/`until`/`case`/`[` test/`test` at command position. Comments and quoted spans are stripped first. `&&`/` |                                                                                                                                                                          | ` are not tells. | `cc:install-mcp` was a 52-line body that pruned nothing for weeks, invisibly. A body in TOML **cannot be imported or tested**. |
 
 > `実測` 2026-08-30. Two defects, one cause. Only the LENGTH half was ever enforced. And the
 > section parser split on the first line-initial `[`. So a `'''` body holding `[ -z "$x" ]` ended
@@ -292,55 +290,55 @@ failure mode — follow the map.
 
 FIRES:
 
-| Ask | Why |
-|---|---|
-| 「xoria に up タスク足して。`m up` が no task up found になる」 | the forging incident shape |
-| 「新しいリポに mise.toml 置いて。Rust プロジェクト」 | scaffold — copy `templates/rust.mise.toml` |
-| 「タスク名 `fmt-md` と `fmt:md` どっち？」 | grammar rule 1 |
-| "add a test task to this repo's task runner" | verb contract, no "mise" keyword needed |
-| 「全リポで `mise run f` が効くか監査して」 | multi-repo audit — the fan-out case |
+| Ask                                                                | Why                                                                         |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| 「xoria に up タスク足して。`m up` が no task up found になる」    | the forging incident shape                                                  |
+| 「新しいリポに mise.toml 置いて。Rust プロジェクト」               | scaffold — copy `templates/rust.mise.toml`                                  |
+| 「タスク名 `fmt-md` と `fmt:md` どっち？」                         | grammar rule 1                                                              |
+| "add a test task to this repo's task runner"                       | verb contract, no "mise" keyword needed                                     |
+| 「全リポで `mise run f` が効くか監査して」                         | multi-repo audit — the fan-out case                                         |
 | 「pre-commit で整形チェックに止められる。in place で直してほしい」 | `fmt:staged` + `hook:pre-commit` shape (with `wiring-repositories` HOOK-1c) |
-| 「このプロジェクトのタスク体系を consumer repository と揃えたい」 | contract adoption, no headline keyword |
-| 「jj のリポで `mise run commit` が無いと言われる」 | jj verbs — copy the template block |
+| 「このプロジェクトのタスク体系を consumer repository と揃えたい」  | contract adoption, no headline keyword                                      |
+| 「jj のリポで `mise run commit` が無いと言われる」                 | jj verbs — copy the template block                                          |
 
 Co-fire:
 
-| Ask | Order |
-|---|---|
-| 「papers リポに mise タスク組んで」 | `compiling-latex` FIRST (TeX bodies, `latex:*` template); this skill for the repo-level verbs |
-| 「Julia の新リポ、lint どこまで入れる？」 | `writing-julia` (JG2/JG3 substance) + this skill (the two-tier wiring, recipes §1) |
-| "Wire tests for a root Cargo package with helper members and a separate examples workspace" | `writing-rust` RG5 defines coverage → this skill wires the declared scopes |
+| Ask                                                                                         | Order                                                                                         |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 「papers リポに mise タスク組んで」                                                         | `compiling-latex` FIRST (TeX bodies, `latex:*` template); this skill for the repo-level verbs |
+| 「Julia の新リポ、lint どこまで入れる？」                                                   | `writing-julia` (JG2/JG3 substance) + this skill (the two-tier wiring, recipes §1)            |
+| "Wire tests for a root Cargo package with helper members and a separate examples workspace" | `writing-rust` RG5 defines coverage → this skill wires the declared scopes                    |
 
 MUST NOT fire (route):
 
-| Ask | Route |
-|---|---|
-| 「latexmk がエラーで落ちる」 | `compiling-latex` — TeX build internals |
-| 「clippy の warning 直して」 | `writing-rust` — the code, not the graph |
-| 「hook で `mise run check` を強制したい」 | declared local configuration and executable checks — enforcement machinery (this skill only names the task) |
+| Ask                                                               | Route                                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 「latexmk がエラーで落ちる」                                      | `compiling-latex` — TeX build internals                                                                                                                                                                                                      |
+| 「clippy の warning 直して」                                      | `writing-rust` — the code, not the graph                                                                                                                                                                                                     |
+| 「hook で `mise run check` を強制したい」                         | declared local configuration and executable checks — enforcement machinery (this skill only names the task)                                                                                                                                  |
 | 「mise で node 20 に固定したい」 — a pin with NO task invoking it | model-native. But a runtime any task body INVOKES is this skill's business: see RUNTIME-DECLARED below (2026-07-25 reversal — this row previously routed all of `[tools]` away, and the census found 3/3 repos invoking undeclared runtimes) |
-| 「この justfile にタスク足して」(他家リポ) | no skill — house repos have no justfile; other projects' justfiles are their own convention |
+| 「この justfile にタスク足して」(他家リポ)                        | no skill — house repos have no justfile; other projects' justfiles are their own convention                                                                                                                                                  |
 
 ## Routing — sibling cuts (typed)
 
-| Sibling | Cut |
-|---|---|
-| `writing-julia` / `writing-rust` / `writing-python` / `writing-typescript` | PURPOSE — "which tool/flags are CORRECT for language L?" → theirs; "which verb, what name, where in the graph?" → here. Matrix cells cite them; conflicts are recorded as rulings in `references/recipes.md`, never silently overridden. |
-| `compiling-latex` | PURPOSE — TeX toolchain + `latex:*` leaf tasks → there (its `assets/mise-latex.toml`); cross-language verb contract + grammar → here. Reciprocal pointer lives in its Core Decisions. Both sides agree in SUBSTANCE; do not diff for byte-identity. |
-| local configuration source and executable checks | PURPOSE — hooks/settings/CLAUDE.md enforcement follows declared local sources and checks; the task graph a hook invokes → here. `mise run check` as a verification loop is the seam: the loop's existence is local policy, its shape is this contract. |
-| `driving-cocoindex` | no overlap — ccc state facts are theirs entirely. |
-| `wiring-repositories` | CARDINALITY — the names carry the cut: this wires ONE artifact, that wires the SET. This task graph, its verbs, its `templates/*.mise.toml` → here, INCLUDING 「新リポに mise.toml 置いて」. Which layers a repo admits, in what order, and whether the joint holds → there; it calls this skill for the mise layer and ships no competing template. Agree in SUBSTANCE; do not diff. |
+| Sibling                                                                    | Cut                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `writing-julia` / `writing-rust` / `writing-python` / `writing-typescript` | PURPOSE — "which tool/flags are CORRECT for language L?" → theirs; "which verb, what name, where in the graph?" → here. Matrix cells cite them; conflicts are recorded as rulings in `references/recipes.md`, never silently overridden.                                                                                                                                              |
+| `compiling-latex`                                                          | PURPOSE — TeX toolchain + `latex:*` leaf tasks → there (its `assets/mise-latex.toml`); cross-language verb contract + grammar → here. Reciprocal pointer lives in its Core Decisions. Both sides agree in SUBSTANCE; do not diff for byte-identity.                                                                                                                                   |
+| local configuration source and executable checks                           | PURPOSE — hooks/settings/CLAUDE.md enforcement follows declared local sources and checks; the task graph a hook invokes → here. `mise run check` as a verification loop is the seam: the loop's existence is local policy, its shape is this contract.                                                                                                                                |
+| `driving-cocoindex`                                                        | no overlap — ccc state facts are theirs entirely.                                                                                                                                                                                                                                                                                                                                     |
+| `wiring-repositories`                                                      | CARDINALITY — the names carry the cut: this wires ONE artifact, that wires the SET. This task graph, its verbs, its `templates/*.mise.toml` → here, INCLUDING 「新リポに mise.toml 置いて」. Which layers a repo admits, in what order, and whether the joint holds → there; it calls this skill for the mise layer and ships no competing template. Agree in SUBSTANCE; do not diff. |
 
 ## Reference index
 
-| File | Covers | Read when |
-|---|---|---|
-| `references/repository-presets.md` | jj-first setup, repository tool authority, optional SDK portability and gate lanes | adopting the reference checker-derived repo-local patterns |
-| `references/recipes.md` | per-cell provenance grades, the lint-tier / test-blocked / clippy-location / biome-config rulings, polyglot composition, known corpus deviations, dated tool versions | before deviating from a matrix cell; before an audit; any "why this body?" question |
-| `templates/*.mise.toml` | copy-out fragments; runtime versions and project scopes must be filled | scaffolding a repo, before materialization and verification |
-| `scripts/mise-contract.ts` | source for repository-owned checker copies; the producer repo runs its own source locally | after every mise.toml edit; per-repo in audits |
-| `scripts/fmt-staged.ts` | source for the consumer's copied `tools/fmt-staged.ts` | wiring or debugging a commit gate |
-| `scripts/jj-commit.ts` | source for the consumer's copied `tools/jj-commit.ts`; `--help` lists flags | wiring or debugging a jj commit gate |
-| `scripts/jj-push.ts` | source for the consumer's copied `tools/jj-push.ts`; `--help` lists flags | wiring or debugging jj bookmark pushes |
-| `scripts/jj-precommit.ts` | source for the consumer's copied helper for selected immutable snapshot bytes and candidate trees | migrating a pre-commit consumer to jj |
-| `tests/forge-verification-ledger.md` | F3 artifact: fleet findings, drift baseline 2026-07-17, provenance of this skill's own claims | reforging; auditing this skill |
+| File                                 | Covers                                                                                                                                                                | Read when                                                                           |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `references/repository-presets.md`   | jj-first setup, repository tool authority, optional SDK portability and gate lanes                                                                                    | adopting the reference checker-derived repo-local patterns                          |
+| `references/recipes.md`              | per-cell provenance grades, the lint-tier / test-blocked / clippy-location / biome-config rulings, polyglot composition, known corpus deviations, dated tool versions | before deviating from a matrix cell; before an audit; any "why this body?" question |
+| `templates/*.mise.toml`              | copy-out fragments; runtime versions and project scopes must be filled                                                                                                | scaffolding a repo, before materialization and verification                         |
+| `scripts/mise-contract.ts`           | source for repository-owned checker copies; the producer repo runs its own source locally                                                                             | after every mise.toml edit; per-repo in audits                                      |
+| `scripts/fmt-staged.ts`              | source for the consumer's copied `tools/fmt-staged.ts`                                                                                                                | wiring or debugging a commit gate                                                   |
+| `scripts/jj-commit.ts`               | source for the consumer's copied `tools/jj-commit.ts`; `--help` lists flags                                                                                           | wiring or debugging a jj commit gate                                                |
+| `scripts/jj-push.ts`                 | source for the consumer's copied `tools/jj-push.ts`; `--help` lists flags                                                                                             | wiring or debugging jj bookmark pushes                                              |
+| `scripts/jj-precommit.ts`            | source for the consumer's copied helper for selected immutable snapshot bytes and candidate trees                                                                     | migrating a pre-commit consumer to jj                                               |
+| `tests/forge-verification-ledger.md` | F3 artifact: fleet findings, drift baseline 2026-07-17, provenance of this skill's own claims                                                                         | reforging; auditing this skill                                                      |

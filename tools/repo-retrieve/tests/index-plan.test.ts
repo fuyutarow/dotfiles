@@ -317,7 +317,8 @@ describe.skipIf(ccc === null)(
           stdin: new Response(JSON.stringify({ patterns, paths })),
           stdout: "pipe",
           stderr: "pipe",
-          timeout: 10_000,
+          // The Cartesian scan is 10^9 matches, many minutes; the direct one takes seconds on a busy machine.
+          timeout: 50_000,
           env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
         },
       );
@@ -333,7 +334,7 @@ describe.skipIf(ccc === null)(
           patterns.map((_, i) => i !== 17 && i !== 25_000),
         ).replaceAll(",", ", "),
       );
-    }, 15_000);
+    }, 60_000);
 
     test("effective huge files, dumps and disguised blobs refuse before the index child; exclusions fix admission", async () => {
       if (ccc === null) return;

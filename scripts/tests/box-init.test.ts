@@ -14,7 +14,11 @@ import {
 
 const SCRIPT = join(REPO_ROOT, "scripts/box-init.ts");
 
-function spawn(args: string[]): { code: number; out: string; err: string } {
+function spawn(args: string[]): {
+  code: number | null;
+  out: string;
+  err: string;
+} {
   const p = Bun.spawnSync(["bun", SCRIPT, ...args], {
     stdout: "pipe",
     stderr: "pipe",

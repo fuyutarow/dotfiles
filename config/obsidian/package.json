@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "cleye": "2.6.0",
-    "obsidian": "1.5.7"
+    "cleye": "2.7.0",
+    "obsidian": "1.16.0"
   },
   "imports": {
     "#root/*": "./*"

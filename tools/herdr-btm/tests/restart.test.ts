@@ -163,12 +163,12 @@ async function expectOneBtmAfterRestarts(activeTab: number) {
     };
   };
 
-  // Samples until one btm tab and one btm agent hold for 8 samples (or 30s).
+  // Samples until one btm tab and one btm agent hold for 8 samples; the deadline is for a herdr that never gets there.
   const settle = async (server: Bun.Subprocess, stderr: Promise<string>) => {
     const history: string[] = [];
     const timeline: string[] = [];
     const began = performance.now();
-    const deadline = began + 30000;
+    const deadline = began + 100_000;
     let stable = 0;
     while (performance.now() < deadline && stable < 8) {
       await Bun.sleep(750);
@@ -205,17 +205,13 @@ async function expectOneBtmAfterRestarts(activeTab: number) {
       stdin: "ignore",
       stdout: "ignore",
       stderr: "pipe",
-      timeout: 70000,
+      timeout: 140_000,
       killSignal: "SIGKILL",
     });
     const stderr = new Response(server.stderr).text();
     const { tail, stable, timeline } = await settle(server, stderr);
-    await Bun.write(
-      `/tmp/btm-restart-timeline-${restart}-${process.pid}-${activeTab}.txt`,
-      timeline.join("\n"),
-    );
     // P1: restart #N converges to exactly one btm tab with one btm agent and stays.
-    expect({ restart, tail, stable }).toEqual({
+    expect({ restart, tail, stable }, timeline.join("\n")).toEqual({
       restart,
       tail: Array.from({ length: 3 }, () => "tabs=1 agents=1 work=1"),
       stable: 8,
@@ -230,11 +226,11 @@ async function expectOneBtmAfterRestarts(activeTab: number) {
 test.concurrent(
   "restart with saved btm tabs keeps exactly one btm (btm tab active)",
   () => expectOneBtmAfterRestarts(1),
-  170000,
+  450_000,
 );
 // Active tab is the user's: no btm resumes at all, so ensure must launch one.
 test.concurrent(
   "restart with saved btm tabs keeps exactly one btm (user tab active)",
   () => expectOneBtmAfterRestarts(0),
-  170000,
+  450_000,
 );

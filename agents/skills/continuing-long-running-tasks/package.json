@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "cleye": "2.6.0",
+    "cleye": "2.7.0",
     "better-result": "3.0.1"
   },
   "imports": {

@@ -18,7 +18,7 @@ description = "Regenerate agents/hooks/vendor/deps.{js,d.ts}: the one zod and be
 run = "bun scripts/vendor-deps.ts"
 
 [deploy]
-description = "Deploy dotfiles to each configured host independently; optionally select a revision with --since <commit>"
+description = "Put the alpha that passed `check` on this machine and on each configured host"
 run = "bun scripts/deploy.ts"
 
 ["link:dots"]

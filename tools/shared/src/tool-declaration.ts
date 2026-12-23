@@ -48,9 +48,17 @@ export type LoadProblem = { dir: string; problem: string };
 /** The tool directories under `<root>/tools`, sorted; `shared` is a library, not a tool. */
 export async function toolDirs(root: string): Promise<string[]> {
   const entries = await readdir(join(root, "tools"), { withFileTypes: true });
-  return entries
+  const names = entries
     .filter((entry) => entry.isDirectory() && entry.name !== "shared")
-    .map((entry) => entry.name)
+    .map((entry) => entry.name);
+  // A deleted tool leaves its untracked node_modules behind in every checkout.
+  const held = await Promise.all(
+    names.map((name) => readdir(join(root, "tools", name))),
+  );
+  return names
+    .filter((_, index) =>
+      (held[index] ?? []).some((entry) => entry !== "node_modules"),
+    )
     .toSorted();
 }
 

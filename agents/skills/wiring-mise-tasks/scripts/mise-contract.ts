@@ -1260,7 +1260,10 @@ async function check(
     );
     warnings += 1;
   }
-  const checkTask = local.find((task) => task.name === "check");
+  // The shared publishing file runs the parts itself, so that it can record what passed.
+  const checkTask =
+    local.find((task) => task.name === "check:parts") ??
+    local.find((task) => task.name === "check");
   if (checkTask?.depends.length === 0) {
     process.stdout.write(
       "WARN  grammar: check has empty depends (check = all-gates aggregate)\n",

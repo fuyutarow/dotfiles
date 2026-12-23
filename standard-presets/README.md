@@ -9,7 +9,8 @@ mise run preset -- diff typescript --to ~/Workspace/example    # exit 1 when its
 ```
 
 `<language>/preset.toml` names each file and where it goes. A file with `createOnly = true` is a starting point: it is written
-once and belongs to the repository afterwards. Every other file belongs here; `apply` overwrites it. `checksums` names the
+by the first `apply` and belongs to the repository afterwards, also when it moves or removes it. A `"*"` in a template's
+`package.json` becomes the version dotfiles itself runs. Every other file belongs here; `apply` overwrites it. `checksums` names the
 file where `apply` records the SHA-256 of the files that belong here, so a repository can refuse an edited copy on a fresh
 clone, without this checkout:
 
@@ -18,6 +19,26 @@ shasum -a 256 --check --quiet .oxlint/SHA256SUMS
 ```
 
 After a change to a preset, run `diff` for the repositories in `consumers.toml` and apply it there.
+
+## Publishing
+
+`commit`, `push` and `check` for a jj repository whose `alpha` several sessions share: one file that needs only Bun, jj and
+mise. `apply` writes `.publishing/publish.ts` and `.publishing/SHA256SUMS`; the repository adds:
+
+```toml
+[tasks]
+commit = "bun .publishing/publish.ts commit"
+push = "bun .publishing/publish.ts push"
+check = "bun .publishing/publish.ts check"
+"push:check" = ["bun install --frozen-lockfile", { tasks = ["fmt:check", "lint"] }]   # seconds; the checkout is new
+"check:parts" = { depends = ["fmt:check", "lint", "test"] }
+"lint:publishing" = "shasum -a 256 --check --quiet .publishing/SHA256SUMS"            # a dependency of lint
+```
+
+- Keep the copy out of the repository's formatter and linter (`ignorePatterns` in `.oxlintrc.json`, `.prettierignore`):
+  `bun fmt` would rewrite it, and the checksum would no longer match.
+- `push:release`, if there is one, changes files such as versions in the tree that leaves and prints the title of their commit.
+- A deploy starts with `bun .publishing/publish.ts require <revision>`, which refuses a content that `check` has not passed.
 
 ## TypeScript
 

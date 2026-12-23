@@ -7,7 +7,7 @@
     "baseline": "src/baseline.ts"
   },
   "dependencies": {
-    "cleye": "2.6.0",
+    "cleye": "2.7.0",
     "consola": "3.4.2"
   },
   "imports": {

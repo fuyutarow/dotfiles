@@ -51,7 +51,7 @@ await mock.module("node:fs/promises", () => ({
       !path.startsWith("/proc/self/")
         ? join(fakeProcRoot, path.slice("/proc/".length))
         : path;
-    return readFile(mappedPath, options);
+    return readFile(mappedPath, options ?? null);
   },
   opendir: (path: string) => {
     const mappedPath =

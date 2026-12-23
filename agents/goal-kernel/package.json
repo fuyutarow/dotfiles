@@ -6,6 +6,6 @@
     "#root/*": "./*"
   },
   "dependencies": {
-    "cleye": "2.6.0"
+    "cleye": "2.7.0"
   }
 }

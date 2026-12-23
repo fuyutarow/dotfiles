@@ -40,27 +40,32 @@ module.exports = class DocViewPlugin extends Plugin {
   }
 
   claimDocExtension() {
-    void Promise.resolve().then(() => {
-      // viewRegistry is private API; reclaim .doc after plugins have registered extensions.
-      const registered = this.app.viewRegistry.getTypeByExtension("doc");
-      if (registered !== VIEW_TYPE) {
-        this.app.viewRegistry.unregisterExtensions(["doc"]);
-        this.registerExtensions(["doc"], VIEW_TYPE);
-      }
+    void Promise.resolve()
+      .then(() => {
+        // viewRegistry is private API; reclaim .doc after plugins have registered extensions.
+        const registered = this.app.viewRegistry.getTypeByExtension("doc");
+        if (registered !== VIEW_TYPE) {
+          this.app.viewRegistry.unregisterExtensions(["doc"]);
+          this.registerExtensions(["doc"], VIEW_TYPE);
+        }
 
-      this.app.workspace.iterateAllLeaves((leaf) => {
-        const file = leaf.view?.file;
-        if (file?.extension !== "doc" || leaf.view?.getViewType() === VIEW_TYPE)
-          return;
-        void leaf.setViewState({
-          type: VIEW_TYPE,
-          state: { file: file.path },
-          popstate: true,
+        this.app.workspace.iterateAllLeaves((leaf) => {
+          const file = leaf.view?.file;
+          if (
+            file?.extension !== "doc" ||
+            leaf.view?.getViewType() === VIEW_TYPE
+          )
+            return;
+          void leaf.setViewState({
+            type: VIEW_TYPE,
+            state: { file: file.path },
+            popstate: true,
+          });
         });
+      })
+      .catch((error) => {
+        console.error("DOC View could not claim .doc files", error);
       });
-    }).catch((error) => {
-      console.error("DOC View could not claim .doc files", error);
-    });
   }
 };
 
@@ -91,7 +96,11 @@ class DocFileView extends FileView {
     execFile(
       "/usr/bin/textutil",
       ["-convert", "html", "-stdout", absolutePath],
-      { timeout: CONVERT_TIMEOUT_MS, maxBuffer: MAX_HTML_BYTES, encoding: "utf8" },
+      {
+        timeout: CONVERT_TIMEOUT_MS,
+        maxBuffer: MAX_HTML_BYTES,
+        encoding: "utf8",
+      },
       (error, stdout) => {
         if (loadId !== this.loadId) return;
         if (error !== null) {
@@ -111,7 +120,8 @@ class DocFileView extends FileView {
         const frame = document.createElement("iframe");
         frame.setAttribute("sandbox", "");
         frame.setAttribute("title", `${file.basename} document`);
-        frame.style.cssText = "width:100%;height:100%;min-height:70vh;border:0;background:var(--background-primary);";
+        frame.style.cssText =
+          "width:100%;height:100%;min-height:70vh;border:0;background:var(--background-primary);";
         frame.srcdoc = withDocumentPolicy(stdout);
         this.contentEl.append(frame);
       },
@@ -123,10 +133,12 @@ class DocFileView extends FileView {
   showError(file, message) {
     const panel = this.contentEl.createDiv({ cls: "doc-view-error" });
     panel.createEl("p", { text: message });
-    panel.createEl("p", { text: "元のファイルは変更していません。Word などの既定のアプリで開けます。" });
+    panel.createEl("p", {
+      text: "元のファイルは変更していません。Word などの既定のアプリで開けます。",
+    });
     const button = panel.createEl("button", { text: "既定のアプリで開く" });
     button.addEventListener("click", () => {
       void this.app.openWithDefaultApp(file.path);
     });
   }
-};
+}

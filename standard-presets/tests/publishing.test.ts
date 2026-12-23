@@ -324,6 +324,49 @@ push = "bun .publishing/publish.ts push"
   );
 });
 
+test.concurrent("check records the content it passed: an edit loses the record, a new message keeps it", async () => {
+  const origin = await remoteWith({
+    "mise.toml": `[tasks]
+"check:parts" = "! grep -q broken a.txt && if test -f touch.me; then echo late > late.txt; fi"
+`,
+    "a.txt": "a\n",
+  });
+  const at = await origin.clone("one");
+  const file = join(REPO_ROOT, "standard-presets/publishing/publish.ts");
+  const run = async (...argv: string[]) => {
+    const child = await $`${process.execPath} ${file} ${argv}`
+      .cwd(at)
+      .env({
+        ...process.env,
+        MISE_TRUSTED_CONFIG_PATHS: at,
+        XDG_STATE_HOME: `${at}-state`,
+      })
+      .nothrow()
+      .quiet();
+    return {
+      exit: child.exitCode,
+      text: child.stdout.toString() + child.stderr.toString(),
+    };
+  };
+  expect((await run("require", "@")).text).toContain("has not passed");
+  expect((await run("check")).exit).toBe(0);
+  const where = await run("require", "alpha@origin");
+  expect(where.exit).toBe(0);
+  expect(where.text).toContain(`Bun ${Bun.version}`);
+  await $`jj describe -m "another message"`.cwd(at).quiet();
+  expect((await run("require", "@")).exit).toBe(0);
+  await Bun.write(join(at, "a.txt"), "broken\n");
+  expect((await run("require", "@")).exit).toBe(1);
+  expect((await run("check")).exit).toBe(1);
+  expect((await run("require", "@")).exit).toBe(1);
+  // What changed while the checks ran was not checked.
+  await Bun.write(join(at, "a.txt"), "repaired\n");
+  await Bun.write(join(at, "touch.me"), "");
+  const moved = await run("check");
+  expect(moved.exit).toBe(1);
+  expect(moved.text).toContain("files changed while it ran");
+});
+
 test.concurrent("nothing to push is no failure", async () => {
   const origin = await remoteWith({ "a.txt": "a\n" });
   const result = await push(await origin.clone("one"), passes);

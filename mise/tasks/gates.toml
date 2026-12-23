@@ -15,7 +15,17 @@ run = "bun check"
 # lint.depends: dotfiles has no reports/memos to scan (they live in research repos).
 [check]
 alias = "c"
-description = "全gate集約 (CI): fmt:check + lint + test"
+description = "Format, lint, types and every test; records the content that passed, which `deploy` asks for"
+run = "bun standard-presets/publishing/publish.ts check"
+
+["check:passed"]
+hide = true
+description = "Print where a revision's content passed check, or refuse: mise run check:passed -- <revision>"
+run = "bun standard-presets/publishing/publish.ts require"
+
+["check:parts"]
+hide = true
+description = "What check runs"
 depends = ["fmt:check", "lint", "test"]
 
 # ── git hooks ────────────────────────────────────────────────────────────────────────────────

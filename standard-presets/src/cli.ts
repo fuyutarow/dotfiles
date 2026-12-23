@@ -5,6 +5,7 @@ import { lstat, mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { cli } from "cleye";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { discoverPresets, type Preset } from "#src/manifests.ts";
 
@@ -21,6 +22,25 @@ class DestinationIsLink extends TaggedError("DestinationIsLink")<{
 
 type Copy = { path: string; content: string; createOnly: boolean };
 
+const Dependencies = z.record(z.string(), z.string()).optional();
+const Packages = z.looseObject({
+  dependencies: Dependencies,
+  devDependencies: Dependencies,
+});
+
+/** A template's package.json with "*" replaced by the version dotfiles itself runs, so no second list goes stale. */
+async function pinned(content: string): Promise<string> {
+  const own = jsonOf(Packages).safeParse(
+    await Bun.file(join(REPO_ROOT, "package.json")).text(),
+  );
+  const versions = own.success
+    ? { ...own.data.dependencies, ...own.data.devDependencies }
+    : {};
+  return content.replaceAll(/"([^"]+)": "\*"/gu, (whole, name: string) =>
+    versions[name] === undefined ? whole : `"${name}": "${versions[name]}"`,
+  );
+}
+
 const say = (line: string): void => {
   process.stdout.write(`${line}\n`);
 };
@@ -29,7 +49,9 @@ async function copies(preset: Preset): Promise<Copy[]> {
   const files = await Promise.all(
     preset.files.map(async (file) => ({
       path: file.destination,
-      content: await Bun.file(join(preset.directory, file.source)).text(),
+      content: await (file.source === "package.json"
+        ? Bun.file(join(preset.directory, file.source)).text().then(pinned)
+        : Bun.file(join(preset.directory, file.source)).text()),
       createOnly: file.createOnly ?? false,
     })),
   );
@@ -66,6 +88,7 @@ async function linkOnTheWay(
 async function apply(
   target: string,
   files: Copy[],
+  again: boolean,
 ): Promise<Result<void, DestinationIsLink>> {
   for (const { path } of files) {
     const link = await linkOnTheWay(target, path);
@@ -81,8 +104,12 @@ async function apply(
     const destination = join(target, path);
     const before = await current(destination);
     if (before === content) continue;
-    if (before !== undefined && createOnly) {
-      say(`kept ${path}: this repository's own`);
+    if (createOnly && (before !== undefined || again)) {
+      say(
+        before === undefined
+          ? `left out ${path}: this repository moved or removed it`
+          : `kept ${path}: this repository's own`,
+      );
       continue;
     }
     await mkdir(dirname(destination), { recursive: true });
@@ -144,7 +171,13 @@ async function run(
   if (directory?.isDirectory() !== true)
     return refused(`no directory at ${target}`);
   const files = await copies(preset);
-  if (action === "apply") return (await apply(target, files)).map(() => 0);
+  if (action === "apply") {
+    // The checksums are what an earlier apply left.
+    const again =
+      preset.checksums !== undefined &&
+      (await current(join(target, preset.checksums))) !== undefined;
+    return (await apply(target, files, again)).map(() => 0);
+  }
   if (await differs(target, files)) return Result.ok(1);
   say(`${to} has the current ${preset.name} preset`);
   return Result.ok(0);

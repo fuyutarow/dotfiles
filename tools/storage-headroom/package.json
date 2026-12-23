@@ -7,7 +7,7 @@
     "storage-headroom": "src/storage-headroom.ts"
   },
   "dependencies": {
-    "cleye": "2.6.0"
+    "cleye": "2.7.0"
   },
   "imports": {
     "#root/*": "./*",

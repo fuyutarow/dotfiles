@@ -19,10 +19,7 @@
       ],
       "ignoreDependencies": [
         "knip",
-        "oxlint",
         "oxlint-plugin-eslint",
-        "oxlint-tsgolint",
-        "oxfmt",
       ],
       "ignoreBinaries": ["mise", "coredev"],
     },

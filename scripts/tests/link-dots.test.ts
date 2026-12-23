@@ -787,7 +787,10 @@ test("assertRoots: relative or foreign roots are refused before any mutation", a
   expect(await assertRoots("/h", REPO_ROOT)).toBeUndefined();
 });
 
-function cli(args: string[], home: string): { code: number; out: string } {
+function cli(
+  args: string[],
+  home: string,
+): { code: number | null; out: string } {
   const r = Bun.spawnSync([process.execPath, SCRIPT, ...args], {
     env: { ...process.env, HOME: home, DOTFILES: REPO_ROOT },
   });

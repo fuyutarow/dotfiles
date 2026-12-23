@@ -150,7 +150,7 @@ async function scanFd(
     if (read === null) return undefined;
     if (read.bytesRead <= 0) return false;
     const end = carry + read.bytesRead;
-    if (buf.subarray(0, end).indexOf(pat) !== -1) return true;
+    if (buf.subarray(0, end).includes(pat)) return true;
     carry = Math.min(pat.length - 1, end);
     buf.copy(buf, 0, end - carry, end);
   }
@@ -212,7 +212,7 @@ async function binaryContainsAsync(
       .arrayBuffer()
       .catch(() => new ArrayBuffer(0));
     const joined = Buffer.concat([carry, Buffer.from(data)]);
-    if (joined.indexOf(pattern) !== -1) return true;
+    if (joined.includes(pattern)) return true;
     carry = joined.subarray(Math.max(0, joined.length - pattern.length + 1));
   }
   return file.size === 0 ? undefined : false;

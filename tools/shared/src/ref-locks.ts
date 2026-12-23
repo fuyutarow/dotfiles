@@ -99,7 +99,7 @@ function hasHolder(path: string, procRoot: string): boolean {
 }
 
 export function lsofHasHolder(result: {
-  signalCode?: string | null | undefined;
+  signalCode?: Bun.SyncSubprocess["signalCode"] | null;
   exitCode: number | null;
   stdout: Buffer;
   stderr: Buffer;

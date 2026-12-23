@@ -4,9 +4,9 @@
   "type": "module",
   "dependencies": {
     "better-result": "3.0.1",
-    "cleye": "2.6.0",
+    "cleye": "2.7.0",
     "consola": "3.4.2",
-    "ts-pattern": "5.9.0"
+    "ts-pattern": "5.9.2"
   },
   "imports": {
     "#doctor/*": "./doctor/*",

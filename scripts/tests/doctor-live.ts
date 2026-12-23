@@ -1,5 +1,5 @@
 // Live machine audit. Deliberately not named *.test.ts: bun test scripts/tests must be
-// repository-only. Run explicitly with mise run test:doctor on the deployed machine.
+// repository-only. Run explicitly with mise run test:live on the deployed machine.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { tmpdir, userInfo } from "node:os";

@@ -1,4 +1,9 @@
+// `mise run deploy`: put alpha on this machine and on each host of the registry, one after the other.
+// Only a content that `mise run check` passed is handed over, and each host stops when alpha moved past it meanwhile. A pass is
+// from one machine; what differs on a host is what its doctor looks at afterwards.
+// Exit: 0 every host is done or skipped; 1 one failed; 2 usage, or this alpha has not passed.
 import { cli } from "cleye";
+import { commitId, jj } from "@dotfiles/standard-presets/publishing/publish.ts";
 import { LAND_HOSTS } from "#root/config-registry.ts";
 import { doctorReport, doctorStep, foreignWip } from "#root/deploy-report.ts";
 
@@ -8,20 +13,14 @@ const parsed = cli({
 
   parameters: [],
   flags: {
-    since: {
-      type: String,
-      description: "Commit to deploy (defaults to alpha).",
-    },
     smoke: {
       type: String,
       description: "Command to run on each remote host after deployment.",
     },
   },
 });
-if (parsed._.length > 0 || parsed.flags.since === "") {
-  process.stderr.write(
-    "FATAL: deploy accepts flags only; --since needs a commit\n",
-  );
+if (parsed._.length > 0) {
+  process.stderr.write("FATAL: deploy accepts flags only\n");
   process.exit(2);
 }
 const emit = (line: string) => process.stdout.write(`[deploy] ${line}\n`);
@@ -31,7 +30,9 @@ function reportTimers(host: string, output: string): void {
       emit(`${host}: ${line}`);
 }
 const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-const revision = parsed.flags.since ?? "alpha";
+await jj(process.cwd(), ["git", "fetch", "--remote", "origin"]);
+const revision = await commitId(process.cwd(), "alpha@origin");
+const mise = process.env["DEPLOY_MISE"] ?? "mise";
 const begin = `__DEPLOY_SMOKE_BEGIN_${process.pid}__`;
 const end = `__DEPLOY_SMOKE_END_${process.pid}__`;
 const state = new Map<string, string>();
@@ -105,7 +106,6 @@ async function deployLocal(): Promise<string> {
     DOTFILES_RENDER_FROM_WORKING_COPY: "0",
     DOCTOR_ONLY: "",
   };
-  const mise = process.env["DEPLOY_MISE"] ?? "mise";
   for (const task of ["deps", "hook:post-merge"]) {
     const result = await execute(
       [mise, "run", task],
@@ -133,6 +133,16 @@ async function deployLocal(): Promise<string> {
   );
 }
 
+const passed = await execute(
+  [mise, "run", "--quiet", "check:passed", "--", revision],
+  process.cwd(),
+);
+if (passed.code !== 0) {
+  process.stderr.write(`FATAL: ${diagnostic(passed.stderr)}\n`);
+  process.exit(2);
+}
+emit(`alpha ${revision.slice(0, 12)} ${passed.stdout.trim()}`);
+
 const local = await deployLocal();
 state.set("local", local);
 emit(`local: ${local}`);
@@ -149,7 +159,7 @@ for (const host of LAND_HOSTS) {
     parsed.flags.smoke === undefined
       ? ""
       : ` && { printf '\\n${begin}\\n'; ( ${parsed.flags.smoke}\n ) 2>&1; _smoke=$?; printf '\\n${end}\\n'; exit "$_smoke"; }`;
-  const remote = `cd ~/dotfiles && export DOTFILES_RENDER_REV=${shellQuote(revision)} DOTFILES_RENDER_FROM_WORKING_COPY=0 && mise run pull && mise run deps${doctorStep(doctorBegin, doctorEnd)}${smoke}`;
+  const remote = `cd ~/dotfiles && export DOTFILES_RENDER_REV=${shellQuote(revision)} DOTFILES_RENDER_FROM_WORKING_COPY=0 && mise run pull && { test "$(jj log --no-graph -r 'trunk()' -T commit_id)" = ${revision} || { echo "alpha moved past the content that passed; deploy again" >&2; exit 1; }; } && mise run deps${doctorStep(doctorBegin, doctorEnd)}${smoke}`;
   const locked = `flock -w 600 ~/.cache/dotfiles-land.lock sh -c ${shellQuote(remote)}`;
   const command = `mkdir -p ~/.cache; setsid sh -c ${shellQuote(locked)} & _deploy_pid=$!; trap 'kill -TERM -$_deploy_pid 2>/dev/null || true; wait $_deploy_pid 2>/dev/null || true' HUP TERM INT; wait $_deploy_pid; _deploy_status=$?; trap - HUP TERM INT; exit "$_deploy_status"`;
   emit(`${host.alias}: waiting for host lock`);

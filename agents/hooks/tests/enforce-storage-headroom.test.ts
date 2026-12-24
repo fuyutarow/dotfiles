@@ -81,12 +81,11 @@ function guestDenyFixture() {
 }
 
 test.each([
-  "agx ws gc",
-  "agx ws gc --apply",
-  "agx ws gc --dry-run",
-  "agx ws gc --help",
-  "cd /x && agx ws gc --dry-run",
-  "cd /x && agx ws gc --apply",
+  "agx ws store",
+  "agx ws store --apply",
+  "agx ws store --help",
+  "cd /x && agx ws store",
+  "cd /x && agx ws store --apply",
 ])("guest deny line permits recovery: %s", (command) => {
   expect(runHook(HOOK, payload(command), guestDenyFixture())).toStrictEqual({
     code: 0,
@@ -96,18 +95,15 @@ test.each([
 });
 
 test.each([
-  "agx ws gc --abandoned",
-  "agx ws gc --apply --abandoned",
-  "agx ws gc --apply --dry-run",
-  "agx ws gc --dry-run --apply",
-  "agx ws gc --dry-run --abandoned",
-  "agx ws gc $FLAGS",
+  "agx ws store --apply --limit 5",
+  "agx ws gc --apply",
+  "agx ws store $FLAGS",
   "agx ws new x",
   "agx worker dispatch t",
-  "agx ws gc && cp a b",
-  "agx ws gc --apply && cp a b",
+  "agx ws store && cp a b",
+  "agx ws store --apply && cp a b",
   "agx worker dispatch t && cp a b",
-  "agx ws gc > output",
+  "agx ws store > output",
 ])("guest deny line rejects other writes: %s", (command) => {
   const result = runHook(HOOK, payload(command), guestDenyFixture());
   expect(result.code).toBe(0);

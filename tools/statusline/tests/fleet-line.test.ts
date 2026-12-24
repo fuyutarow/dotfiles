@@ -179,11 +179,9 @@ test("fleet counts gc verdicts, including legacy and abandoned, without implying
   ).toBe(0);
 });
 
-test("every actionable gc verdict suggests explicit removal", () => {
+test("every actionable verdict suggests explicit removal", () => {
   const kinds = {
     abandoned: 1,
-    "legacy-empty": 1,
-    "legacy-layout": 1,
     empty: 1,
     collectable: 1,
     "accepted-landed-present": 1,
@@ -197,7 +195,7 @@ test("every actionable gc verdict suggests explicit removal", () => {
       },
       at,
     );
-    expect(text).toMatch(/⚠ agx (?:ws|ticket) gc (?:--[\w-]+ )?--apply 1$/u);
+    expect(text).toMatch(/⚠ agx (?:ws store|ticket gc) --apply 1$/u);
   }
 });
 

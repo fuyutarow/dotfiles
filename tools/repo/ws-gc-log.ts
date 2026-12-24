@@ -5,21 +5,22 @@ import { join } from "node:path";
 import { exists } from "@dotfiles/shared/src/files.ts";
 import { run } from "@dotfiles/shared/src/program.ts";
 
-// The repositories whose finished workspaces are removed unattended, home-relative. Named, never "all": a run deletes
-// directories, so a repository is added when its owner agrees. coralbase is left out: its removals need approval.
-const REPOSITORIES = [
-  "dotfiles",
-  "Workspace/firedancer",
-  "Workspace/research-record-v3",
-  "Workspace/retrospectives",
-  "Workspace/soks",
-  "Workspace/standard-skills",
-];
+// The repositories whose finished workspaces are put away unattended, home-relative. Named, never "all": a run removes folders, so
+// a repository is added when its owner agrees. coralbase is left out: its removals need approval. What else each asked for follows it.
+const REPOSITORIES: Record<string, readonly string[]> = {
+  dotfiles: [],
+  "Workspace/firedancer": [],
+  // Its coordinators read a result before its workspace goes.
+  "Workspace/research-record-v3": ["--judged-only"],
+  "Workspace/retrospectives": [],
+  "Workspace/soks": [],
+  "Workspace/standard-skills": [],
+};
 
-// Up to 11.10.0 the collector removed a workspace whose only leftovers were ignored files, without a word; soks and firedancer
-// ignore results that exist nowhere else. Up to 11.12.0 it brought a stale workspace up to date by taking the version of its
-// change without the worker's results, 11.12.0 also when it then refused (soks, 2026-12-24). Nothing is collected with an agx older than this.
-const AGX_MINIMUM = "11.12.1";
+// agx ws store puts every file into the workspace's commit, compares, and only then removes the folder. Before 11.12.1 it could take
+// the version of a change without the worker's results; from 11.13.0 it also sees workspaces that no run used, and records whose
+// folder is gone (tried on five repositories, every file compared, 2026-12-25).
+const AGX_MINIMUM = "11.13.0";
 
 const directory = join(
   process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state"),
@@ -61,7 +62,7 @@ async function main() {
       strictFlags: true,
       parameters: [],
       help: {
-        description: `Removes the finished workspaces of ${REPOSITORIES.join(", ")} at once, and logs it. Runs nightly (ws-gc.timer). To look without removing: agx ws gc --dry-run`,
+        description: `Stores the finished workspaces of ${Object.keys(REPOSITORIES).join(", ")} in their history at once, removes their folders, and logs it. Runs nightly (ws-gc.timer). To look without changing: agx ws store`,
       },
     },
     undefined,
@@ -99,13 +100,13 @@ async function main() {
     "--",
     "agx",
   ] as const;
-  const asked = await run([...agx, "-V"], { timeoutMs: 30_000 });
-  const version = asked.isOk()
-    ? (asked.value.stdout.match(/\d+\.\d+\.\d+/u)?.[0] ?? "0.0.0")
+  const told = await run([...agx, "-V"], { timeoutMs: 30_000 });
+  const version = told.isOk()
+    ? (told.value.stdout.match(/\d+\.\d+\.\d+/u)?.[0] ?? "0.0.0")
     : "0.0.0";
   if (Bun.semver.order(version, AGX_MINIMUM) < 0) {
-    const why = asked.isErr()
-      ? asked.error.message
+    const why = told.isErr()
+      ? told.error.message
       : `agx ${version} is older than ${AGX_MINIMUM} (brew upgrade fuyutarow/tap/agx)`;
     const refusal = `ws-gc-log: ${why}; nothing was collected\n`;
     await file.writeFile(refusal);
@@ -113,7 +114,7 @@ async function main() {
     return 1;
   }
   let worst = 0;
-  for (const name of REPOSITORIES) {
+  for (const [name, asked] of Object.entries(REPOSITORIES)) {
     const repository = join(homedir(), name);
     if (!(await exists(repository))) continue;
     // bounded: systemd's TimeoutStartSec controls the whole service process group.
@@ -121,15 +122,14 @@ async function main() {
       [
         ...agx,
         "ws",
-        "gc",
+        "store",
         "--repo",
         repository,
         "--json",
-        "--repo-budget-seconds",
+        "--budget-seconds",
         "600",
-        "--inventory-budget-seconds",
-        "300",
         "--apply",
+        ...asked,
       ],
       { stdout: "pipe", stderr: "pipe" },
     );

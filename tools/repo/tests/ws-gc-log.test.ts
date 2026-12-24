@@ -6,7 +6,7 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 
 const script = join(REPO_ROOT, "tools/repo/ws-gc-log.ts");
 
-test("WS-GC-LOG: jj util gc follows each agx ws gc, and a failure in the first repository stops nothing", async () => {
+test("WS-GC-LOG: jj util gc follows each agx ws store, and a failure in the first repository stops nothing", async () => {
   const home = await mkdtemp(join(tmpdir(), "ws-gc-log-"));
   const first = join(home, "dotfiles");
   const second = join(home, "Workspace/research-record-v3");
@@ -16,7 +16,7 @@ test("WS-GC-LOG: jj util gc follows each agx ws gc, and a failure in the first r
   const record = (line: string) =>
     `appendFileSync(${JSON.stringify(calls)}, ${line} + "\\n");`;
   const stubs = {
-    mise: `if (process.argv.includes("-V")) process.stdout.write("agx 11.12.1\\n");
+    mise: `if (process.argv.includes("-V")) process.stdout.write("agx 11.13.0\\n");
 else ${record('"agx " + process.argv[process.argv.indexOf("--repo") + 1]')}`,
     jj: `${record('"jj " + process.argv.slice(2).join(" ")')}
 if (process.argv[3] === ${JSON.stringify(first)}) {

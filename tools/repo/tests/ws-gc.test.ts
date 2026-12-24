@@ -212,7 +212,7 @@ test("WS-GC-TIMER: an agx that would lose the results of a stale workspace colle
   const calls = join(f.home, "calls");
   await Bun.write(
     mise,
-    `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nif (process.argv.includes("-V")) process.stdout.write("agx 11.12.0\\n");\nelse appendFileSync(${JSON.stringify(calls)}, "collected");\n`,
+    `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nif (process.argv.includes("-V")) process.stdout.write("agx 11.12.1\\n");\nelse appendFileSync(${JSON.stringify(calls)}, "collected");\n`,
   );
   await chmod(mise, 0o755);
   const child = Bun.spawn(
@@ -231,7 +231,7 @@ test("WS-GC-TIMER: an agx that would lose the results of a stale workspace colle
   );
   const [err, code] = await Promise.all([child.stderr.text(), child.exited]);
   expect(code).toBe(1);
-  expect(err).toContain("agx 11.12.0 is older than 11.12.1");
+  expect(err).toContain("agx 11.12.1 is older than 11.13.0");
   expect(await Bun.file(calls).exists()).toBe(false);
 });
 
@@ -260,7 +260,7 @@ test("WS-GC-TIMER: wrapper journals both streams and keeps the newest 48 run fil
   const mise = join(f.home, "bin/mise");
   await Bun.write(
     mise,
-    `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nif (process.argv.includes("-V")) { process.stdout.write("agx 11.12.1\\n"); process.exit(0); }\nappendFileSync(${JSON.stringify(join(f.home, "gc-args.jsonl"))}, JSON.stringify(process.argv.slice(2)) + "\\n");\nprocess.stdout.write('{"rows":1}\\n');\nprocess.stderr.write('gc removed /example reason=test\\n');\nprocess.exitCode = 7;\n`,
+    `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nif (process.argv.includes("-V")) { process.stdout.write("agx 11.13.0\\n"); process.exit(0); }\nappendFileSync(${JSON.stringify(join(f.home, "gc-args.jsonl"))}, JSON.stringify(process.argv.slice(2)) + "\\n");\nprocess.stdout.write('{"rows":1}\\n');\nprocess.stderr.write('gc removed /example reason=test\\n');\nprocess.exitCode = 7;\n`,
   );
   await chmod(mise, 0o755);
   const jj = join(f.home, "bin/jj");
@@ -286,7 +286,7 @@ test("WS-GC-TIMER: wrapper journals both streams and keeps the newest 48 run fil
     child.exited,
   ]);
   expect(code).toBe(7);
-  const call = (repository: string): string =>
+  const call = (repository: string, ...asked: string[]): string =>
     JSON.stringify([
       "-C",
       join(f.home, "dotfiles"),
@@ -294,20 +294,22 @@ test("WS-GC-TIMER: wrapper journals both streams and keeps the newest 48 run fil
       "--",
       "agx",
       "ws",
-      "gc",
+      "store",
       "--repo",
       join(f.home, repository),
       "--json",
-      "--repo-budget-seconds",
+      "--budget-seconds",
       "600",
-      "--inventory-budget-seconds",
-      "300",
       "--apply",
+      ...asked,
     ]);
   // Only named repositories that exist, each by itself; the first one failing does not stop the second.
   expect(
     (await Bun.file(join(f.home, "gc-args.jsonl")).text()).trim().split("\n"),
-  ).toStrictEqual([call("dotfiles"), call("Workspace/research-record-v3")]);
+  ).toStrictEqual([
+    call("dotfiles"),
+    call("Workspace/research-record-v3", "--judged-only"),
+  ]);
   expect(out).toBe('{"rows":1}\n'.repeat(2));
   expect(err).toBe("gc removed /example reason=test\n".repeat(2));
   const { readdir } = await import("node:fs/promises");

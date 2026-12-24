@@ -1,5 +1,5 @@
 [Unit]
-Description=Collect finished jj workspaces of the named repositories using agx ws safe classes
+Description=Store finished jj workspaces of the named repositories in their history and remove the folders
 
 [Service]
 Type=oneshot

@@ -171,6 +171,37 @@ test.concurrent("two workspaces of one store that push at once both stay on alph
   ).toBe("one");
 });
 
+test.concurrent("workspaces of one store that push together at full speed lose nothing", async () => {
+  const origin = await remoteWith({ "base.txt": "base\n" });
+  const first = await origin.clone("w0");
+  const names = ["w0", "w1", "w2"];
+  for (const name of names.slice(1))
+    await $`jj workspace add --name ${name} -r alpha@origin ${join(dirname(first), name)}`
+      .cwd(first)
+      .quiet();
+  for (const name of names) {
+    const at = join(dirname(first), name);
+    await Bun.write(join(at, `${name}.txt`), name);
+    await commit(at, name, [`${name}.txt`]);
+  }
+  // Nobody waits for anybody: whoever says it is done must be on alpha, whatever the others did meanwhile.
+  const results = await Promise.all(
+    names.map(async (name) => ({
+      name,
+      result: await push(join(dirname(first), name), passes),
+    })),
+  );
+  const said = results
+    .filter(({ result }) => result.ok)
+    .map(({ name }) => name);
+  expect(said.length).toBeGreaterThan(0);
+  const kept = new Set(await origin.log());
+  expect(said.filter((name) => !kept.has(name))).toStrictEqual([]);
+  expect(
+    results.flatMap(({ result }) => (result.ok ? [] : [result.tag])),
+  ).toStrictEqual(names.slice(said.length).map(() => "CameSecond"));
+});
+
 test.concurrent("a conflict with alpha leaves no conflict marker here and nothing on alpha", async () => {
   const origin = await remoteWith({ "a.txt": "a\n" });
   const one = await origin.clone("one");

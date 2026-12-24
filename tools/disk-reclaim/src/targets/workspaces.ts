@@ -1,13 +1,8 @@
-import {
-  existsSync,
-  lstatSync,
-  readFileSync,
-  realpathSync,
-  statSync,
-} from "node:fs";
+import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import {
   listWorkspaces,
   expandRoot,
@@ -94,9 +89,11 @@ async function boundedBytes(
             budget.hit = true;
           },
         }),
-      catch: (e: unknown) => e,
+      catch: fileFailure(path),
     })
-  ).unwrapOr(null);
+  )
+    // Only the size is unknown then; the verdict does not come from it.
+    .unwrapOr(null);
   return { bytes, truncated };
 }
 const lowerBound = (budget: PlanBudget): string =>
@@ -120,16 +117,17 @@ async function sizeRow(
 const real = (path: string): string => {
   return Result.try({
     try: () => realpathSync(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
+    // A path that cannot be resolved is still compared as written.
   }).unwrapOr(resolve(path));
 };
 const under = (path: string, dir: string): boolean =>
   path === dir || path.startsWith(`${dir}/`);
 const processComm = (pid: number, procDir?: string): string => {
+  const file = join(resolveProcRoot(procDir), String(pid), "comm");
   const result = Result.try({
-    try: () =>
-      readFileSync(join(resolveProcRoot(procDir), String(pid), "comm"), "utf8"),
-    catch: (e: unknown) => e,
+    try: () => readFileSync(file, "utf8"),
+    catch: fileFailure(file),
   });
   if (result.isErr()) return "unreadable";
   const comm = result.value.trim();
@@ -333,16 +331,19 @@ async function gather(
       fresh = { ok: true, detail: "snapshotted without warnings" };
     }
   } else {
+    const file = join(root, ".jj", "working_copy", "tree_state");
     const treeState = Result.try({
-      try: () =>
-        statSync(join(root, ".jj", "working_copy", "tree_state")).mtimeMs,
-      catch: (e: unknown) => e,
+      try: () => statSync(file).mtimeMs,
+      catch: fileFailure(file),
     });
     if (treeState.isOk()) {
       treeStateMs = treeState.value;
       fresh = { ok: true, detail: "no tracked file newer than tree_state" };
     } else {
-      fresh = { ok: null, detail: "tree_state unreadable" };
+      fresh = {
+        ok: null,
+        detail: `tree_state unreadable: ${treeState.error.message}`,
+      };
     }
   }
   // `file list` prints cwd-relative paths, so it runs from the workspace root.
@@ -470,7 +471,13 @@ async function evaluate(
     );
   const run = await (options.runProtection ?? runProtection)(store, root);
   if (run !== null) return ask(id, root, run, name, "run judged and landed");
-  if (!existsSync(root)) {
+  const present = Result.try({
+    try: () => statSync(root),
+    catch: fileFailure(root),
+  });
+  if (present.isErr() && present.error._tag === "FileUnusable")
+    return ask(id, root, present.error.message, name, "workspace directory");
+  if (present.isErr()) {
     return {
       id,
       path: root,
@@ -486,7 +493,8 @@ async function evaluate(
   const stat = lstatSync(root);
   const marker = Result.try({
     try: () => lstatSync(join(root, ".jj", "repo")).isFile(),
-    catch: (e: unknown) => e,
+    catch: fileFailure(join(root, ".jj", "repo")),
+    // A marker that cannot be read does not prove a secondary workspace: ASK below.
   }).unwrapOr(false);
   if (
     !stat.isDirectory() ||
@@ -677,7 +685,12 @@ export function createWorkspacesTarget(
       const opId = op.stdout.trim();
       if (!wc.ok || !op.ok || commit === "" || opId === "")
         return fail("cannot read the recovery commit and operation");
-      const dir = existsSync(path) ? lstatSync(path) : null;
+      const inspect = () =>
+        Result.try({ try: () => lstatSync(path), catch: fileFailure(path) });
+      const before = inspect();
+      if (before.isErr() && before.error._tag === "FileUnusable")
+        return fail(before.error.message);
+      const dir = before.unwrapOr(null);
       // A final fresh scan precedes forget; never reuse the plan's process snapshot here.
       const snapshot = (
         ctx.liveness ??
@@ -750,10 +763,12 @@ export function createWorkspacesTarget(
       if (candidate.action.kind === "jj-forget")
         return { ok: true, bytes_freed: 0, error: null };
       // 3. re-stat: the directory must be the very one that was judged
-      const after = Result.try({
-        try: () => lstatSync(path),
-        catch: (e: unknown) => e,
-      }).unwrapOr(null);
+      const inspected = inspect();
+      if (inspected.isErr() && inspected.error._tag === "FileUnusable")
+        return fail(
+          `workspace forgotten but left in place: ${inspected.error.message}`,
+        );
+      const after = inspected.unwrapOr(null);
       if (after === null) return { ok: true, bytes_freed: 0, error: null };
       if (
         dir === null ||

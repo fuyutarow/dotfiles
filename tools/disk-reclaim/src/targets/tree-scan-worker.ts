@@ -1,5 +1,6 @@
 import { lstat, readdir } from "node:fs/promises";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure, type FileFailure } from "@dotfiles/shared/src/files.ts";
 import { join } from "node:path";
 import { scanCache } from "#src/lib/scan-cache.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
@@ -75,19 +76,14 @@ self.addEventListener(
         if (entries % 128 === 0)
           self.postMessage({ kind: "progress", entries, bytes }, []);
       };
-      const missing = (node: ScanNode, error: unknown) => {
-        const parsed = z.object({ code: z.string() }).safeParse(error);
-        if (
-          !parsed.success ||
-          parsed.data.code !== "ENOENT" ||
-          node.parent === undefined
-        )
+      const missing = (node: ScanNode, error: FileFailure) => {
+        if (error._tag !== "FileAbsent" || node.parent === undefined)
           return {
             node,
             allocated: 0,
             names: [],
             cache: undefined,
-            error: String(error),
+            error: error.message,
           };
         state.truncated = true;
         for (
@@ -113,7 +109,7 @@ self.addEventListener(
           batch.map(async (node) => {
             const result = await Result.tryPromise({
               try: () => lstat(node.path),
-              catch: (e: unknown) => e,
+              catch: fileFailure(node.path),
             });
             if (result.isErr()) return missing(node, result.error);
             const stat = result.value;
@@ -134,7 +130,7 @@ self.addEventListener(
               };
             const names = await Result.tryPromise({
               try: () => (directory ? readdir(node.path) : Promise.resolve([])),
-              catch: (e: unknown) => e,
+              catch: fileFailure(node.path),
             });
             if (names.isErr()) return missing(node, names.error);
             return {

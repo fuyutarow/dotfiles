@@ -2,6 +2,7 @@ import { lstat, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { protectedReason } from "#src/lib/protected.ts";
 import type { Candidate } from "#src/model.ts";
 import type { Context, Target } from "#src/targets/index.ts";
@@ -68,8 +69,11 @@ export const createBuildsTarget = (
               (await realpath(path)) === path
             );
           },
-          catch: (e: unknown) => e,
+          catch: fileFailure(path),
         });
+        // A path that cannot be inspected is not offered for deletion; say so unless it is just gone.
+        if (present.isErr() && present.error._tag === "FileUnusable")
+          ctx.log(`build outputs skipped ${path}: ${present.error.message}`);
         if (present.isErr() || !present.value) continue;
         const reason = await protect(path, ctx);
         if (
@@ -110,12 +114,13 @@ export const createBuildsTarget = (
       if (path === null || !BUILD_NAMES.has(basename(path))) return null;
       const rootStat = await Result.tryPromise({
         try: () => inspect(root()),
-        catch: (e: unknown) => e,
+        catch: fileFailure(root()),
       });
       const pathStat = await Result.tryPromise({
         try: () => inspect(path),
-        catch: (e: unknown) => e,
+        catch: fileFailure(path),
       });
+      // Whatever cannot be inspected now drops out, so it is not deleted.
       if (
         rootStat.isErr() ||
         pathStat.isErr() ||

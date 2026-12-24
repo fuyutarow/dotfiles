@@ -1,4 +1,4 @@
-import { access } from "node:fs/promises";
+import { exists } from "@dotfiles/shared/src/files.ts";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import type { Candidate } from "#src/model.ts";
 import type { Context, Target } from "#src/targets/index.ts";
@@ -37,9 +37,7 @@ export function createSystemTarget(options: SystemOptions = {}) {
       (await run(["sudo", "-n", "true"])).code === 0);
   const hasFstrimUnit = async () =>
     options.fstrimUnitInstalled ??
-    (await access("/etc/systemd/system/dotfiles-fstrim.service")
-      .then(() => true)
-      .catch(() => false));
+    (await exists("/etc/systemd/system/dotfiles-fstrim.service"));
   const canStartFstrimUnit = async () =>
     options.rootUnitSudo ??
     (Bun.which("sudo") !== null &&

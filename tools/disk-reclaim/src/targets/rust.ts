@@ -1,4 +1,6 @@
-import { access, lstat, readdir, stat } from "node:fs/promises";
+import { Result } from "@dotfiles/shared/src/result.ts";
+import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
+import { lstat, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Candidate } from "#src/model.ts";
@@ -20,14 +22,24 @@ async function findTargets(
 ): Promise<string[]> {
   checkScanDeadline(ctx);
   if (depth > 4) return [];
-  const names = await readdir(root).then(
-    (entries) => entries.toSorted(),
-    () => [],
-  );
+  // A folder or entry that cannot be read offers no target, so nothing under it is deleted.
+  const names = (
+    await Result.tryPromise({
+      try: () => readdir(root),
+      catch: fileFailure(root),
+    })
+  )
+    .map((entries) => entries.toSorted())
+    .unwrapOr([]);
   const targets: string[] = [];
   for (const name of names) {
     const path = join(root, name);
-    const entry = await lstat(path).catch(() => null);
+    const entry = (
+      await Result.tryPromise({
+        try: () => lstat(path),
+        catch: fileFailure(path),
+      })
+    ).unwrapOr(null);
     if (entry === null || !entry.isDirectory() || entry.isSymbolicLink())
       continue;
     if (name === "target") targets.push(path);
@@ -36,20 +48,28 @@ async function findTargets(
   return targets;
 }
 
+const mtime = async (file: string): Promise<number | undefined> =>
+  (
+    await Result.tryPromise({
+      try: () => stat(file),
+      catch: fileFailure(file),
+    })
+  )
+    .map((entry) => entry.mtimeMs)
+    .unwrapOr(undefined);
+
+// Only orders the rows, oldest first: it decides nothing, so what cannot be read just does not count.
 async function lastBuilt(path: string): Promise<number | undefined> {
-  const own = await stat(path).catch(() => null);
-  if (own === null) return undefined;
-  const entries = await readdir(path).catch(() => null);
-  if (entries === null) return undefined;
+  const own = await mtime(path);
+  const entries = await Result.tryPromise({
+    try: () => readdir(path),
+    catch: fileFailure(path),
+  });
+  if (own === undefined || entries.isErr()) return undefined;
   const times = await Promise.all(
-    entries.map((name) =>
-      stat(join(path, name)).then(
-        (entry) => entry.mtimeMs,
-        () => 0,
-      ),
-    ),
+    entries.value.map(async (name) => (await mtime(join(path, name))) ?? 0),
   );
-  return Math.floor(Math.max(own.mtimeMs, ...times) / 1000);
+  return Math.floor(Math.max(own, ...times) / 1000);
 }
 
 const ask = (candidate: Candidate, reason: string): Candidate => ({
@@ -66,7 +86,15 @@ async function targetRows(
   ctx: Context,
 ): Promise<Candidate[]> {
   const project = dirname(path);
-  const manifest = await stat(join(project, "Cargo.toml")).catch(() => null);
+  const manifestPath = join(project, "Cargo.toml");
+  const manifest = (
+    await Result.tryPromise({
+      try: () => stat(manifestPath),
+      catch: fileFailure(manifestPath),
+    })
+  )
+    // Either way the owner is unknown, and the row below only asks.
+    .unwrapOr(null);
   const base = await treeCandidate(
     path,
     "Rust target is idle and regenerable",
@@ -127,13 +155,7 @@ async function targetRows(
   const parent = verdict === "RECLAIM" ? base : ask(base, reason);
   rows.push(parent);
   const incremental = join(path, "incremental");
-  if (
-    verdict === "ASK" &&
-    (await access(incremental).then(
-      () => true,
-      () => false,
-    ))
-  ) {
+  if (verdict === "ASK" && (await exists(incremental))) {
     const child = await treeCandidate(
       incremental,
       "incremental cache inside an unresolved Rust target",

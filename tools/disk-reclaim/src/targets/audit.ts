@@ -9,6 +9,7 @@ import { lstat, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure, type FileFailure } from "@dotfiles/shared/src/files.ts";
 import {
   graveyardCandidates,
   existingGraveyards,
@@ -37,7 +38,13 @@ async function treeSize(
   let entries = 0;
   const visit = async (item: string): Promise<void> => {
     entries += 1;
-    const stat = await lstat(item).catch(() => null);
+    // Here and in the listing below: the size leaves out what cannot be read.
+    const stat = (
+      await Result.tryPromise({
+        try: () => lstat(item),
+        catch: fileFailure(item),
+      })
+    ).unwrapOr(null);
     if (stat === null) {
       progress?.(path, entries, total);
       return;
@@ -47,7 +54,12 @@ async function treeSize(
       progress?.(path, entries, total);
       return;
     }
-    const names = await readdir(item).catch(() => []);
+    const names = (
+      await Result.tryPromise({
+        try: () => readdir(item),
+        catch: fileFailure(item),
+      })
+    ).unwrapOr([]);
     progress?.(path, entries, total);
     for (const name of names) await visit(join(item, name));
   };
@@ -62,7 +74,13 @@ async function rustPins(
 ): Promise<string[]> {
   checkScanDeadline(ctx);
   if (depth > 5) return [];
-  const names = await readdir(root).catch(() => []);
+  // A read-only report: an unread folder only shortens this list.
+  const names = (
+    await Result.tryPromise({
+      try: () => readdir(root),
+      catch: fileFailure(root),
+    })
+  ).unwrapOr([]);
   const found: string[] = [];
   for (const name of names.toSorted((a, b) => a.localeCompare(b))) {
     const path = join(root, name);
@@ -70,7 +88,12 @@ async function rustPins(
       found.push(path);
       continue;
     }
-    const stat = await lstat(path).catch(() => null);
+    const stat = (
+      await Result.tryPromise({
+        try: () => lstat(path),
+        catch: fileFailure(path),
+      })
+    ).unwrapOr(null);
     if (stat === null || !stat.isDirectory() || stat.isSymbolicLink()) continue;
     found.push(...(await rustPins(path, depth + 1, ctx)));
   }
@@ -87,55 +110,6 @@ export async function auditCandidates(
   const staleDays = Number(env["STALE_DAYS"] ?? "180");
   const cutoff =
     Temporal.Now.instant().epochMilliseconds - staleDays * 86400_000;
-  const homeEntries = Result.try({
-    try: () => readdirSync(home),
-    catch: (e: unknown) => e,
-  }).unwrapOr([]);
-  for (const name of homeEntries.toSorted((a, b) => a.localeCompare(b))) {
-    if (!name.startsWith(".") || name.startsWith("..")) continue;
-    const path = join(home, name);
-    const stat = Result.try({
-      try: () => lstatSync(path),
-      catch: (e: unknown) => e,
-    });
-    if (
-      stat.isErr() ||
-      !stat.value.isDirectory() ||
-      stat.value.mtimeMs > cutoff
-    )
-      continue;
-    const st = stat.value;
-    rows.push({
-      id: `stale:${name}`,
-      path,
-      verdict: "KEEP",
-      reason: `stale dotdir audit item (${st.mtime.toISOString()})`,
-      checks: [{ name: "age", ok: true, detail: `${staleDays}+ days` }],
-      bytes: null,
-      bytes_kind: "estimate",
-      action: { kind: "command", argv: [] },
-      result: null,
-    });
-  }
-  const cache = join(home, ".cache");
-  const cacheEntries = Result.try({
-    try: () => readdirSync(cache),
-    catch: (e: unknown) => e,
-  }).unwrapOr([]);
-  for (const name of cacheEntries.toSorted((a, b) => a.localeCompare(b))) {
-    const path = join(cache, name);
-    rows.push({
-      id: `cache:${name}`,
-      path,
-      verdict: "KEEP",
-      reason: "~/.cache breakdown audit item",
-      checks: [{ name: "reported-only", ok: true, detail: "read-only" }],
-      bytes: null,
-      bytes_kind: "estimate",
-      action: { kind: "command", argv: [] },
-      result: null,
-    });
-  }
   const report = (
     id: string,
     path: string,
@@ -155,6 +129,56 @@ export async function auditCandidates(
       result: null,
     });
   };
+  // The report goes on without what it cannot read, and names it.
+  const read = <T, U>(
+    path: string,
+    operation: () => Awaited<T>,
+    without: U,
+  ): T | U => {
+    const result = Result.try<T, FileFailure>({
+      try: () => operation(),
+      catch: fileFailure(path),
+    });
+    if (result.isErr() && result.error._tag === "FileUnusable")
+      report(`unreadable:${path}`, path, result.error.message, null);
+    return result.isOk() ? result.value : without;
+  };
+  const list = (path: string): string[] =>
+    read(path, () => readdirSync(path), []);
+  const homeEntries = list(home);
+  for (const name of homeEntries.toSorted((a, b) => a.localeCompare(b))) {
+    if (!name.startsWith(".") || name.startsWith("..")) continue;
+    const path = join(home, name);
+    const st = read(path, () => lstatSync(path), null);
+    if (st === null || !st.isDirectory() || st.mtimeMs > cutoff) continue;
+    rows.push({
+      id: `stale:${name}`,
+      path,
+      verdict: "KEEP",
+      reason: `stale dotdir audit item (${st.mtime.toISOString()})`,
+      checks: [{ name: "age", ok: true, detail: `${staleDays}+ days` }],
+      bytes: null,
+      bytes_kind: "estimate",
+      action: { kind: "command", argv: [] },
+      result: null,
+    });
+  }
+  const cache = join(home, ".cache");
+  const cacheEntries = list(cache);
+  for (const name of cacheEntries.toSorted((a, b) => a.localeCompare(b))) {
+    const path = join(cache, name);
+    rows.push({
+      id: `cache:${name}`,
+      path,
+      verdict: "KEEP",
+      reason: "~/.cache breakdown audit item",
+      checks: [{ name: "reported-only", ok: true, detail: "read-only" }],
+      bytes: null,
+      bytes_kind: "estimate",
+      action: { kind: "command", argv: [] },
+      result: null,
+    });
+  }
   const size = (path: string) =>
     context === undefined
       ? treeSize(path, (root, entries, bytes) =>
@@ -173,14 +197,11 @@ export async function auditCandidates(
     );
   }
   for (const path of pins) {
-    const text = Result.try({
-      try: () => readFileSync(path, "utf8"),
-      catch: (e: unknown) => e,
-    });
-    if (text.isErr()) continue;
+    const text = read(path, () => readFileSync(path, "utf8"), null);
+    if (text === null) continue;
     const channel =
-      /channel\s*=\s*"?([^"\s]+)"?/u.exec(text.value)?.[1] ??
-      text.value.trim().split("\n")[0] ??
+      /channel\s*=\s*"?([^"\s]+)"?/u.exec(text)?.[1] ??
+      text.trim().split("\n")[0] ??
       "";
     report(
       `rust-pin:${path}`,
@@ -191,17 +212,11 @@ export async function auditCandidates(
     );
   }
   const toolchains = join(home, ".rustup/toolchains");
-  const rustupEntries = Result.try({
-    try: () => readdirSync(toolchains),
-    catch: (e: unknown) => e,
-  }).unwrapOr([]);
+  const rustupEntries = list(toolchains);
   for (const name of rustupEntries.toSorted((a, b) => a.localeCompare(b))) {
     const path = join(toolchains, name);
-    const stat = Result.try({
-      try: () => statSync(path),
-      catch: (e: unknown) => e,
-    });
-    if (!stat.isOk() || !stat.value.isDirectory()) continue;
+    if (read(path, () => statSync(path), null)?.isDirectory() !== true)
+      continue;
     report(
       `rust-toolchain:${name}`,
       path,
@@ -210,18 +225,12 @@ export async function auditCandidates(
     );
   }
   const servers = join(home, ".vscode-server/cli/servers");
-  const serverEntries = Result.try({
-    try: () => readdirSync(servers),
-    catch: (e: unknown) => e,
-  }).unwrapOr([]);
+  const serverEntries = list(servers);
   for (const name of serverEntries.toSorted((a, b) => a.localeCompare(b))) {
     if (!name.startsWith("Stable-")) continue;
     const path = join(servers, name);
-    const stat = Result.try({
-      try: () => statSync(path),
-      catch: (e: unknown) => e,
-    });
-    if (!stat.isOk() || !stat.value.isDirectory()) continue;
+    if (read(path, () => statSync(path), null)?.isDirectory() !== true)
+      continue;
     report(
       `vscode-server:${name}`,
       path,
@@ -261,10 +270,21 @@ export async function auditCandidates(
   const findBuildDirs = async (root: string, depth: number): Promise<void> => {
     checkScanDeadline(context);
     if (depth >= 4) return;
-    const names = await readdir(root).catch(() => []);
+    // A read-only report: an unread folder only shortens this list.
+    const names = (
+      await Result.tryPromise({
+        try: () => readdir(root),
+        catch: fileFailure(root),
+      })
+    ).unwrapOr([]);
     for (const name of names.toSorted((a, b) => a.localeCompare(b))) {
       const path = join(root, name);
-      const stat = await lstat(path).catch(() => null);
+      const stat = (
+        await Result.tryPromise({
+          try: () => lstat(path),
+          catch: fileFailure(path),
+        })
+      ).unwrapOr(null);
       if (stat === null || !stat.isDirectory() || stat.isSymbolicLink())
         continue;
       if (name === "target" || name === "node_modules" || name === ".venv") {

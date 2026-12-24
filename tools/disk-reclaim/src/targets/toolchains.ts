@@ -1,7 +1,9 @@
-import { access, readFile, readdir, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure, type FileFailure } from "@dotfiles/shared/src/files.ts";
+import { run } from "@dotfiles/shared/src/program.ts";
 import {
   liveExecutables,
   readStore,
@@ -17,25 +19,38 @@ import {
 } from "#src/targets/tree.ts";
 import { checkScanDeadline } from "#src/lib/scan-cache.ts";
 
-const walkPins = async (root: string, depth = 0): Promise<string[]> => {
+/** An absent path holds no pin; one that cannot be read may, so it is noted in `unread`. */
+const noteUnread = (unread: string[], error: FileFailure): void => {
+  if (error._tag === "FileUnusable") unread.push(error.message);
+};
+const walkPins = async (
+  root: string,
+  unread: string[],
+  depth = 0,
+): Promise<string[]> => {
   checkScanDeadline();
   if (depth > 5) return [];
-  const names = (
-    await Result.tryPromise({
-      try: () => readdir(root),
-      catch: (e: unknown) => e,
-    })
-  ).unwrapOr([]);
+  const names = await Result.tryPromise({
+    try: () => readdir(root),
+    catch: fileFailure(root),
+  });
+  if (names.isErr()) {
+    noteUnread(unread, names.error);
+    return [];
+  }
   return (
     await Promise.all(
-      names.map(async (name) => {
+      names.value.map(async (name) => {
         const path = join(root, name);
         const info = await Result.tryPromise({
           try: () => stat(path),
-          catch: (e: unknown) => e,
+          catch: fileFailure(path),
         });
-        if (info.isErr()) return [];
-        if (info.value.isDirectory()) return walkPins(path, depth + 1);
+        if (info.isErr()) {
+          noteUnread(unread, info.error);
+          return [];
+        }
+        if (info.value.isDirectory()) return walkPins(path, unread, depth + 1);
         if (name === "rust-toolchain" || name === "rust-toolchain.toml")
           return [path];
         return [];
@@ -103,17 +118,12 @@ export const createToolchainsTarget = (
     defaultToolchain: () => Promise<string | undefined>;
   },
   processProbe: (hash: string) => Promise<number | undefined> = async (hash) =>
-    Result.tryPromise({
-      try: async () => {
-        const child = Bun.spawn(["pgrep", "-f", hash], {
-          stdout: "ignore",
-          stderr: "ignore",
-          signal: AbortSignal.timeout(5000),
-        });
-        return child.exited;
-      },
-      catch: (e: unknown) => e,
-    }).then((result) => result.unwrapOr(undefined)),
+    // pgrep exits 1 for "no process"; any other failure leaves process use unknown.
+    (await run(["pgrep", "-f", hash], { timeoutMs: 5000 })).match({
+      ok: () => 0,
+      err: (error) =>
+        error._tag === "ProgramFailed" && error.exitCode === 1 ? 1 : undefined,
+    }),
   options: {
     includeRefusals?: boolean;
     nowSec?: () => number;
@@ -124,24 +134,13 @@ export const createToolchainsTarget = (
   const rustup = rustupOptions ?? {
     available: () => Bun.which("rustup") !== null && Bun.which("fd") !== null,
     defaultToolchain: async () =>
-      (
-        await Result.tryPromise({
-          try: async () => {
-            const child = Bun.spawn(["rustup", "show", "active-toolchain"], {
-              stdout: "pipe",
-              stderr: "ignore",
-              signal: AbortSignal.timeout(5000),
-            });
-            const [exitCode, stdout] = await Promise.all([
-              child.exited,
-              new Response(child.stdout).text(),
-            ]);
-            void exitCode;
-            return stdout.trim().split(/\s+/u)[0];
-          },
-          catch: (e: unknown) => e,
+      (await run(["rustup", "show", "active-toolchain"], { timeoutMs: 5000 }))
+        .map(({ stdout }) => {
+          const [first] = stdout.trim().split(/\s+/u);
+          return first === "" ? undefined : first;
         })
-      ).unwrapOr(undefined),
+        // No answer keeps every toolchain below.
+        .unwrapOr(undefined),
   };
   return {
     name: "toolchains",
@@ -161,40 +160,41 @@ export const createToolchainsTarget = (
       const live = await liveExecutables(_ctx.procDir);
       const candidates = [];
       const rustupDir = join(home, ".rustup/toolchains");
-      const pinPaths = await walkPins(projects);
+      const unread: string[] = [];
+      const pinPaths = await walkPins(projects, unread);
       const pinReads = await Promise.all(
         pinPaths.map((path) =>
           Result.tryPromise({
             try: () => readFile(path, "utf8"),
-            catch: (e: unknown) => e,
+            catch: fileFailure(path),
           }),
         ),
       );
       const pins = pinReads
         .flatMap((result) =>
-          result.map((text) => [channel(text) ?? ""]).unwrapOr([]),
+          result.match({
+            ok: (text) => [channel(text) ?? ""],
+            err: (error) => {
+              noteUnread(unread, error);
+              return [];
+            },
+          }),
         )
         .filter(Boolean);
       let rustupNames: string[] = [];
       let defaultName: string | undefined;
-      if (
-        rustup.available() &&
-        (
-          await Result.tryPromise({
-            try: () => access(rustupDir),
-            catch: (e: unknown) => e,
-          })
-        ).isOk()
-      ) {
+      if (rustup.available()) {
         rustupNames = (
           await Result.tryPromise({
             try: () => readdir(rustupDir),
-            catch: (e: unknown) => e,
+            catch: fileFailure(rustupDir),
           })
         )
           .map((names) => names.toSorted())
+          // Toolchains that cannot be listed offer nothing for deletion.
           .unwrapOr([]);
-        defaultName = await rustup.defaultToolchain();
+        if (rustupNames.length > 0)
+          defaultName = await rustup.defaultToolchain();
       }
       for (const name of rustupNames) {
         const path = join(rustupDir, name);
@@ -210,6 +210,15 @@ export const createToolchainsTarget = (
           );
           continue;
         }
+        let doubt: string | undefined;
+        if (defaultName === undefined)
+          doubt = "default rustup toolchain unknown";
+        else if (unread.length > 0)
+          doubt = `toolchain pins not fully read: ${unread[0]}`;
+        if (doubt !== undefined) {
+          candidates.push(await keepTreeCandidate(path, doubt, _ctx));
+          continue;
+        }
         candidates.push(
           await treeCandidate(
             path,
@@ -222,9 +231,10 @@ export const createToolchainsTarget = (
       const serverEntries = (
         await Result.tryPromise({
           try: () => readdir(servers),
-          catch: (e: unknown) => e,
+          catch: fileFailure(servers),
         })
       )
+        // A server that cannot be listed or inspected is not offered for deletion.
         .unwrapOr([])
         .filter((name) => name.startsWith("Stable-"));
       const serverNames = (
@@ -232,7 +242,7 @@ export const createToolchainsTarget = (
           serverEntries.map(async (name) => {
             const info = await Result.tryPromise({
               try: () => stat(join(servers, name)),
-              catch: (e: unknown) => e,
+              catch: fileFailure(join(servers, name)),
             });
             return info.isOk() && info.value.isDirectory() ? [name] : [];
           }),
@@ -242,7 +252,7 @@ export const createToolchainsTarget = (
       for (const name of serverNames) {
         const serverStat = await Result.tryPromise({
           try: () => stat(join(servers, name)),
-          catch: (e: unknown) => e,
+          catch: fileFailure(join(servers, name)),
         });
         if (serverStat.isErr()) continue;
         if (newest === undefined) {
@@ -252,7 +262,7 @@ export const createToolchainsTarget = (
         const latestName = newest;
         const latest = await Result.tryPromise({
           try: () => stat(join(servers, latestName)),
-          catch: (e: unknown) => e,
+          catch: fileFailure(join(servers, latestName)),
         });
         if (latest.isOk() && serverStat.value.mtimeMs > latest.value.mtimeMs)
           newest = name;
@@ -263,7 +273,7 @@ export const createToolchainsTarget = (
         const busy = await processProbe(hash);
         const serverStat = await Result.tryPromise({
           try: () => stat(path),
-          catch: (e: unknown) => e,
+          catch: fileFailure(path),
         });
         if (serverStat.isErr()) continue;
         const reason =

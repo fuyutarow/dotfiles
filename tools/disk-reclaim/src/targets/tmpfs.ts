@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { removeTree } from "#src/lib/remove-tree.ts";
@@ -50,16 +51,17 @@ function mountedTmpfs(): Mount[] {
   const fixtureRoot = process.env["RECLAIM_TEST_TMPFS_ROOT"];
   if (fixtureRoot !== undefined) return [{ path: fixtureRoot, type: "tmpfs" }];
   if (process.platform !== "linux") return [];
-  return awaitMountInfo() ?? [];
+  return awaitMountInfo();
 }
 
-function awaitMountInfo(): Mount[] | null {
+function awaitMountInfo(): Mount[] {
   // mountinfo paths escape whitespace and backslashes with octal sequences.
   const text = Result.try({
     try: () => readFileSync("/proc/self/mountinfo", "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure("/proc/self/mountinfo"),
   });
-  if (text.isErr()) return null;
+  // Without the mount table no mount is listed, so nothing is deleted.
+  if (text.isErr()) return [];
   return text.value.split("\n").flatMap((line) => {
     const parts = line.split(" - ");
     if (parts.length !== 2 || !/^(tmpfs|ramfs) /u.test(parts[1] ?? ""))
@@ -171,24 +173,19 @@ function usage(
 function isDiskBacked(path: string): boolean {
   let current = resolve(path);
   for (;;) {
-    const exists = pathExists(current);
-    if (exists.isErr()) return false;
-    if (exists.value) break;
+    if (existsSync(current)) break;
     const parent = dirname(current);
     if (parent === current) return false;
     current = parent;
   }
   const fs = Result.try({
     try: () => statfsSync(current, { bigint: true }),
-    catch: (e: unknown) => e,
+    catch: fileFailure(current),
   });
+  // A filesystem that cannot be asked does not count as disk backed.
   return (
     fs.isOk() && fs.value.type !== TMPFS_MAGIC && fs.value.type !== RAMFS_MAGIC
   );
-}
-
-function pathExists(path: string) {
-  return Result.try({ try: () => existsSync(path), catch: (e: unknown) => e });
 }
 
 export function createTmpfsTarget(options: TmpfsOptions = {}) {
@@ -282,8 +279,9 @@ export function createTmpfsTarget(options: TmpfsOptions = {}) {
             (
               options.statfs ?? ((p: string) => statfsSync(p, { bigint: true }))
             )(declared),
-          catch: (e: unknown) => e,
+          catch: fileFailure(declared),
         });
+        // A failed probe only drops a row that could say nothing but KEEP.
         if (fs.isOk() && [TMPFS_MAGIC, RAMFS_MAGIC].includes(fs.value.type)) {
           const row = planEntry(declared, basename(declared), planOptions);
           rows.push(...(row === null ? [] : [row]));
@@ -358,9 +356,12 @@ function logUsage(
 ): void {
   const result = Result.try({
     try: () => usage(root, measure),
-    catch: (e: unknown) => e,
+    catch: fileFailure(root),
   });
-  if (result.isErr()) return;
+  if (result.isErr()) {
+    log(`[tmpfs] ${root}: ${result.error.message}`);
+    return;
+  }
   const after = result.value;
   log(
     `[tmpfs] ${root}: ${before.inodes}/${before.totalInodes} inodes and ${before.bytes}/${before.totalBytes} bytes before; ${after.inodes}/${after.totalInodes} inodes and ${after.bytes}/${after.totalBytes} bytes after`,
@@ -401,8 +402,9 @@ async function onlyAncestorRefusal(
     const entry = parent;
     const stat = await Result.tryPromise({
       try: () => lstat(entry),
-      catch: (e: unknown) => e,
+      catch: fileFailure(entry),
     });
+    // An ancestor that cannot be inspected keeps the target, like a protected one.
     if (
       stat.isErr() ||
       stat.value.isSymbolicLink() ||
@@ -424,9 +426,15 @@ function planEntry(
   checkScanDeadline(options.context);
   const stat = Result.try({
     try: () => lstatSync(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
-  if (stat.isErr()) return null;
+  if (stat.isErr())
+    return stat.error._tag === "FileAbsent"
+      ? null
+      : candidate(path, "ASK", stat.error.message, null, {
+          kind: "command",
+          argv: [],
+        });
   const st = stat.value;
   if (protectedName.test(name))
     return candidate(
@@ -511,7 +519,8 @@ function planEntry(
     });
   const measurement = Result.try({
     try: () => inspectTree(path, options, cutoff),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
+    // A tree that could not be scanned is asked about below, never reclaimed.
   }).unwrapOr(null);
   if (measurement?.graveyard === true)
     return candidate(
@@ -569,41 +578,46 @@ function planMount(
 ): Candidate[] {
   const fs = Result.try({
     try: () => measure(mount.path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(mount.path),
   });
-  if (
-    fs.isErr() ||
-    (fs.value.type !== TMPFS_MAGIC && fs.value.type !== RAMFS_MAGIC)
-  )
-    return [];
   const root = resolve(mount.path);
+  if (fs.isErr())
+    return fs.error._tag === "FileAbsent"
+      ? []
+      : [
+          candidate(root, "KEEP", fs.error.message, null, {
+            kind: "command",
+            argv: [],
+          }),
+        ];
+  if (fs.value.type !== TMPFS_MAGIC && fs.value.type !== RAMFS_MAGIC) return [];
   const writable = Result.try({
     try: () => {
       accessSync(root, 2);
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(root),
   });
+  // A mount this user cannot write, for whatever reason, has nothing it may delete.
   if (writable.isErr()) return [];
   // Reuse the type probe's counters: a mount is measured once in each plan stage.
-  const measured = Result.try({
-    try: () => usage(root, () => fs.value),
-    catch: (e: unknown) => e,
-  });
-  if (measured.isErr()) return [];
-  beforeUse.set(root, measured.value);
+  const measured = usage(root, () => fs.value);
+  beforeUse.set(root, measured);
   const usageRow = candidate(
     root,
     "KEEP",
-    `tmpfs use: ${measured.value.inodes}/${measured.value.totalInodes} inodes; ${measured.value.bytes}/${measured.value.totalBytes} bytes`,
+    `tmpfs use: ${measured.inodes}/${measured.totalInodes} inodes; ${measured.bytes}/${measured.totalBytes} bytes`,
     null,
     { kind: "command", argv: [] },
   );
   usageRow.id = `tmpfs-usage:${root}`;
   const names = Result.try({
     try: () => readdirSync(root).toSorted(),
-    catch: (e: unknown) => e,
+    catch: fileFailure(root),
   });
-  if (names.isErr()) return [usageRow];
+  if (names.isErr()) {
+    usageRow.reason += `; not listed: ${names.error.message}`;
+    return [usageRow];
+  }
   const only = options.context.only;
   const entries = names.value.flatMap((name) => {
     const path = join(root, name);

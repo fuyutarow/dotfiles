@@ -7,7 +7,7 @@ import {
   TaggedError,
   errorMessage,
 } from "@dotfiles/shared/src/result.ts";
-import { z } from "@dotfiles/shared/src/zod.ts";
+import { fileFailure, type FileFailure } from "@dotfiles/shared/src/files.ts";
 import { loadCollectionPolicy } from "#src/policy.ts";
 import type { Candidate } from "#src/model.ts";
 import { collectProcesses } from "#src/lib/procs.ts";
@@ -38,12 +38,12 @@ export async function declaredDbRoot(
 ): Promise<Result<string, IndexDbRootUndeclared>> {
   const read = await Result.tryPromise({
     try: () => readFile(declaration, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(declaration),
   });
   if (read.isErr())
     return Result.err(
       new IndexDbRootUndeclared({
-        message: `${declaration}: ${errorMessage(read.error)}`,
+        message: `${declaration}: ${read.error.message}`,
       }),
     );
   const relativeRoot = read.value.trim();
@@ -59,22 +59,22 @@ export async function declaredDbRoot(
     );
   return Result.ok(join(home, relativeRoot));
 }
+/** Whether rr serves a project could not be established. */
+class RegistrationUnknown extends TaggedError("RegistrationUnknown")<{
+  message: string;
+}> {}
+
 const settingsPath = join(".cocoindex_code", "settings.yml");
 const workspaceRepoPointer = join(".jj", "repo");
-const errorCode = (error: unknown): string | undefined => {
-  const parsed = z.object({ code: z.string().optional() }).safeParse(error);
-  return parsed.success ? parsed.data.code : undefined;
-};
-
 async function inspectPath(
   path: string,
-): Promise<Result<Awaited<ReturnType<typeof lstat>> | null, unknown>> {
+): Promise<Result<Awaited<ReturnType<typeof lstat>> | null, FileFailure>> {
   const result = await Result.tryPromise({
     try: () => lstat(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (result.isOk()) return Result.ok(result.value);
-  if (errorCode(result.error) === "ENOENT") return Result.ok(null);
+  if (result.error._tag === "FileAbsent") return Result.ok(null);
   return Result.err(result.error);
 }
 
@@ -90,7 +90,7 @@ async function isRegisteredRoot(project: string): Promise<boolean | undefined> {
 
 async function discoverArtifacts(
   root: string,
-): Promise<Result<string[], unknown>> {
+): Promise<Result<string[], FileFailure>> {
   const pending = [root];
   const artifacts: string[] = [];
   while (pending.length > 0) {
@@ -98,7 +98,7 @@ async function discoverArtifacts(
     if (directory === undefined) continue;
     const result = await Result.tryPromise({
       try: () => readdir(directory, { withFileTypes: true }),
-      catch: (e: unknown) => e,
+      catch: fileFailure(directory),
     });
     if (result.isErr()) return Result.err(result.error);
     const entries = result.value;
@@ -123,10 +123,10 @@ async function discoverArtifacts(
   return Result.ok(artifacts.toSorted());
 }
 
-async function newestMtime(path: string): Promise<Result<number, unknown>> {
+async function newestMtime(path: string): Promise<Result<number, FileFailure>> {
   const own = await Result.tryPromise({
     try: () => lstat(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (own.isErr()) return Result.err(own.error);
   const stat = own.value;
@@ -134,7 +134,7 @@ async function newestMtime(path: string): Promise<Result<number, unknown>> {
   if (!stat.isDirectory() || stat.isSymbolicLink()) return Result.ok(newest);
   const read = await Result.tryPromise({
     try: () => readdir(path, { withFileTypes: true }),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (read.isErr()) return Result.err(read.error);
   const entries = read.value;
@@ -184,7 +184,7 @@ export function createCccIndexDbTarget(
       const rootStat = await inspectPath(cacheRoot);
       if (rootStat.isErr()) {
         ctx.reportPlanError?.(
-          `ccc index DB root cannot be read: ${rootStat.error instanceof Error ? rootStat.error.message : String(rootStat.error)}`,
+          `ccc index DB root cannot be read: ${rootStat.error.message}`,
         );
         return [];
       }
@@ -195,17 +195,7 @@ export function createCccIndexDbTarget(
       )
         return [];
 
-      const policyResult = await Result.tryPromise({
-        try: () => loadPolicy(),
-        catch: (e: unknown) => e,
-      });
-      if (!policyResult.isOk()) {
-        ctx.reportPlanError?.(
-          `ccc index DB collection policy could not be loaded: ${errorMessage(policyResult.error)}`,
-        );
-        return [];
-      }
-      const loaded = policyResult.value;
+      const loaded = await loadPolicy();
       if (loaded.isErr()) {
         ctx.reportPlanError?.(loaded.error.message);
         return [];
@@ -218,7 +208,7 @@ export function createCccIndexDbTarget(
       )(cacheRoot);
       if (artifactResult.isErr()) {
         ctx.reportPlanError?.(
-          `ccc index DB scan failed: ${artifactResult.error instanceof Error ? artifactResult.error.message : String(artifactResult.error)}`,
+          `ccc index DB scan failed: ${artifactResult.error.message}`,
         );
         return [];
       }
@@ -253,27 +243,28 @@ export function createCccIndexDbTarget(
                 ? isRegisteredRoot(project)
                 : options.isRegisteredRoot(project),
             ),
-          catch: (e: unknown) => e,
+          catch: (cause: unknown) =>
+            new RegistrationUnknown({ message: errorMessage(cause) }),
         });
         const registered = registrationResult.isOk()
           ? registrationResult.value
           : undefined;
         const registrationError = registrationResult.isOk()
           ? undefined
-          : errorMessage(registrationResult.error);
+          : registrationResult.error.message;
 
         let bytes: number | null = null;
         let touchedAt: number | undefined;
         let measurementError: string | undefined;
         const sizeResult = await Result.tryPromise({
           try: () => measuredTreeBytes(path, ctx),
-          catch: (e: unknown) => e,
+          catch: fileFailure(path),
         });
         if (sizeResult.isOk()) bytes = sizeResult.value;
-        else measurementError = errorMessage(sizeResult.error);
+        else measurementError = sizeResult.error.message;
         const mtimeResult = await newestMtime(path);
         if (mtimeResult.isOk()) touchedAt = mtimeResult.value;
-        else measurementError ??= errorMessage(mtimeResult.error);
+        else measurementError ??= mtimeResult.error.message;
 
         const open =
           ctx.liveness?.openPaths(path) ?? processSnapshot?.openPaths(path);

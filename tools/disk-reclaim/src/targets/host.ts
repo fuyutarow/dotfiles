@@ -1,8 +1,21 @@
 import { randomUUID } from "node:crypto";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import type { ActionResult, Candidate } from "#src/model.ts";
 import type { Context, Target } from "#src/targets/index.ts";
 import { hostAction, hostProbe } from "#src/targets/host-powershell.ts";
+
+/** The probe script did not reach the SSH child. */
+class SshScriptNotSent extends TaggedError("SshScriptNotSent")<{
+  message: string;
+}> {}
+/** What the SSH child printed could not be collected. */
+class SshOutputUnread extends TaggedError("SshOutputUnread")<{
+  message: string;
+}> {}
 
 export type Swap = { path: string; mtimeMs: number; bytes: number };
 type Lever = { id: string; path: string; bytes: number | null };
@@ -190,7 +203,8 @@ export const createSshRunner =
             );
             await proc.stdin.end();
           },
-          catch: (e: unknown) => e,
+          catch: (cause: unknown) =>
+            new SshScriptNotSent({ message: errorMessage(cause) }),
         });
         const [out, err, code] = await Promise.all([
           new Response(proc.stdout).text(),
@@ -207,7 +221,8 @@ export const createSshRunner =
           timeoutMs: timeout,
         };
       },
-      catch: (e: unknown) => e,
+      catch: (cause: unknown) =>
+        new SshOutputUnread({ message: errorMessage(cause) }),
     });
     clearTimeout(timer);
     parentSignal?.removeEventListener("abort", abort);

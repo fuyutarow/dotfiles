@@ -199,6 +199,20 @@ describe("workspaces target", () => {
     expect(recovery[0]?.op_id).toMatch(/^[0-9a-f]+$/u);
   }, 30_000);
 
+  test("act does not forget a workspace whose directory cannot be inspected", async () => {
+    const w = world();
+    const ws = w.add("ws1");
+    const ctx = w.context("run", {}, []);
+    const row = only(await target.plan(ctx), ws);
+    const locked = join(w.root, "locked");
+    mkdirSync(join(locked, "ws"), { recursive: true });
+    chmodSync(locked, 0o000);
+    const result = await target.act({ ...row, path: join(locked, "ws") }, ctx);
+    chmodSync(locked, 0o700);
+    expect(result.error).toContain("EACCES");
+    expect(w.workspaceNames()).toStrictEqual(["default", "ws1"]);
+  }, 30_000);
+
   test("a Rust target is delegated to the rust owner before workspace deletion", async () => {
     const w = world({ ".gitignore": "target/\n" });
     const ws = w.add("ws1");

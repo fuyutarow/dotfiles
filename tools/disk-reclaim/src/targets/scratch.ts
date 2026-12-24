@@ -1,7 +1,12 @@
-import { existsSync, lstatSync, readdirSync } from "node:fs";
+import { lstatSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+import { fileFailure, type FileFailure } from "@dotfiles/shared/src/files.ts";
 import {
   createLivenessSnapshot,
   type LivenessFacts,
@@ -18,23 +23,36 @@ import type { Candidate } from "#src/model.ts";
 import type { Context, Target } from "#src/targets/index.ts";
 import { measuredTreeBytes } from "#src/targets/tree.ts";
 
-type Inspection<T> = { ok: true; value: T } | { ok: false; error: string };
+type Inspection<T> =
+  | { ok: true; value: T }
+  | { ok: false; error: string; absent: boolean };
+/** The session's liveness facts could not be gathered. */
+class LivenessFactsUnavailable extends TaggedError("LivenessFactsUnavailable")<{
+  message: string;
+}> {}
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-const inspect = <T>(operation: () => Awaited<T>): Inspection<T> => {
-  const result = Result.try<T, string>({
+const inspect = <T>(
+  path: string,
+  operation: () => Awaited<T>,
+): Inspection<T> => {
+  const result = Result.try<T, FileFailure>({
     try: () => operation(),
-    catch: (error: unknown) =>
-      error instanceof Error ? error.message : String(error),
+    catch: fileFailure(path),
   });
   return result.isOk()
     ? { ok: true, value: result.value }
-    : { ok: false, error: result.error };
+    : {
+        ok: false,
+        error: result.error.message,
+        absent: result.error._tag === "FileAbsent",
+      };
 };
 
 function candidatesUnder(root: string): LivenessRef[] {
   const refs: LivenessRef[] = [];
-  const slugs = inspect(() => readdirSync(root).toSorted());
+  // Here and below: what cannot be listed or inspected yields no candidate, so nothing is deleted.
+  const slugs = inspect(root, () => readdirSync(root).toSorted());
   if (!slugs.ok) return refs;
   for (const slug of slugs.value) refs.push(...candidatesForSlug(root, slug));
   return refs;
@@ -42,7 +60,7 @@ function candidatesUnder(root: string): LivenessRef[] {
 
 function candidatesForSlug(root: string, slug: string): LivenessRef[] {
   const slugPath = join(root, slug);
-  const sessions = inspect(() => readdirSync(slugPath).toSorted());
+  const sessions = inspect(slugPath, () => readdirSync(slugPath).toSorted());
   if (!sessions.ok) return [];
   const refs: LivenessRef[] = [];
   for (const uuid of sessions.value) {
@@ -60,7 +78,7 @@ function candidateForUuid(
 ): LivenessRef | null {
   if (!uuidPattern.test(uuid)) return null;
   const dir = join(slugPath, uuid, "scratchpad");
-  const stat = inspect(() => lstatSync(dir));
+  const stat = inspect(dir, () => lstatSync(dir));
   if (!stat.ok || !stat.value.isDirectory() || stat.value.isSymbolicLink())
     return null;
   const rootMatch = basename(root).match(/^claude-(\d+)$/u);
@@ -70,7 +88,7 @@ function candidateForUuid(
 }
 
 function hasDelegatedWorkspace(root: string): Inspection<boolean> {
-  const entries = inspect(() => readdirSync(root).toSorted());
+  const entries = inspect(root, () => readdirSync(root).toSorted());
   if (!entries.ok) return entries;
   for (const name of entries.value) {
     const result = inspectDelegatedEntry(root, name);
@@ -84,16 +102,17 @@ function inspectDelegatedEntry(
   name: string,
 ): Inspection<boolean> {
   const path = join(root, name);
-  const stat = inspect(() => lstatSync(path));
+  const stat = inspect(path, () => lstatSync(path));
   if (!stat.ok) return stat;
   if (name === ".git" && (stat.value.isFile() || stat.value.isDirectory()))
     return { ok: true, value: true };
   if (!stat.value.isDirectory() || stat.value.isSymbolicLink())
     return { ok: true, value: false };
-  if (name === ".jj" && existsSync(join(path, "repo"))) {
-    const repo = inspect(() => lstatSync(join(path, "repo")));
-    if (!repo.ok) return repo;
-    if (repo.value.isFile()) return { ok: true, value: true };
+  if (name === ".jj") {
+    const marker = join(path, "repo");
+    const repo = inspect(marker, () => lstatSync(marker));
+    if (!repo.ok && !repo.absent) return repo;
+    if (repo.ok && repo.value.isFile()) return { ok: true, value: true };
   }
   return hasDelegatedWorkspace(path);
 }
@@ -131,8 +150,9 @@ const candidateBytes = async (
 ): Promise<number | null> => {
   const result = await Result.tryPromise({
     try: () => measuredTreeBytes(path, ctx),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
+  // Only the size; the verdict comes from liveness.
   return result.isOk() ? result.value : null;
 };
 
@@ -193,16 +213,19 @@ export function createScratchTarget(options: ScratchTargetOptions = {}) {
                 false,
                 await bytes(ref.dir, ctx),
               );
-            const capturedFacts = inspect(() =>
-              options.getFacts === undefined
-                ? snapshot.facts(ref)
-                : options.getFacts(ref, ctx.config.session_grace_hours),
-            );
-            if (!capturedFacts.ok)
+            const capturedFacts = Result.try({
+              try: () =>
+                options.getFacts === undefined
+                  ? snapshot.facts(ref)
+                  : options.getFacts(ref, ctx.config.session_grace_hours),
+              catch: (cause: unknown) =>
+                new LivenessFactsUnavailable({ message: errorMessage(cause) }),
+            });
+            if (capturedFacts.isErr())
               return candidate(
                 ref,
                 "ASK",
-                `liveness facts unavailable: ${capturedFacts.error}`,
+                `liveness facts unavailable: ${capturedFacts.error.message}`,
                 null,
                 await bytes(ref.dir, ctx),
               );

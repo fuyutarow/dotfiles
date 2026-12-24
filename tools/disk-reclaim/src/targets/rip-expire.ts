@@ -2,6 +2,7 @@ import { lstat, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import {
   ripBurial,
   ripBurialTime,
@@ -89,8 +90,9 @@ export async function safeScope(
     const path = parent;
     const inspected = await Result.tryPromise({
       try: () => lstat(path),
-      catch: (e: unknown) => e,
+      catch: fileFailure(path),
     });
+    // A parent that cannot be inspected puts nothing in scope, so nothing is expired.
     if (inspected.isErr() || inspected.value.isSymbolicLink()) return false;
     parent = dirname(parent);
   }
@@ -113,8 +115,9 @@ export async function enumerateRipPayloads(
   if (!(await safeScope(root, only))) return { payloads: [], overhead: 0 };
   const rootStat = await Result.tryPromise({
     try: () => lstat(root),
-    catch: (e: unknown) => e,
+    catch: fileFailure(root),
   });
+  // A graveyard that cannot be inspected yields no payload, so nothing is expired.
   if (
     rootStat.isErr() ||
     !rootStat.value.isDirectory() ||
@@ -289,6 +292,20 @@ export function createRipExpiryTarget(
     return false;
   }
 
+  async function probeLimit(state: Expiry, ctx?: Context): Promise<void> {
+    const probed = await Result.tryPromise({
+      try: () => overLimit(state),
+      catch: fileFailure(state.root),
+    });
+    // The budget running out is expected; anything unreadable leaves the size a lower bound, so say so.
+    if (
+      probed.isErr() &&
+      probed.error._tag === "FileUnusable" &&
+      !expired(state)
+    )
+      ctx?.log(`graveyard size is a lower bound: ${probed.error.message}`);
+  }
+
   async function judge(
     candidate: Candidate,
     state: Expiry,
@@ -366,11 +383,11 @@ export function createRipExpiryTarget(
             : `graveyard exceeds ${RIP_GRAVEYARD_MAX_BYTES} bytes; ${capacityReason}${basis}`,
         };
       },
-      catch: (e: unknown) => e,
+      catch: fileFailure(candidate.path),
     });
     return judged.isOk()
       ? judged.value
-      : { ...candidate, verdict: "ASK", reason: String(judged.error) };
+      : { ...candidate, verdict: "ASK", reason: judged.error.message };
   }
 
   async function candidates(
@@ -459,10 +476,7 @@ export function createRipExpiryTarget(
       }
       if (state.yielded) break;
     }
-    await Result.tryPromise({
-      try: () => overLimit(state),
-      catch: (e: unknown) => e,
-    });
+    await probeLimit(state, ctx);
     const shortfall = capacityShortfall(state);
     if (shortfall !== null)
       rows.push({
@@ -605,11 +619,7 @@ export function createRipExpiryTarget(
     finish: async (ctx: Context) => {
       const state = states.get(ctx);
       if (state === undefined) return;
-      if (!state.yielded)
-        await Result.tryPromise({
-          try: () => overLimit(state),
-          catch: (e: unknown) => e,
-        });
+      if (!state.yielded) await probeLimit(state, ctx);
       const shortfall = capacityShortfall(state);
       if (shortfall !== null) ctx.log(shortfall);
       let continuation = "";
@@ -646,19 +656,23 @@ const children = new WeakMap<Context, { target: Target; context: Context }[]>();
 async function discoveredRootCandidate(root: string): Promise<Candidate[]> {
   const measurement = await Result.tryPromise({
     try: () => inspectRipGraveyard(root, 2000),
-    catch: (e: unknown) => e,
+    catch: fileFailure(root),
   });
-  if (measurement.isErr()) return [];
+  if (measurement.isErr() && measurement.error._tag === "FileAbsent") return [];
   return [
     {
       id: `rip graveyard root: ${root}`,
       path: root,
       verdict: "KEEP",
-      reason: measurement.value.complete
-        ? "discovered rip graveyard"
-        : "discovered rip graveyard; size is a lower bound",
+      reason: measurement.match({
+        ok: ({ complete }) =>
+          complete
+            ? "discovered rip graveyard"
+            : "discovered rip graveyard; size is a lower bound",
+        err: (error) => `discovered rip graveyard; ${error.message}`,
+      }),
       checks: [{ name: "rip record", ok: true, detail: root }],
-      bytes: measurement.value.bytes,
+      bytes: measurement.isOk() ? measurement.value.bytes : null,
       bytes_kind: "estimate",
       action: { kind: "command", argv: [] },
       result: null,

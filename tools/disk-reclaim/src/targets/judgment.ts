@@ -6,6 +6,7 @@ import { protectedReason } from "#src/lib/protected.ts";
 import type { ActionResult, Candidate } from "#src/model.ts";
 import type { Context, Target } from "#src/targets/index.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 
 const candidate = (id: string, path: string, bytes: number): Candidate => ({
   id,
@@ -36,9 +37,11 @@ export async function judgmentCandidates(
   const toolchainNames = (
     await Result.tryPromise({
       try: () => readdir(toolchains),
-      catch: (e: unknown) => e,
+      catch: fileFailure(toolchains),
     })
-  ).unwrapOr([]);
+  )
+    // Toolchains that cannot be listed offer nothing for deletion.
+    .unwrapOr([]);
   for (const toolchain of toolchainNames) {
     const docs = join(toolchains, toolchain, "share/doc/rust/html");
     if (!(await exists(docs))) continue;
@@ -79,8 +82,9 @@ async function estimate(path: string): Promise<number> {
   const walk = async (p: string): Promise<void> => {
     const stat = await Result.tryPromise({
       try: () => lstat(p),
-      catch: (e: unknown) => e,
+      catch: fileFailure(p),
     });
+    // Size estimate only, here and below: the unread part is left out.
     if (stat.isErr()) return;
     if (!stat.value.isDirectory() || stat.value.isSymbolicLink()) {
       size += stat.value.blocks * 512;
@@ -89,7 +93,7 @@ async function estimate(path: string): Promise<number> {
     const names = (
       await Result.tryPromise({
         try: () => readdir(p),
-        catch: (e: unknown) => e,
+        catch: fileFailure(p),
       })
     ).unwrapOr([]);
     for (const name of names) await walk(join(p, name));

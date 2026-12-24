@@ -1,6 +1,7 @@
 import { chmodSync, lstatSync, readdirSync } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { homedir } from "node:os";
 import {
   graveyardCandidates,
@@ -45,8 +46,9 @@ function size(path: string, ctx?: Context): number {
   checkScanDeadline(ctx);
   const stat = Result.try({
     try: () => lstatSync(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
+  // This is only the size estimate; deletion is decided elsewhere.
   if (stat.isErr()) return 0;
   if (!stat.value.isDirectory() || stat.value.isSymbolicLink())
     return stat.value.blocks * 512;
@@ -72,13 +74,15 @@ async function graveyardScope(
     const entry = parent;
     const stat = await Result.tryPromise({
       try: () => lstat(entry),
-      catch: (e: unknown) => e,
+      catch: fileFailure(entry),
     });
+    // A path that cannot be inspected yields no entry, so nothing is purged.
     if (stat.isErr() || stat.value.isSymbolicLink()) return [];
   }
   const stat = await Result.tryPromise({
     try: () => lstat(only),
-    catch: (e: unknown) => e,
+    catch: fileFailure(only),
+    // Likewise: no entry, nothing purged.
   });
   return stat.isOk() ? [resolve(only)] : [];
 }
@@ -153,10 +157,12 @@ export async function purgeCandidates(
         );
         const stat = Result.try({
           try: () => lstatSync(entry),
-          catch: (e: unknown) => e,
+          catch: fileFailure(entry),
         });
-        const mtime = stat.isOk() ? stat.value.mtimeMs : 0;
-        let newestTime: number | undefined = mtime;
+        // An entry that cannot be inspected has no known age, so it is kept.
+        let newestTime: number | undefined;
+        if (stat.isOk()) newestTime = stat.value.mtimeMs;
+        else if (stat.error._tag === "FileAbsent") newestTime = 0;
         let estimated = false;
         if (
           graveyard.label === "rip graveyard" &&
@@ -193,7 +199,8 @@ export async function purgeCandidates(
             ? "KEEP"
             : "RECLAIM";
         let reason: string;
-        if (newestTime === undefined) reason = UNKNOWN_RIP_BURIAL;
+        if (newestTime === undefined)
+          reason = stat.isErr() ? stat.error.message : UNKNOWN_RIP_BURIAL;
         else if (insideUndoWindow)
           reason = `undo window: rip'd ${age} ago${basis}`;
         else if (isRecent && belowDenyLine && options.underPressure !== true)
@@ -330,12 +337,12 @@ export function createPurgeTarget(
           try: () => {
             (deps.writable ?? makeDirectoriesOwnerWritable)(entry);
           },
-          catch: (e: unknown) => e,
+          catch: fileFailure(entry),
         });
         if (writable.isErr()) {
           failed = true;
           ctx.log(
-            `ERROR ${entry}: cannot restore owner write permission: ${String(writable.error)}`,
+            `ERROR ${entry}: cannot restore owner write permission: ${writable.error.message}`,
           );
           continue;
         }

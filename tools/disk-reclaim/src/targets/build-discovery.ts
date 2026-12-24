@@ -9,6 +9,7 @@ import {
 } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
 // Segments of a relative path: one more than its separators (what split("/").length counted).
@@ -57,8 +58,9 @@ async function loadCursor(
   };
   const read = await Result.tryPromise({
     try: () => readFile(file, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(file),
   });
+  // The cursor is only a cache: without it the walk starts over, which decides nothing.
   if (read.isErr()) return fresh;
   const parsed = jsonOf(Cursor).safeParse(read.value);
   if (!parsed.success || parsed.data.identity !== identity) return fresh;
@@ -156,11 +158,11 @@ export async function discoverBuilds(
           return [];
         return readdir(entry.path, { withFileTypes: true });
       },
-      catch: (e: unknown) => e,
+      catch: fileFailure(entry.path),
     });
     if (children.isErr()) {
       ctx.log(
-        `build discovery skipped ${entry.path}: ${String(children.error)}`,
+        `build discovery skipped ${entry.path}: ${children.error.message}`,
       );
       state.failed.push(entry.path);
     }

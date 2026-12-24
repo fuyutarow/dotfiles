@@ -894,6 +894,11 @@ rip() {
     return 1
   fi
 
+  # rip moves only into a folder that exists; otherwise it copies every file first, so a large delete needs its size again and
+  # hard links break. rip2 0.9.7 does the same (both tried 2026-12-24).
+  for arg in "${rip_args[@]}"; do
+    [[ "$arg" != -* && ( -e "$arg" || -L "$arg" ) ]] && mkdir -p -- "$graveyard${arg:a:h}" 2>/dev/null
+  done
   GRAVEYARD="$graveyard" RIP_GRAVEYARD="$graveyard" command rip "${rip_args[@]}"
 }
 

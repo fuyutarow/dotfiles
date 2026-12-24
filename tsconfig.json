@@ -52,7 +52,6 @@
       "@dotfiles/standard-presets/*": ["./standard-presets/*"],
       "@dotfiles/statusline/*": ["./tools/statusline/*"],
       "@dotfiles/storage-headroom/*": ["./tools/storage-headroom/*"],
-      "@dotfiles/sui-keystore-merge/*": ["./tools/sui-keystore-merge/*"],
       "@dotfiles/tool-tiers/*": ["./tools/tool-tiers/*"],
       "@dotfiles/wsl/*": ["./config/wsl/*"]
     }

@@ -1179,25 +1179,31 @@ export async function deployStatuslineOwners(
         `${unit} is not the declared link; repair: mise run link:dots`,
       );
   }
-  // The old unit may still be loaded after linkAll prunes its retired links.
+  // An old unit may still be loaded after linkAll prunes its retired links.
   // Inspect before daemon-reload so an active private-file watch is stopped too.
   // RETIRED removes its unit and enablement links (disabling it). Explicitly stop
   // the loaded unit: disable --now fails when its removed source no longer exists.
-  const old = await probe([
-    "show",
-    "agx-doctor.path",
-    "--property=LoadState",
-    "--property=ActiveState",
-  ]);
-  const absent =
-    old.out.split("\n").includes("LoadState=not-found") &&
-    old.out.split("\n").includes("ActiveState=inactive");
-  if (old.code !== 0)
-    return new Error(
-      `cannot inspect retired agx-doctor.path (exit ${old.code}): ${old.out === "" ? "no output (systemctl may have timed out)" : old.out}; repair: mise run link:dots`,
-    );
+  const stops: string[][] = [];
+  for (const unit of ["agx-doctor.path", "gpu-stall-notify.path"]) {
+    const old = await probe([
+      "show",
+      unit,
+      "--property=LoadState",
+      "--property=ActiveState",
+    ]);
+    if (old.code !== 0)
+      return new Error(
+        `cannot inspect retired ${unit} (exit ${old.code}): ${old.out === "" ? "no output (systemctl may have timed out)" : old.out}; repair: mise run link:dots`,
+      );
+    const lines = old.out.split("\n");
+    if (
+      !lines.includes("LoadState=not-found") ||
+      !lines.includes("ActiveState=inactive")
+    )
+      stops.push(["stop", unit]);
+  }
   for (const args of [
-    ...(!absent ? [["stop", "agx-doctor.path"]] : []),
+    ...stops,
     ["daemon-reload"],
     ["enable", "statusline-sampler.timer"],
     ["enable", "agx-doctor.timer"],

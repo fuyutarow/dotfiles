@@ -122,13 +122,6 @@
         "cleye": "2.7.0",
       },
     },
-    "agents/skills/wiring-repositories": {
-      "name": "@dotfiles/skill-wiring-repositories",
-      "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
-    },
     "agents/skills/writing-bun-scripts": {
       "name": "@dotfiles/skill-writing-bun-scripts",
       "version": "0.0.0",
@@ -172,7 +165,6 @@
       "dependencies": {
         "cleye": "2.7.0",
         "consola": "3.4.2",
-        "ts-pattern": "5.9.2",
       },
     },
     "scripts/fresh-machine": {
@@ -385,16 +377,6 @@
         "cleye": "2.7.0",
       },
     },
-    "tools/sui-keystore-merge": {
-      "name": "@dotfiles/sui-keystore-merge",
-      "version": "0.2.3",
-      "bin": {
-        "sui-keystore-merge": "src/sui-keystore-merge.ts",
-      },
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
-    },
     "tools/tool-tiers": {
       "name": "@dotfiles/tool-tiers",
       "version": "0.2.9",
@@ -501,8 +483,6 @@
 
     "@dotfiles/skill-wiring-mise-tasks": ["@dotfiles/skill-wiring-mise-tasks@workspace:agents/skills/wiring-mise-tasks"],
 
-    "@dotfiles/skill-wiring-repositories": ["@dotfiles/skill-wiring-repositories@workspace:agents/skills/wiring-repositories"],
-
     "@dotfiles/skill-writing-bun-scripts": ["@dotfiles/skill-writing-bun-scripts@workspace:agents/skills/writing-bun-scripts"],
 
     "@dotfiles/skill-writing-typescript": ["@dotfiles/skill-writing-typescript@workspace:agents/skills/writing-typescript"],
@@ -516,8 +496,6 @@
     "@dotfiles/statusline": ["@dotfiles/statusline@workspace:tools/statusline"],
 
     "@dotfiles/storage-headroom": ["@dotfiles/storage-headroom@workspace:tools/storage-headroom"],
-
-    "@dotfiles/sui-keystore-merge": ["@dotfiles/sui-keystore-merge@workspace:tools/sui-keystore-merge"],
 
     "@dotfiles/tool-tiers": ["@dotfiles/tool-tiers@workspace:tools/tool-tiers"],
 

@@ -316,7 +316,11 @@ test("retired path links are pruned without removing foreign links", async () =>
   mkdirSync(join(directory, "default.target.wants"));
   for (const rel of ["agx-doctor.path", "default.target.wants/agx-doctor.path"])
     symlinkSync(`${REPO_ROOT}/agx/agx-doctor.path`, join(directory, rel));
+  // The unit's removed source leaves the enablement link dangling where the dangling prune does not look.
+  const enabled = join(directory, "default.target.wants/gpu-stall-notify.path");
+  symlinkSync(`${REPO_ROOT}/tools/shared/gpu-stall-notify.path`, enabled);
   prune(ctx);
+  expect(isLink(enabled)).toBe(false);
   expect(isLink(join(directory, "agx-doctor.path"))).toBe(false);
   expect(isLink(join(directory, "default.target.wants/agx-doctor.path"))).toBe(
     false,

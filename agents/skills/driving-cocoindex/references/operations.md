@@ -69,7 +69,7 @@ ibm-granite/granite-embedding-311m-multilingual-r2`, `indexing_params: {}`,
   out of `~/.cache` 2026-11-05: disk-reclaim treats that as deletable). Reason:
   an in-repo DB is rewritten on every commit, and every tool that walks the repo pays for it
   (research project: records store landing 21–36 s vs 0.65–0.88 s). Client and daemon MUST carry the same
-  value — `mise run doctor` (`ccc-db-map`) compares them; `ccc-swap.ts relocate` moves old DBs.
+  value — `mise run doctor` (`ccc-db-map`) compares them.
 - Appends a self-`.gitignore` block that un-ignores its own settings file, so only `settings.yml`
   is ever committed and the DB artifacts stay untracked:
   ```
@@ -181,11 +181,10 @@ on a consumer card. Never describe a GPU setting here as a memory limit.
    were working on. The index coroutine is an untracked task and the process then hard-exits, so
    nothing drains. Committed state on disk survives and a re-run resumes from `unchanged`, but
    the current pass is lost. Poll `ccc daemon status` for `[indexing]` across ALL projects first.
-3. A shadow/throwaway ccc instance (anything pointed at its own `COCOINDEX_CODE_DIR`, notably
-   `scripts/ccc-swap.ts`'s blue-green build) has NO supervisor, so it MUST be allowed to
-   self-spawn. The supervision flag is exported shell-wide and would otherwise ride into it and
-   hang every shadow `ccc index` for 30s. `ccc-swap.ts` deletes the flag from its `shadowEnv`
-   for exactly this reason and keeps it in `liveEnv`; any new wrapper must do the same.
+3. A shadow/throwaway ccc instance (anything pointed at its own `COCOINDEX_CODE_DIR`) has NO
+   supervisor, so it MUST be allowed to self-spawn. The supervision flag is exported shell-wide and
+   would otherwise ride into it and hang every shadow `ccc index` for 30s. Any wrapper must delete
+   the flag from the shadow instance's environment and keep it for the live one.
 
 **Verify a claim of boundedness:**
 
@@ -335,13 +334,12 @@ the return-type position.
 
 ## 6. Embedding model change procedure
 
-**Rule, unconditional**: on any embedding config change (`model`, `provider`, or `device`),
-always run `ccc reset && ccc index` — never assume an in-place swap is safe. Five further rules
+**Rule**: change the model in `config/cocoindex/global_settings.yml` and rebuild each index with
+`rr index` (§6c). Five further rules
 below, each distilled from a same-day operational failure (2026-07-30 forge ledger): judge a
 candidate WITHOUT touching the live model (§6a); stop the daemon before any dimension change
-(§6b); run a fleet-wide adoption as a blue-green build over an ENUMERATED project list, never a
-reset-in-place loop over a remembered one (§6c); same-dimension swaps stay silently unguarded
-regardless (§6d); and re-verify any smoke expectation before it judges a swap (§6e).
+(§6b); rebuild over an ENUMERATED project list, never a remembered one (§6c); an index that is not
+yet rebuilt gives no warning (§6c); and re-verify any smoke expectation before it judges a swap (§6e).
 
 ### 6a. Evaluate a candidate WITHOUT swapping the live model
 
@@ -368,7 +366,7 @@ joinable via `code_chunks_vec_chunks c ON c.chunk_id = r.chunk_id` — confirmed
 distinct values match `ccc status`'s per-language chunk breakdown. This reads chunks and
 compares a candidate's own from-scratch embedding of the same text against known content; it
 does not exercise ccc's actual KNN ranking (`query.py`'s `vec_distance_L2`), so a real A/B
-still needs a built index — build it out of band on a shadow copy, never the live one (§6c).
+still needs a built index — build it out of band on a shadow copy, never the live one.
 
 ### 6b. Dimension changes: stop the daemon FIRST
 
@@ -404,30 +402,25 @@ handshake's settings-mtime check, which forces the same fresh-process boundary b
 file is touched; (2) if you want a durably stopped daemon to inspect, use
 `systemctl --user stop ccc-daemon`, edit, then `systemctl --user start ccc-daemon`. Whether the
 two-second window alone still averts the stale-LMDB-handle failure is UNVERIFIED — do not rely
-on it. And note `scripts/ccc-swap.ts`'s blue-green path (§6c) sidesteps all of this by building
-in a shadow directory, which is one more reason to prefer it for anything fleet-wide.
+on it.
 
-### 6c. Fleet-wide swap: blue-green, and enumerate — never recall
+### 6c. Changing the model: rebuild each index, and enumerate — never recall
 
-`ccc reset --force && ccc index`, run in place across every project, destroys the OLD index
-before the NEW one exists: search is dead project-wide for the whole rebuild, and a rejected
-candidate costs a SECOND full rebuild just to roll back. The two stores under `.cocoindex_code/`
-(§2) are each self-contained and path-relocatable — `cocoindex.db/mdb/{data,lock}.mdb` (LMDB)
-and `target_sqlite.db` (SQLite, `journal_mode=delete`, no `-wal`/`-shm` sidecar file, confirmed
-live) — so a POSIX directory `rename()` is a safe, near-instant cutover. `COCOINDEX_CODE_DIR`
-overrides `user_settings_dir()` (`settings.py`), which `_daemon_paths.daemon_runtime_dir()`
-falls back to by default, so pointing it at a shadow directory gives a shadow build its OWN
-daemon (own socket/pid/log) — the live daemon is never touched mid-build.
-`COCOINDEX_CODE_DB_PATH_MAPPING` (`source=target[,source=target...]`, parsed by
-`settings._parse_path_mapping`) redirects only `resolve_db_dir()` — where DB FILES land —
-while `find_project_root` / `load_project_settings` keep resolving against the REAL project
-tree, so a shadow build still discovers and reads each project's real `settings.yml`. This is
-mechanized in `~/dotfiles/scripts/ccc-swap.ts` (verbs: `discover`, `build --model <hf-id>`,
-`cutover`, `rollback [--generation <ts>]`, `gc`) — drive that script rather than hand-rolling
-the env-var plumbing above.
+1. Change the model in `config/cocoindex/global_settings.yml`. The next ccc call restarts the
+   daemon, which loads the new model.
+2. Rebuild each project's index with `rr index`. The embedder is part of ccc's memo key, so every
+   file is embedded again.
+3. Until a project's index is rebuilt, do not use `about`, `absent` or `exists` on it. The other
+   routes do not read the vectors and work as before. After a change of dimension these three fail.
+   After a same-dimension change they still answer, with no warning: they compare the new model's
+   query vector with the old model's document vectors, so the ranking means nothing and `absent`
+   can report something missing that exists.
 
-`discover` is also the fix for the companion failure: a fleet-wide operation enumerates
-registered projects by filesystem probe, never a remembered list of "the usual places".
+`rr index` over a changed dimension has not been measured. If it fails or leaves an empty index,
+follow §6b.
+
+A fleet-wide operation enumerates registered projects by filesystem probe, never a remembered list
+of "the usual places".
 **The probe MUST pass `--no-ignore`.** `.cocoindex_code/` is gitignored in most repos, so a
 default `fd` walk silently skips them — measured 2026-07-30, same host, same instant:
 
@@ -445,8 +438,7 @@ stale-dimension index for three and a half months. A second earlier miss, `DPP/m
 (32,526,336-byte index), came from searching 3 remembered roots instead of `$HOME`.
 
 No command warns that a registered project was left behind; it just keeps serving a
-stale-dimension index with zero error, which is why `ccc-swap discover` reports each project's
-DDL dimension and flags the odd one out. `$HOME/.cocoindex_code` is NOT itself a project (no
+stale-dimension index with zero error, so compare the dimension in each project's vec0 DDL (§6b). `$HOME/.cocoindex_code` is NOT itself a project (no
 `settings.yml`, only `global_settings.yml` plus daemon runtime files) — requiring `settings.yml`
 specifically, not just the directory name, already excludes it.
 
@@ -456,13 +448,9 @@ specifically, not just the directory name, already excludes it.
   models requires re-indexing, since vector dimensions differ) — the sqlite-vec `vec0` table has
   a fixed dimension baked in at creation time, so a real dimension mismatch would hit a hard
   runtime error on insert.
-- **Same-dimension swap is silently unguarded**, not silently safe: no code path in the daemon,
-  client, indexer, or settings modules checks whether the configured model _string_ changed since
-  the last index and forces a rebuild — CocoIndex's incremental design means only _changed_ files
-  get re-embedded, so a same-dim model swap would mix old-model and new-model vectors in the same
-  table with zero error and zero warning. Treat "same-dim swap without reset" as equally unsafe
-  as a dimension change, because the table's own vec0 dimension check is the _only_ safety net,
-  and it doesn't fire here.
+- **Same-dimension swap is silently unguarded at query time**: no query checks which model built the
+  vectors. `ccc index` does embed every file again, but until it has run the old vectors answer the
+  new model's queries with zero error and zero warning (§6c).
 - **Choosing a model**: defer first to the project's **own curated list** — its names live in
   `catalog.md` (this includes the reasoning for why the shipped default is deliberately the
   lowest-quality/most-compatible tier on the project's own comparison table, not a quality

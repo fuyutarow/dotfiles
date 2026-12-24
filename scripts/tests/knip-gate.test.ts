@@ -38,7 +38,6 @@ test("production roots follow the repository's entry declarations", async () => 
     "agents/hooks/enforce-storage-headroom.ts", // shared hook
     "agents/codex/hooks/enforce-dispatch-contract.ts", // vendor hook
     "agents/skills/compiling-latex/scripts/tex-oracle.ts", // skill
-    "scripts/ccc-swap.ts", // skill references checkout CLI
     "agents/goal-kernel/cli.ts", // documented CLI
     "agents/codex/codex-update.ts", // topgrade
     "agents/codex/codex-wsl.ts", // generated launcher
@@ -46,7 +45,6 @@ test("production roots follow the repository's entry declarations", async () => 
     "standard-presets/typescript/zod.ts", // copied preset
     "scripts/guest-capacity-recover.ts", // systemd service
     "scripts/ws-gc-log.ts", // systemd service
-    "tools/shared/src/gpu-stall-notify.ts", // systemd service
     "tools/statusline/src/sampler.ts", // systemd service
     "scripts/render-home.ts", // subprocess
     "tools/agent-resource-run/src/scope-entry.ts", // dynamically spawned

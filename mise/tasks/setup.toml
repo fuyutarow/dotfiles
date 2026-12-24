@@ -98,8 +98,8 @@ run = 'bun ~/dotfiles/scripts/tmux-plugins.ts'
 
 # Renamed from check:tools (2026-09-09): "check:" is the reserved CI-aggregate verb namespace
 # (mise run check = fmt:check + lint + test) and this task was never part of it — read-only,
-# no gate, no exit-1 path. `tools:` here matches the existing audit-verb idiom (reclaim:audit,
-# repos:audit): report evidence, human decides.
+# no gate, no exit-1 path. `tools:` here matches the existing audit-verb idiom (reclaim:audit):
+# report evidence, human decides.
 ["tools:audit"]
 hide = true
 description = "Audit declared formula commands using the same tier lookup as tool:which and tool:get"

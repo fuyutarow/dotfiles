@@ -198,13 +198,11 @@ bin name has a classification.
 | `agent-cpu` | A | The user service samples agent and worker CPU usage machine-wide. |
 | `tool` | A | Operators look up the machine's declared tool tiers. |
 | `coredev` | A | Operators manage approved remote core development hosts. |
-| `sui-keystore-merge` | A | Operators merge local Sui keystore data. |
 | `jj-commit` | B | A consumer repository's commit task runs its pinned commit helper. |
 | `jj-push` | B | A consumer repository's push task runs its pinned push helper. |
 | `jj-precommit` | B | A consumer repository's commit gate runs its pinned pre-commit helper. |
 | `fmt-staged` | B | A consumer repository's staged formatter runs from its own source copy. |
 | `mise-contract` | B | A consumer repository checks its own mise task contract. |
-| `wiring-check` | B | A consumer repository checks its own repository wiring. |
 | `continuation-check` | B | A consumer repository validates its own continuation record. |
 | `continuation-checkpoint` | B | A consumer repository checkpoints its own continuation record. |
 | `tex-oracle` | B | A consumer repository's TeX gate uses its pinned oracle helper. |

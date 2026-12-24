@@ -104,8 +104,8 @@ The failure S1 prevents, measured in one repo on 2026-08-30:
 
 **A detection caveat that matters.** The lexical search route does not descend into `.claude/`
 (§4). An audit that searches for a filename will report *absence* for files that are registered.
-So `scripts/wiring-check.ts` reads `settings.json` and `mise.toml` directly instead. It also
-reads sibling source, because a shared helper is referenced by the files that import it.
+So read `settings.json` and `mise.toml` directly instead. Read sibling source too, because a
+shared helper is referenced by the files that import it.
 
 ## 6. Order of laying — the operational sequence
 

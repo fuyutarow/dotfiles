@@ -124,7 +124,7 @@ test("deploy relays started and preserved timer/path reports for local and remot
   const preserved =
     "left inactive: prompt-archive.timer (previously started; user stop preserved)";
   const preservedPath =
-    "left inactive: gpu-stall-notify.path (previously started; user stop preserved)";
+    "left inactive: herdr-projector.path (previously started; user stop preserved)";
   const result = Bun.spawnSync([process.execPath, script], {
     cwd: REPO_ROOT,
     env: {

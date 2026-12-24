@@ -4,8 +4,7 @@
   "type": "module",
   "dependencies": {
     "cleye": "2.7.0",
-    "consola": "3.4.2",
-    "ts-pattern": "5.9.2"
+    "consola": "3.4.2"
   },
   "imports": {
     "#doctor/*": "./doctor/*",

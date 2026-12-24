@@ -265,16 +265,6 @@ export const LINKS: readonly (readonly [When, string, string])[] = [
   ],
   [
     "not-mac",
-    "tools/shared/gpu-stall-notify.service",
-    ".config/systemd/user/gpu-stall-notify.service",
-  ],
-  [
-    "not-mac",
-    "tools/shared/gpu-stall-notify.path",
-    ".config/systemd/user/gpu-stall-notify.path",
-  ],
-  [
-    "not-mac",
     "tools/prompt-archive/prompt-archive.service",
     ".config/systemd/user/prompt-archive.service",
   ],
@@ -412,6 +402,14 @@ export const RETIRED = [
   // Private agx file watches were replaced by the public refresh timer.
   ".config/systemd/user/agx-doctor.path",
   ".config/systemd/user/default.target.wants/agx-doctor.path",
+  // rr lost its reranker.
+  ".config/systemd/user/repo-retrieve-rerank.socket",
+  ".config/systemd/user/repo-retrieve-rerank.service",
+  ".config/systemd/user/sockets.target.wants/repo-retrieve-rerank.socket",
+  // The GPU stall notification was removed.
+  ".config/systemd/user/gpu-stall-notify.path",
+  ".config/systemd/user/default.target.wants/gpu-stall-notify.path",
+  ".config/systemd/user/gpu-stall-notify.service",
   // Previously linked to scripts/bun-exec.sh; core Bun is now Homebrew on every OS.
   ".local/bin/bun",
   // Linked until 2026-10-06; the tools WRITE these (measured), so they became TOOL_OWNED.
@@ -693,7 +691,6 @@ const OTHER: readonly Surface[] = [
       "tools/herdr-projector/package.json",
       "tools/agent-cpu/package.json",
       "tools/secrets-push/package.json",
-      "tools/sui-keystore-merge/package.json",
       "tools/baseline/package.json",
       "tools/codex-thread-copy/package.json",
       "tools/skill-check/package.json",

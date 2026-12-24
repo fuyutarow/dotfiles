@@ -2,7 +2,7 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { exists } from "@dotfiles/shared/src/files.ts";
 
-/** The shared repo set used by repos:audit and the helper-path doctor check. */
+/** The shared repo set used by the helper-path doctor check. */
 
 export async function registeredRepos(
   home: string,

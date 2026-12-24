@@ -21,12 +21,12 @@ description: >-
 
 # Scaffolding repositories — the SET, the ORDER, and the JOINT
 
-> **Version**: v2610.2.0 (2026-10-01) — CLASSIFY splits notebook repos: layout from `keeping-research-notebooks` homes §0 before any manifest.
+> **Version**: v2612.1.0 (2026-12-24) — the machine checker of the joint is removed; the S2 orderings are checked by reading.
 > Receipts, calibration, and the F3 desk-check: `tests/forge-verification-ledger.md`. **Durability**: no tool version or
 > per-language recipe is load-bearing here; dated facts live in `references/layers.md`.
 
 ```bash
-test -f references/layers.md || echo MISSING layers.md; test -f scripts/wiring-check.ts || echo MISSING wiring-check.ts; test -f tests/forge-verification-ledger.md || echo MISSING ledger; test -d templates && echo STALE-DIR templates || echo OK
+test -f references/layers.md || echo MISSING layers.md; test -f tests/forge-verification-ledger.md || echo MISSING ledger; test -d templates && echo STALE-DIR templates || echo OK
 ```
 
 The negative check is load-bearing. `wiring-mise-tasks` ships the five `*.mise.toml` templates.
@@ -50,7 +50,7 @@ Operator tools and repository contract tools have different delivery contracts. 
 used machine-wide (for example `agx`, `rr`, `jex`, `xmsg`, `gpu-sampler`, `agent-resource-run`,
 `statusline`, and `herdr-projector`) are installed with Bun and have one machine version.
 Repository contract tools used by `mise run check` or the repo's commit path (for example
-`jj-commit`, `jj-push`, `jj-precommit`, `fmt-staged`, `mise-contract` and `wiring-check`)
+`jj-commit`, `jj-push`, `jj-precommit`, `fmt-staged` and `mise-contract`)
 are source files under that repository's `tools/`, which it owns. A consumer never names a dotfiles path, and a repo gate never calls a machine-wide operator
 tool. The owner skills define the task bodies and copy-out details.
 
@@ -67,8 +67,8 @@ thrift. The argument and its receipts are in the ledger.
 
 | Gate | Inverts (the error) | ARTIFACT |
 |---|---|---|
-| **S1 ADMISSION** | generous scaffolding — a layer laid because a template had it | The failure each admitted layer prevents **in this repo**, named in the commit. `scripts/wiring-check.ts --audit` lists laid-but-inert layers |
-| **S2 ORDER** | discovering the order by hitting the failure — impossible, because each failure is SILENT | The five silent orderings below, each machine-detected by `scripts/wiring-check.ts` |
+| **S1 ADMISSION** | generous scaffolding — a layer laid because a template had it | The failure each admitted layer prevents **in this repo**, named in the commit. Laid-but-inert layers: `references/layers.md` §5 |
+| **S2 ORDER** | discovering the order by hitting the failure — impossible, because each failure is SILENT | The five silent orderings below, each checked by reading the file it names |
 | **S3 GREEN-FROM-CLONE** | "the files are there" as done | `mise run check` green **in a fresh clone**, plus `wiring-mise-tasks`' own `mise-contract.ts`. Their verb contract is **not restated here**; this gate only requires it |
 | **S4 HANDOFF** | this skill becoming a second home for a layer it laid | Every admitted layer names its owner skill. Later edits fire the owner, not this |
 
@@ -126,7 +126,7 @@ command. So the gate and the post-merge step need an entrypoint jj cannot skip.
 | # | Rule | Floor |
 |---|---|---|
 | **JJ-1** | The commit gate is `mise run commit`; the post-merge step is `mise run pull`. Task bodies and the template block: `wiring-mise-tasks` (verbs `commit` / `pull`). `commit` runs `hook:pre-commit` over exactly the named paths, so HOOK-1/1c hold unchanged, then the `post-commit` shim | `mise-contract.ts`: `commit` / `pull` are hard where `.jj/` exists |
-| **JJ-2** | Agents get no git: `.claude/settings.json` denies `Bash(git:*)`, `Bash(command git:*)`, `Bash(env git:*)`. Mise task bodies may still call git | `wiring-check.ts` JJ-2 |
+| **JJ-2** | Agents get no git: `.claude/settings.json` denies `Bash(git:*)`, `Bash(command git:*)`, `Bash(env git:*)`. Mise task bodies may still call git | read `.claude/settings.json` |
 | **JJ-3** | Identity, `trunk()`, and the snapshot size cap come from the dotfiles user config (`jj/config.toml`). `jj config set --repo` only for a value specific to this repo (e.g. `trunk()` on `main`), never a copy of the shared one | — (repo config lives outside the checkout) |
 
 **Setup ordering.** When a repo adopts a `setup` aggregate, make its first dependency `setup:jj`.
@@ -135,15 +135,6 @@ The task body, helper behavior and copy-out example belong to
 
 Keep `.githooks/` + `core.hooksPath` in a jj repo. `commit` reuses `hook:pre-commit` and the
 `post-commit` shim. A human's git command still runs them. S2 rows 2–3 still apply.
-
-**Waivers.** A finding is answered, not silenced, in the form this house already uses:
-
-```toml
-# wiring-check: waive ORDER-4 -- why this repo decided otherwise. 解消条件: what lifts it
-```
-
-A reason is required; without one the line is inert. That is the whole mechanism — S1 says name
-the decision, and a waiver is where a repo names it.
 
 ## S1 — the layer table
 
@@ -185,7 +176,7 @@ exact-patch pin rule are dated facts — `references/layers.md` §2.
    is the scaffold plan, and it goes in the commit message.
 3. **LAY (S2)** — in the order above, calling each layer's owner skill for its contents. This
    skill writes no task body, no hook body, no manifest, no settings block.
-4. **VERIFY (S3)** — repository-owned `wiring-check` for the joint. Then the owners' own gates:
+4. **VERIFY (S3)** — check the S2 rows against the repository's files. Then the owners' own gates:
    `mise run --continue-on-error check` and the repository-owned mise contract checker. Run
    independent gate lanes in parallel; move `alpha` only after every lane passes. **Then clone to a
    temp dir and run them again.** That
@@ -197,8 +188,8 @@ exact-patch pin rule are dated facts — `references/layers.md` §2.
 The modal invocation — scaffolding ONE repo — is **SOLO, zero agents**. The layers are few and
 the order is fixed, so spawn overhead exceeds the work. **Admission, order, and the sibling cuts
 always stay SOLO.** A scaffold assembled from shards is the accretion this skill prevents. Fan
-out only for a multi-repo drift audit (≥3 repos): one read-only `wiring-check.ts --audit`
-runner per repo, merged by the caller. No harness → the same pipeline, serially.
+out only for a multi-repo drift audit (≥3 repos): one read-only auditor
+per repo, merged by the caller. No harness → the same pipeline, serially.
 
 ## MUST-NOT-FIRE — and the fire/no-fire set
 
@@ -212,7 +203,7 @@ FIRES:
 | 「新しいリポジトリ立ち上げたいんだけど、一式そろえて」 | core territory — the SET and the ORDER |
 | "set up a new repo for this project, Julia plus a Rust harness" | polyglot admission and order; manifests route to their owners |
 | "Set up a Tauri-like repo with Cargo and pnpm manifests at root" | Declare both manager scopes; layers.md §3 permits coexisting roots |
-| 「この repo、hook が効いてない気がする。配線見て」 | S2 rows 2–3, machine-detectable |
+| 「この repo、hook が効いてない気がする。配線見て」 | S2 rows 2–3 |
 | 「consumer repository に同じ配線を入れたい」 (existing repo, wiring named by comparison) | S1 audit — which layers are missing, which accreted |
 | "why does semantic search never find anything in .claude/?" | S2 row 4 — the ordering, owned here even though `ccc init` is not |
 | 「使ってない hook とか tool が溜まってる。棚卸しして」 | S1 ADMISSION run backwards |
@@ -258,5 +249,4 @@ MUST NOT fire (with route):
 | File | Covers | Read when |
 |---|---|---|
 | `references/layers.md` | Per-layer detail: artifact and owner, inheritance, pins, polyglot manifest boundaries, index admission, dated facts | laying any layer; choosing manifest roots; any "which version / which file" question |
-| `scripts/wiring-check.ts` | The deterministic floor: five silent orderings plus laid-but-inert detection. Run it, never read it into context | S2 and S3; every audit of an existing repo |
 | `tests/forge-verification-ledger.md` | Provenance grades, the calibration inversion, measured receipts, the F3 desk-check, proof-of-fire, and the F4 budget answer | reforging; auditing this skill; disputing any measured claim |

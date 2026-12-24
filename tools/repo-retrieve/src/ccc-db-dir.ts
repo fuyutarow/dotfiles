@@ -15,11 +15,6 @@
 // and config/cocoindex/ccc-daemon-launch.py sets the same value for the supervised daemon. Both derive
 // it from the one declaration config/cocoindex/db-root (a root relative to $HOME, outside ~/.cache,
 // which disk-reclaim treats as deletable).
-//
-// Consequence of prefix mapping: a project nested inside another project (a git worktree under
-// `.claude/worktrees/`) gets a DB dir nested inside its parent's DB dir. A tool that treats a
-// project's DB dir as a whole — recursive size, whole-directory rename — therefore sweeps up the
-// nested project's DB. Operate on DB_ARTIFACTS by name instead.
 
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile, realpath } from "node:fs/promises";
@@ -96,19 +91,6 @@ export async function declaredDbEnv(
     );
   return Result.ok(env);
 }
-
-// What the last certified build embedded (index-basis.ts), beside the watermark.
-export const MANIFEST_BASENAME = "INDEXED_MANIFEST.json";
-
-// Every file ccc's daemon or repo-retrieve writes into a project's DB dir. `INDEXED_AT` is the
-// house freshness watermark (ccc-index.ts), kept next to the DB it certifies so that moving one
-// moves the other.
-export const DB_ARTIFACTS = [
-  "cocoindex.db",
-  "target_sqlite.db",
-  "INDEXED_AT",
-  MANIFEST_BASENAME,
-] as const;
 
 export type PathMapping = { source: string; target: string };
 

@@ -43,6 +43,7 @@ The index:
   roots                              the repositories that can be asked with --project
 
 Options: --project <folder>, --path/-p, --lang, --limit, --offset, --timeout-ms, --json (about, exists)
+  -h, --help  Show help    -V, --version  Show version
   rg: --glob/-g, --ignore-case/-i, --hidden, --context/-C, --files-with-matches/-l, --count/-c, --multiline/-U, --multiline-dotall
 Exit: 0 found, 1 not found, 2 wrong use or a program that failed, 3 no index or cannot tell, 75 the engine is busy`;
 

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { acquire, isStale, tryAcquire, type Holder } from "#src/dir-lock.ts";
 
 function fixture(): { dir: string; lock: string } {
-  const dir = mkdtempSync(join(import.meta.dir, "lock-"));
+  const dir = mkdtempSync(join(import.meta.dir, "tmp-"));
   return { dir, lock: join(dir, "state", "lock") };
 }
 

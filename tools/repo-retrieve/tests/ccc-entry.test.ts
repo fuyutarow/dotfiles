@@ -107,27 +107,38 @@ async function fixture() {
   };
 }
 
-test("deployed raw index refuses before any backend call; non-index argv and exit pass through", async () => {
+test("ccc as its makers describe it is carried out by rr; every other verb reaches the engine as it was typed", async () => {
   const f = await fixture();
   await symlink(f.backend, f.entry);
   const original = await readFile(f.backend, "utf8");
   await installCccEntry(f.home, f.entry);
   await installCccEntry(f.home, f.entry);
-  for (const args of [["index"], ["--", "index"], ["index", "--help"]]) {
-    const result = await f.run([f.entry, ...args]);
-    expect(result.code).toBe(4);
-    expect(result.stderr).toContain("rr index");
-    expect(await f.log()).toStrictEqual([]);
-  }
-  const forwarded = await f.run([
+  const indexed = await f.run([f.entry, "index"]);
+  expect(indexed.code, indexed.stderr).toBe(0);
+  expect(indexed.stdout).toContain("RESULT: INDEXED");
+  await f.run([
     f.entry,
     "search",
-    "index",
-    "--",
-    "--literal",
+    "database",
+    "pooling",
+    "--lang",
+    "python",
+    "--limit",
+    "5",
   ]);
-  expect(forwarded.code).toBe(7);
-  expect(await f.log()).toStrictEqual([["search", "index", "--", "--literal"]]);
+  expect((await f.log()).at(-1)).toStrictEqual([
+    "search",
+    "--json",
+    "--limit=5",
+    "--offset=0",
+    "--lang=python",
+    "--",
+    "database pooling",
+  ]);
+  await f.run([f.entry, "status"]);
+  expect((await f.log()).at(-1)).toStrictEqual(["status"]);
+  await f.run([f.entry, "index", "--help"]);
+  expect((await f.log()).at(-1)).toStrictEqual(["index", "--help"]);
   expect(await readFile(f.backend, "utf8")).toBe(original);
 });
 
@@ -174,12 +185,10 @@ test("fresh installer deploys the same wrapper after uv, and reinstallation repa
   expect((await f.run([...args, "--dry-run"])).code).toBe(0);
   expect(await Bun.file(f.entry).exists()).toBe(false);
   expect((await f.run(args)).code).toBe(0);
-  expect((await f.run([f.entry, "index"])).code).toBe(4);
-  expect(await f.log()).toStrictEqual([]);
+  expect((await f.run([f.entry, "index"])).stdout).toContain("RESULT: INDEXED");
   expect((await f.run(args)).code).toBe(0);
   await rm(f.entry);
   await symlink(f.backend, f.entry);
   expect((await f.run(args)).code).toBe(0);
-  expect((await f.run([f.entry, "index"])).code).toBe(4);
-  expect(await f.log()).toStrictEqual([]);
+  expect((await f.run([f.entry, "index"])).stdout).toContain("RESULT: INDEXED");
 });

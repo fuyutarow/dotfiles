@@ -51,3 +51,7 @@ skill = "driving-agx"
 [[skills]]
 source = "anthropics/skills"
 skill = "frontend-design"
+
+[[skills]]
+source = "cocoindex-io/cocoindex-code"
+skill = "ccc"

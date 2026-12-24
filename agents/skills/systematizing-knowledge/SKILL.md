@@ -136,7 +136,7 @@ Then `governing-research-documentation` decides `DOC ADMISSION`, authority, and 
 | Run one deterministic, bounded, reversible probe with no expensive downstream exposure | domain/plain executor; return `EXECUTOR RESULT` to `directing-research-sections` |
 | Reorder or deduplicate a review whose evidence judgments are settled | `structuring-documents` — FIX-LOCALITY: document architecture there; evidence derivation here |
 | Govern admission, authority, evidence lineage, review, retirement, or deletion across research documents | `governing-research-documentation` — corpus position is signed HERE first; portfolio authority/lifecycle follows there |
-| Find passages in an indexed local corpus without synthesizing them | `driving-cocoindex` — locate there; synthesize here |
+| Find passages in an indexed local corpus without synthesizing them | `ccc` — locate there; synthesize here |
 | Turn a raw paper corpus into a skill | Run this skill first, then `base-skill`; never distill unreconciled papers |
 | Decide how to brief, dispatch, and accept work across agents | `base-coord`; co-fire only when a synthesis also needs a fleet |
 | Reforge this `SKILL.md` | `base-skill`; the domain skill is the audit subject, not the craft owner |

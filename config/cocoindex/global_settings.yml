@@ -4,7 +4,7 @@
 #
 # Local SentenceTransformers embeddings — fully offline, no API key (the [full] install).
 #
-# Model history (measured — see agents/skills/driving-cocoindex/references/catalog.md):
+# Model history (measured — see archives/skills/driving-cocoindex/references/catalog.md):
 #   2026-07-13  Snowflake/snowflake-arctic-embed-xs → ibm-granite/granite-embedding-97m-multilingual-r2
 #     Why: arctic's topical signal is EN-only (Japanese queries were topic-blind); granite-97m-r2
 #     is ccc's own curated Multi-Lingual tier, code score 0.80 > arctic's 0.67, same dim (384).

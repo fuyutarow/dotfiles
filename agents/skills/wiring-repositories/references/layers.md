@@ -17,7 +17,7 @@ The SKILL.md body carries none of this. A version number or a path detail there 
 | language manifest | `Project.toml`+`Manifest.toml` / `pyproject.toml`+`uv.lock` / `Cargo.toml`+`Cargo.lock` / `package.json`+`bun.lock` | `writing-julia` / `writing-python` / `writing-rust` / `writing-bun-scripts` |
 | agent harness | `.claude/settings.json`, `.claude/hooks/` | declared local configuration and executable checks |
 | commit enforcement | `.githooks/pre-commit` + `core.hooksPath` | `wiring-repositories` (Git-hook shape) + `wiring-mise-tasks` (task) |
-| semantic index | `.cocoindex_code/` | `driving-cocoindex` |
+| semantic index | `.cocoindex_code/` | `ccc` |
 | research governance | the governance config + declared document scopes | `governing-research-documentation` |
 | repo-local skills | `.claude/skills/` | `base-skill` |
 
@@ -66,7 +66,7 @@ Do not relocate either solely to enforce one language at root.
 
 ## 4. The ccc layer — what registration actually costs
 
-`driving-cocoindex` owns registration and every daemon rule. Two consequences are recorded here
+`ccc` owns registration and every daemon rule. Two consequences are recorded here
 only because they bind the scaffold ORDER (SKILL.md S2 rows 4–5). Neither is stated on that side.
 
 **The corpus policy and the index have opposite fates.** `settings.yml` decides what the index can

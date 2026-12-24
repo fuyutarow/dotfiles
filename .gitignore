@@ -46,6 +46,9 @@
 **/.julia/compiled/
 # END regenerable-ignored
 
+# Owner: our tests that need a folder inside the checkout. A snapshot taken while one runs must not record it.
+**/tests/**/tmp-*/
+
 # Owner: the relevant build/runtime tool; receipts and bytecode are generated beside inputs.
 **/*.resource.json.peak.json
 

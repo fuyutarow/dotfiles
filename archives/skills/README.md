@@ -30,6 +30,7 @@ A = 60 日間の呼出し 0 で、入口から届かない skill。B1 = 入口�
 | Skill | Archived | Why | Successor |
 |---|---|---|---|
 | [`continuing-long-running-tasks`](continuing-long-running-tasks/SKILL.md) | 2026-12-24 | 60 日間の session 開始 4,813 回のすべてで記録が無く、最後の記録は 2026-10-14。scripts と hook は履歴にある | `agents/claude/CLAUDE.md` の Compact instructions |
+| [`driving-cocoindex`](driving-cocoindex/SKILL.md) | 2026-12-24 | 作り手が保守する公式の skill がある。自作は ccc 0.2.37 で測り、8 月から更新が無かった | `ccc` (cocoindex-io/cocoindex-code)、この機械の事実は [config/cocoindex/README.md](../../config/cocoindex/README.md) |
 
 ## 2026-12-11 consolidation (redesign phase 4b)
 

@@ -1,21 +1,39 @@
 #!/usr/bin/env bun
 // dotfiles:ccc-index-entry
-// Policy entry, not a security sandbox. rr invokes the preserved uv backend after admission.
+// The `ccc` people and agents type, used as its makers describe it. What this machine adds is done here, not asked of the caller:
+// a search tells how old its index is and marks rows whose file is gone (rr about), an update records its revision and a first
+// index is measured (rr index), and the daemon belongs to systemd, because `ccc daemon restart` starts a second one beside it.
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 // argv-forwarding: cocoindex-code ccc (preserve downstream flags and operands)
 const args = Bun.argv.slice(2);
-const command = args.find((arg) => !arg.startsWith("-"));
-if (command === "index") {
-  process.stderr.write("ccc index refused: run 'rr index' in the registered repository. It records the revision, and refuses a first index that would hold the GPU for long.\n");
-  process.exit(4);
-}
-if (command === "search" && args.includes("--refresh")) {
-  process.stderr.write("ccc search --refresh refused: run 'rr index' to admit index work first.\n");
-  process.exit(4);
-}
-const backend = join(dirname(Bun.argv[1]), "ccc-backend");
-const child = Bun.spawn([backend, ...args], {
-  stdin: "inherit", stdout: "inherit", stderr: "inherit",
-});
-process.exitCode = await child.exited;
+const [verb = "", sub = ""] = args;
+const run = async (command) =>
+  Bun.spawn(command, { stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
+const rr = (...words) =>
+  run([process.execPath, Bun.which("rr") ?? join(homedir(), ".claude/hooks/repo-retrieve.ts"), ...words]);
+const backend = () => run([join(dirname(Bun.argv[1]), "ccc-backend"), ...args]);
+const unit = join(homedir(), ".config/systemd/user/ccc-daemon.service");
+
+const search = async () => {
+  const words = [];
+  const options = [];
+  for (let at = 1; at < args.length; at += 1) {
+    const arg = args[at];
+    if (arg === "--") words.push(...args.slice(at + 1));
+    if (arg === "--") break;
+    if (["--lang", "--path", "--offset", "--limit"].includes(arg)) options.push(`${arg}=${args[(at += 1)]}`);
+    else if (arg.startsWith("--")) options.push(arg);
+    else words.push(arg);
+  }
+  if (options.includes("--refresh")) await rr("index");
+  return rr("about", words.join(" "), ...options.filter((option) => option !== "--refresh"));
+};
+
+let ended = backend;
+if (!args.includes("--help") && verb === "index") ended = () => rr("index");
+if (!args.includes("--help") && verb === "search") ended = search;
+if (verb === "daemon" && ["restart", "stop"].includes(sub) && (await Bun.file(unit).exists()))
+  ended = () => run(["systemctl", "--user", sub, "ccc-daemon"]);
+process.exitCode = await ended();

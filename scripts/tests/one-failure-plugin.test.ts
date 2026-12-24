@@ -5,7 +5,7 @@ import { $ } from "bun";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 
 // Inside the checkout: the configuration's paths start at the repository's root.
-const place = await mkdtemp(`${REPO_ROOT}/scripts/tests/fixtures/tag-`);
+const place = await mkdtemp(`${REPO_ROOT}/scripts/tests/fixtures/tmp-`);
 afterAll(() => rm(place, { recursive: true, force: true }));
 
 const HEAD = `import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
@@ -30,7 +30,7 @@ async function findings(
     }),
   );
   const run =
-    await $`${process.execPath} lint --disable-nested-config --config ${config} --format=unix ${file}`
+    await $`${process.execPath} lint --no-ignore --disable-nested-config --config ${config} --format=unix ${file}`
       .cwd(REPO_ROOT)
       .nothrow()
       .quiet();

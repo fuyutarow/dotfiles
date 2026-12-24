@@ -24,6 +24,7 @@ import {
   lstatSync,
   mkdtempSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
 } from "node:fs";
@@ -141,7 +142,8 @@ export function createTestTmp(
   const joined = inherited !== undefined && existsSync(inherited);
   const parent = joined
     ? inherited
-    : mkdtempSync(join(root, `${RUN_PREFIX}${process.pid}-`));
+    : // Under its real name: what is tested answers with real paths, and on macOS the system's folder is a link.
+      mkdtempSync(join(realpathSync(root), `${RUN_PREFIX}${process.pid}-`));
   const dir = mkdtempSync(join(parent, `p${process.pid}-`));
   env[RUN_DIR_ENV] = parent;
   env["TMPDIR"] = dir;

@@ -24,6 +24,7 @@ type Task = Readonly<{
   name: string;
   aliases: string[];
   source: string;
+  /** The tasks it runs, whether `depends` or a `{ tasks = [...] }` step of `run` names them. */
   depends: unknown[];
 }>;
 
@@ -32,7 +33,9 @@ const TaskEntrySchema = z.object({
   source: z.string(),
   aliases: unknownArrayOrEmpty,
   depends: unknownArrayOrEmpty,
+  run: unknownArrayOrEmpty,
 });
+const TasksStep = z.object({ tasks: z.array(z.unknown()) });
 
 function tasks(value: unknown): Task[] {
   const entries = z.array(z.unknown()).safeParse(value);
@@ -47,7 +50,12 @@ function tasks(value: unknown): Task[] {
         aliases: parsed.data.aliases.flatMap((alias) =>
           typeof alias === "string" ? [alias] : [],
         ),
-        depends: parsed.data.depends,
+        depends: [
+          ...parsed.data.depends,
+          ...parsed.data.run.flatMap(
+            (step) => TasksStep.safeParse(step).data?.tasks ?? [],
+          ),
+        ],
       },
     ];
   });

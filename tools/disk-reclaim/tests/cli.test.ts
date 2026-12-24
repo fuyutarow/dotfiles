@@ -192,7 +192,8 @@ test("worker mutating commands refuse non-tmp HOME and state before touching any
   const candidate = join(root, "candidate");
   mkdirSync(candidate);
   writeFileSync(join(candidate, "data"), "fixture");
-  const nonTmpHome = `${REPO_ROOT}/tools/disk-reclaim/worker-guard-test-home`;
+  // Not below the checkout: `mise run check -- <revision>` puts that below /tmp.
+  const nonTmpHome = "/var/empty/worker-guard-test-home";
   const testConfig = cliEnv(root);
   const workerEnv = {
     ...testConfig,

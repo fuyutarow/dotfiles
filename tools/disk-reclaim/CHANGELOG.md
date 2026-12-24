@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.3 — 2026-12-24
+
+- Targets no longer treat a file they cannot read as absent: they keep or ask instead of deleting, forgetting or skipping silently
+
 ## 1.13.2 — 2026-12-24
 
 - An unreadable path is no longer taken for a missing one: protected roots, store markers, burial records, foreground waiters, pgrep, brew, transcripts and graveyard roots that cannot be looked at now refuse, wait or fail instead of going on.

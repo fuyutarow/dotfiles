@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0 — 2026-12-24
+
+- The research-record-v1 Markdown view exporter (views/research-record-v1.ts) is removed
+
 ## 2.0.0 — 2026-12-24
 
 - rr is a thin door to rg and ccc: an index of any age answers and tells its age, updates are never refused, exists lists instead of judging

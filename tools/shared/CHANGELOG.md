@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.0 — 2026-12-24
+
+- The GPU stall desktop notification is gone: gpu-stall-notify.service and .path are removed; gpu-sampler --check still reports a recorded stall
+
 ## 0.22.4 — 2026-12-11
 
 - Remove isValidRole from agent-name; its only caller was the removed /assign hook.

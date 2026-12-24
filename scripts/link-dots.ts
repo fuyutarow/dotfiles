@@ -1209,7 +1209,7 @@ export async function deployStatuslineOwners(
       );
   }
   say(
-    "enabled: statusline-sampler.timer (5s after completion), agx-doctor.timer (60s after completion)",
+    "enabled: statusline-sampler.timer (20s after completion), agx-doctor.timer (60s after completion)",
   );
   return undefined;
 }

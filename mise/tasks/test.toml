@@ -17,7 +17,7 @@ run = 'bun test --parallel --timeout 60000 ${CHECK_REPORT:+--retry=1 --reporter=
 ["test:live"]
 hide = true
 description = "Tests against this machine's deployed state and its running index"
-run = "bun test ./scripts/tests/doctor-live.ts ./tools/repo-retrieve/tests/live-index.ts"
+run = "bun test ./scripts/tests/doctor-live.ts"
 
 # The one non-Bun test suite, and deliberately so: it exercises zsh functions whose behaviour is
 # defined by tty-ness, a zle precmd hook and raw DEC escapes, via a real pty from `zsh/zpty`.
@@ -42,7 +42,3 @@ hide = true
 description = "Build a bare Ubuntu through scripts/bootstrap-linux.sh from this checkout (docker, podman or wslc). Many minutes; run when the init path changes. Not part of test."
 run = "bun scripts/fresh-machine/build.ts"
 
-["bench:definitions"]
-hide = true
-description = "Yardstick for `rr exists`: top-1/3/10 per language and absence on a case file kept OUTSIDE this public repo (it names private code). mise run bench:definitions -- --cases ~/.local/share/repo-retrieve/bench/<name>.json"
-run = "bun tools/repo-retrieve/src/bench-definitions.ts"

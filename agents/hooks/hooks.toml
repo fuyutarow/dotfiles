@@ -143,11 +143,6 @@ script = "claude/hooks/log-sys-snapshot.ts"
 commands = ["sh ~/.claude/hooks/run.sh log-sys-snapshot.ts"]
 
 [[vendor_hook]]
-slug = "existing-definition"
-script = "claude/hooks/suggest-existing-definition.ts"
-commands = ["sh ~/.claude/hooks/run.sh suggest-existing-definition.ts"]
-
-[[vendor_hook]]
 slug = "capture-last-response"
 script = "claude/hooks/capture-last-response.ts"
 commands = ["sh ~/.claude/hooks/run.sh capture-last-response.ts"]

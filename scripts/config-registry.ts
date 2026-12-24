@@ -332,16 +332,6 @@ export const LINKS: readonly (readonly [When, string, string])[] = [
   ],
   [
     "wsl",
-    "config/cocoindex/repo-retrieve-rerank.socket.wsl",
-    ".config/systemd/user/repo-retrieve-rerank.socket",
-  ],
-  [
-    "wsl",
-    "config/cocoindex/repo-retrieve-rerank.service.wsl",
-    ".config/systemd/user/repo-retrieve-rerank.service",
-  ],
-  [
-    "wsl",
     "config/wsl/wsl-capacity-recover.service.wsl",
     ".config/systemd/user/wsl-capacity-recover.service",
   ],
@@ -910,15 +900,6 @@ const OTHER: readonly Surface[] = [
     consumer: "disk-reclaim",
     writer: "human, in the repo",
     verify: "bun test tools/disk-reclaim",
-  },
-  {
-    kind: "in-place",
-    when: "all",
-    sources: ["tools/repo-retrieve/retrieval.toml"],
-    deployed: "the checkout",
-    consumer: "rr / repo-retrieve and its search gate",
-    writer: "human, in the repo",
-    verify: "mise run test:ts -- tools/repo-retrieve",
   },
   {
     kind: "in-place",

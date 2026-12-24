@@ -21,7 +21,6 @@
 // project's DB dir as a whole — recursive size, whole-directory rename — therefore sweeps up the
 // nested project's DB. Operate on DB_ARTIFACTS by name instead.
 
-import { failedAs, type RrFailure } from "#src/failures.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -33,17 +32,23 @@ import {
   relative,
   resolve,
 } from "node:path";
-import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 
 export class DbMappingRefused extends TaggedError("DbMappingRefused")<{
   message: string;
-  cause?: unknown;
 }> {}
+
+const refused = (cause: unknown) =>
+  new DbMappingRefused({ message: errorMessage(cause) });
 
 const resolveRealpath = (path: string) =>
   Result.tryPromise({
     try: () => realpath(path),
-    catch: failedAs(DbMappingRefused),
+    catch: refused,
   });
 
 export const MAPPING_ENV = "COCOINDEX_CODE_DB_PATH_MAPPING";
@@ -54,10 +59,10 @@ export const DB_ROOT_DECLARATION = join(REPO_ROOT, "config/cocoindex/db-root");
 export async function declaredDbEnv(
   env: Record<string, string | undefined> = process.env,
   declaration = DB_ROOT_DECLARATION,
-): Promise<Result<Record<string, string | undefined>, RrFailure>> {
+): Promise<Result<Record<string, string | undefined>, DbMappingRefused>> {
   const read = await Result.tryPromise({
     try: () => readFile(declaration, "utf8"),
-    catch: failedAs(DbMappingRefused),
+    catch: refused,
   });
   if (read.isErr())
     return Result.err(
@@ -130,7 +135,7 @@ async function resolveLikePython(path: string): Promise<string> {
 // the daemon also refuses, and guessing past it would split the two apart.
 export async function parseMapping(
   raw: string | undefined,
-): Promise<Result<PathMapping[], RrFailure>> {
+): Promise<Result<PathMapping[], DbMappingRefused>> {
   if (raw === undefined || raw.trim() === "") return Result.ok([]);
   const mappings: PathMapping[] = [];
   for (const piece of raw.split(",")) {
@@ -164,7 +169,7 @@ export async function parseMapping(
 export async function resolveDbDir(
   projectRoot: string,
   env: Record<string, string | undefined> = process.env,
-): Promise<Result<string, RrFailure>> {
+): Promise<Result<string, DbMappingRefused>> {
   const root = await resolveLikePython(projectRoot);
   return (await parseMapping(env[MAPPING_ENV])).map((mappings) => {
     for (const { source, target } of mappings) {

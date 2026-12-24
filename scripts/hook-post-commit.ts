@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { exists } from "@dotfiles/shared/src/files.ts";
 
 // git post-commit body: warm the cocoindex index incrementally AND record the freshness
-// watermark, so concept/battery never refuse a fresh index. No-op when ccc is absent, when the
+// watermark, so answers by meaning do not call a fresh index old. No-op when ccc is absent, when the
 // repo has no .cocoindex_code/, or when the daemon is already [indexing]. Called detached by
 // .githooks/post-commit.
 //

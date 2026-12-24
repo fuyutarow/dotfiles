@@ -147,53 +147,6 @@ test("rr admitted index reaches backend index exactly once and writes watermark"
   ).toBe(true);
 }, 20_000);
 
-test("content violations refuse even with --accept-plan and --detach, before any backend/daemon call", async () => {
-  const f = await fixture();
-  await installCccEntry(f.home, f.backend);
-  await writeFile(f.settings, "include_patterns: ['payload.json']\n");
-  await writeFile(
-    join(f.project, "payload.json"),
-    JSON.stringify({ value: 1 }),
-  );
-  for (const flags of [
-    [],
-    ["--plan"],
-    ["--accept-plan"],
-    ["--accept-plan", "--detach"],
-  ]) {
-    const result = await f.run([process.execPath, router, "index", ...flags]);
-    expect(result.code).toBe(4);
-    expect(result.stderr).toContain("PLAN REFUSED");
-    expect(await f.log()).toStrictEqual([]);
-  }
-  for (const name of [
-    "INDEXED_AT",
-    "RR_ACCEPTED_PLAN.json",
-    "INDEX_REQUEST.json",
-  ])
-    expect(
-      await Bun.file(join(f.project, ".cocoindex_code", name)).exists(),
-    ).toBe(false);
-});
-
-test("invalid admission configuration refuses before backend startup with override", async () => {
-  const f = await fixture();
-  await installCccEntry(f.home, f.backend);
-  await writeFile(
-    join(f.project, ".cocoindex_code/rr.toml"),
-    "[index]\nmax_data_share = -1\n",
-  );
-  const result = await f.run([
-    process.execPath,
-    router,
-    "index",
-    "--accept-plan",
-  ]);
-  expect(result.code).toBe(2);
-  expect(result.stderr).toContain("invalid rr.toml");
-  expect(await f.log()).toStrictEqual([]);
-});
-
 test("fresh installer deploys the same wrapper after uv, and reinstallation repairs a vendor upgrade", async () => {
   const f = await fixture();
   const uv = join(f.home, "uv");

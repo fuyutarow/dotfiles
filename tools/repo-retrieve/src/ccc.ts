@@ -1,0 +1,364 @@
+// What rr knows about ccc. ccc alone decides what an update has to compute; rr asks it, and keeps the one fact ccc does not:
+// the revision at which an update ended.
+import { mkdir, readdir, realpath, stat, utimes } from "node:fs/promises";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { exists } from "@dotfiles/shared/src/files.ts";
+import { run, type ProgramFailure } from "@dotfiles/shared/src/program.ts";
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
+import { declaredDbEnv, resolveDbDir } from "#src/ccc-db-dir.ts";
+
+export const EXIT = { found: 0, missed: 1, failed: 2, noAnswer: 3, busy: 75 };
+
+/** rr cannot answer; `exit` tells a caller whether that is its own mistake, a missing index or a busy engine. */
+export class Unanswered extends TaggedError("Unanswered")<{
+  message: string;
+  exit: number;
+}> {}
+const unanswered = (message: string, exit = EXIT.failed) =>
+  new Unanswered({ message, exit });
+
+const SETTINGS = ".cocoindex_code/settings.yml";
+/** A question asks for an update at most this often: while one runs, answers are slow. */
+const UPDATE_EVERY_MS = 10 * 60_000;
+const UPDATE_TIMEOUT_MS = 60 * 60_000;
+/** A first index computes everything on the one GPU that all repositories share; an update computes what changed. */
+const FIRST_INDEX_BYTES_MAX = 40_000_000;
+
+const isFile = async (path: string): Promise<boolean> =>
+  stat(path).then(
+    (info) => info.isFile(),
+    // Not a file that can be used: the search goes on in the folder above.
+    () => false,
+  );
+
+/** The ccc project that holds `start`. A jj workspace has the index of the repository behind it. */
+export async function projectOf(start: string): Promise<string | undefined> {
+  for (let at = resolve(start); ; at = dirname(at)) {
+    const pointer = join(at, ".jj/repo");
+    if (await isFile(pointer)) {
+      const target = (await Bun.file(pointer).text()).trim();
+      const repository = dirname(
+        dirname(await realpath(resolve(dirname(pointer), target))),
+      );
+      return (await isFile(join(repository, SETTINGS)))
+        ? repository
+        : undefined;
+    }
+    if (await isFile(join(at, SETTINGS))) return at;
+    if (dirname(at) === at) return undefined;
+  }
+}
+
+/** The engine itself: `ccc` on PATH is this repository's entry, which sends index work here. */
+const engine = (): string => Bun.which("ccc-backend") ?? "ccc";
+
+async function ask(
+  project: string,
+  args: string[],
+  timeoutMs: number,
+): Promise<Result<string, ProgramFailure | Unanswered>> {
+  const env = await declaredDbEnv();
+  if (env.isErr()) return Result.err(unanswered(env.error.message));
+  const answered = await run([engine(), ...args], {
+    cwd: project,
+    env: env.value,
+    timeoutMs,
+  });
+  return answered.map(({ stdout, stderr }) => stdout + stderr);
+}
+
+const Row = z.object({
+  file_path: z.string(),
+  language: z.string(),
+  content: z.string(),
+  start_line: z.number(),
+  end_line: z.number(),
+  score: z.number(),
+});
+export type Row = z.output<typeof Row>;
+const Answer = jsonOf(
+  z.object({
+    success: z.boolean(),
+    results: z.array(Row).default([]),
+    message: z.string().nullish(),
+  }),
+);
+
+export type Filter = {
+  lang: string[];
+  path: string | undefined;
+  limit: number;
+  offset: number;
+  timeoutMs: number;
+};
+
+export async function searchMeaning(
+  project: string,
+  query: string,
+  filter: Filter,
+): Promise<Result<Row[], Unanswered>> {
+  const answered = await ask(
+    project,
+    [
+      "search",
+      "--json",
+      `--limit=${filter.limit}`,
+      `--offset=${filter.offset}`,
+      ...filter.lang.map((lang) => `--lang=${lang}`),
+      ...(filter.path === undefined ? [] : [`--path=${filter.path}`]),
+      "--",
+      query,
+    ],
+    filter.timeoutMs,
+  );
+  if (answered.isErr()) {
+    const { error } = answered;
+    if (error._tag === "ProgramTimedOut")
+      return Result.err(
+        unanswered(
+          `BUSY: ccc did not answer in ${filter.timeoutMs / 1000} s, which happens while it updates an index; ask again, or use rr text`,
+          EXIT.busy,
+        ),
+      );
+    const said =
+      error._tag === "ProgramFailed"
+        ? Answer.safeParse(error.stdout).data?.message
+        : undefined;
+    return Result.err(unanswered(`ccc search: ${said ?? error.message}`));
+  }
+  const from = answered.value.indexOf("{");
+  const parsed = Answer.safeParse(answered.value.slice(Math.max(0, from)));
+  return parsed.success && parsed.data.success
+    ? Result.ok(parsed.data.results)
+    : Result.err(
+        unanswered(
+          `ccc search: ${parsed.data?.message ?? "an answer rr cannot read"}`,
+        ),
+      );
+}
+
+/** Whether the project still holds what the index returned: the text of the row, in its file. */
+export async function stillThere(project: string, row: Row): Promise<string> {
+  const read = await Result.tryPromise({
+    try: () => Bun.file(join(project, row.file_path)).text(),
+    catch: (cause) => unanswered(errorMessage(cause)),
+  });
+  if (read.isErr()) return "  [the file is gone since it was indexed]";
+  return read.value.includes(row.content.trim())
+    ? ""
+    : "  [the file changed since it was indexed]";
+}
+
+const Watermark = jsonOf(
+  z.object({ head: z.string().nullable(), indexedAt: z.string() }),
+);
+export type Age = {
+  head: string | undefined;
+  indexedAt: string;
+  behind: number | undefined;
+  changed: number | undefined;
+};
+
+const git = async (project: string, ...args: string[]) =>
+  (
+    await run(["git", "--no-optional-locks", "-C", project, ...args], {
+      timeoutMs: 10_000,
+    })
+  )
+    .map(({ stdout }) => stdout.trim())
+    // No repository, or a revision that is gone: the age is told without a distance.
+    .unwrapOr(undefined);
+
+/** Where ccc keeps the project's index, once there is one. */
+async function indexOf(
+  project: string,
+): Promise<Result<string | undefined, Unanswered>> {
+  const env = await declaredDbEnv();
+  if (env.isErr()) return Result.err(unanswered(env.error.message));
+  const folder = await resolveDbDir(project, env.value);
+  if (folder.isErr()) return Result.err(unanswered(folder.error.message));
+  return Result.ok(
+    (await exists(join(folder.value, "target_sqlite.db")))
+      ? folder.value
+      : undefined,
+  );
+}
+
+/** How old the index is, or undefined when there is none. */
+export async function ageOf(
+  project: string,
+): Promise<Result<Age | undefined, Unanswered>> {
+  const folder = await indexOf(project);
+  if (folder.isErr()) return Result.err(folder.error);
+  if (folder.value === undefined) return Result.ok(undefined);
+  const mark = Bun.file(join(folder.value, "INDEXED_AT"));
+  const known = (await mark.exists())
+    ? Watermark.safeParse(await mark.text()).data
+    : undefined;
+  const head = known?.head ?? undefined;
+  const at = `${head ?? ""}..HEAD`;
+  const [behind, changed] =
+    head === undefined
+      ? []
+      : await Promise.all([
+          git(project, "rev-list", "--count", at),
+          git(project, "diff", "--name-only", at),
+        ]);
+  return Result.ok({
+    head,
+    indexedAt: known?.indexedAt ?? "unknown",
+    behind: behind === undefined ? undefined : Number(behind),
+    changed:
+      changed === undefined
+        ? undefined
+        : changed.split("\n").filter(Boolean).length,
+  });
+}
+
+const Size = jsonOf(
+  z.object({
+    bytes: z.number(),
+    files: z.number(),
+    folders: z.array(z.string()),
+  }),
+);
+
+/** Refuses a first index that would hold the GPU for long. ccc's own matcher says which files count. */
+async function firstIndexRefusal(
+  project: string,
+): Promise<Unanswered | undefined> {
+  const script = await Bun.file(engine()).text();
+  const python = /^#!(\S+)/u.exec(script)?.[1] ?? "python3";
+  const measured = await run(
+    [
+      python,
+      join(REPO_ROOT, "tools/repo-retrieve/src/ccc_first_size.py"),
+      project,
+    ],
+    { timeoutMs: 120_000 },
+  );
+  if (measured.isErr())
+    return unanswered(`cannot measure ${project}: ${measured.error.message}`);
+  const size = Size.safeParse(measured.value.stdout).data;
+  if (size === undefined)
+    return unanswered(`cannot measure ${project}: an answer rr cannot read`);
+  return size.bytes <= FIRST_INDEX_BYTES_MAX
+    ? undefined
+    : unanswered(
+        `refused: a first index of ${size.files} files would compute ${size.bytes} bytes, more than ${FIRST_INDEX_BYTES_MAX}. ` +
+          `Largest folders: ${size.folders.join(", ")}. Exclude what nobody searches by meaning in ${SETTINGS}`,
+      );
+}
+
+/** Brings the index to the present revision. ccc computes what changed and goes on when this caller is gone. */
+export async function updateIndex(
+  project: string,
+  options: { oversize: boolean },
+): Promise<Result<string, Unanswered>> {
+  const before = await indexOf(project);
+  if (before.isErr()) return Result.err(before.error);
+  if (before.value === undefined && !options.oversize) {
+    const refusal = await firstIndexRefusal(project);
+    if (refusal !== undefined) return Result.err(refusal);
+  }
+  // The revision before the update: a file committed while it runs may be missing, so it is not claimed.
+  const head = await git(project, "rev-parse", "HEAD");
+  const updated = await ask(project, ["index"], UPDATE_TIMEOUT_MS);
+  if (updated.isErr())
+    return Result.err(unanswered(`ccc index: ${updated.error.message}`));
+  const folder = await indexOf(project);
+  if (folder.isErr()) return Result.err(folder.error);
+  if (folder.value === undefined)
+    return Result.err(
+      unanswered(`ccc index ended, but there is no index for ${project}`),
+    );
+  const indexedAt = Temporal.Now.instant().toString({
+    smallestUnit: "second",
+  });
+  await Bun.write(
+    join(folder.value, "INDEXED_AT"),
+    `${JSON.stringify({ head: head ?? null, indexedAt, source: "index" })}\n`,
+  );
+  return Result.ok(updated.value);
+}
+
+/** Starts an update that outlives this command, unless one was asked for a short while ago. True when started. */
+export async function updateLater(project: string): Promise<boolean> {
+  const folder = await indexOf(project);
+  if (folder.isErr() || folder.value === undefined) return false;
+  const asked = join(folder.value, "AUTO_REINDEX_AT");
+  const now = Temporal.Now.instant().epochMilliseconds;
+  const last = await stat(asked).then(
+    (info) => info.mtimeMs,
+    // Never asked.
+    () => 0,
+  );
+  if (now - last < UPDATE_EVERY_MS) return false;
+  await mkdir(dirname(asked), { recursive: true });
+  await Bun.write(asked, `${now}\n`);
+  await utimes(asked, now / 1000, now / 1000);
+  Bun.spawn(
+    [
+      process.execPath,
+      join(import.meta.dir, "repo-retrieve.ts"),
+      "index",
+      "--project",
+      project,
+    ],
+    { stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true },
+  ).unref();
+  return true;
+}
+
+export const cccStatus = (project: string) =>
+  ask(project, ["status"], 30_000).then((said) =>
+    said.mapError((error) => unanswered(`ccc status: ${error.message}`)),
+  );
+
+export const cccGrep = (project: string, args: string[], timeoutMs: number) =>
+  ask(project, ["grep", ...args], timeoutMs).then((said) =>
+    said.mapError((error) => unanswered(`ccc grep: ${error.message}`)),
+  );
+
+/** Registers a folder: ccc writes its settings and starts nothing. */
+export const cccInit = (folder: string) =>
+  ask(folder, ["init"], 60_000).then((said) =>
+    said.mapError((error) => unanswered(`ccc init: ${error.message}`)),
+  );
+
+/** The projects the daemon has loaded, without copies: jj workspaces and caches. */
+export async function loadedProjects(): Promise<Result<string[], Unanswered>> {
+  const said = await ask(process.cwd(), ["daemon", "status"], 10_000);
+  if (said.isErr())
+    return Result.err(unanswered(`ccc daemon status: ${said.error.message}`));
+  const paths = [...said.value.matchAll(/^\s+(\/.+?) \[[^\]]+\]$/gmu)]
+    .map(([, path = ""]) => path)
+    .filter((path) => !/\/\.cache\/|\.ws\/ws_/u.test(path));
+  const present = await Promise.all(paths.map((path) => exists(path)));
+  return Result.ok(paths.filter((_, index) => present[index] === true));
+}
+
+/** ccc's --path is a glob; a folder means everything below it. */
+export async function pathGlob(
+  project: string,
+  folder: string,
+  path: string,
+): Promise<string> {
+  const target = resolve(folder, path);
+  const listed = await readdir(target).then(
+    () => true,
+    // Not a folder: the caller's own file or pattern.
+    () => false,
+  );
+  const inside = relative(folder, target).split(sep).join("/");
+  if (!listed || inside.startsWith("..") || project === "") return path;
+  return inside === ""
+    ? "**"
+    : `${inside.replaceAll(/[*?[]/gu, (sign) => `[${sign}]`)}/**`;
+}

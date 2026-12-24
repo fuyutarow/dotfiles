@@ -135,12 +135,12 @@ Topic-first: one configured tool owns one directory under `config/`; OS variance
 │                #   agx/ (worker suite config), reason-network/ (messaging install);
 │                #   other repos call task helpers through package.json bins instead of skill installation paths
 ├── tools/       # repo CLIs and libraries, one directory each (release notes in .changes/, generated package.json semver + CHANGELOG.md, src/, tests/); parts import their own dir and tools/shared/
-│   ├── repo-retrieve/ # rr: declared query-shape router over ccc / rg / Serena; src/ (CLI, ccc adapters, python helpers), retrieval.toml, tests/
+│   ├── repo-retrieve/ # rr: one door to a repository: rg for words, ccc for meaning, and how old the index is
 │   ├── smart-copy/  # smart-copy: stdin → the clipboard of the screen you are at, by doing both routes every time (OSC 52 to the terminal + this machine's clipboard tool); decides nothing from SSH_*/HERDR_*
 │   ├── smart-open/  # smart-open (`o`/`oo`, git/jj `o`): over ssh/herdr a URL → the client you sit at, a path → its VS Code Remote-SSH; else here; src/receive.ts + launchd plist on mac
 │   ├── storage-headroom/ # storage decisions (decide) and read-only headroom CLI; hooks adapt the verdict
 │   ├── agent-cpu/   # agent and worker CPU samples for the Herdr display
-│   └── shared/      # code several tools import (Bash syntax parsing, hook path resolution, zod, attempt, narrow, typesafe-key, jev-client, sockets, model-orders, worker-env)
+│   └── shared/      # code several tools import (Bash syntax parsing, hook path resolution, zod, attempt, narrow, jev-client, sockets, model-orders, worker-env)
 ├── scripts/     # plumbing — config-registry.ts, link-dots.ts, check-tools.sh, shared tool lookup;
 │                #   lint/ (lint rules and data), fresh-machine/ (fresh-machine image build)
 ├── standard-presets/ # language presets applied to other repositories

@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 const args = Bun.argv.slice(2);
 const command = args.find((arg) => !arg.startsWith("-"));
 if (command === "index") {
-  process.stderr.write("ccc index refused: run 'rr index' in the registered repository. Use 'rr index --plan' to inspect content admission; exclude dumps, huge files and blobs in .cocoindex_code/settings.yml before indexing.\n");
+  process.stderr.write("ccc index refused: run 'rr index' in the registered repository. It records the revision, and refuses a first index that would hold the GPU for long.\n");
   process.exit(4);
 }
 if (command === "search" && args.includes("--refresh")) {

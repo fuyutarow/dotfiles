@@ -245,16 +245,6 @@
         ]
       },
       {
-        "matcher": "Write|Edit|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:existing-definition sh ~/.claude/hooks/run.sh suggest-existing-definition.ts",
-            "timeout": 15
-          }
-        ]
-      },
-      {
         "matcher": "Bash",
         "hooks": [
           {

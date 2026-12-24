@@ -1,0 +1,226 @@
+// What rr promises, at its command line: a real rg and a real git, and a stand-in for ccc that answers what each case needs.
+import { expect, setDefaultTimeout, test } from "bun:test";
+import { chmod, mkdir, mkdtemp, realpath } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { $ } from "bun";
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+
+setDefaultTimeout(60_000);
+const RR = join(REPO_ROOT, "tools/repo-retrieve/src/repo-retrieve.ts");
+const DB_ROOT = (
+  await Bun.file(join(REPO_ROOT, "config/cocoindex/db-root")).text()
+).trim();
+
+type Row = { file_path: string; content: string };
+/** A home with one git repository of two files, registered and indexed at its first commit. */
+async function repository(options: { indexed?: boolean; rows?: Row[] } = {}) {
+  const home = await realpath(await mkdtemp(join(tmpdir(), "rr-")));
+  const at = join(home, "repo");
+  await mkdir(join(at, "src"), { recursive: true });
+  await Bun.write(join(at, ".cocoindex_code/settings.yml"), "{}\n");
+  await Bun.write(join(at, "src/a.ts"), "export const kept = 1;\n");
+  await Bun.write(join(at, "src/b.ts"), "export const moved = 2;\n");
+  const git = async (...args: string[]) =>
+    (
+      await $`git -C ${at} -c user.name=x -c user.email=x@example.test ${args}`.quiet()
+    ).stdout
+      .toString()
+      .trim();
+  await git("init", "--quiet");
+  await git("add", ".");
+  await git("commit", "--quiet", "-m", "first");
+  const db = join(home, DB_ROOT, "repo");
+  if (options.indexed !== false) {
+    await Bun.write(join(db, "target_sqlite.db"), "x");
+    await Bun.write(
+      join(db, "INDEXED_AT"),
+      JSON.stringify({
+        head: await git("rev-parse", "HEAD"),
+        indexedAt: "2026-12-01T00:00:00Z",
+        source: "index",
+      }),
+    );
+  }
+  const rows = (
+    options.rows ?? [
+      { file_path: "src/a.ts", content: "export const kept = 1;" },
+    ]
+  ).map(({ file_path, content }) => ({
+    file_path,
+    content,
+    language: "typescript",
+    start_line: 1,
+    end_line: 1,
+    score: 0.9,
+  }));
+  const engine = join(home, "bin/ccc-backend");
+  await Bun.write(
+    engine,
+    `#!${process.execPath}
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(join(home, "calls"))}, args.join(" ") + "\\n");
+if (args[0] === "search") {
+  if (existsSync(${JSON.stringify(join(home, "stuck"))})) await Bun.sleep(30_000);
+  process.stdout.write(JSON.stringify({ success: true, results: ${JSON.stringify(rows)} }) + "\\n");
+}
+if (args[0] === "index") { mkdirSync(${JSON.stringify(db)}, { recursive: true }); writeFileSync(${JSON.stringify(join(db, "target_sqlite.db"))}, "new"); }
+if (args[0] === "daemon") process.stdout.write("Projects:\\n  ${at} [idle]\\n  ${home}/.cache/x [idle]\\n  /gone [idle]\\n");
+if (args[0] === "grep") process.stdout.write("No matches found.\\n");
+`,
+  );
+  await chmod(engine, 0o755);
+  const rr = async (...args: string[]) => {
+    const child = Bun.spawn([process.execPath, RR, ...args], {
+      cwd: at,
+      env: {
+        ...process.env,
+        HOME: home,
+        PATH: `${join(home, "bin")}:${process.env["PATH"] ?? ""}`,
+        COCOINDEX_CODE_DB_PATH_MAPPING: "",
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 50_000,
+    });
+    const [out, err, exit] = await Promise.all([
+      child.stdout.text(),
+      child.stderr.text(),
+      child.exited,
+    ]);
+    return { out, err, exit };
+  };
+  const calls = async () => {
+    const file = Bun.file(join(home, "calls"));
+    return (await file.exists()) ? file.text() : "";
+  };
+  return { at, home, db, git, rr, calls };
+}
+
+test("words are looked for in the files as they are; finding none is not called an absence", async () => {
+  const { at, rr } = await repository();
+  await Bun.write(join(at, "src/new.ts"), "// not committed\n");
+  const found = await rr("text", "not committed");
+  expect(found.exit).toBe(0);
+  expect(found.out).toBe(
+    "src/new.ts:1:// not committed\nRESULT: PASS route=text engine=rg\n",
+  );
+  const missed = await rr("regex", "nowhere\\d", "src");
+  expect(missed.exit).toBe(1);
+  expect(missed.err).toContain("no proof of absence");
+  expect((await rr("files", "**/*.ts")).out).toContain("src/a.ts\n");
+});
+
+test("an index at the present revision answers and says so", async () => {
+  const { rr, calls } = await repository();
+  const said = await rr("about", "a kept value", "--lang", "typescript");
+  expect(said.exit).toBe(0);
+  expect(said.out).toContain("up to date");
+  expect(said.out).toContain("File: src/a.ts:1-1 [typescript]\n");
+  expect(await calls()).toBe(
+    "search --json --limit=10 --offset=0 --lang=typescript -- a kept value\n",
+  );
+});
+
+test("an index of any age answers, tells its age, marks rows whose file moved on, and asks for one update after the answer", async () => {
+  const { at, git, rr, calls } = await repository({
+    rows: [
+      { file_path: "src/a.ts", content: "export const kept = 1;" },
+      { file_path: "src/b.ts", content: "export const moved = 2;" },
+      { file_path: "src/gone.ts", content: "export const gone = 3;" },
+    ],
+  });
+  await Bun.write(join(at, "src/b.ts"), "export const other = 2;\n");
+  for (let n = 0; n < 60; n += 1)
+    await git("commit", "--quiet", "--allow-empty", "-am", `later ${n}`);
+  const said = await rr("about", "a kept value");
+  expect(said.exit).toBe(0);
+  expect(said.out).toContain("60 commit(s) and 1 file(s) behind");
+  expect(said.out).toContain("an update has been started");
+  expect(said.out).toContain("src/a.ts:1-1 [typescript]\n");
+  expect(said.out).toContain(
+    "src/b.ts:1-1 [typescript]  [the file changed since it was indexed]",
+  );
+  expect(said.out).toContain(
+    "src/gone.ts:1-1 [typescript]  [the file is gone since it was indexed]",
+  );
+  expect(await calls()).toStartWith("search ");
+  const again = await rr("about", "a kept value");
+  expect(again.out).not.toContain("an update has been started");
+});
+
+test("nothing found is an absence only at the present revision", async () => {
+  const { git, rr } = await repository({ rows: [] });
+  const wordings = ["-q", "one", "-q", "two", "-q", "three"];
+  const current = await rr("absent", ...wordings);
+  expect(current.exit).toBe(1);
+  expect(current.err).toContain("RESULT: NO_MATCH route=absent");
+  await git("commit", "--quiet", "--allow-empty", "-m", "later");
+  const behind = await rr("absent", ...wordings);
+  expect(behind.exit).toBe(3);
+  expect(behind.err).toContain("RESULT: UNVERIFIED route=absent");
+  expect((await rr("absent", "-q", "one")).exit).toBe(2);
+});
+
+test("an engine that does not answer in time is busy, not empty", async () => {
+  const { home, rr } = await repository();
+  await Bun.write(join(home, "stuck"), "");
+  const said = await rr("about", "x", "--timeout-ms", "500");
+  expect(said.exit).toBe(75);
+  expect(said.err).toContain("BUSY");
+});
+
+test("without an index there is no answer, and none is made by asking", async () => {
+  const { rr, calls } = await repository({ indexed: false });
+  const said = await rr("about", "x");
+  expect(said.exit).toBe(3);
+  expect(said.err).toContain("NO_INDEX");
+  expect(await calls()).toBe("");
+});
+
+test("an update of an existing index is never refused, and records the revision it began at", async () => {
+  const { db, git, rr } = await repository();
+  await git("commit", "--quiet", "--allow-empty", "-m", "later");
+  const said = await rr("index");
+  expect(said.exit, said.err).toBe(0);
+  expect(said.out).toContain("up to date");
+  expect(await Bun.file(join(db, "INDEXED_AT")).text()).toContain(
+    `"head":"${await git("rev-parse", "HEAD")}"`,
+  );
+});
+
+test("a first index is measured by ccc's interpreter and refused when that cannot be done", async () => {
+  const { rr, calls } = await repository({ indexed: false });
+  const refused = await rr("index");
+  expect(refused.exit).toBe(2);
+  expect(refused.err).toContain("cannot measure");
+  expect(await calls()).toBe("");
+  expect((await rr("index", "--accept-plan")).exit).toBe(0);
+});
+
+test("a jj workspace is answered from the repository behind it", async () => {
+  const { at, home, rr } = await repository();
+  const workspace = join(home, "ws");
+  await mkdir(join(at, ".jj/repo"), { recursive: true });
+  await Bun.write(join(workspace, ".jj/repo"), "../../repo/.jj/repo");
+  const said = await rr("about", "x", "--project", workspace);
+  expect(said.exit, said.err).toBe(0);
+  expect(said.out).toContain(`INDEX: ${at} `);
+});
+
+test("a long result reaches a pipe whole", async () => {
+  const { at, rr } = await repository();
+  await Bun.write(join(at, "long.txt"), "needle and more\n".repeat(20_000));
+  const { out } = await rr("text", "needle");
+  expect(out.match(/needle and more\n/gu)).toHaveLength(20_000);
+});
+
+test("roots lists what can be asked; shapes that are not there exit 1; former names work; wrong use exits 2", async () => {
+  const { at, rr } = await repository();
+  expect((await rr("roots")).out).toBe(`${at}\n`);
+  expect((await rr("shape", "f(\\(A*\\))")).exit).toBe(1);
+  expect((await rr("concept", "--query", "x")).exit).toBe(0);
+  expect((await rr("nonsense")).err).toContain("there is no command nonsense");
+  expect((await rr("about", "x", "--limit", "many")).exit).toBe(2);
+});

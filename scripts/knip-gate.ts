@@ -283,11 +283,6 @@ export async function rootsResult(
       "tools/smart-open/smart-open-receiver.plist.mac",
       "tools/smart-open/src/receive.ts",
     ],
-    [
-      "tools/repo-retrieve/README.md",
-      "views/research-record-v1.ts",
-      "tools/repo-retrieve/views/research-record-v1.ts",
-    ],
   ].map(([origin, second, third]) => [origin, second, third ?? second])) {
     if (
       source !== undefined &&

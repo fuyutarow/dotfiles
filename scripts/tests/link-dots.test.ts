@@ -123,7 +123,7 @@ test("mac sampler agent is linked, bootstrapped idempotently, and check is read-
     join(REPO_ROOT, "tools/statusline/statusline-sampler.plist"),
     "utf8",
   );
-  expect(declaration).toContain("<integer>5</integer>");
+  expect(declaration).toContain("<integer>20</integer>");
   expect(declaration).toContain("STATUSLINE_SAMPLER_LOCK_DIR");
   expect(declaration).toContain("/opt/homebrew/bin");
   expect(declaration).toContain("tools/statusline/src/sampler.ts");

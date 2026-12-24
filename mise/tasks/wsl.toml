@@ -101,11 +101,6 @@ run = 'bun ~/dotfiles/scripts/wsl-winget.ts dump'
 description = "Install everything config/wsl/winget.win.json lists that is missing on the Windows host (winget import --no-upgrade --ignore-unavailable). --dry-run prints the command only."
 run = 'bun ~/dotfiles/scripts/wsl-winget.ts restore'
 
-["wsl:rerank"]
-hide = true
-description = "Enable the socket-activated reranker for `rr exists` (link:dots places the units). Idempotent; the service itself starts on the first query and exits after 30 idle minutes."
-run = 'systemctl --user daemon-reload && systemctl --user enable --now repo-retrieve-rerank.socket && systemctl --user is-active repo-retrieve-rerank.socket'
-
 ["wsl:ccc-daemon"]
 hide = true
 description = "Hand the ccc daemon to systemd with CPU/RAM caps (link:dots must have run first)"

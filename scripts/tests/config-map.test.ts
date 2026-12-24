@@ -177,6 +177,6 @@ describe("the live registry", () => {
         stderr: "pipe",
       },
     );
-    expect(r.exitCode, `${r.stdout}${r.stderr}`).toBe(0);
+    expect(r.exitCode, r.stdout.toString() + r.stderr.toString()).toBe(0);
   });
 });

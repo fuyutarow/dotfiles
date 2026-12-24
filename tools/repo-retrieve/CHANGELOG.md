@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0 — 2026-12-24
+
+- rr absent, and rr about with --path, tell which files the index leaves out; a place left out altogether is NOT_INDEXED (exit 3).
+
 ## 2.2.1 — 2026-12-24
 
 - A question that meets the engine's own restart is asked once more instead of failing.

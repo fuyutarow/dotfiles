@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.2 — 2026-12-24
+
+- An unreadable path is no longer taken for a missing one: protected roots, store markers, burial records, foreground waiters, pgrep, brew, transcripts and graveyard roots that cannot be looked at now refuse, wait or fail instead of going on.
+
 ## 1.13.1 — 2026-11-27
 
 - Paths follow the repository's move of topic directories under config/ (for example config/cocoindex, config/zsh).

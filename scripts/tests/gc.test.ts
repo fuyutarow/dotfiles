@@ -35,9 +35,10 @@ test("gc starts the collection, cleans at once, and says what is free and what s
   const { parts, said, done } = world();
   expect(await gc(parts)).toBe(0);
   expect(done).toStrictEqual(["collect", "clean"]);
-  expect(said[0]).toBe("free: 10.0 -> 30.0 GiB");
-  expect(said[1]).toEndWith("standing now: large 700, small 1");
-  expect(said).toHaveLength(2);
+  expect(said[0]).toStartWith("cleaning; this takes up to");
+  expect(said[1]).toBe("free: 10.0 -> 30.0 GiB");
+  expect(said[2]).toEndWith("standing now: large 700, small 1");
+  expect(said).toHaveLength(3);
 });
 
 test("a collection that did not start is a failure with its reason, and the rest is still cleaned", async () => {
@@ -46,7 +47,7 @@ test("a collection that did not start is a failure with its reason, and the rest
   });
   expect(await gc(parts)).toBe(1);
   expect(done).toStrictEqual(["clean"]);
-  expect(said[1]).toBe("finished workspaces: NOT collected: no such unit");
+  expect(said[2]).toBe("finished workspaces: NOT collected: no such unit");
 });
 
 test("what was left is told and is no failure: the next run goes on", async () => {

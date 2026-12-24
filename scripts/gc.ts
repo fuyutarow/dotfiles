@@ -28,6 +28,7 @@ export type Parts = {
 export async function gc(parts: Parts): Promise<number> {
   const before = await parts.free();
   const notCollected = await parts.collect();
+  parts.say("cleaning; this takes up to five minutes and may be stopped");
   const left = await parts.clean();
   const now = await parts.free();
   parts.say(

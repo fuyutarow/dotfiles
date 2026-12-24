@@ -52,7 +52,7 @@ test("errors are rendered from their tags, and warnings that do not fit fold int
         why: "no session file",
         message: "missing",
       }),
-      new AgxUnavailable({ message: "agx down" }),
+      new AgxUnavailable({ why: "no answer in 2 s", message: "agx down" }),
       new ShellScanUnavailable({ why: "tasks dir unreadable", message: "x" }),
     ],
     Array.from({ length: 6 }, (_, index) => ({

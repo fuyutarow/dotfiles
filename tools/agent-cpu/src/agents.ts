@@ -188,20 +188,21 @@ export async function sessionId(
   return proc.vendor === "codex" ? codexResumeId(proc.args) : undefined;
 }
 
-export async function workers(options: Options): Promise<Row[] | null> {
-  return peek(
-    Promise.try(async () => {
-      const { stdout, code } = await ending(
-        [options.agx, "worker", "ls", "--json", "--running"],
-        { timeoutMs: options.timeout },
-      );
-      if (code !== 0) return null;
-      const parsed = jsonOf(
-        z.union([z.array(rowSchema), z.object({ runs: z.array(rowSchema) })]),
-      ).safeParse(stdout);
-      if (!parsed.success) return null;
-      return Array.isArray(parsed.data) ? parsed.data : parsed.data.runs;
-    }),
-    null,
+/** The running runs as agx tells them, or in a few words why it did not. */
+export async function workers(
+  options: Pick<Options, "agx" | "timeout">,
+): Promise<{ rows: Row[] } | { rows: null; why: string }> {
+  const { stdout, code, timedOut } = await ending(
+    [options.agx, "worker", "ls", "--json", "--running"],
+    { timeoutMs: options.timeout },
   );
+  if (timedOut)
+    return { rows: null, why: `no answer in ${options.timeout / 1000} s` };
+  if (code === 127) return { rows: null, why: "not installed" };
+  if (code !== 0) return { rows: null, why: `exit ${code}` };
+  const parsed = jsonOf(
+    z.union([z.array(rowSchema), z.object({ runs: z.array(rowSchema) })]),
+  ).safeParse(stdout);
+  if (!parsed.success) return { rows: null, why: "unknown answer" };
+  return { rows: Array.isArray(parsed.data) ? parsed.data : parsed.data.runs };
 }

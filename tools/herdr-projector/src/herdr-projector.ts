@@ -199,6 +199,8 @@ const AgentCpuSchemaV1 = z.object({
   window_ms: z.number().int().positive(),
   host: z.object({ cpu_pct: z.number(), cores: z.number().int().positive() }),
   agx: z.enum(["ok", "unavailable"]),
+  /** Why agx was not read; absent from a sampler older than 2026-12-24. */
+  agx_why: z.string().optional(),
   sessions: z.array(
     z.object({
       session_id: z.string(),
@@ -1720,7 +1722,10 @@ function paneErrors(
     );
   else if (cpuSnapshot.agx === "unavailable")
     errors.push(
-      new AgxUnavailable({ message: "agent-cpu could not list agx runs" }),
+      new AgxUnavailable({
+        why: cpuSnapshot.agx_why ?? "unavailable",
+        message: "agent-cpu could not list agx runs",
+      }),
     );
   const shellScan = FleetSessionUnavailableSchema.safeParse(identity?.shells);
   if (shellScan.success)

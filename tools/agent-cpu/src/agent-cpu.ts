@@ -215,7 +215,8 @@ function hostMemory(raw: string) {
 
 export async function produce(options: Options) {
   if (options.platform === "darwin") return produceMac(options);
-  const rows = await workers(options);
+  const listed = await workers(options);
+  const { rows } = listed;
   const first = await sample(options, rows ?? []);
   if (first === null) return null;
   await options.sleep(WINDOW);
@@ -411,6 +412,7 @@ export async function produce(options: Options) {
       vram_total_bytes: gpuAvailable ? hostGpu.total : null,
     },
     agx: rows === null ? "unavailable" : "ok",
+    ...(listed.rows === null ? { agx_why: listed.why } : {}),
     // Every running run with its dispatcher, straight from agx: a reader counts a session's workers
     // by session id, without depending on which process this sampler attributed to that session.
     running_runs: rows === null ? null : runsWithDispatcher(rows),

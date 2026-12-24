@@ -16,9 +16,9 @@ const REPOSITORIES = [
 ];
 
 // Up to 11.10.0 the collector removed a workspace whose only leftovers were ignored files, without a word; soks and firedancer
-// ignore results that exist nowhere else. Up to 11.11.1 it brought a stale workspace up to date by taking the version of its
-// change without the worker's results (soks, 2026-12-24). Nothing is collected with an agx older than this.
-const AGX_MINIMUM = "11.11.2";
+// ignore results that exist nowhere else. Up to 11.12.0 it brought a stale workspace up to date by taking the version of its
+// change without the worker's results, 11.12.0 also when it then refused (soks, 2026-12-24). Nothing is collected with an agx older than this.
+const AGX_MINIMUM = "11.12.1";
 
 const directory = join(
   process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state"),

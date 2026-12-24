@@ -142,7 +142,8 @@ function ownership(
   return { worker: undefined, agent };
 }
 export async function produceMac(options: Options) {
-  const rows = await workers(options);
+  const listed = await workers(options);
+  const { rows } = listed;
   const sample = async () =>
     command([
       options.ps ?? "ps",
@@ -248,6 +249,7 @@ export async function produceMac(options: Options) {
       vram_total_bytes: null,
     },
     agx: rows === null ? "unavailable" : "ok",
+    ...(listed.rows === null ? { agx_why: listed.why } : {}),
     sessions,
     unresolved_agents,
     unowned: [...other]

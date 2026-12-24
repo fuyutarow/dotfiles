@@ -30,6 +30,7 @@ export class ResourceSnapshotUnavailable extends TaggedError(
   "ResourceSnapshotUnavailable",
 )<{ message: string }> {}
 export class AgxUnavailable extends TaggedError("AgxUnavailable")<{
+  why: string;
   message: string;
 }> {}
 export class ShellScanUnavailable extends TaggedError("ShellScanUnavailable")<{
@@ -58,7 +59,7 @@ const errorText = (error: PaneError): string =>
     ModelUnobserved: (e) => `${e.missing} unobserved`,
     SessionRecordUnavailable: (e) => `session ${e.why}`,
     ResourceSnapshotUnavailable: () => "agent-cpu unavailable",
-    AgxUnavailable: () => "agx unavailable",
+    AgxUnavailable: (e) => `agx ${e.why}`,
     ShellScanUnavailable: (e) => `sh ${e.why}`,
   });
 

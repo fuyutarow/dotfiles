@@ -17,7 +17,7 @@ description: >-
 
 # mise tasks: the same names, the same guarantees
 
-> **Version**: v2612.4.1 (2026-12-24)
+> **Version**: v2612.4.2 (2026-12-24)
 
 ## What the verbs guarantee
 
@@ -82,6 +82,8 @@ A worker's result leaves from its own workspace by the same `commit` and `push`,
 2. A task that writes and the one that verifies it are `X` and `X:check`.
 3. An environment is an argument, not a part of the name: `chain:publish --network testnet`.
 4. One bare word is a verb or a report that changes nothing. It must not be a mise built-in (`ls`, `run`, `use`).
+   A report is named for what it measures, in the usual word: `loc` for lines of code, not `stats`. Keep a name people type
+   unless a rule here refuses it.
 5. With several languages the verb only depends on `<verb>:<language>`.
 6. A part that nobody types has `hide = true`; `mise tasks` then lists what a person can type. Read the graph with `--hidden`.
 7. A new check becomes part of `check` in the same edit.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.2 — 2026-12-25
+
+- The action row names agx ws store --apply for finished workspaces, and no longer an option that agx does not have.
+
 ## 0.26.1 — 2026-12-24
 
 - A session above its window is handed on with its real percentage; a session without a count or a window says which.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.17 — 2026-12-25
+
+- Below the deny line agx ws store is let through in place of agx ws gc.
+
 ## 0.2.16 — 2026-12-24
 
 - The allowlist for a full drive names mise run gc and m gc in place of the retired reclaim tasks.

@@ -16,7 +16,7 @@ test("WS-GC-LOG: jj util gc follows each agx ws store, and a failure in the firs
   const record = (line: string) =>
     `appendFileSync(${JSON.stringify(calls)}, ${line} + "\\n");`;
   const stubs = {
-    mise: `if (process.argv.includes("-V")) process.stdout.write("agx 11.13.0\\n");
+    mise: `if (process.argv.includes("-V")) process.stdout.write("agx 11.13.1\\n");
 else ${record('"agx " + process.argv[process.argv.indexOf("--repo") + 1]')}`,
     jj: `${record('"jj " + process.argv.slice(2).join(" ")')}
 if (process.argv[3] === ${JSON.stringify(first)}) {

@@ -19,8 +19,9 @@ const REPOSITORIES: Record<string, readonly string[]> = {
 
 // agx ws store puts every file into the workspace's commit, compares, and only then removes the folder. Before 11.12.1 it could take
 // the version of a change without the worker's results; from 11.13.0 it also sees workspaces that no run used, and records whose
-// folder is gone (tried on five repositories, every file compared, 2026-12-25).
-const AGX_MINIMUM = "11.13.0";
+// folder is gone (tried on five repositories, every file compared, 2026-12-25). 11.13.0 also takes folders outside <repo>.ws, which
+// a person or another program put there.
+const AGX_MINIMUM = "11.13.1";
 
 const directory = join(
   process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state"),

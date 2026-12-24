@@ -31,6 +31,8 @@ export const BUILD_NAMES = new Set([
   "dist",
   ".venv",
 ]);
+// Writing the cursor costs megabytes; a stopped stage repeats at most this much of its walk.
+const CURSOR_SAVE_MS = 1_000;
 const Cursor = z.object({
   identity: z.string(),
   pending: z.array(
@@ -139,6 +141,7 @@ export async function discoverBuilds(
   let visited = 0;
   const known = new Set(state.known);
   const seen = new Set(state.seen);
+  let savedAt = performance.now();
   while (
     state.pending.length > 0 &&
     visited < (limits.directories ?? 4096) &&
@@ -160,7 +163,8 @@ export async function discoverBuilds(
       },
       catch: fileFailure(entry.path),
     });
-    if (children.isErr()) {
+    // A folder removed since it was queued holds no build: an answer, not a failure.
+    if (children.isErr() && children.error._tag === "FileUnusable") {
       ctx.log(
         `build discovery skipped ${entry.path}: ${children.error.message}`,
       );
@@ -179,14 +183,17 @@ export async function discoverBuilds(
       seen,
     );
     visited++;
-    state.known = [...known];
-    state.seen = [...seen];
-    if (state.pending.length === 0) {
-      state.known = [...seen];
-      state.seen = [];
+    if (performance.now() - savedAt >= CURSOR_SAVE_MS) {
+      state.known = [...known];
+      state.seen = [...seen];
+      await saveCursor(file, state);
+      savedAt = performance.now();
     }
-    await saveCursor(file, state);
   }
+  const finished = state.pending.length === 0;
+  state.known = finished ? [...seen] : [...known];
+  state.seen = finished ? [] : [...seen];
+  await saveCursor(file, state);
   const progress = `discovery visited=${visited} pending=${state.pending.length} known=${state.known.length}`;
   ctx.reportActivity?.("builds", progress);
   if (state.pending.length > 0)

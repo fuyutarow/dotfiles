@@ -83,3 +83,23 @@ test("a cooperative time slice persists its frontier and does not follow directo
     join(root, "project", "build"),
   ]);
 });
+
+test("a folder removed between two slices is no failure, and the walk still ends", async () => {
+  const temp = tempRoot("build-discovery-gone-");
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => {
+    rmSync(temp, { recursive: true, force: true });
+  });
+  const root = join(temp, "home");
+  const cache = join(temp, "cache");
+  mkdirSync(join(root, "gone", "dist"), { recursive: true });
+  mkdirSync(join(root, "stays", "dist"), { recursive: true });
+  const errors: string[] = [];
+  await discoverBuilds(root, context(cache, errors), { directories: 1 });
+  rmSync(join(root, "gone"), { recursive: true });
+  errors.length = 0;
+  expect(await discoverBuilds(root, context(cache, errors))).toStrictEqual([
+    join(root, "stays", "dist"),
+  ]);
+  expect(errors).toStrictEqual([]);
+});

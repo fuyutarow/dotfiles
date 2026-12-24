@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.17.2 — 2026-12-24
+
+- When a rebuild is refused, about and absent answer from the complete older index, marked with its commit, date and changed files, and the refusal names the limit, the largest folders and the settings.yml exclude instead of blaming an arbitrary file.
+
 ## 1.17.1 — 2026-12-23
 
 - The local reranker finds its GPU partition module again; it named a folder that had moved

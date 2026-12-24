@@ -64,8 +64,10 @@ async function repoFindings(
   if (declaration.isErr()) {
     findings.push(`DECLARATION: ${declaration.error.message}`);
   } else {
+    const files = await skillFiles(skillRoot);
+    if (files.isErr()) findings.push(files.error.message);
     for (const { path, skill } of thirdPartySkillFiles(
-      await skillFiles(skillRoot),
+      files.unwrapOr([]),
       declaration.value,
     ))
       findings.push(
@@ -109,7 +111,9 @@ async function copyFinding(
     catch: fileFailure(installedSkill),
   });
   if (contents.isErr()) {
-    return `${root}/${name}/SKILL.md is missing or stale`;
+    return contents.error._tag === "FileAbsent"
+      ? `${root}/${name}/SKILL.md is missing or stale`
+      : `${root}/${name}/SKILL.md: ${contents.error.message}`;
   }
   const installed = contents.value;
   return installed === expected
@@ -167,8 +171,9 @@ async function machineFindings(
   home: string,
 ): Promise<string[]> {
   const files = await skillFiles(resolve(dotfiles, "agents/skills"));
+  if (files.isErr()) return [files.error.message];
   const groups = await Promise.all(
-    files.map(async (file) => {
+    files.value.map(async (file) => {
       const name = basename(dirname(resolve(file.path)));
       return Promise.all(
         [".claude/skills", ".agents/skills"].map(async (root) => {
@@ -186,6 +191,8 @@ async function machineFindings(
     try: () => readFile(installedPath, "utf8"),
     catch: fileFailure(installedPath),
   });
+  if (installedText.isErr() && installedText.error._tag === "FileUnusable")
+    findings.push(`${installedPath}: ${installedText.error.message}`);
   if (installedText.isOk()) {
     const installed = jsonOf(InstalledPluginsSchema).safeParse(
       installedText.value,

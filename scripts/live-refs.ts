@@ -1,5 +1,6 @@
 // Static liveness check for deployed $HOME surfaces that execute or link into this checkout.
 // Consumer: humans/CI running `mise run lint:live-refs`; output is verdict lines.
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { constants } from "node:fs";
 import {
@@ -50,24 +51,31 @@ async function under(path: string, root: string): Promise<boolean> {
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`));
 }
 
-async function attempt<T>(operation: () => Promise<T>) {
+async function attempt<T>(path: string, operation: () => Promise<T>) {
   return Result.tryPromise({
     try: () => Promise.resolve().then(operation),
-    catch: (error: unknown) => error,
+    catch: fileFailure(path),
   });
 }
 
+/** Undefined when nothing is at the path; a failure when it cannot be inspected. */
 async function lstatMaybe(path: string) {
-  const stat = await attempt(() => lstat(path));
-  return stat.isOk() ? stat.value : undefined;
+  const stat = await attempt(path, () => lstat(path));
+  if (stat.isOk()) return Result.ok(stat.value);
+  return stat.error._tag === "FileAbsent"
+    ? Result.ok(undefined)
+    : Result.err(stat.error);
 }
 
 async function pointsIntoRepo(path: string, repo: string): Promise<boolean> {
   if (await under(path, repo)) return true;
-  const canonical = await attempt(() => realpath(path, { encoding: "utf8" }));
+  const canonical = await attempt(path, () =>
+    realpath(path, { encoding: "utf8" }),
+  );
   if (canonical.isOk()) return under(canonical.value, repo);
-  const stat = await attempt(() => lstat(path));
-  if (stat.isErr()) return false;
+  const stat = await attempt(path, () => lstat(path));
+  // A link that cannot be inspected is checked, not skipped.
+  if (stat.isErr()) return stat.error._tag === "FileUnusable";
   if (stat.value.isSymbolicLink()) {
     const raw = await readlink(path);
     return pointsIntoRepo(
@@ -77,7 +85,7 @@ async function pointsIntoRepo(path: string, repo: string): Promise<boolean> {
   }
   const parent = dirname(path);
   if (parent === path) return false;
-  const parentRealpath = await attempt(() =>
+  const parentRealpath = await attempt(parent, () =>
     realpath(parent, { encoding: "utf8" }),
   );
   return parentRealpath.isOk()
@@ -86,14 +94,17 @@ async function pointsIntoRepo(path: string, repo: string): Promise<boolean> {
 }
 
 async function resolveMissingPath(path: string): Promise<string> {
-  const stat = await lstatMaybe(path);
+  // Unreadable falls through to realpath and the lexical walk, which only names the target.
+  const stat = (await lstatMaybe(path)).unwrapOr(undefined);
   if (stat?.isSymbolicLink() === true) {
     const raw = await readlink(path);
     return resolveMissingPath(
       isAbsolute(raw) ? raw : resolve(dirname(path), raw),
     );
   }
-  const canonical = await attempt(() => realpath(path, { encoding: "utf8" }));
+  const canonical = await attempt(path, () =>
+    realpath(path, { encoding: "utf8" }),
+  );
   if (canonical.isOk()) return canonical.value;
   const parent = dirname(path);
   if (parent === path) return path;
@@ -112,9 +123,15 @@ async function checkRepoPath(
     : resolve(roots.repo, expanded);
   const resolved = await resolveMissingPath(absolute);
   if (!(await pointsIntoRepo(resolved, roots.repo))) return;
-  const present = await attempt(() => access(absolute, constants.F_OK));
+  const present = await attempt(absolute, () =>
+    access(absolute, constants.F_OK),
+  );
   if (present.isErr()) {
-    out.push(`FAIL ${surface} → missing target ${resolved}; ${REPAIR}`);
+    out.push(
+      present.error._tag === "FileAbsent"
+        ? `FAIL ${surface} → missing target ${resolved}; ${REPAIR}`
+        : `FAIL ${surface} → cannot inspect ${resolved}: ${present.error.message}`,
+    );
   }
 }
 
@@ -124,8 +141,12 @@ async function checkLinkedPath(
   roots: Roots,
   out: string[],
 ): Promise<void> {
-  const stat = await lstatMaybe(path);
-  if (stat?.isSymbolicLink() !== true) return;
+  const found = await lstatMaybe(path);
+  if (found.isErr())
+    out.push(
+      `FAIL ${surface} → cannot inspect ${path}: ${found.error.message}`,
+    );
+  if (found.isErr() || found.value?.isSymbolicLink() !== true) return;
   const raw = await readlink(path);
   const target = isAbsolute(raw) ? raw : resolve(dirname(path), raw);
   if (await pointsIntoRepo(target, roots.repo)) {
@@ -260,9 +281,12 @@ async function checkLinks(roots: Roots, out: string[]): Promise<void> {
     );
   }
   const claudeSkills = join(roots.home, ".claude/skills");
-  const skillEntries = await readdir(claudeSkills, {
-    withFileTypes: true,
-  }).catch(() => []);
+  const listed = await attempt(claudeSkills, () =>
+    readdir(claudeSkills, { withFileTypes: true }),
+  );
+  if (listed.isErr() && listed.error._tag === "FileUnusable")
+    out.push(`FAIL ${claudeSkills} → cannot list: ${listed.error.message}`);
+  const skillEntries = listed.unwrapOr([]);
   if (skillEntries.length > 0) {
     for (const name of skillEntries
       .filter((entry) => entry.isSymbolicLink())
@@ -287,14 +311,12 @@ async function checkHookRegistry(
   );
   const decoded = Result.try({
     try: () => Bun.TOML.parse(raw),
-    catch: (e: unknown) => e,
-  });
-  if (decoded.isErr())
-    return Result.err(
+    catch: (cause: unknown) =>
       new LiveRefsFatal({
-        message: `agents/hooks/hooks.toml: cannot parse registry: ${decoded.error instanceof Error ? decoded.error.message : String(decoded.error)}`,
+        message: `agents/hooks/hooks.toml: cannot parse registry: ${cause instanceof Error ? cause.message : String(cause)}`,
       }),
-    );
+  });
+  if (decoded.isErr()) return Result.err(decoded.error);
   const parsed = z
     .object({
       hook: z
@@ -341,7 +363,9 @@ async function findingsResult(
     ],
     ["deployed ~/.codex/hooks.json", join(roots.home, ".codex/hooks.json")],
   ] as const) {
-    const content = await attempt(() => readFile(path, "utf8"));
+    const content = await attempt(path, () => readFile(path, "utf8"));
+    if (content.isErr() && content.error._tag === "FileUnusable")
+      out.push(`FAIL ${path} → cannot read: ${content.error.message}`);
     if (content.isErr()) continue;
     const json = await readJson(path);
     if (json.isErr()) return Result.err(json.error);
@@ -360,7 +384,9 @@ async function findingsResult(
       join(roots.repo, "agents/codex/hooks.json"),
     ],
   ] as const) {
-    const content = await attempt(() => readFile(path, "utf8"));
+    const content = await attempt(path, () => readFile(path, "utf8"));
+    if (content.isErr() && content.error._tag === "FileUnusable")
+      out.push(`FAIL ${path} → cannot read: ${content.error.message}`);
     if (content.isErr()) continue;
     const json = await readJson(path);
     if (json.isErr()) return Result.err(json.error);
@@ -441,12 +467,18 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  const result = await attempt(main);
+  const result = await Result.tryPromise({
+    try: main,
+    catch: (cause: unknown) =>
+      new LiveRefsFatal({
+        message: cause instanceof Error ? cause.message : String(cause),
+      }),
+  });
   result.match({
     ok: () => {},
     err: (error) => {
       process.stderr.write(
-        `FATAL: live-refs check could not run: ${error instanceof Error ? error.message : String(error)}\n`,
+        `FATAL: live-refs check could not run: ${error.message}\n`,
       );
       process.exitCode = 2;
     },

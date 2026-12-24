@@ -9,6 +9,7 @@
 // the hooks file and config.toml are COPIED there, and the trust-state keys are rewritten to the copy's
 // path (Codex keys trust by path). Nothing under the real ~/.codex is opened for writing; the
 // --dangerously-bypass-hook-trust flag is never passed.
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import {
   copyFile,
   mkdir,
@@ -20,9 +21,22 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Ctx, Finding } from "#root/doctor.ts";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
-import { obj } from "@dotfiles/hooks/narrow.ts";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { jsonText, z } from "@dotfiles/hooks/zod.ts";
+
+/** Reading through the copied Codex home did not finish. */
+class CopyReadStopped extends TaggedError("CopyReadStopped")<{
+  message: string;
+}> {}
+
+/** The talk with the app-server broke off. */
+class ExchangeBroken extends TaggedError("ExchangeBroken")<{
+  message: string;
+}> {}
 
 export type HookTrustEntry = {
   /** HOOK_SLUG= from the command, or the command text when a hook sets no slug. */
@@ -233,13 +247,14 @@ async function askCodex(
         ok: false,
         reason: `Codex did not answer hooks/list within ${timeoutMs} ms`,
       }),
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) =>
+      new ExchangeBroken({ message: errorMessage(cause) }),
   });
   return outcome.isOk()
     ? outcome.value
     : {
         ok: false,
-        reason: `app-server exchange failed: ${errorMessage(outcome.error)}`,
+        reason: `app-server exchange failed: ${outcome.error.message}`,
       };
 }
 
@@ -270,14 +285,17 @@ async function readInCopy(
   const copy = join(codexHome, "hooks.json");
   const copied = await Result.tryPromise({
     try: () => copyFile(hooksPath, copy),
-    catch: (e: unknown) => e,
+    catch: fileFailure(hooksPath),
   });
   if (!copied.isOk())
-    return { ok: false, reason: `cannot read ${hooksPath} to copy it` };
+    return {
+      ok: false,
+      reason: `cannot read ${hooksPath} to copy it: ${copied.error.message}`,
+    };
 
   const config = await Result.tryPromise({
     try: () => readFile(configPath, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(configPath),
   });
   if (config.isOk()) {
     await writeFile(
@@ -285,8 +303,11 @@ async function readInCopy(
       rewriteTrustKeys(config.value, hooksPath, copy),
       { mode: 0o600 },
     );
-  } else if (obj(config.error)?.["code"] !== "ENOENT")
-    return { ok: false, reason: `cannot read ${configPath}` };
+  } else if (config.error._tag === "FileUnusable")
+    return {
+      ok: false,
+      reason: `cannot read ${configPath}: ${config.error.message}`,
+    };
 
   // Codex-owned state comes only from the copy: drop every CODEX_* override so no variable can
   // point the app-server back at the live home.
@@ -334,14 +355,15 @@ export async function readCodexHookStatus(
   const root = await mkdtemp(join(tmpdir(), "doctor-codex-trust-"));
   const outcome = await Result.tryPromise({
     try: () => readInCopy(root, hooksPath, configPath, opts, program),
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) =>
+      new CopyReadStopped({ message: errorMessage(cause) }),
   });
   await rm(root, { recursive: true, force: true });
   return outcome.isOk()
     ? outcome.value
     : {
         ok: false,
-        reason: `copy-and-read failed: ${errorMessage(outcome.error)}`,
+        reason: `copy-and-read failed: ${outcome.error.message}`,
       };
 }
 
@@ -373,19 +395,23 @@ export async function checkCodexHookTrust(
 ): Promise<Finding> {
   const hooksPath = join(ctx.home, ".codex", "hooks.json");
   const configPath = join(ctx.home, ".codex", "config.toml");
-  const declaredText = (
-    await Result.tryPromise({
-      try: () => readFile(hooksPath, "utf8"),
-      catch: (e: unknown) => e,
-    })
-  ).unwrapOr(null);
-  if (declaredText === null)
-    return {
-      name: NAME,
-      verdict: "SKIP",
-      detail: `no ${hooksPath}; the rendered check reports its absence`,
-    };
-  const declared = declaredHandlers(declaredText);
+  const declaredText = await Result.tryPromise({
+    try: () => readFile(hooksPath, "utf8"),
+    catch: fileFailure(hooksPath),
+  });
+  if (declaredText.isErr())
+    return declaredText.error._tag === "FileAbsent"
+      ? {
+          name: NAME,
+          verdict: "SKIP",
+          detail: `no ${hooksPath}; the rendered check reports its absence`,
+        }
+      : {
+          name: NAME,
+          verdict: "FAIL",
+          detail: `cannot read ${hooksPath}: ${declaredText.error.message}`,
+        };
+  const declared = declaredHandlers(declaredText.value);
 
   const result = await read(hooksPath, configPath);
   if (!result.ok)

@@ -51,7 +51,12 @@ import { hostname, homedir } from "node:os";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { cli } from "cleye";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { deployCccDaemon } from "@dotfiles/cocoindex/deploy-daemon.ts";
 import { STALE_DRIVE_MOUNT_REPAIR } from "@dotfiles/wsl/drive-mount.ts";
@@ -81,8 +86,35 @@ export type Ctx = {
 
 const unreachableError = z.object({
   code: z.enum(["ENODEV", "ENOTCONN", "EIO", "ESTALE"]),
+});
+
+const SystemError = z.object({
+  code: z.string().optional(),
   path: z.string().optional(),
 });
+
+/** A link or a directory walk was refused; `code` and `path` are the system's, where it gave them. */
+class LinkRefused extends TaggedError("LinkRefused")<{
+  code: string | undefined;
+  path: string;
+  message: string;
+}> {}
+
+const linkRefused =
+  (path: string) =>
+  (cause: unknown): LinkRefused => {
+    const system = SystemError.safeParse(cause).data;
+    return new LinkRefused({
+      code: system?.code,
+      path: system?.path ?? path,
+      message: errorMessage(cause),
+    });
+  };
+
+/** The run ended on a failure no step caught. */
+class LinkRunStopped extends TaggedError("LinkRunStopped")<{
+  message: string;
+}> {}
 
 /** A stale optional filesystem must not prevent unrelated links or units from deploying. */
 function withReachablePath(ctx: Ctx, path: string, apply: () => void): void {
@@ -92,19 +124,19 @@ function withReachablePath(ctx: Ctx, path: string, apply: () => void): void {
     )
   )
     return;
-  const result = Result.try({ try: apply, catch: (e: unknown) => e });
+  const result = Result.try({ try: apply, catch: linkRefused(path) });
   if (result.isOk()) return;
-  recordPathError(ctx, path, result.error);
+  recordPathError(ctx, result.error);
 }
 
-function recordPathError(ctx: Ctx, path: string, error: unknown): void {
+function recordPathError(ctx: Ctx, error: LinkRefused): void {
   const parsed = unreachableError.safeParse(error);
   if (!parsed.success) {
     ctx.failures ??= [];
-    ctx.failures.push(new Error(errorMessage(error)));
+    ctx.failures.push(error);
     return;
   }
-  const failedPath = parsed.data.path ?? path;
+  const failedPath = error.path;
   ctx.unreachable ??= new Set();
   if (ctx.unreachable.has(failedPath)) return;
   ctx.unreachable.add(failedPath);
@@ -224,8 +256,9 @@ function driveCachePath(home: string): string {
 async function readDriveCache(path: string): Promise<DriveCache | undefined> {
   const text = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
+  // Only a cache: absent or unreadable, the targets are discovered again.
   if (!text.isOk()) return undefined;
   const parsed = driveCacheSchema.safeParse(text.value);
   return parsed.success && parsed.data.host === hostname()
@@ -238,6 +271,7 @@ async function writeDriveCache(
   root: string,
   personal: string | undefined,
 ): Promise<void> {
+  // Only a cache: a failed write costs the next run a rediscovery and nothing else.
   await Result.tryPromise({
     try: async () => {
       await mkdir(dirname(path), { recursive: true });
@@ -251,7 +285,7 @@ async function writeDriveCache(
       await writeFile(temp, `${JSON.stringify(value)}\n`, { mode: 0o600 });
       await rename(temp, path);
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
 }
 
@@ -312,14 +346,19 @@ async function cachedWslDriveTargets(
   ];
   let next = 0;
   let personal: string | undefined;
+  let unsearched = false;
   while (next < pending.length && performance.now() - start < maxDiscoveryMs) {
     const current = pending[next];
     next += 1;
     if (current === undefined || current.depth > DRIVE_MAX_DEPTH) continue;
     const listed = Result.try({
       try: () => readdirSync(current.dir, { withFileTypes: true }),
-      catch: (e: unknown) => e,
+      catch: fileFailure(current.dir),
     });
+    if (listed.isErr() && listed.error._tag === "FileUnusable") {
+      say(`could not search ${current.dir}: ${listed.error.message}`);
+      unsearched = true;
+    }
     if (listed.isErr()) continue;
     const directories = listed.value.filter((entry) => entry.isDirectory());
     const target = directories.find((entry) => entry.name === "Personal-Drive");
@@ -339,7 +378,9 @@ async function cachedWslDriveTargets(
     say(
       `Google Drive discovery stopped at its ${maxDiscoveryMs / 1000}s time limit`,
     );
-  if (persistCache) await writeDriveCache(cachePath, root, personal);
+  // "No Personal-Drive" is not remembered when a folder could not be searched.
+  if (persistCache && (personal !== undefined || !unsearched))
+    await writeDriveCache(cachePath, root, personal);
   return { root, ...(personal === undefined ? {} : { personal }) };
 }
 
@@ -381,8 +422,11 @@ export async function googleDriveTargets(
     if (depth > 6 || found.length > 1) return;
     const listed = await Result.tryPromise({
       try: () => readdir(dir, { withFileTypes: true }),
-      catch: (e: unknown) => e,
+      catch: fileFailure(dir),
     });
+    // Nothing is deleted on this answer, so an unreadable folder is reported and the walk goes on.
+    if (!listed.isOk() && listed.error._tag === "FileUnusable")
+      say(`could not search ${dir}: ${listed.error.message}`);
     if (!listed.isOk()) return;
     for (const entry of listed.value) {
       if (!entry.isDirectory()) continue;
@@ -428,9 +472,9 @@ export async function linkGoogleDrive(ctx: Ctx): Promise<void> {
         });
       }
     },
-    catch: (e: unknown) => e,
+    catch: linkRefused(path),
   });
-  if (!result.isOk()) recordPathError(ctx, path, result.error);
+  if (!result.isOk()) recordPathError(ctx, result.error);
 }
 
 function reportDriveUnavailable(ctx: Ctx, dst: string, token: string): void {
@@ -839,7 +883,7 @@ export async function deployDeclaredTriggers(
   );
   const record = await Result.tryPromise({
     try: () => Bun.file(recordPath).text(),
-    catch: (e: unknown) => e,
+    catch: fileFailure(recordPath),
   });
   const started = new Set<string>();
   if (record.isOk()) {
@@ -847,12 +891,8 @@ export async function deployDeclaredTriggers(
     if (!parsed.success)
       return new Error(`invalid deploy start record: ${recordPath}`);
     for (const unit of parsed.data) started.add(unit);
-  } else if (
-    !z.object({ code: z.literal("ENOENT") }).safeParse(record.error).success
-  ) {
-    return new Error(
-      `cannot read ${recordPath}: ${errorMessage(record.error)}`,
-    );
+  } else if (record.error._tag === "FileUnusable") {
+    return new Error(`cannot read ${recordPath}: ${record.error.message}`);
   }
   const save = async (): Promise<Error | undefined> => {
     const result = await Result.tryPromise({
@@ -864,7 +904,7 @@ export async function deployDeclaredTriggers(
         });
         await rename(temp, recordPath);
       },
-      catch: (e: unknown) => e,
+      catch: fileFailure(recordPath),
     });
     return result.isOk()
       ? undefined
@@ -1289,9 +1329,13 @@ async function main(): Promise<Error | void> {
 }
 
 if (import.meta.main) {
-  const r = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
+  const r = await Result.tryPromise({
+    try: main,
+    catch: (cause: unknown) =>
+      new LinkRunStopped({ message: errorMessage(cause) }),
+  });
   if (!r.isOk()) {
-    const msg = errorMessage(r.error);
+    const msg = r.error.message;
     process.stderr.write(`FATAL: ${msg}\n`);
     process.exitCode = 2;
   } else if (r.value instanceof Error) {

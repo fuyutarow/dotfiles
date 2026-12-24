@@ -7,6 +7,7 @@
 // `-g`, run the child from a throwaway cwd, refuse repo-owned names/targets, and remove only new
 // lock entries that were not requested.
 
+import { entryExists, fileFailure } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -18,7 +19,6 @@ import {
   formatDeclaration,
   homePathRefusals,
   parseDeclaration,
-  pathExists,
   resolvesIntoRepository,
   skillCliArgs,
   type ThirdPartySkill,
@@ -72,7 +72,7 @@ async function addRefusals(
           [
             resolve(home, ".agents/skills", name),
             resolve(home, ".claude/skills", name),
-          ].map((path) => pathExists(path)),
+          ].map((path) => entryExists(path)),
         )
       ).some(Boolean)
     )
@@ -142,7 +142,7 @@ async function main(): Promise<void> {
   const declarationPath = resolve(dotfiles, "agents/skills.thirdparty.toml");
   const declarationText = await Result.tryPromise({
     try: () => readFile(declarationPath, "utf8"),
-    catch: errorMessage,
+    catch: fileFailure(declarationPath),
   });
   if (declarationText.isErr()) {
     fail(`FATAL: ${declarationPath}: ${errorMessage(declarationText.error)}`);
@@ -190,6 +190,11 @@ async function main(): Promise<void> {
     return;
   }
   const namesBefore = await targetSkillNames(home);
+  if (namesBefore.isErr()) {
+    fail(`FATAL: ${namesBefore.error.message}; refusing to install`);
+    process.exitCode = 1;
+    return;
+  }
   const outcome = await runSkillsCli(
     declaration.value.cli_version,
     source,
@@ -210,7 +215,7 @@ async function main(): Promise<void> {
     beforeResult,
     afterResult,
     names,
-    namesBefore,
+    namesBefore.value,
   );
   if (cleanup.isErr()) {
     fail(

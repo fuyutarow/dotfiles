@@ -1,4 +1,13 @@
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+
+/** A preset.toml that could not be read or parsed. */
+class ManifestRefused extends TaggedError("ManifestRefused")<{
+  message: string;
+}> {}
 import { readdir } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { z } from "@dotfiles/hooks/zod.ts";
@@ -41,12 +50,13 @@ export async function discoverPresets(root: string) {
     if (!(await Bun.file(path).exists())) continue;
     const raw = await Result.tryPromise({
       try: async () => Bun.TOML.parse(await Bun.file(path).text()),
-      catch: (e: unknown) => e,
+      catch: (cause: unknown) =>
+        new ManifestRefused({ message: errorMessage(cause) }),
     });
     if (raw.isErr())
       return {
         ok: false,
-        error: `${path}: ${errorMessage(raw.error)}`,
+        error: `${path}: ${raw.error.message}`,
       } as const;
     const parsed = Manifest.safeParse(raw.value);
     if (!parsed.success)

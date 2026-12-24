@@ -3,7 +3,11 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { loadSlugs } from "@dotfiles/hooks/slugs.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
@@ -11,6 +15,11 @@ import {
   commandFor,
   loadRegistry,
 } from "#root/hook-registry.ts";
+
+/** The hook-slug lint could not run. */
+class SlugLintStopped extends TaggedError("SlugLintStopped")<{
+  message: string;
+}> {}
 
 function commandError(
   hook: { type: string; command?: unknown },
@@ -185,10 +194,11 @@ export async function lintHookSlugs(root: string): Promise<string[]> {
 async function main(): Promise<void> {
   const result = await Result.tryPromise({
     try: () => lintHookSlugs(process.env["DOTFILES"] ?? REPO_ROOT),
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) =>
+      new SlugLintStopped({ message: errorMessage(cause) }),
   });
   if (!result.isOk()) {
-    process.stderr.write(`FATAL: hook-slug: ${errorMessage(result.error)}\n`);
+    process.stderr.write(`FATAL: hook-slug: ${result.error.message}\n`);
     process.exitCode = 2;
   } else {
     for (const error of result.value)

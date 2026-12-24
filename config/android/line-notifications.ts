@@ -15,6 +15,8 @@ const EXPECTED_MODEL = "Pixel 9a";
 const EXPECTED_ANDROID = "17";
 
 /** An adb command gave no usable answer. */
+class AuditStopped extends TaggedError("AuditStopped")<{ message: string }> {}
+
 class AdbCommandFailed extends TaggedError("AdbCommandFailed")<{
   message: string;
 }> {}
@@ -487,10 +489,10 @@ async function main(): Promise<
 if (import.meta.main) {
   const result = await Result.tryPromise({
     try: main,
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) => new AuditStopped({ message: String(cause) }),
   });
   if (result.isErr()) {
-    process.stderr.write(`FATAL: ${String(result.error)}\n`);
+    process.stderr.write(`FATAL: ${result.error.message}\n`);
     process.exitCode = 2;
   } else if (result.value.isErr()) {
     process.stderr.write(`FATAL: Error: ${result.value.error.message}\n`);

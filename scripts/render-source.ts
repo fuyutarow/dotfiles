@@ -4,7 +4,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { run } from "@dotfiles/shared/src/program.ts";
 import { z } from "@dotfiles/hooks/zod.ts";
 
 export const RENDER_INPUTS = [
@@ -34,45 +36,29 @@ export const RENDER_INPUTS = [
 ];
 
 async function jj(root: string, args: string[]): Promise<string | Error> {
-  const result = await Result.tryPromise({
-    try: async () => {
-      const signal = AbortSignal.timeout(10_000);
-      const child = Bun.spawn(
-        ["jj", "--no-pager", "--color", "never", ...args],
-        {
-          cwd: root,
-          stdin: "ignore",
-          stdout: "pipe",
-          stderr: "pipe",
-          signal,
-        },
-      );
-      const [out, err, code] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-      ]);
-      if (signal.aborted || code !== 0 || err.includes("Refused to snapshot"))
-        return new Error(
-          `render source: jj ${args[0]} failed (${code}): ${err.trim()}`,
-        );
-      return out;
-    },
-    catch: (e: unknown) => e,
+  const result = await run(["jj", "--no-pager", "--color", "never", ...args], {
+    timeoutMs: 10_000,
+    cwd: root,
   });
-  return result.isOk() ? result.value : new Error(errorMessage(result.error));
+  if (result.isErr())
+    return new Error(
+      `render source: jj ${args[0]} failed: ${result.error.message}`,
+    );
+  const { stdout, stderr } = result.value;
+  return stderr.includes("Refused to snapshot")
+    ? new Error(`render source: jj ${args[0]} failed: ${stderr.trim()}`)
+    : stdout;
 }
 
 async function hasJj(root: string): Promise<boolean | Error> {
   const result = await Result.tryPromise({
     try: () => stat(join(root, ".jj")),
-    catch: (e: unknown) => e,
+    catch: fileFailure(join(root, ".jj")),
   });
   if (result.isOk()) return true;
-  const error = z.looseObject({ code: z.string() }).safeParse(result.error);
-  return error.success && error.data.code === "ENOENT"
+  return result.error._tag === "FileAbsent"
     ? false
-    : new Error(errorMessage(result.error));
+    : new Error(result.error.message);
 }
 
 /** Check before link:dots changes any home path. Explicit working-copy rendering is local only. */
@@ -117,57 +103,38 @@ export async function renderRefusal(
 export async function restoreRenderDependencies(
   root: string,
 ): Promise<Error | undefined> {
-  const installed = await Result.tryPromise({
-    try: async () => {
-      const child = Bun.spawn(
-        [
-          process.execPath,
-          "install",
-          "--frozen-lockfile",
-          "--offline",
-          "--production",
-          "--ignore-scripts",
-          "--no-progress",
-        ],
-        {
-          timeout: 60_000,
-          killSignal: "SIGKILL",
-          cwd: root,
-          // Doctor renders into a scratch HOME; package cache belongs to the operator.
-          env: {
-            ...process.env,
-            BUN_INSTALL_CACHE_DIR:
-              process.env["BUN_INSTALL_CACHE_DIR"] ??
-              join(
-                process.env["COMMAND_TARGET_HOME"] ?? homedir(),
-                ".bun/install/cache",
-              ),
-          },
-          stdin: "ignore",
-          stdout: "pipe",
-          stderr: "pipe",
-        },
-      );
-      const [out, err, code] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-      ]);
-      if (code !== 0)
-        return new Error(
-          `render dependencies: frozen install exited ${code}: ${(err + out).slice(0, 4000)}`,
-        );
-      return null;
+  const installed = await run(
+    [
+      process.execPath,
+      "install",
+      "--frozen-lockfile",
+      "--offline",
+      "--production",
+      "--ignore-scripts",
+      "--no-progress",
+    ],
+    {
+      timeoutMs: 60_000,
+      cwd: root,
+      // Doctor renders into a scratch HOME; package cache belongs to the operator.
+      env: {
+        ...process.env,
+        BUN_INSTALL_CACHE_DIR:
+          process.env["BUN_INSTALL_CACHE_DIR"] ??
+          join(
+            process.env["COMMAND_TARGET_HOME"] ?? homedir(),
+            ".bun/install/cache",
+          ),
+      },
     },
-    catch: (e: unknown) => e,
-  });
-  if (!installed.isOk()) {
-    return new Error(errorMessage(installed.error));
-  }
-  if (installed.value instanceof Error) {
-    return installed.value;
-  }
-  return undefined;
+  );
+  if (installed.isOk()) return undefined;
+  const failure = installed.error;
+  return new Error(
+    failure._tag === "ProgramFailed"
+      ? `render dependencies: frozen install exited ${failure.exitCode}: ${(failure.stderr + failure.stdout).slice(0, 4000)}`
+      : `render dependencies: ${failure.message}`,
+  );
 }
 
 export type RenderSource = {
@@ -343,11 +310,11 @@ export async function prepareRenderSource(
       }
       return true;
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(scratch),
   });
   const failure = copied.isOk()
     ? copied.value
-    : new Error(errorMessage(copied.error));
+    : new Error(copied.error.message);
   if (failure instanceof Error) {
     await release();
     return failure;

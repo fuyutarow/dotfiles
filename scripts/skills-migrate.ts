@@ -1,6 +1,7 @@
 // Detach the Codex skills root and declared vendor links only. Individual in-house links remain
 // live so edits in the repo are still visible to the tools.
 
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   cp,
@@ -50,8 +51,13 @@ async function migrateLink(
 ): Promise<boolean> {
   const state = await Result.tryPromise({
     try: () => lstat(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
+  if (state.isErr() && state.error._tag === "FileUnusable") {
+    fail(`cannot migrate ${path}: ${state.error.message}`);
+    process.exitCode = 1;
+    return false;
+  }
   if (state.isErr() || !state.value.isSymbolicLink()) return false;
   if (!(await resolvesIntoRepository(path, dotfiles))) {
     print(`left unrelated link: ${path}`);
@@ -59,7 +65,7 @@ async function migrateLink(
   }
   const source = await Result.tryPromise({
     try: () => realpath(path),
-    catch: errorMessage,
+    catch: fileFailure(path),
   });
   if (source.isErr()) {
     fail(`cannot migrate ${path}: ${errorMessage(source.error)}`);
@@ -68,11 +74,13 @@ async function migrateLink(
   }
   const info = await Result.tryPromise({
     try: () => stat(source.value),
-    catch: (e: unknown) => e,
+    catch: fileFailure(source.value),
   });
   if (info.isErr()) {
     fail(
-      `cannot migrate ${path}: link target is not a regular file or directory`,
+      info.error._tag === "FileAbsent"
+        ? `cannot migrate ${path}: link target is not a regular file or directory`
+        : `cannot migrate ${path}: ${info.error.message}`,
     );
     process.exitCode = 1;
     return false;
@@ -91,7 +99,7 @@ async function migrateLink(
 
   const temp = await Result.tryPromise({
     try: () => mkdtemp(join(dirname(path), ".skills-migrate-")),
-    catch: errorMessage,
+    catch: fileFailure(path),
   });
   if (temp.isErr()) {
     fail(`cannot migrate ${path}: ${errorMessage(temp.error)}`);
@@ -108,7 +116,7 @@ async function migrateLink(
         force: false,
         errorOnExist: true,
       }),
-    catch: errorMessage,
+    catch: fileFailure(copy),
   });
   if (copied.isErr()) {
     await rm(temp.value, { recursive: true, force: true });
@@ -119,7 +127,7 @@ async function migrateLink(
 
   const moved = await Result.tryPromise({
     try: () => rename(path, backup),
-    catch: errorMessage,
+    catch: fileFailure(path),
   });
   if (moved.isErr()) {
     await rm(temp.value, { recursive: true, force: true });
@@ -131,12 +139,12 @@ async function migrateLink(
   }
   const installed = await Result.tryPromise({
     try: () => rename(copy, path),
-    catch: errorMessage,
+    catch: fileFailure(path),
   });
   if (installed.isErr()) {
     const restored = await Result.tryPromise({
       try: () => rename(backup, path),
-      catch: errorMessage,
+      catch: fileFailure(path),
     });
     await rm(temp.value, { recursive: true, force: true });
     fail(
@@ -166,8 +174,12 @@ async function migrateThirdPartyLinks(
 
   const entries = await Result.tryPromise({
     try: () => readdir(root),
-    catch: (e: unknown) => e,
+    catch: fileFailure(root),
   });
+  if (entries.isErr() && entries.error._tag === "FileUnusable") {
+    fail(`cannot migrate ${root}: ${entries.error.message}`);
+    process.exitCode = 1;
+  }
   if (entries.isErr()) return changed;
   const thirdParty = new Set(names);
   for (const name of entries.value.toSorted()) {

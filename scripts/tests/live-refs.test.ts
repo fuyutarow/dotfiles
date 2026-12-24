@@ -1,6 +1,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findings } from "#root/live-refs.ts";
@@ -239,4 +239,14 @@ describe("live repo references", () => {
     );
     expect(await invalid.exited).toBe(2);
   });
+});
+
+test("a deployed surface that cannot be read does not pass", async () => {
+  const { home, repo } = await fixture();
+  const surface = join(home, ".codex/hooks.json");
+  await rm(surface, { recursive: true, force: true });
+  await mkdir(surface);
+  expect((await findings({ home, repo, os: "linux" })).join("\n")).toContain(
+    `FAIL ${surface} → cannot read`,
+  );
 });

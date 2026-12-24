@@ -82,7 +82,8 @@ import {
   wire,
   commandFor,
 } from "#root/hook-registry.ts";
-import { exists } from "@dotfiles/shared/src/files.ts";
+import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
+import { run } from "@dotfiles/shared/src/program.ts";
 
 // A render that must write nothing. `lines` are printed to stderr in order; the exit code is 1.
 class RenderRefused extends TaggedError("RenderRefused")<{
@@ -320,10 +321,12 @@ async function main(): Promise<number> {
         process.env["DOTFILES_RENDER_FROM_WORKING_COPY"] === "1",
         process.env["DOTFILES_RENDER_REV"],
       ),
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) =>
+      new RenderRefused({
+        lines: [`FATAL: render inputs: ${errorMessage(cause)}`],
+      }),
   });
-  if (!prepared.isOk())
-    return refuse(`FATAL: render inputs: ${errorMessage(prepared.error)}`);
+  if (!prepared.isOk()) return refuse(...prepared.error.lines);
   if (prepared.value instanceof Error)
     return refuse(`warn: ${prepared.value.message}`);
   const source = prepared.value;
@@ -356,7 +359,7 @@ async function main(): Promise<number> {
   // ── inputs ─────────────────────────────────────────────────────────────────────────────────
   const baseRead = await Result.tryPromise({
     try: () => readJson(basePath),
-    catch: (e: unknown) => e,
+    catch: fileFailure(basePath),
   });
   if (!baseRead.isOk() || baseRead.value instanceof Error) {
     const error = baseRead.isOk() ? baseRead.value : baseRead.error;
@@ -367,11 +370,11 @@ async function main(): Promise<number> {
 
   let overlay: Record<string, unknown> = {};
   let overlayKeys: string[] = [];
-  if (await exists(overlayPath)) {
-    const overlayRead = await Result.tryPromise({
-      try: () => readJson(overlayPath),
-      catch: (e: unknown) => e,
-    });
+  const overlayRead = await Result.tryPromise({
+    try: () => readJson(overlayPath),
+    catch: fileFailure(overlayPath),
+  });
+  if (!(overlayRead.isErr() && overlayRead.error._tag === "FileAbsent")) {
     // Hard failure, not a skip: a malformed overlay means the private rules (which include
     // soft_deny entries protecting a court-of-record file) would vanish without a word.
     if (!overlayRead.isOk() || overlayRead.value instanceof Error) {
@@ -387,7 +390,7 @@ async function main(): Promise<number> {
 
   const registry = await Result.tryPromise({
     try: () => loadRegistry(`${dotfiles}/agents/hooks`),
-    catch: (e: unknown) => e,
+    catch: fileFailure(`${dotfiles}/agents/hooks/hooks.toml`),
   });
   if (!registry.isOk()) {
     return refuse(
@@ -444,7 +447,8 @@ async function main(): Promise<number> {
     const zone = (await readFile(tzPath, "utf8")).trim();
     const known = Result.try({
       try: () => Temporal.Now.zonedDateTimeISO(zone),
-      catch: (e: unknown) => e,
+      catch: (cause: unknown) =>
+        new RenderRefused({ lines: [errorMessage(cause)] }),
     });
     if (zone === "" || zone.includes("\n") || !known.isOk()) {
       return refuse(
@@ -463,7 +467,7 @@ async function main(): Promise<number> {
   const rolePath = join(dotfiles, "config/roles/roles.toml");
   const roleInput = await Result.tryPromise({
     try: async () => Bun.TOML.parse(await Bun.file(rolePath).text()),
-    catch: (e: unknown) => e,
+    catch: fileFailure(rolePath),
   });
   const roleSchema = z.strictObject({
     workstation: z.strictObject({
@@ -519,23 +523,11 @@ async function main(): Promise<number> {
       return refuse(
         `FATAL: ${directory} is a symlink; refusing to render through it`,
       );
-    const cpuProbe = await Result.tryPromise({
-      try: async () => {
-        const proc = Bun.spawn(["/usr/bin/getconf", "_NPROCESSORS_ONLN"], {
-          timeout: 5_000,
-          stdout: "pipe",
-          stderr: "ignore",
-        });
-        const [output, code] = await Promise.all([
-          new Response(proc.stdout).text(),
-          proc.exited,
-        ]);
-        return code === 0 ? output.trim() : "";
-      },
-      catch: (e: unknown) => e,
+    const cpuProbe = await run(["/usr/bin/getconf", "_NPROCESSORS_ONLN"], {
+      timeoutMs: 5_000,
     });
     // Like the shell reader, retain the role value if the CPU count is unavailable.
-    const cpuText = cpuProbe.isOk() ? cpuProbe.value : "";
+    const cpuText = cpuProbe.isOk() ? cpuProbe.value.stdout.trim() : "";
     const cpus = /^[0-9]+$/u.test(cpuText) ? Number(cpuText) : 0;
     const threads = defaults.tokio_worker_threads;
     const capped =
@@ -553,7 +545,7 @@ async function main(): Promise<number> {
   const codexPath = `${dotfiles}/agents/codex/hooks.json`;
   const codex = await Result.tryPromise({
     try: () => readJson(codexPath),
-    catch: (e: unknown) => e,
+    catch: fileFailure(codexPath),
   });
   if (!codex.isOk() || codex.value instanceof Error) {
     const error = codex.isOk() ? codex.value : codex.error;
@@ -581,7 +573,7 @@ async function main(): Promise<number> {
   const mdPath = `${dotfiles}/agents/claude/CLAUDE.md`;
   const md = await Result.tryPromise({
     try: () => readFile(mdPath, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(mdPath),
   });
   if (!md.isOk())
     return refuse(`FATAL: cannot read ${mdPath} — ${errorMessage(md.error)}`);

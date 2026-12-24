@@ -1,14 +1,14 @@
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir, homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import {
-  Result,
-  TaggedError,
-  errorMessage,
-} from "@dotfiles/shared/src/result.ts";
+  entryExists,
+  fileFailure,
+  type FileFailure,
+} from "@dotfiles/shared/src/files.ts";
 import {
   parseSkillLock,
-  pathExists,
   readToolLock,
   skillCliArgs,
   toolLockPath,
@@ -23,7 +23,9 @@ export class StowawayRemovalRefused extends TaggedError(
   "StowawayRemovalRefused",
 )<{ message: string }> {}
 
-export async function targetSkillNames(home: string): Promise<Set<string>> {
+export async function targetSkillNames(
+  home: string,
+): Promise<Result<Set<string>, FileFailure>> {
   const names = new Set<string>();
   for (const root of [
     resolve(home, ".agents/skills"),
@@ -31,14 +33,17 @@ export async function targetSkillNames(home: string): Promise<Set<string>> {
   ]) {
     const listing = await Result.tryPromise({
       try: () => readdir(root),
-      catch: (e: unknown) => e,
+      catch: fileFailure(root),
     });
+    // Names nobody could list would later look new and be removed, so only an absent folder is skipped.
+    if (listing.isErr() && listing.error._tag === "FileUnusable")
+      return Result.err(listing.error);
     if (listing.isErr()) continue;
     const entries = listing.value;
     for (const name of entries.filter((entry) => !entry.startsWith(".")))
       names.add(name);
   }
-  return names;
+  return Result.ok(names);
 }
 
 export async function runSkillsCli(
@@ -152,10 +157,12 @@ export async function removeNewStowaways(
   const lockPath = toolLockPath(home);
   const lockText = await Result.tryPromise({
     try: () => readFile(lockPath, "utf8"),
-    catch: errorMessage,
+    catch: fileFailure(lockPath),
   });
   if (lockText.isErr())
-    return Result.err(new StowawayRemovalRefused({ message: lockText.error }));
+    return Result.err(
+      new StowawayRemovalRefused({ message: lockText.error.message }),
+    );
   const parsed = parseSkillLock(lockText.value);
   if (parsed.isErr()) return Result.err(parsed.error);
   const written = await Result.tryPromise({
@@ -164,10 +171,12 @@ export async function removeNewStowaways(
         lockPath,
         `${JSON.stringify({ ...parsed.value, skills }, null, 2)}\n`,
       ),
-    catch: errorMessage,
+    catch: fileFailure(lockPath),
   });
   if (written.isErr())
-    return Result.err(new StowawayRemovalRefused({ message: written.error }));
+    return Result.err(
+      new StowawayRemovalRefused({ message: written.error.message }),
+    );
   return Result.ok(stowaways);
 }
 
@@ -179,7 +188,7 @@ async function removeStowawayTargets(
     resolve(home, ".agents/skills", name),
     resolve(home, ".claude/skills", name),
   ]) {
-    if (await pathExists(target))
+    if (await entryExists(target))
       await rm(target, { recursive: true, force: true });
   }
 }

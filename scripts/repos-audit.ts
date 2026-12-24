@@ -1,10 +1,9 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { $ } from "bun";
-import { access } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { registeredRepos } from "#root/workspace-repos.ts";
 import { consola } from "consola";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 // ~/Workspace の全 git repo の配線健全性を一望する (scaffolding-repositories の floor を
 // 横断実行)。dotfiles 自身の `lint` には入れない。他 repo の状態で dotfiles の gate が落ちる
@@ -16,14 +15,7 @@ async function main(): Promise<number> {
       REPO_ROOT,
       "agents/skills/wiring-repositories/scripts/wiring-check.ts",
     );
-  if (
-    !(
-      await Result.tryPromise({
-        try: () => access(check),
-        catch: (e: unknown) => e,
-      })
-    ).isOk()
-  ) {
+  if (!(await exists(check))) {
     consola.error(`repos:audit: scaffold-check not found at ${check}`);
     return 2;
   }

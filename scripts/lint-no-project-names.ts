@@ -1,7 +1,12 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
-import { z } from "@dotfiles/shared/src/zod.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+
+/** The project-name lint could not run. */
+class NameLintStopped extends TaggedError("NameLintStopped")<{
+  message: string;
+}> {}
 
 function fatal(error: unknown): number {
   process.stderr.write(
@@ -17,12 +22,10 @@ async function main(): Promise<number> {
   const listPath = join(configHome, "dotfiles", "private-names.txt");
   const loaded = await Result.tryPromise({
     try: () => Bun.file(listPath).text(),
-    catch: (e: unknown) => e,
+    catch: fileFailure(listPath),
   });
   if (loaded.isErr()) {
-    if (
-      z.object({ code: z.literal("ENOENT") }).safeParse(loaded.error).success
-    ) {
+    if (loaded.error._tag === "FileAbsent") {
       process.stdout.write(
         "lint:no-project-names: unconfigured (private list absent)\n",
       );
@@ -82,6 +85,6 @@ async function main(): Promise<number> {
 
 const attempted = await Result.tryPromise({
   try: main,
-  catch: (e: unknown) => e,
+  catch: (cause: unknown) => new NameLintStopped({ message: String(cause) }),
 });
 process.exitCode = attempted.isErr() ? fatal(attempted.error) : attempted.value;

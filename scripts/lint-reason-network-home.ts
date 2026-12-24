@@ -3,7 +3,12 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+
+/** The home declaration lint could not run. */
+class HomeLintStopped extends TaggedError("HomeLintStopped")<{
+  message: string;
+}> {}
 
 const declarations = [
   ".mcp.json",
@@ -43,11 +48,11 @@ async function main(): Promise<number> {
   const result = await Result.tryPromise({
     try: () =>
       reasonNetworkHomeViolations(process.env["DOTFILES"] ?? REPO_ROOT),
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) => new HomeLintStopped({ message: String(cause) }),
   });
   if (!result.isOk()) {
     process.stderr.write(
-      `reason-network home declarations: ${String(result.error)}\n`,
+      `reason-network home declarations: ${result.error.message}\n`,
     );
     return 2;
   }

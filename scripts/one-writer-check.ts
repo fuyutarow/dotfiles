@@ -42,11 +42,10 @@ async function main(): Promise<number> {
       `agents/skills.thirdparty.toml: ${declaration.error.message}`,
     );
   } else {
+    const files = await skillFiles(join(root, "agents/skills"));
+    if (files.isErr()) violations.push(files.error.message);
     violations.push(
-      ...thirdPartySkillFiles(
-        await skillFiles(join(root, "agents/skills")),
-        declaration.value,
-      ).map(
+      ...thirdPartySkillFiles(files.unwrapOr([]), declaration.value).map(
         ({ path, skill }) =>
           `${path}: third-party skill "${skill}" reappeared under agents/skills`,
       ),

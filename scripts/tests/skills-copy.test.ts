@@ -49,7 +49,8 @@ test("every bundled skill entry resolves in isolated Claude and Codex homes", as
     },
   };
   let count = 0;
-  for (const { path } of await skillFiles(join(REPO_ROOT, "agents/skills"))) {
+  const files = await skillFiles(join(REPO_ROOT, "agents/skills"));
+  for (const { path } of files.unwrap()) {
     const source = dirname(path);
     const prepared = join(home, "prepared", basename(source));
     const built = await prepareSkillCopy(source, prepared);

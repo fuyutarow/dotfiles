@@ -10,7 +10,7 @@ import {
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
-import { exists } from "@dotfiles/shared/src/files.ts";
+import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
 
 export const CCC_UNIT = "ccc-daemon.service";
 export type SystemctlResult = { code: number; out: string };
@@ -30,13 +30,16 @@ export async function systemctl(args: string[]): Promise<SystemctlResult> {
   return { code, out: `${out}${err}`.trim() };
 }
 
-async function lstatOrUndefined(path: string) {
-  return (
-    await Result.tryPromise({
-      try: () => lstat(path),
-      catch: (e: unknown) => e,
-    })
-  ).unwrapOr(null);
+/** Null when nothing is there; an entry that cannot be inspected is an Error, so it is not overwritten. */
+async function lstatOrNull(path: string) {
+  const found = await Result.tryPromise({
+    try: () => lstat(path),
+    catch: fileFailure(path),
+  });
+  if (found.isOk()) return found.value;
+  return found.error._tag === "FileAbsent"
+    ? null
+    : new Error(`cannot inspect ${path}: ${found.error.message}`);
 }
 
 export async function deployCccDaemon(
@@ -55,8 +58,8 @@ export async function deployCccDaemon(
   const source = join(ctx.dotfiles, "config/cocoindex/ccc-daemon.service.wsl");
   const unit = join(ctx.home, ".config/systemd/user", CCC_UNIT);
   const wanted = await readFile(source, "utf8");
-  const stResult = await lstatOrUndefined(unit);
-  const st = stResult;
+  const st = await lstatOrNull(unit);
+  if (st instanceof Error) return st;
   const unitIsSymlink = st?.isSymbolicLink() === true;
   if (unitIsSymlink) {
     if ((await readlink(unit)) !== source)
@@ -83,7 +86,8 @@ export async function deployCccDaemon(
     ".config/systemd/user/default.target.wants",
     CCC_UNIT,
   );
-  const edgeStat = await lstatOrUndefined(edge);
+  const edgeStat = await lstatOrNull(edge);
+  if (edgeStat instanceof Error) return edgeStat;
   const edgeIsSymlink = edgeStat?.isSymbolicLink() === true;
   const edgeExists = edgeIsSymlink && (await exists(edge));
   if (edgeExists) {

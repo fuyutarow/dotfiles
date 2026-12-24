@@ -1,8 +1,8 @@
+import { run } from "@dotfiles/shared/src/program.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { changesetDiagnostic, parseChangeset } from "#root/changeset.ts";
-import { Result } from "@dotfiles/shared/src/result.ts";
 
 export type ToolDiffEntry = { path: string; status: "A" | "M" | "D" };
 
@@ -136,25 +136,9 @@ async function jjText(
   root: string,
   args: string[],
 ): Promise<string | undefined> {
-  const result = await Result.tryPromise({
-    try: async () => {
-      const child = Bun.spawn(["jj", ...args], {
-        cwd: root,
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 15_000,
-      });
-      const [stdout, , exit] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-      ]);
-      return exit === 0 ? stdout : undefined;
-    },
-    catch: (e: unknown) => e,
-  });
-  return result.isOk() ? result.value : undefined;
+  const result = await run(["jj", ...args], { cwd: root, timeoutMs: 15_000 });
+  // Undefined is "could not be read", which the lint reports rather than passes.
+  return result.isOk() ? result.value.stdout : undefined;
 }
 
 export async function lintToolChangesets(

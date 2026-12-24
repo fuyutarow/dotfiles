@@ -1,6 +1,8 @@
 // Copy in-house skills to Claude Code and Codex, retire the local plugin, and reconcile declared vendors.
 // Upstream and Claude copies are staged in throwaway HOMEs; only verified results reach the live HOME.
 
+import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
+import { run } from "@dotfiles/shared/src/program.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import {
@@ -190,29 +192,17 @@ async function runClaude(
   home: string,
   cwd: string,
 ): Promise<CommandResult> {
-  const result = Result.try({
-    try: () =>
-      Bun.spawn(["claude", ...args], {
-        cwd,
-        env: { ...process.env, HOME: home },
-        stdout: "pipe",
-        stderr: "pipe",
-        signal: AbortSignal.timeout(30_000),
-      }),
-    catch: (e: unknown) => e,
+  const result = await run(["claude", ...args], {
+    timeoutMs: 30_000,
+    cwd,
+    env: { ...process.env, HOME: home },
   });
-  if (result.isErr())
-    return {
-      code: 127,
-      out: "",
-      err: errorMessage(result.error),
-    };
-  const [code, out, stderr] = await Promise.all([
-    result.value.exited,
-    new Response(result.value.stdout).text(),
-    new Response(result.value.stderr).text(),
-  ]);
-  return { code, out, err: stderr };
+  if (result.isOk())
+    return { code: 0, out: result.value.stdout, err: result.value.stderr };
+  const failure = result.error;
+  return failure._tag === "ProgramFailed"
+    ? { code: failure.exitCode ?? 1, out: failure.stdout, err: failure.stderr }
+    : { code: 127, out: "", err: failure.message };
 }
 
 function jsonLastLine<T>(
@@ -281,7 +271,7 @@ async function writeInHouseState(
       });
       await rename(temporary, path);
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (written.isOk()) return undefined;
   await rm(temporary, { force: true });
@@ -301,6 +291,7 @@ async function codexInHouseNamesFromLock(
   dotfiles: string,
 ): Promise<string[]> {
   const lock = await readInstalledLock(home);
+  // An unreadable lock names no skill, so nothing is removed; the third-party pass refuses on it.
   if (lock === undefined) return [];
   const sourceRoot = resolve(dotfiles, "agents/skills");
   return Object.entries(lock.skills)
@@ -377,10 +368,8 @@ async function syncInHouseClaude(
   const install: string[] = [];
   for (const name of names) {
     const target = resolve(home, ".claude/skills", name);
-    if (
-      (await treeDigest(target)) !==
-      (await treeDigest(preparedSkill(prepared, name)))
-    )
+    const wanted = await treeDigest(preparedSkill(prepared, name));
+    if (wanted === undefined || (await treeDigest(target)) !== wanted)
       install.push(name);
   }
   if (dryRun) {
@@ -406,8 +395,9 @@ async function syncInHouseClaude(
     const target = resolve(skillsRoot, name);
     const info = Result.try({
       try: () => ((path: string) => lstatSync(path))(target),
-      catch: (e: unknown) => e,
+      catch: fileFailure(target),
     });
+    // Absent or unreadable alike, the copy is reported as not matching.
     return (
       info.isErr() ||
       info.value.isSymbolicLink() ||
@@ -447,8 +437,9 @@ async function syncInHouseCodex(
     const target = resolve(home, ".agents/skills", name);
     const state = Result.try({
       try: () => ((path: string) => lstatSync(path))(target),
-      catch: (e: unknown) => e,
+      catch: fileFailure(target),
     });
+    // An entry that cannot be inspected is rewritten; the write reports why it cannot.
     if (
       loaded.value.skills[name] !== digests.get(name) ||
       (await treeDigest(target)) !== digests.get(name) ||
@@ -513,8 +504,9 @@ async function syncInHouseCodex(
       const target = resolve(stageHome, ".agents/skills", name);
       const state = Result.try({
         try: () => ((path: string) => lstatSync(path))(target),
-        catch: (e: unknown) => e,
+        catch: fileFailure(target),
       });
+      // Absent or unreadable alike, the skill counts as not installed.
       return (
         state.isErr() ||
         state.value.isSymbolicLink() ||
@@ -701,12 +693,13 @@ async function removeStaleClaude(
   return retireCopies(home, ".claude/skills", stale);
 }
 
+/** Undefined when there is no tree that can be read whole; every caller then rewrites or refuses. */
 async function treeDigest(root: string): Promise<string | undefined> {
-  const exists = await Result.tryPromise({
+  const top = await Result.tryPromise({
     try: () => lstat(root),
-    catch: (e: unknown) => e,
+    catch: fileFailure(root),
   });
-  if (exists.isErr() || !exists.value.isDirectory()) return undefined;
+  if (top.isErr() || !top.value.isDirectory()) return undefined;
   const result = await Result.tryPromise({
     try: async () => {
       const hash = createHash("sha256");
@@ -737,7 +730,7 @@ async function treeDigest(root: string): Promise<string | undefined> {
       await visit(root, "");
       return hash.digest("hex");
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(root),
   });
   return result.unwrapOr(undefined);
 }
@@ -771,7 +764,7 @@ async function main(): Promise<void> {
   const declarationPath = resolve(dotfiles, "agents/skills.thirdparty.toml");
   const text = Result.try({
     try: () => ((path: string) => readFileSync(path, "utf8"))(declarationPath),
-    catch: (e: unknown) => e,
+    catch: fileFailure(declarationPath),
   });
   if (text.isErr()) {
     fail(`FATAL: ${declarationPath}: ${errorMessage(text.error)}`);
@@ -795,9 +788,15 @@ async function main(): Promise<void> {
   }
 
   const names = declaration.value.skills.map((entry) => entry.skill);
-  const inHouseNames = (
-    await skillFiles(resolve(dotfiles, "agents/skills"))
-  ).map((skill) => basename(dirname(resolve(skill.path))));
+  const inHouseFiles = await skillFiles(resolve(dotfiles, "agents/skills"));
+  if (inHouseFiles.isErr()) {
+    fail(`FATAL: ${inHouseFiles.error.message}`);
+    process.exitCode = 1;
+    return;
+  }
+  const inHouseNames = inHouseFiles.value.map((skill) =>
+    basename(dirname(resolve(skill.path))),
+  );
   const inHouseSet = new Set(inHouseNames);
   const overlap = names.filter((name) => inHouseSet.has(name));
   if (overlap.length > 0) {
@@ -874,7 +873,7 @@ async function main(): Promise<void> {
     return plan();
   }
 
-  const run = async (): Promise<void> => {
+  const syncUnderLock = async (): Promise<void> => {
     await mkdir(resolve(home, ".agents"), { recursive: true });
     const lockFile = await open(
       resolve(home, ".agents/.dotfiles-skills-sync.lock"),
@@ -1112,6 +1111,11 @@ async function main(): Promise<void> {
         return;
       }
       const namesBefore = await targetSkillNames(home);
+      if (namesBefore.isErr()) {
+        fail(`FATAL: ${namesBefore.error.message}; refusing to install`);
+        process.exitCode = 1;
+        return;
+      }
       const installed = await runSkillsCli(
         declaration.value.cli_version,
         source,
@@ -1131,7 +1135,7 @@ async function main(): Promise<void> {
         before,
         after,
         staleNames,
-        namesBefore,
+        namesBefore.value,
       );
       if (cleanup.isErr()) {
         fail(
@@ -1156,20 +1160,8 @@ async function main(): Promise<void> {
         missing.push(
           ...(finalLock === undefined ||
           !Object.hasOwn(finalLock.skills, name) ||
-          (
-            await Result.tryPromise({
-              try: () =>
-                access(resolve(home, ".agents/skills", name, "SKILL.md")),
-              catch: (e: unknown) => e,
-            })
-          ).isErr() ||
-          (
-            await Result.tryPromise({
-              try: () =>
-                access(resolve(home, ".claude/skills", name, "SKILL.md")),
-              catch: (e: unknown) => e,
-            })
-          ).isErr()
+          !(await exists(resolve(home, ".agents/skills", name, "SKILL.md"))) ||
+          !(await exists(resolve(home, ".claude/skills", name, "SKILL.md")))
             ? [name]
             : []),
         );
@@ -1229,7 +1221,7 @@ async function main(): Promise<void> {
     if (extras.length === 0)
       print("declared third-party skill set matches the global lock");
   };
-  return run();
+  return syncUnderLock();
 }
 
 if (import.meta.main) {

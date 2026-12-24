@@ -15,12 +15,13 @@ export async function indexProblems(root: string): Promise<string[]> {
   const declaration = await readDeclaration(root);
   if (declaration.isErr()) return [declaration.error.message];
   const files = await skillFiles(skills);
+  if (files.isErr()) return [files.error.message];
   return [
-    ...thirdPartySkillFiles(files, declaration.value).map(
+    ...thirdPartySkillFiles(files.value, declaration.value).map(
       ({ path, skill }) =>
         `third-party skill "${skill}" is under agents/skills: ${path}`,
     ),
-    ...files
+    ...files.value
       .map(({ path }) => path.split("/").at(-2) ?? "")
       .filter((name) => !catalog.includes(`](${name}/)`))
       .map((name) => `not in agents/skills/README.md: ${name}`),

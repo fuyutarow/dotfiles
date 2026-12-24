@@ -1,4 +1,5 @@
 // Copy skill resources, then bundle each direct script entry for standalone deployment.
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { cp, readdir, stat, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -63,8 +64,9 @@ export function sourceDigester() {
         }
         return hash.digest("hex");
       },
-      catch: errorMessage,
+      catch: fileFailure(source),
     });
+    // No digest, for an absent or an unreadable input, makes the caller rebuild or fail.
     return result.unwrapOr(undefined);
   };
 }

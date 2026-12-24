@@ -4,6 +4,7 @@ import { chmod, mkdir, rename, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { obj } from "@dotfiles/hooks/narrow.ts";
 
 const FSTAB = "/etc/fstab";
@@ -31,7 +32,7 @@ export function mountDirOutcome(
 async function prepareMountDir(dir: string): Promise<Error | undefined> {
   const made = await Result.tryPromise({
     try: () => mkdir(dir, { recursive: true }),
-    catch: (e: unknown) => e,
+    catch: fileFailure(dir),
   });
   return made.isOk() ? undefined : mountDirOutcome(dir, made.error);
 }
@@ -68,9 +69,10 @@ export function ensureFstabEntry(
 }
 
 async function installFstabEntry(): Promise<Error | undefined> {
+  const fragment = join(import.meta.dir, "gdrive.fstab");
   const declaration = await Result.tryPromise({
-    try: () => Bun.file(join(import.meta.dir, "gdrive.fstab")).text(),
-    catch: (e: unknown) => e,
+    try: () => Bun.file(fragment).text(),
+    catch: fileFailure(fragment),
   });
   if (!declaration.isOk())
     return new Error(
@@ -84,7 +86,7 @@ async function installFstabEntry(): Promise<Error | undefined> {
     return new Error("config/wsl/gdrive.fstab has no active entry");
   const current = await Result.tryPromise({
     try: () => Bun.file(FSTAB).text(),
-    catch: (e: unknown) => e,
+    catch: fileFailure(FSTAB),
   });
   if (!current.isOk())
     return new Error(`cannot read ${FSTAB}: ${errorMessage(current.error)}`);
@@ -97,7 +99,7 @@ async function installFstabEntry(): Promise<Error | undefined> {
 
   const fstabStat = await Result.tryPromise({
     try: () => stat(FSTAB),
-    catch: (e: unknown) => e,
+    catch: fileFailure(FSTAB),
   });
   if (!fstabStat.isOk())
     return new Error(
@@ -111,7 +113,7 @@ async function installFstabEntry(): Promise<Error | undefined> {
       await chmod(temp, mode);
       await rename(temp, FSTAB);
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(FSTAB),
   });
   if (!written.isOk())
     return new Error(`cannot update ${FSTAB}: ${errorMessage(written.error)}`);

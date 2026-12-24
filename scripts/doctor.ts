@@ -77,7 +77,11 @@ import {
 import type { Stats } from "node:fs";
 import { consola } from "consola";
 import { bunRequirement, checkBunRuntime } from "#root/bun-runtime.ts";
-import { exists } from "@dotfiles/shared/src/files.ts";
+import {
+  exists,
+  fileFailure,
+  type FileUnusable,
+} from "@dotfiles/shared/src/files.ts";
 export { checkBunRuntime } from "#root/bun-runtime.ts";
 import { ownerlessRefLocks } from "@dotfiles/shared/src/ref-locks.ts";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
@@ -88,7 +92,11 @@ import {
   MAPPING_ENV,
   parseMapping,
 } from "@dotfiles/repo-retrieve/src/ccc-db-dir.ts";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { renderedForPlatform } from "#root/config-registry.ts";
 import { googleDriveTargets } from "#root/link-dots.ts";
 import {
@@ -138,6 +146,26 @@ import {
   RECOVER_UNITS,
   recoverJournalFailure,
 } from "@dotfiles/statusline/src/recover-health.ts";
+
+/** A tracked mise config is not TOML. */
+class PinUnparsed extends TaggedError("PinUnparsed")<{
+  message: string;
+}> {}
+
+/** The declared Codex configuration home could not be resolved. */
+class ConfigHomeUnresolved extends TaggedError("ConfigHomeUnresolved")<{
+  message: string;
+}> {}
+
+/** One check ended on a failure of its own; the others still report. */
+class CheckCrashed extends TaggedError("CheckCrashed")<{
+  message: string;
+}> {}
+
+/** The doctor itself ended on a failure no check caught. */
+class DoctorStopped extends TaggedError("DoctorStopped")<{
+  message: string;
+}> {}
 
 export { render, type Finding };
 
@@ -242,16 +270,18 @@ const fail = (
 });
 
 // The parsed JSON as `unknown` (null = missing or not JSON); each caller reads it through obj().
-async function readJson(path: string): Promise<unknown> {
-  const text = (
-    await Result.tryPromise({
-      try: () => readFile(path, "utf8"),
-      catch: (e: unknown) => e,
-    })
-  ).unwrapOr(null);
-  if (text === null) return null;
-  const decoded = jsonText.safeParse(text);
-  return decoded.success ? decoded.data : null;
+/** Null when there is no file or it is not JSON; a file that cannot be read is a failure. */
+async function readJson(path: string): Promise<Result<unknown, FileUnusable>> {
+  const text = await Result.tryPromise({
+    try: () => readFile(path, "utf8"),
+    catch: fileFailure(path),
+  });
+  if (text.isErr())
+    return text.error._tag === "FileAbsent"
+      ? Result.ok(null)
+      : Result.err(text.error);
+  const decoded = jsonText.safeParse(text.value);
+  return Result.ok(decoded.success ? decoded.data : null);
 }
 
 export async function checkLinks(ctx: Ctx): Promise<Finding> {
@@ -290,11 +320,10 @@ const STALE_CODES = new Set(["ENODEV", "ENOTCONN", "EIO", "ESTALE"]);
 async function statErrorCode(path: string): Promise<string | undefined> {
   const probe = await Result.tryPromise({
     try: () => statPath(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (probe.isOk()) return undefined;
-  const code = obj(probe.error)?.["code"];
-  return typeof code === "string" ? code : undefined;
+  return probe.error._tag === "FileAbsent" ? "ENOENT" : probe.error.code;
 }
 
 export async function checkGoogleDrive(ctx: Ctx): Promise<Finding> {
@@ -369,13 +398,13 @@ export async function checkGoogleDrive(ctx: Ctx): Promise<Finding> {
 
 async function lstatOrUndefined(
   path: string,
-): Promise<Result<Stats | null, unknown>> {
+): Promise<Result<Stats | null, FileUnusable>> {
   const result = await Result.tryPromise({
     try: () => lstat(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (result.isOk()) return Result.ok(result.value);
-  return obj(result.error)?.["code"] === "ENOENT"
+  return result.error._tag === "FileAbsent"
     ? Result.ok(null)
     : Result.err(result.error);
 }
@@ -415,7 +444,7 @@ export async function checkRipGraveyard(
     problems.push(`effective location is not absolute: ${effective}`);
   const measured = await Result.tryPromise({
     try: () => inspect(effective),
-    catch: (e: unknown) => e,
+    catch: fileFailure(effective),
   });
   if (!measured.isOk()) {
     problems.push(
@@ -464,7 +493,7 @@ export async function checkRipGraveyardTmp(
       (await readdir(root))
         .filter((name) => name.startsWith("graveyard-"))
         .map((name) => join(root, name)),
-    catch: (e: unknown) => e,
+    catch: fileFailure(root),
   });
   if (!entries.isOk())
     return fail(
@@ -481,7 +510,7 @@ export async function checkRipGraveyardTmp(
       }
       return ramPaths;
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(root),
   });
   if (!measured.isOk())
     return warn(
@@ -513,9 +542,13 @@ async function renderedDiff(
     return (await readFile(live, "utf8")) === (await readFile(want, "utf8"))
       ? []
       : [`${rel}: differs from a fresh render`];
-  const have = await readJson(live);
+  const read = await readJson(live);
+  if (read.isErr()) return [`${rel}: ${read.error.message}`];
+  const have = read.value;
   if (have === null) return [`${rel}: not JSON`];
-  const wantObj = obj(await readJson(want)) ?? {};
+  const wanted = await readJson(want);
+  if (wanted.isErr()) return [`${rel}: ${wanted.error.message}`];
+  const wantObj = obj(wanted.value) ?? {};
   const haveObj = obj(have) ?? {};
   const keys = new Set([...Object.keys(wantObj), ...Object.keys(haveObj)]);
   return [...keys]
@@ -548,7 +581,7 @@ export async function checkRendered(ctx: Ctx): Promise<Finding> {
           await readFile(deployedSettings),
         );
       },
-      catch: (e: unknown) => e,
+      catch: fileFailure(deployedSettings),
     });
     if (!seeded.isOk())
       return warn(
@@ -703,7 +736,9 @@ export async function checkBrewOndemand(ctx: Ctx): Promise<Finding> {
 }
 
 export async function checkDeps(ctx: Ctx): Promise<Finding> {
-  const pkg = await readJson(join(ctx.dotfiles, "package.json"));
+  const manifest = await readJson(join(ctx.dotfiles, "package.json"));
+  if (manifest.isErr()) return warn("deps", manifest.error.message);
+  const pkg = manifest.value;
   if (pkg === null) return skip("deps", "no package.json in this checkout");
   const pkgObj = obj(pkg);
   const pins: Record<string, string> = Object.fromEntries(
@@ -715,9 +750,14 @@ export async function checkDeps(ctx: Ctx): Promise<Finding> {
   );
   const off: string[] = [];
   for (const [name, want] of Object.entries(pins)) {
-    const installed = await readJson(
+    const read = await readJson(
       join(ctx.dotfiles, "node_modules", name, "package.json"),
     );
+    if (read.isErr()) {
+      off.push(`${name}: ${read.error.message}`);
+      continue;
+    }
+    const installed = read.value;
     if (installed === null) off.push(`${name}: not installed (pinned ${want})`);
     else if (obj(installed)?.["version"] !== want)
       off.push(
@@ -738,7 +778,9 @@ export async function checkDeps(ctx: Ctx): Promise<Finding> {
 }
 
 export async function checkBins(ctx: Ctx): Promise<Finding> {
-  const pkg = await readJson(join(ctx.dotfiles, "package.json"));
+  const manifest = await readJson(join(ctx.dotfiles, "package.json"));
+  if (manifest.isErr()) return warn("bins", manifest.error.message);
+  const pkg = manifest.value;
   if (pkg === null) return skip("bins", "no package.json in this checkout");
   const binDir = join(ctx.home, ".bun", "bin");
   const problems: string[] = [];
@@ -930,7 +972,7 @@ export async function checkLoginShell(ctx: Ctx): Promise<Finding> {
         return Result.ok(false);
       const target = await Result.tryPromise({
         try: () => readlink(link),
-        catch: (e: unknown) => e,
+        catch: fileFailure(link),
       });
       return target.isOk()
         ? Result.ok(target.value === join(ctx.dotfiles, src))
@@ -982,10 +1024,9 @@ export async function checkMiseScope(ctx: Ctx): Promise<Finding> {
 }
 
 export async function checkMcp(ctx: Ctx): Promise<Finding> {
-  const declared = Object.keys(
-    obj(obj(await readJson(join(ctx.dotfiles, ".mcp.json")))?.["mcpServers"]) ??
-      {},
-  );
+  const config = await readJson(join(ctx.dotfiles, ".mcp.json"));
+  if (config.isErr()) return warn("mcp", config.error.message);
+  const declared = Object.keys(obj(obj(config.value)?.["mcpServers"]) ?? {});
   if (declared.length === 0)
     return skip("mcp", ".mcp.json declares no servers");
   const missing: string[] = [];
@@ -1141,10 +1182,11 @@ async function reasonNetworkProcessDir(
     join(env["HOME"] ?? home, ".reason/network");
   const cwd = isAbsolute(raw) ? "/" : await readlink(join(base, "cwd"));
   const path = resolve(cwd, raw);
+  // The path only names a home for comparison: unresolved, it is compared as written.
   return (
     await Result.tryPromise({
       try: () => realpath(path),
-      catch: (e: unknown) => e,
+      catch: fileFailure(path),
     })
   ).unwrapOr(path);
 }
@@ -1164,29 +1206,29 @@ export async function checkReasonNetworkOneHome(
   for (const key of keys) {
     const result = await Result.tryPromise({
       try: () => statPath(key),
-      catch: (e: unknown) => e,
+      catch: fileFailure(key),
     });
     if (result.isOk()) present.push(key);
-    else if (obj(result.error)?.["code"] !== "ENOENT")
-      return warn(name, `cannot inspect key ${key}: ${String(result.error)}`);
+    else if (result.error._tag === "FileUnusable")
+      return warn(name, `cannot inspect key ${key}: ${result.error.message}`);
   }
   const listing = await Result.tryPromise({
     try: () => readdir(procRoot),
-    catch: (e: unknown) => e,
+    catch: fileFailure(procRoot),
   });
   if (!listing.isOk())
-    return warn(name, `cannot inspect ${procRoot}: ${String(listing.error)}`);
+    return warn(name, `cannot inspect ${procRoot}: ${listing.error.message}`);
   const pids = listing.value.filter((p) => /^\d+$/u.test(p));
   const dirs = new Map<string, string[]>();
   for (const pid of pids) {
     const base = join(procRoot, pid);
     const result = await Result.tryPromise({
       try: () => reasonNetworkProcessDir(base, ctx.home),
-      catch: (e: unknown) => e,
+      catch: fileFailure(base),
     });
-    if (!result.isOk() && obj(result.error)?.["code"] === "ENOENT") continue;
+    if (!result.isOk() && result.error._tag === "FileAbsent") continue;
     if (!result.isOk())
-      return warn(name, `cannot inspect pid ${pid}: ${String(result.error)}`);
+      return warn(name, `cannot inspect pid ${pid}: ${result.error.message}`);
     if (result.value === undefined) continue;
     const members = dirs.get(result.value) ?? [];
     members.push(pid);
@@ -1289,20 +1331,20 @@ export async function checkCccDaemon(
     ctx.dotfiles,
     "config/cocoindex/ccc-daemon.service.wsl",
   );
-  const declared = (
-    await Result.tryPromise({
-      try: () => readFile(declaration, "utf8"),
-      catch: (e: unknown) => e,
-    })
-  ).unwrapOr("");
-  const actual = installed
-    ? (
-        await Result.tryPromise({
-          try: () => readFile(unit, "utf8"),
-          catch: (e: unknown) => e,
-        })
-      ).unwrapOr("")
-    : "";
+  const declarationRead = await Result.tryPromise({
+    try: () => readFile(declaration, "utf8"),
+    catch: fileFailure(declaration),
+  });
+  if (declarationRead.isErr() && declarationRead.error._tag === "FileUnusable")
+    return warn("ccc-daemon", declarationRead.error.message);
+  const declared = declarationRead.unwrapOr("");
+  const unitRead = await Result.tryPromise({
+    try: () => readFile(unit, "utf8"),
+    catch: fileFailure(unit),
+  });
+  if (installed && unitRead.isErr() && unitRead.error._tag === "FileUnusable")
+    return warn("ccc-daemon", unitRead.error.message);
+  const actual = installed ? unitRead.unwrapOr("") : "";
   const policyLines = declared
     .split("\n")
     .filter((line) =>
@@ -1616,7 +1658,7 @@ export async function checkTmpfsCapacity(
   if (!ctx.isWsl) return skip("tmpfs-capacity", "WSL only");
   const measured = await Result.tryPromise({
     try: async () => tmpfsUsage(await measure()),
-    catch: (e: unknown) => e,
+    catch: fileFailure("/tmp"),
   });
   if (!measured.isOk())
     return warn(
@@ -1881,7 +1923,7 @@ async function discoverRegisteredRepos(searchRoot: string): Promise<{
     }
     const listing = await Result.tryPromise({
       try: () => readdir(dir, { withFileTypes: true }),
-      catch: (e: unknown) => e,
+      catch: fileFailure(dir),
     });
     if (!listing.isOk()) {
       complete = false;
@@ -1957,24 +1999,38 @@ async function trackedOldPin(
   link: string,
   required: string,
 ): Promise<string | undefined> {
-  const read = await Result.tryPromise({
+  const source = await Result.tryPromise({
     try: async () => {
       const file = await realpath(link);
-      if (!file.endsWith(".toml")) return null;
-      const config = Bun.TOML.parse(await Bun.file(file).text());
-      const pin = obj(obj(config)?.["tools"])?.["bun"];
-      if (typeof pin !== "string" || !/^\d+\.\d+(?:\.\d+)?$/u.test(pin))
-        return null;
-      // A minor-line pin resolves to its newest patch; only a line below the minimum is stale.
-      const version =
-        pin.replaceAll(/[^.]/gu, "").length === 1 ? `${pin}.999999` : pin;
-      return Bun.semver.satisfies(version, required)
-        ? null
-        : `pinned: ${file} (bun = "${pin}")`;
+      return file.endsWith(".toml")
+        ? { file, text: await Bun.file(file).text() }
+        : null;
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(link),
   });
-  return read.isOk() ? (read.value ?? undefined) : undefined;
+  // A link to a deleted config pins nothing; a config that cannot be read may pin anything.
+  if (source.isErr())
+    return source.error._tag === "FileAbsent"
+      ? undefined
+      : `cannot read ${link}: ${source.error.message}`;
+  if (source.value === null) return undefined;
+  const { file, text } = source.value;
+  const parsed = Result.try({
+    try: () => Bun.TOML.parse(text),
+    catch: (cause: unknown) =>
+      new PinUnparsed({ message: errorMessage(cause) }),
+  });
+  // mise refuses a config it cannot parse, so that one pins nothing either.
+  if (parsed.isErr()) return undefined;
+  const pin = obj(obj(parsed.value)?.["tools"])?.["bun"];
+  if (typeof pin !== "string" || !/^\d+\.\d+(?:\.\d+)?$/u.test(pin))
+    return undefined;
+  // A minor-line pin resolves to its newest patch; only a line below the minimum is stale.
+  const version =
+    pin.replaceAll(/[^.]/gu, "").length === 1 ? `${pin}.999999` : pin;
+  return Bun.semver.satisfies(version, required)
+    ? undefined
+    : `pinned: ${file} (bun = "${pin}")`;
 }
 
 export async function checkBunFloor(
@@ -1991,12 +2047,11 @@ export async function checkBunFloor(
     );
   const installs = join(ctx.home, ".local/share/mise/installs/bun");
   const tracked = join(ctx.home, ".local/state/mise/tracked-configs");
-  const installed = (
-    await Result.tryPromise({
-      try: () => readdir(installs),
-      catch: (e: unknown) => e,
-    })
-  ).unwrapOr([]);
+  const installListing = await Result.tryPromise({
+    try: () => readdir(installs),
+    catch: fileFailure(installs),
+  });
+  const installed = installListing.unwrapOr([]);
   const candidates = new Set([
     process.execPath,
     ...installed.map((v) => join(installs, v, "bin/bun")),
@@ -2019,12 +2074,14 @@ export async function checkBunFloor(
       old.push(`${binary} reports ${version}; required ${required}`);
     } else checked.push(`${binary}=${version}`);
   }
-  for (const link of (
-    await Result.tryPromise({
-      try: () => readdir(tracked),
-      catch: (e: unknown) => e,
-    })
-  ).unwrapOr([])) {
+  const trackedListing = await Result.tryPromise({
+    try: () => readdir(tracked),
+    catch: fileFailure(tracked),
+  });
+  for (const listing of [installListing, trackedListing])
+    if (listing.isErr() && listing.error._tag === "FileUnusable")
+      old.push(`cannot list: ${listing.error.message}`);
+  for (const link of trackedListing.unwrapOr([])) {
     const hit = await trackedOldPin(join(tracked, link), required);
     if (hit !== undefined) old.push(hit);
   }
@@ -2144,7 +2201,8 @@ export async function checkCodexRuntime(ctx: Ctx): Promise<Finding> {
 export async function checkCodexSandboxNetwork(ctx: Ctx): Promise<Finding> {
   const configuredHome = await Result.tryPromise({
     try: () => configHome(ctx.dotfiles, ctx.home),
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) =>
+      new ConfigHomeUnresolved({ message: errorMessage(cause) }),
   });
   if (!configuredHome.isOk())
     return fail(
@@ -2639,7 +2697,8 @@ async function main(): Promise<void> {
       if (why !== null) return skip(c.name, why);
       const finding = await Result.tryPromise({
         try: () => c.run(ctx),
-        catch: (e: unknown) => e,
+        catch: (cause: unknown) =>
+          new CheckCrashed({ message: errorMessage(cause) }),
       });
       return finding.isOk()
         ? finding.value
@@ -2653,10 +2712,11 @@ async function main(): Promise<void> {
 if (import.meta.main) {
   const result = await Result.tryPromise({
     try: main,
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) =>
+      new DoctorStopped({ message: errorMessage(cause) }),
   });
   if (!result.isOk()) {
-    consola.error(`FATAL: ${errorMessage(result.error)}`);
+    consola.error(`FATAL: ${result.error.message}`);
     process.exitCode = 2;
   }
 }

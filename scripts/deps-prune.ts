@@ -11,19 +11,26 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, parse, relative, resolve, sep } from "node:path";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
+
+/** Pruning ended on a failure no step caught. */
+class PruneStopped extends TaggedError("PruneStopped")<{ message: string }> {}
 
 async function info(path: string, follow = false) {
   const result = await Result.tryPromise({
     try: () => (follow ? stat(path) : lstat(path)),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (result.isOk()) return result.value;
-  const parsed = z.looseObject({ code: z.string() }).safeParse(result.error);
-  if (parsed.success && ["ENOENT", "ENOTDIR"].includes(parsed.data.code))
-    return null;
-  return new Error(errorMessage(result.error));
+  return result.error._tag === "FileAbsent"
+    ? null
+    : new Error(result.error.message);
 }
 
 // Resolve symlinked ancestors even when the final bin target has already been deleted.
@@ -94,11 +101,12 @@ export async function danglingRepoBins(
 }
 
 async function readDeclaredBins(root: string): Promise<Set<string> | Error> {
+  const manifest = join(root, "package.json");
   const result = await Result.tryPromise({
-    try: () => Bun.file(join(root, "package.json")).text(),
-    catch: (e: unknown) => e,
+    try: () => Bun.file(manifest).text(),
+    catch: fileFailure(manifest),
   });
-  if (!result.isOk()) return new Error(errorMessage(result.error));
+  if (!result.isOk()) return new Error(result.error.message);
   const parsed = jsonOf(
     z.looseObject({
       bin: z.record(z.string(), z.string()),
@@ -141,11 +149,10 @@ if (import.meta.main) {
           "bin",
         ),
       ),
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) =>
+      new PruneStopped({ message: errorMessage(cause) }),
   });
-  const failure = result.isOk()
-    ? result.value
-    : new Error(errorMessage(result.error));
+  const failure = result.isOk() ? result.value : result.error;
   if (failure instanceof Error) {
     process.stderr.write(`FATAL: deps bin pruning: ${failure.message}\n`);
     process.exitCode = 2;

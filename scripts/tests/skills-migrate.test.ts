@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import {
   existsSync,
   lstatSync,
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -122,4 +123,21 @@ describe("skills:migrate", () => {
     expect(lstatSync(join(home, ".agents/skills")).isSymbolicLink()).toBe(true);
     cleanup(dotfiles, home);
   });
+});
+
+test("a skill root that cannot be listed fails the migration", () => {
+  const dotfiles = makeDotfiles();
+  const home = mkdtempSync(join(tmpdir(), "skills-migrate-closed-home-"));
+  const roots = [".claude/skills", ".agents/skills", ".codex/skills"].map(
+    (root) => join(home, root),
+  );
+  for (const root of roots) {
+    mkdirSync(root, { recursive: true });
+    chmodSync(root, 0);
+  }
+  const { out, code } = run(dotfiles, home);
+  expect(code).toBe(1);
+  expect(out).toContain("cannot migrate");
+  for (const root of roots) chmodSync(root, 0o700);
+  cleanup(dotfiles, home);
 });

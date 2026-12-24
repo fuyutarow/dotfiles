@@ -9,11 +9,21 @@
 // Exit: 0 the live policy matches / was deployed · 1 drift under --check, or deployment failed ·
 //       2 usage or FATAL.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { access, copyFile, readFile } from "node:fs/promises";
+import { copyFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cli } from "cleye";
 import { consola } from "consola";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
+
+/** The run ended on a failure no step caught. */
+class EdgePolicyStopped extends TaggedError("EdgePolicyStopped")<{
+  message: string;
+}> {}
 
 // Reports a refusal and returns the exit code the caller must return from main.
 const die = (msg: string, code = 2): number => {
@@ -65,8 +75,9 @@ async function run(
 async function matches(): Promise<boolean> {
   const live = await Result.tryPromise({
     try: () => readFile(DST),
-    catch: (e: unknown) => e,
+    catch: fileFailure(DST),
   });
+  // Absent or unreadable, the policy is not shown to be in place.
   if (!live.isOk()) return false;
   return Buffer.compare(await readFile(SRC), live.value) === 0;
 }
@@ -83,7 +94,7 @@ async function deploy(): Promise<string | undefined> {
   if (OVERRIDE !== undefined) {
     const copied = await Result.tryPromise({
       try: () => copyFile(SRC, DST),
-      catch: (e: unknown) => e,
+      catch: fileFailure(DST),
     });
     return copied.isOk()
       ? undefined
@@ -145,10 +156,15 @@ async function main(): Promise<number> {
     return 0;
   }
   const destination = await Result.tryPromise({
-    try: () => access(DST),
-    catch: (e: unknown) => e,
+    try: () => readFile(DST),
+    catch: fileFailure(DST),
   });
-  const why = destination.isOk() ? "differs from" : "is missing, unlike";
+  let why = "differs from";
+  if (destination.isErr())
+    why =
+      destination.error._tag === "FileAbsent"
+        ? "is missing, unlike"
+        : `cannot be read (${destination.error.message}) to compare with`;
   if (argv.flags.check) {
     verdict(
       "FAIL",
@@ -173,7 +189,11 @@ async function main(): Promise<number> {
   return 0;
 }
 
-const result = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
+const result = await Result.tryPromise({
+  try: main,
+  catch: (cause: unknown) =>
+    new EdgePolicyStopped({ message: errorMessage(cause) }),
+});
 process.exitCode = result.isOk()
   ? result.value
-  : die(`FATAL: ${errorMessage(result.error)}`, 2);
+  : die(`FATAL: ${result.error.message}`, 2);

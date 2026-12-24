@@ -1,4 +1,5 @@
 // TESTS-OWN-TMP: no dotfiles test leaves anything in its temp directory.
+import { fileFailure, type FileFailure } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,13 +24,16 @@ const LEAK = new RegExp(
   "u",
 );
 
-export async function topLevel(dir: string): Promise<string[]> {
+/** An absent folder holds nothing; one that cannot be listed is a failure, so the leak check does not pass. */
+async function topLevel(dir: string): Promise<Result<string[], FileFailure>> {
   const listing = await Result.tryPromise({
     try: () => readdir(dir),
-    catch: (e: unknown) => e,
+    catch: fileFailure(dir),
   });
-  const names: string[] = listing.unwrapOr([]);
-  return names.toSorted();
+  if (listing.isOk()) return Result.ok(listing.value.toSorted());
+  return listing.error._tag === "FileAbsent"
+    ? Result.ok([])
+    : Result.err(listing.error);
 }
 
 export function newEntries(before: string[], after: string[]): string[] {
@@ -40,12 +44,12 @@ export function newEntries(before: string[], after: string[]): string[] {
 async function ownedByMe(path: string): Promise<boolean> {
   const statResult = await Result.tryPromise({
     try: () => stat(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   const uid = process.getuid?.();
-  return (
-    statResult.isOk() && (uid === undefined || statResult.value.uid === uid)
-  );
+  // An entry whose owner cannot be read may be ours, so it is reported.
+  if (statResult.isErr()) return statResult.error._tag === "FileUnusable";
+  return uid === undefined || statResult.value.uid === uid;
 }
 
 function exempt(lines: string[], index: number): boolean {
@@ -83,9 +87,12 @@ export async function lintStatic(root: string): Promise<string[]> {
     [...paths].toSorted().map(async (path) => {
       const text = await Result.tryPromise({
         try: () => readFile(join(root, path), "utf8"),
-        catch: (e: unknown) => e,
+        catch: fileFailure(join(root, path)),
       });
-      return staticFindings(path, text.unwrapOr(""));
+      if (text.isOk()) return staticFindings(path, text.value);
+      return text.error._tag === "FileAbsent"
+        ? []
+        : [`${path}: cannot be scanned: ${text.error.message}`];
     }),
   );
   return findings.flat();
@@ -97,11 +104,19 @@ export async function leakedBy(
 ): Promise<string[]> {
   const before = await topLevel(root);
   await run();
-  let fresh = newEntries(before, await topLevel(root));
+  const after = await topLevel(root);
+  if (before.isErr() || after.isErr())
+    return [before, after].flatMap((listing) =>
+      listing.isErr() ? [`cannot list ${root}: ${listing.error.message}`] : [],
+    );
+  let fresh = newEntries(before.value, after.value);
   for (let round = 0; round < SETTLE_ROUNDS && fresh.length > 0; round++) {
     await Bun.sleep(SETTLE_MS);
     const previous = fresh;
-    fresh = newEntries(before, await topLevel(root)).filter((name) =>
+    const settled = await topLevel(root);
+    if (settled.isErr())
+      return [`cannot list ${root}: ${settled.error.message}`];
+    fresh = newEntries(before.value, settled.value).filter((name) =>
       previous.includes(name),
     );
   }

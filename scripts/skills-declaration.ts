@@ -5,6 +5,11 @@ import {
   TaggedError,
   errorMessage,
 } from "@dotfiles/shared/src/result.ts";
+import {
+  entryExists,
+  fileFailure,
+  type FileFailure,
+} from "@dotfiles/shared/src/files.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
 const SkillName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/u);
@@ -47,14 +52,12 @@ export function parseDeclaration(
 ): Result<ThirdPartySkill, DeclarationRefused> {
   const toml = Result.try({
     try: () => ((source: string) => Bun.TOML.parse(source))(text),
-    catch: (e: unknown) => e,
-  });
-  if (toml.isErr())
-    return Result.err(
+    catch: (cause: unknown) =>
       new DeclarationRefused({
-        message: `invalid TOML: ${errorMessage(toml.error)}`,
+        message: `invalid TOML: ${errorMessage(cause)}`,
       }),
-    );
+  });
+  if (toml.isErr()) return Result.err(toml.error);
 
   const parsed = DeclarationSchema.safeParse(toml.value);
   if (!parsed.success)
@@ -78,9 +81,10 @@ export function parseDeclaration(
 export async function readDeclaration(
   root: string,
 ): Promise<Result<ThirdPartySkill, DeclarationRefused>> {
+  const declared = resolve(root, DECLARATION_PATH);
   const file = await Result.tryPromise({
-    try: () => readFile(resolve(root, DECLARATION_PATH), "utf8"),
-    catch: errorMessage,
+    try: () => readFile(declared, "utf8"),
+    catch: fileFailure(declared),
   });
   return file.isErr()
     ? Result.err(
@@ -114,12 +118,18 @@ export function parseSkillLock(
   return Result.ok(parsed.data);
 }
 
-export async function skillFiles(skillsDir: string): Promise<SkillFile[]> {
+/** No folder or no SKILL.md is nothing to list; one that cannot be read is a failure, so no check passes over it. */
+export async function skillFiles(
+  skillsDir: string,
+): Promise<Result<SkillFile[], FileFailure>> {
   const listing = await Result.tryPromise({
     try: () => readdir(skillsDir, { withFileTypes: true }),
-    catch: (e: unknown) => e,
+    catch: fileFailure(skillsDir),
   });
-  if (listing.isErr()) return [];
+  if (listing.isErr())
+    return listing.error._tag === "FileAbsent"
+      ? Result.ok([])
+      : Result.err(listing.error);
   const files = await Promise.all(
     listing.value
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
@@ -127,12 +137,16 @@ export async function skillFiles(skillsDir: string): Promise<SkillFile[]> {
         const path = resolve(skillsDir, entry.name, "SKILL.md");
         const content = await Result.tryPromise({
           try: () => readFile(path, "utf8"),
-          catch: (e: unknown) => e,
+          catch: fileFailure(path),
         });
-        return content.isOk() ? { path, content: content.value } : null;
+        return content.map((text) => ({ path, content: text }));
       }),
   );
-  return files.flatMap((file) => (file === null ? [] : [file]));
+  const unusable = files
+    .flatMap((file) => (file.isErr() ? [file.error] : []))
+    .find((failure) => failure._tag === "FileUnusable");
+  if (unusable !== undefined) return Result.err(unusable);
+  return Result.ok(files.flatMap((file) => (file.isOk() ? [file.value] : [])));
 }
 
 /** True for a directory that holds only node_modules. Retiring a skill that had a package removes its
@@ -147,7 +161,7 @@ export async function skillLayoutRefusal(
   skill: string,
 ): Promise<SkillLayoutRefused | undefined> {
   const path = resolve(skill, "agents");
-  return (await pathExists(path))
+  return (await entryExists(path))
     ? new SkillLayoutRefused({
         message: `${path}: nested agents/ entries are forbidden in in-house skills; remove the vendor UI scaffold`,
       })
@@ -159,9 +173,16 @@ export async function inHouseLayoutRefusals(
 ): Promise<SkillLayoutRefused[]> {
   const listing = await Result.tryPromise({
     try: () => readdir(skillsDir, { withFileTypes: true }),
-    catch: (e: unknown) => e,
+    catch: fileFailure(skillsDir),
   });
-  if (listing.isErr()) return [];
+  if (listing.isErr())
+    return listing.error._tag === "FileAbsent"
+      ? []
+      : [
+          new SkillLayoutRefused({
+            message: `${skillsDir}: ${listing.error.message}`,
+          }),
+        ];
   const refusals = await Promise.all(
     listing.value
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
@@ -194,44 +215,45 @@ export function thirdPartySkillFiles(
   });
 }
 
-export async function pathExists(path: string): Promise<boolean> {
-  return (
-    await Result.tryPromise({
-      try: () => lstat(path),
-      catch: (e: unknown) => e,
-    })
-  ).isOk();
-}
-
 export async function isSymlink(path: string): Promise<boolean> {
   return (
-    await Result.tryPromise({
-      try: () => lstat(path),
-      catch: (e: unknown) => e,
-    })
-  )
-    .map((info) => info.isSymbolicLink())
-    .unwrapOr(false);
+    (
+      await Result.tryPromise({
+        try: () => lstat(path),
+        catch: fileFailure(path),
+      })
+    )
+      .map((info) => info.isSymbolicLink())
+      // Unreadable reads as "not a link", so it is never taken over as one of ours.
+      .unwrapOr(false)
+  );
 }
 
-async function canonicalPath(path: string): Promise<string | undefined> {
+async function canonicalPath(
+  path: string,
+): Promise<Result<string | undefined, FileFailure>> {
   const absolute = resolve(path);
   const direct = await Result.tryPromise({
     try: () => realpath(absolute),
-    catch: (e: unknown) => e,
+    catch: fileFailure(absolute),
   });
-  if (direct.isOk()) return direct.value;
+  if (direct.isOk()) return Result.ok(direct.value);
+  if (direct.error._tag === "FileUnusable") return Result.err(direct.error);
   const link = await Result.tryPromise({
     try: () => readlink(absolute),
-    catch: (e: unknown) => e,
+    catch: fileFailure(absolute),
   });
   if (link.isOk()) {
     const target = isAbsolute(link.value)
       ? link.value
       : resolve(dirname(absolute), link.value);
-    return (await canonicalPath(target)) ?? resolve(target);
+    return (await canonicalPath(target)).map(
+      (found) => found ?? resolve(target),
+    );
   }
-  return undefined;
+  return link.error._tag === "FileAbsent"
+    ? Result.ok(undefined)
+    : Result.err(link.error);
 }
 
 function isWithin(root: string, path: string): boolean {
@@ -246,8 +268,8 @@ async function repositoryAncestor(path: string): Promise<string | undefined> {
   let current = path;
   for (;;) {
     if (
-      (await pathExists(resolve(current, ".git"))) ||
-      (await pathExists(resolve(current, ".jj")))
+      (await entryExists(resolve(current, ".git"))) ||
+      (await entryExists(resolve(current, ".jj")))
     )
       return current;
     const parent = dirname(current);
@@ -261,9 +283,13 @@ export async function resolvesIntoRepository(
   path: string,
   root: string,
 ): Promise<boolean> {
-  const resolved = await canonicalPath(path);
+  const found = await canonicalPath(path);
+  const rootFound = await canonicalPath(root);
+  // A path that cannot be followed may lead into a repository: nothing is written through it.
+  if (found.isErr() || rootFound.isErr()) return true;
+  const resolved = found.value;
   if (resolved === undefined) return false;
-  const rootPath = (await canonicalPath(root)) ?? resolve(root);
+  const rootPath = rootFound.value ?? resolve(root);
   if (isWithin(rootPath, resolved)) return true;
   return (
     (await isSymlink(path)) &&
@@ -281,11 +307,12 @@ export async function isOwnInHouseLink(
   const checkout = await canonicalPath(root);
   const target = await Result.tryPromise({
     try: () => realpath(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
-  if (target.isErr()) return false;
-  if (checkout === undefined) return false;
-  return target.value === resolve(checkout, "agents/skills", name);
+  // Absent or unreadable, the link is not shown to be ours, so it is not taken over.
+  if (target.isErr() || checkout.isErr() || checkout.value === undefined)
+    return false;
+  return target.value === resolve(checkout.value, "agents/skills", name);
 }
 
 export function skillCliArgs(
@@ -367,19 +394,17 @@ export async function readToolLock(
   home: string,
 ): Promise<Result<SkillLock, SkillLockRefused>> {
   const path = toolLockPath(home);
-  // Keep the raw error: mapping it to text first erased `code`, so a fresh machine's missing
-  // lock was reported as unreadable instead of empty.
+  // A fresh machine's missing lock is empty, not unreadable.
   const contents = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (contents.isOk()) return parseSkillLock(contents.value);
-  const code = z.object({ code: z.string() }).safeParse(contents.error);
-  return code.success && code.data.code === "ENOENT"
+  return contents.error._tag === "FileAbsent"
     ? Result.ok({ skills: {} })
     : Result.err(
         new SkillLockRefused({
-          message: `${path}: ${errorMessage(contents.error)}`,
+          message: `${path}: ${contents.error.message}`,
         }),
       );
 }

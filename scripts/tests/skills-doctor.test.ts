@@ -132,3 +132,21 @@ describe("skills-wiring repo lint", () => {
     cleanup(dotfiles, home);
   });
 });
+
+test("the machine check does not pass over an installed-plugins record it cannot read", () => {
+  const dotfiles = makeDotfiles([]);
+  const home = mkdtempSync(join(tmpdir(), "skills-doctor-unreadable-home-"));
+  const record = join(home, ".claude/plugins/installed_plugins.json");
+  mkdirSync(record, { recursive: true });
+  const proc = Bun.spawnSync([process.execPath, SCRIPT], {
+    env: {
+      ...process.env,
+      DOTFILES: dotfiles,
+      HOME: home,
+      SKILLS_DOCTOR_MACHINE: "1",
+    },
+  });
+  expect(proc.exitCode).toBe(1);
+  expect(proc.stdout.toString()).toContain(record);
+  cleanup(dotfiles, home);
+});

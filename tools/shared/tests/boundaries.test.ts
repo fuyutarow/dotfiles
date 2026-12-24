@@ -1,8 +1,13 @@
 import { expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileFailure, type FileFailure } from "#src/files.ts";
+import {
+  entryExists,
+  exists,
+  fileFailure,
+  type FileFailure,
+} from "#src/files.ts";
 import { run, type ProgramFailure } from "#src/program.ts";
 import { Result } from "#src/result.ts";
 
@@ -26,6 +31,19 @@ test("a file that is not there and one that may not be read are different failur
   expect(tagOf(await read(join(at, "locked/inside")))).toBe("FileAbsent");
   expect(tagOf(await read(join(at, "locked")))).toBe("FileUnusable");
   expect(tagOf(await read(join(at, "folder")))).toBe("FileUnusable");
+});
+
+test("only a path with nothing at it does not exist", async () => {
+  const at = await mkdtemp(join(tmpdir(), "files-"));
+  const loop = join(at, "loop");
+  await symlink(loop, loop);
+  await symlink(join(at, "none"), join(at, "dangling"));
+  expect(await exists(join(at, "none"))).toBe(false);
+  expect(await exists(join(at, "dangling"))).toBe(false);
+  expect(await entryExists(join(at, "dangling"))).toBe(true);
+  // ELOOP: the path cannot be followed, which is not absence.
+  expect(await exists(loop)).toBe(true);
+  expect(await entryExists(join(loop, "inside"))).toBe(true);
 });
 
 test("a program's output, its refusal, its absence and a missing folder are told apart", async () => {

@@ -8,22 +8,14 @@
 //   EDGE_POLICY_DST  destination override, for tests (then the copy is plain, without sudo).
 // Exit: 0 the live policy matches / was deployed · 1 drift under --check, or deployment failed ·
 //       2 usage or FATAL.
+import { entry } from "@dotfiles/shared/src/entry.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { copyFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cli } from "cleye";
 import { consola } from "consola";
-import {
-  Result,
-  TaggedError,
-  errorMessage,
-} from "@dotfiles/shared/src/result.ts";
+import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
 import { fileFailure } from "@dotfiles/shared/src/files.ts";
-
-/** The run ended on a failure no step caught. */
-class EdgePolicyStopped extends TaggedError("EdgePolicyStopped")<{
-  message: string;
-}> {}
 
 // Reports a refusal and returns the exit code the caller must return from main.
 const die = (msg: string, code = 2): number => {
@@ -189,11 +181,4 @@ async function main(): Promise<number> {
   return 0;
 }
 
-const result = await Result.tryPromise({
-  try: main,
-  catch: (cause: unknown) =>
-    new EdgePolicyStopped({ message: errorMessage(cause) }),
-});
-process.exitCode = result.isOk()
-  ? result.value
-  : die(`FATAL: ${result.error.message}`, 2);
+await entry(main);

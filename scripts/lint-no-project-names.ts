@@ -1,12 +1,8 @@
+import { entry } from "@dotfiles/shared/src/entry.ts";
 import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
-
-/** The project-name lint could not run. */
-class NameLintStopped extends TaggedError("NameLintStopped")<{
-  message: string;
-}> {}
+import { Result } from "@dotfiles/shared/src/result.ts";
 
 function fatal(error: unknown): number {
   process.stderr.write(
@@ -83,8 +79,4 @@ async function main(): Promise<number> {
   return findings === 0 ? 0 : 1;
 }
 
-const attempted = await Result.tryPromise({
-  try: main,
-  catch: (cause: unknown) => new NameLintStopped({ message: String(cause) }),
-});
-process.exitCode = attempted.isErr() ? fatal(attempted.error) : attempted.value;
+await entry(main);

@@ -21,19 +21,10 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { entry } from "@dotfiles/shared/src/entry.ts";
 import { cli } from "cleye";
-import {
-  Result,
-  errorMessage,
-  TaggedError,
-} from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { normalizeManagedWslConfig } from "#root/wsl-distro.ts";
-
-/** The run ended on a failure no probe caught. */
-class RemoteDoctorStopped extends TaggedError("RemoteDoctorStopped")<{
-  message: string;
-}> {}
 
 type Verdict = "PASS" | "FAIL" | "WARN" | "SKIP";
 type Finding = { name: string; verdict: Verdict; detail: string; fix?: string };
@@ -635,14 +626,4 @@ async function main(): Promise<void> {
   process.exitCode = findings.some((f) => f.verdict === "FAIL") ? 1 : 0;
 }
 
-if (import.meta.main) {
-  const r = await Result.tryPromise({
-    try: main,
-    catch: (cause: unknown) =>
-      new RemoteDoctorStopped({ message: errorMessage(cause) }),
-  });
-  if (!r.isOk()) {
-    process.stderr.write(`FATAL: ${r.error.message}\n`);
-    process.exitCode = 2;
-  }
-}
+if (import.meta.main) await entry(main);

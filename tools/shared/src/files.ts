@@ -30,16 +30,19 @@ export const fileFailure =
       : new FileUnusable({ path, code, message });
   };
 
-/** Whether a path leads to something; a link to nothing does not. */
-export const exists = (path: string): Promise<boolean> =>
-  access(path).then(
+const present = (path: string, look: Promise<unknown>): Promise<boolean> =>
+  look.then(
     () => true,
-    () => false,
+    (cause: unknown) => fileFailure(path)(cause)._tag === "FileUnusable",
   );
 
-/** Whether there is an entry at the path itself, a link to nothing included. */
+/**
+ * Whether a path leads to something; a link to nothing does not. False only when nothing is there: a path that cannot be
+ * looked at may hold something, so it is not created over or skipped, and reading it gives the reason.
+ */
+export const exists = (path: string): Promise<boolean> =>
+  present(path, access(path));
+
+/** Whether there is an entry at the path itself, a link to nothing included; false only when there is none. */
 export const entryExists = (path: string): Promise<boolean> =>
-  lstat(path).then(
-    () => true,
-    () => false,
-  );
+  present(path, lstat(path));

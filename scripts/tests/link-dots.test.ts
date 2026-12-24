@@ -831,7 +831,7 @@ describe("CLI", () => {
         String(path) === "/run/systemd/system" ? false : exists(path));
       const access = fsp.access;
       spyOn(fsp, "access").mockImplementation((...args) =>
-        String(args[0]) === "/run/systemd/system" ? Promise.reject(new Error("fixture has no systemd")) : access(...args));
+        String(args[0]) === "/run/systemd/system" ? Promise.reject(Object.assign(new Error("fixture has no systemd"), { code: "ENOENT" })) : access(...args));
     `,
       );
       const r = Bun.spawnSync(

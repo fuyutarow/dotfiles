@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.2 — 2026-12-24
+
+- A GPU sample stays readable when the clock is set back by a few seconds.
+
 ## 0.26.1 — 2026-12-24
 
 - Tests get their temporary folder under its real name, so they also hold where the system's is a link, as on macOS.

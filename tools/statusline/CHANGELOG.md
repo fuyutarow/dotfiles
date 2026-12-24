@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26.0 — 2026-12-24
+
+- Ages survive a clock set back by a few seconds; a time further ahead is still refused.
+- The live view (--watch, --interval, --once), sessions and payload are gone: use watch --color statusline --codex. The badge for a long index run is gone; rr tells an index's age with every answer.
+
 ## 0.25.10 — 2026-12-24
 
 - The sampler no longer writes the row copies that nothing has read since the transcript hook was removed.

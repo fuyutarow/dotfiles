@@ -74,15 +74,6 @@ async function readInventory(store: string): Promise<Inventory> {
   return { kind: "ok", runs: parsed.data };
 }
 
-/** One inventory per plan; create a new guard for each independent operation. */
-export function createRunProtection() {
-  let inventory: Promise<Inventory> | undefined;
-  return async (store: string, path: string, forgottenCommit?: string) => {
-    inventory ??= readInventory(store);
-    return protect(await inventory, store, path, forgottenCommit);
-  };
-}
-
 /** Fresh owner inventory, never the verdict cache: unknown judgment/landing retains data. */
 export async function runProtection(
   store: string,

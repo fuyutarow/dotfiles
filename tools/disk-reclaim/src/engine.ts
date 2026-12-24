@@ -14,7 +14,6 @@ import {
   ActionResult,
   Candidate,
   Config,
-  type ActionResult as ActionResultType,
   type Headroom,
   type Plan,
   type ReceiptAction,
@@ -86,18 +85,12 @@ export function loadConfig(
   const declared = Config.omit({
     repo_roots: true,
     repos: true,
-    scratch_roots: true,
-    delete_roots: true,
     protected: true,
     regenerable_ignored: true,
   })
     .extend({
       repo_roots: Config.shape.regenerable_ignored,
       repos: Config.shape.regenerable_ignored,
-      scratch_roots: Config.shape.regenerable_ignored,
-      delete_roots: Config.shape.regenerable_ignored
-        .optional()
-        .default(["/tmp", "~/.cache"]),
       protected: z.array(z.string()).default([]),
     })
     .strict()
@@ -110,8 +103,6 @@ export function loadConfig(
     regenerable_ignored: ignoreEntries,
     repo_roots: declared.data.repo_roots.map(expand),
     repos: declared.data.repos.map(expand),
-    scratch_roots: declared.data.scratch_roots.map(expand),
-    delete_roots: declared.data.delete_roots.map(expand),
     protected: declared.data.protected.map(expand),
   });
   return config.success
@@ -321,7 +312,6 @@ async function planUnlocked(
   options: EngineOptions,
 ): Promise<EngineResult> {
   const headroom = options.headroom ?? (await readHeadroom());
-  const remoteProbes: Context["remoteProbes"] = new Map();
   const liveness = (
     options.captureLiveness ??
     ((config) => snapshotFor(config, options.context))
@@ -367,7 +357,6 @@ async function planUnlocked(
       >();
       const ctx = {
         ...options.context,
-        remoteProbes,
         scanCacheDir: options.context.scanCacheDir ?? defaultScanCacheDir(),
         targetName: target.name,
         reportPlanError: (message: string, partial = false) => {
@@ -637,81 +626,6 @@ async function recheckAndAct(
   return result.ok ? 0 : 1;
 }
 
-/** Re-plan one stdin-authorized path under the caller's host lock, then act once. */
-export async function actPlannedPath(
-  target: Target,
-  path: string,
-  context: Context,
-  captureLiveness?: (config: Config) => LivenessSnapshot,
-): Promise<ActionResultType> {
-  const freshContext: Context = {
-    ...context,
-    mode: "run",
-    explicit: true,
-    targetName: target.name,
-    liveness: (captureLiveness ?? ((config) => snapshotFor(config, context)))(
-      context.config,
-    ),
-  };
-  const availability = await Result.tryPromise({
-    try: async () => target.available(freshContext),
-    catch: (cause) =>
-      new TargetAvailabilityThrew({ message: errorMessage(cause) }),
-  });
-  if (availability.isErr())
-    return {
-      ok: false,
-      bytes_freed: null,
-      error: errorMessage(availability.error),
-    };
-  if (!availability.value.available)
-    return {
-      ok: false,
-      bytes_freed: null,
-      error: availability.value.skip_reason ?? "target unavailable",
-    };
-  const planned = await Result.tryPromise({
-    try: async () => target.plan(freshContext),
-    catch: (cause) => new TargetPlanThrew({ message: errorMessage(cause) }),
-  });
-  if (planned.isErr())
-    return { ok: false, bytes_freed: null, error: errorMessage(planned.error) };
-  const candidates = Candidate.array().safeParse(planned.value);
-  if (!candidates.success)
-    return { ok: false, bytes_freed: null, error: candidates.error.message };
-  const candidate = candidates.data.find(
-    (item) => item.path === path && item.verdict === "RECLAIM",
-  );
-  if (candidate === undefined)
-    return {
-      ok: false,
-      bytes_freed: null,
-      error: "candidate is no longer safe after revalidation",
-    };
-  const protection = await protectedReason(candidate.path ?? path, {
-    ownerTarget: target.name,
-    procDir: freshContext.procDir,
-    repoRoots: [
-      ...freshContext.config.repo_roots,
-      ...freshContext.config.repos,
-    ],
-    protectedPaths: freshContext.config.protected ?? [],
-    ignoreUnreadableProcs: freshContext.config.ignore_unreadable_procs,
-  });
-  if (protection !== null)
-    return { ok: false, bytes_freed: null, error: protection };
-  const acted = await Result.tryPromise({
-    try: async () => target.act(candidate, freshContext),
-    catch: (cause) => new TargetActThrew({ message: errorMessage(cause) }),
-  });
-  if (acted.isErr())
-    return { ok: false, bytes_freed: null, error: errorMessage(acted.error) };
-  const result = ActionResult.safeParse(acted.value);
-  return result.success
-    ? result.data
-    : { ok: false, bytes_freed: null, error: result.error.message };
-}
-
 async function executeCandidates(
   target: Target,
   row: TargetPlan,
@@ -768,8 +682,7 @@ async function executeCandidates(
     );
     if (exit === 0) continue;
     row.exit = exit;
-    if (exit === 2 || options.stopOnError === true || target.tier !== "blind")
-      break;
+    if (exit === 2 || options.stopOnError === true) break;
   }
 }
 
@@ -850,14 +763,6 @@ async function executeTarget(
     log: (message) => {
       options.context.log(message);
       appendFileSync(output, `${message}\n`);
-    },
-    recordRecovery: (candidate, recovery) => {
-      const action = actions.find((a) => a.id === candidate.id);
-      if (action !== undefined) action.recovery = recovery;
-      // Durable pending receipt precedes a multi-step destructive operation.
-      writeFileSync(`${output}.receipt.json`, JSON.stringify(receipt()), {
-        mode: 0o600,
-      });
     },
   };
   const progress = (): void => {
@@ -1046,21 +951,11 @@ export async function run(
       plan: null,
       error: "RECLAIM_RUN_BUDGET_S must be a positive integer",
     };
-  if (
-    options.yes !== true ||
-    targets.some(
-      (t) =>
-        t.tier === "plan-only" ||
-        t.tier === "interactive" ||
-        (t.tier === "irreversible" &&
-          options.explicit?.includes(t.name) !== true),
-    )
-  )
+  if (options.yes !== true || targets.some((t) => t.tier === "plan-only"))
     return {
       exit: 2,
       plan: null,
-      error:
-        "run requires --yes; irreversible targets must be named; plan-only and interactive targets cannot run",
+      error: "run requires --yes; plan-only targets cannot run",
     };
   const runOptions = {
     ...options,

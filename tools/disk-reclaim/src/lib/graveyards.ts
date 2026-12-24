@@ -1,11 +1,5 @@
 import { fileFailure } from "@dotfiles/shared/src/files.ts";
-import {
-  existsSync,
-  lstatSync,
-  readFileSync,
-  readdirSync,
-  statfsSync,
-} from "node:fs";
+import { existsSync, readFileSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { lstat, readdir } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
@@ -15,7 +9,6 @@ import {
   errorMessage,
 } from "@dotfiles/shared/src/result.ts";
 
-export type Graveyard = { readonly label: string; readonly path: string };
 export type RipRecord = {
   readonly time: number;
   readonly original: string;
@@ -90,40 +83,6 @@ export async function inspectRipGraveyard(
     visited,
     elapsedMs: elapsed(),
   };
-}
-
-export function graveyardCandidates(
-  env: Record<string, string | undefined>,
-  home = homedir(),
-): Graveyard[] {
-  const xdgData = env["XDG_DATA_HOME"] ?? join(home, ".local/share");
-  const ripGraveyard = env["RIP_GRAVEYARD"];
-  return [
-    ...(ripGraveyard === undefined
-      ? []
-      : [{ label: "rip graveyard", path: ripGraveyard }]),
-    { label: "XDG trash: files", path: join(xdgData, "Trash/files") },
-    { label: "XDG trash: info", path: join(xdgData, "Trash/info") },
-  ];
-}
-
-export function existingGraveyards(
-  candidates: Graveyard[],
-  isDir: (path: string) => boolean = (path) =>
-    // A graveyard that cannot be inspected is left alone: nothing in it is removed.
-    Result.try({
-      try: () => lstatSync(path).isDirectory(),
-      catch: fileFailure(path),
-    }).unwrapOr(false),
-): Graveyard[] {
-  return candidates.filter((g) => isDir(g.path));
-}
-
-export function graveyardEntries(path: string): string[] {
-  // Entries that cannot be listed are not offered for removal.
-  return Result.try({ try: () => readdirSync(path), catch: fileFailure(path) })
-    .map((names) => names.map((name) => join(path, name)))
-    .unwrapOr([]);
 }
 
 // rm-improved writes local ctime text; newer writers may use ISO instants.

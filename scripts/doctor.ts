@@ -1677,7 +1677,7 @@ export async function checkTmpfsCapacity(
     `inodes ${usage.inodes.percent.toFixed(1)}% (${usage.inodes.used} of ${usage.inodes.total}); ` +
     `reclaim threshold ${TMPFS_RECLAIM_PERCENT}%`;
   return pressure >= TMPFS_RECLAIM_PERCENT
-    ? fail("tmpfs-capacity", detail, "mise run reclaim:yes")
+    ? fail("tmpfs-capacity", detail, "disk-reclaim run tmpfs --yes")
     : pass("tmpfs-capacity", detail);
 }
 

@@ -17,9 +17,7 @@ import { processBusy } from "#src/lib/busy.ts";
 import { ripBurialTime } from "#src/lib/graveyards.ts";
 import { protectedReason } from "#src/lib/protected.ts";
 import { directoryProtection } from "#src/lib/remove-tree.ts";
-import { statTranscript } from "#src/liveness/facts.ts";
 import { hasForegroundWaiter } from "#src/receipt.ts";
-import { recoverGraveyard } from "#src/recover.ts";
 
 const made: string[] = [];
 afterEach(() => {
@@ -97,14 +95,6 @@ test("a Homebrew that fails to answer protects instead of naming no prefix", asy
   expect(await child.stdout.text()).toStartWith("Homebrew prefix is unknown");
 });
 
-test("an unreadable transcript is not an absent one", () => {
-  expect(statTranscript(join(temp(), "none"))).toStrictEqual({
-    ok: true,
-    value: { exists: false },
-  });
-  expect(statTranscript(join(loop(), "t")).ok).toBe(false);
-});
-
 test("an unreadable graveyard is not an empty one", async () => {
   const env = { RIP_GRAVEYARD: loop(), HOME: temp() };
   const state = temp();
@@ -113,8 +103,6 @@ test("an unreadable graveyard is not an empty one", async () => {
   if (config === null) return;
   const freed = await freeGraveyard("1KiB", { config, env, state });
   expect(freed.outcome).toBe("failed");
-  const recovered = await recoverGraveyard("1KiB", { config, env, state });
-  expect(recovered.outcome).toBe("unknown");
 });
 
 test("a store marker that cannot be looked at keeps the folder", async () => {

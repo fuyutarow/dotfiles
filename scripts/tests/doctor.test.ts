@@ -545,11 +545,11 @@ describe("doctor", () => {
     expect(full.verdict).toBe("FAIL");
     expect(full.detail).toContain("bytes 100.0%");
     expect(full.detail).toContain("inodes 65.0%");
-    expect(full.fix).toBe("mise run reclaim:yes");
+    expect(full.fix).toBe("disk-reclaim run tmpfs --yes");
     for (const measure of [tmpfsStats(20n), tmpfsStats(50n, 20n)]) {
       const finding = await checkTmpfsCapacity(ctx, measure);
       expect(finding.verdict).toBe("FAIL");
-      expect(finding.fix).toBe("mise run reclaim:yes");
+      expect(finding.fix).toBe("disk-reclaim run tmpfs --yes");
     }
     expect((await checkTmpfsCapacity(ctx, tmpfsStats(21n))).verdict).toBe(
       "PASS",

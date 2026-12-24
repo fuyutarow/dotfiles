@@ -10,7 +10,7 @@ adjacent asks that MUST route elsewhere — they prove the cut against `securing
 | 1 | "my C: drive is full and I run WSL2 — where did the space go?" | GUEST-vs-HOST diagnosis; the core |
 | 2 | "the ext4.vhdx is 500 GB and won't shrink after I deleted files" | sparse-vhdx model + compaction lever |
 | 3 | "how do I compact the WSL vhdx / reclaim the sparse gap" | `disk-reclaim plan vhdx` plans offline compaction |
-| 4 | "swap.vhdx keeps piling up in Temp" | `disk-reclaim plan host` reports orphan cleanup candidates |
+| 4 | "swap.vhdx keeps piling up in Temp" | `Remove-Item` on the orphaned files; Windows refuses the one in use |
 | 5 | "WSL won't start, `wsl -l -v` says Stopped" | lifecycle recovery (idle-terminate → wsl:wake) |
 | 6 | "ssh into my WSL box times out after the machine rebooted overnight" | recovery: Running-not-reachable / logon-screen |
 | 7 | "vmmemWSL is eating all my RAM and Windows says 0 free" | the free-vs-available memory trap |

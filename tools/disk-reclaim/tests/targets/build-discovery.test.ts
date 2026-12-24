@@ -12,10 +12,7 @@ function context(cache: string, errors: string[]): Context {
     config: {
       repo_roots: [],
       repos: [],
-      scratch_roots: [],
-      delete_roots: [],
       regenerable_ignored: [],
-      session_grace_hours: 24,
       ignore_unreadable_procs: [],
     },
     log: () => {},

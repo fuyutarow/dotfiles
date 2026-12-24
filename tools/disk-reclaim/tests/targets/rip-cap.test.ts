@@ -14,9 +14,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { purgeCandidates } from "#src/targets/purge.ts";
 import { RIP_GRAVEYARD_MAX_BYTES } from "#src/lib/graveyards.ts";
-import type { LivenessSnapshot } from "#src/liveness/facts.ts";
 import { expireGraveyard } from "@dotfiles/scripts/wsl-capacity-recover.ts";
 import { cliEnv } from "#tests/fixtures/cli-env.ts";
 import { inspectRipGraveyard, ripRecords } from "#src/lib/graveyards.ts";
@@ -139,10 +137,7 @@ test("an old large payload starts deletion after a bounded measurement slice", a
     config: {
       repo_roots: [],
       repos: [],
-      scratch_roots: [],
-      delete_roots: [],
       regenerable_ignored: [],
-      session_grace_hours: 24,
       ignore_unreadable_procs: [],
     },
     log: () => {},
@@ -297,17 +292,13 @@ test("capacity expiry ignores process evidence and preserves restore metadata", 
     )
     .join("\n");
   await writeFile(join(graveyard, ".record"), record);
-  const liveness: LivenessSnapshot = {
-    facts: () => expect.unreachable("no scratch origins"),
-    openPaths: () =>
-      expect.unreachable("deleted payloads need no process scan"),
-    refresh: () => liveness,
-  };
-  const rows = await purgeCandidates({ RIP_GRAVEYARD: graveyard }, root, {
-    ripOnly: true,
-    now: now.epochMilliseconds,
-    liveness,
-  });
+  const rows = await createRipExpiryTarget().candidates(
+    { RIP_GRAVEYARD: graveyard },
+    root,
+    {
+      now: now.epochMilliseconds,
+    },
+  );
   // Metadata consumes bytes too, so expire the first two 5 GiB entries.
   expect(
     rows.filter((row) => row.verdict === "RECLAIM").map((row) => row.path),
@@ -333,9 +324,11 @@ test("an oversized sparse subtree with a fresh estimated burial is held", async 
   const file = await open(join(payload, "sparse"), "w");
   await file.truncate(RIP_GRAVEYARD_MAX_BYTES + 1);
   await file.close();
-  const rows = await purgeCandidates({ RIP_GRAVEYARD: root }, root, {
-    ripOnly: true,
-  });
+  const rows = await createRipExpiryTarget().candidates(
+    { RIP_GRAVEYARD: root },
+    root,
+    {},
+  );
   expect(rows.find((row) => row.path === payload)).toMatchObject({
     verdict: "KEEP",
   });
@@ -359,10 +352,13 @@ test("an oversized sparse subtree with an old estimated burial is eligible", asy
   await file.close();
   // The estimate is the entry's ctime; judge it two days later, past the undo window.
   const ctime = Math.floor((await lstat(payload)).ctimeMs);
-  const rows = await purgeCandidates({ RIP_GRAVEYARD: root }, root, {
-    ripOnly: true,
-    now: ctime + 2 * 86_400_000,
-  });
+  const rows = await createRipExpiryTarget().candidates(
+    { RIP_GRAVEYARD: root },
+    root,
+    {
+      now: ctime + 2 * 86_400_000,
+    },
+  );
   expect(rows.find((row) => row.path === payload)).toMatchObject({
     verdict: "RECLAIM",
   });

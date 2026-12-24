@@ -22,9 +22,6 @@ export const CollectionPolicyConfig = z
     class_rules: z
       .object({
         ownerless_cache: CacheRule,
-        deregistered_index_db: z
-          .object({ ttl_days: z.number().positive() })
-          .strict(),
       })
       .strict(),
   })
@@ -52,7 +49,6 @@ export type CollectionPolicy = {
   stopFloorGiB: number;
   classRules: {
     ownerlessCache: { defaultOwner: string; ttlDays: number };
-    deregisteredIndexDb: { ttlDays: number };
   };
   graveyardMinAgeMinutesAt(availableGiB: number): number;
 };
@@ -131,10 +127,8 @@ export async function loadCollectionPolicy(
     );
   const recoverHeadroomGiB = guest.recover_gib;
   const denyHeadroomGiB = guest.deny_gib;
-  const {
-    ownerless_cache: ownerlessCache,
-    deregistered_index_db: deregisteredIndexDb,
-  } = parsed.data.collection_policy.class_rules;
+  const { ownerless_cache: ownerlessCache } =
+    parsed.data.collection_policy.class_rules;
 
   return Result.ok({
     undoWindowMinutes,
@@ -147,7 +141,6 @@ export async function loadCollectionPolicy(
         defaultOwner: ownerlessCache.default_owner,
         ttlDays: ownerlessCache.ttl_days,
       },
-      deregisteredIndexDb: { ttlDays: deregisteredIndexDb.ttl_days },
     },
     graveyardMinAgeMinutesAt(availableGiB) {
       if (availableGiB >= recoverHeadroomGiB) return graveyardMinAgeMinutes;

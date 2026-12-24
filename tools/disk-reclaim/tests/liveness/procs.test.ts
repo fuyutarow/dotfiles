@@ -1,40 +1,25 @@
 import { expect, test } from "bun:test";
-import assert from "node:assert/strict";
 import {
   mkdirSync,
   rmSync,
   symlinkSync,
   unlinkSync,
-  utimesSync,
   writeFileSync,
 } from "node:fs";
-import { join, dirname } from "node:path";
-import { createLivenessSnapshot, scratchRef } from "#src/liveness/facts.ts";
-import { judge } from "#src/liveness/predicate.ts";
+import { join } from "node:path";
+import { createLivenessSnapshot } from "#src/liveness/facts.ts";
 import {
   collectProcesses,
   procFs,
   processDecisionText,
 } from "#src/lib/procs.ts";
 import { protectedReason } from "#src/lib/protected.ts";
-import { judgeWorkspace, type WorkspaceFacts } from "#src/jj/safety.ts";
 import { procFixture } from "#tests/fixtures/procs.ts";
 import { tempRoot } from "#tests/fixtures/temp.ts";
 import type { Candidate } from "#src/model.ts";
 
-const uuid = "123e4567-e89b-42d3-a456-426614174000";
 const deniedProcError = (path: string): Error =>
   Object.assign(new Error(`EACCES: ${path}`), { code: "EACCES" });
-const safeWorkspace: Omit<WorkspaceFacts, "open"> = {
-  fresh: { ok: true, detail: "fresh" },
-  unpushed: [],
-  conflicts: [],
-  bookmarks: [],
-  foreign: [],
-  session: null,
-  lastFetch: "fixture",
-};
-
 test("unknown unreadable process keeps comm and exe in the plan reason", () => {
   const root = tempRoot("reclaim-example-search-process-");
   using cleanup = new DisposableStack();
@@ -49,9 +34,7 @@ test("unknown unreadable process keeps comm and exe in the plan reason", () => {
       code,
     );
     const open = collectProcesses(proc).openPaths(root);
-    const judgement = judgeWorkspace({ ...safeWorkspace, open });
-    expect(judgement.verdict).toBe("ASK");
-    const reason = processDecisionText(judgement.reason);
+    const reason = processDecisionText(open.unknown.join("; "));
     expect(reason).toContain("pid 9999999");
     expect(reason).toContain("comm=example-search-ws");
     expect(reason).toContain("exe=/usr/bin/example-search-ws");
@@ -62,55 +45,30 @@ const cases: [string, Candidate["verdict"]][] = [
   ["sshd", "RECLAIM"],
   ["python", "ASK"],
 ];
-for (const via of ["cwd", "fd", "fd/3", "environ"]) {
+for (const via of ["cwd", "fd", "fd/3"]) {
   for (const [comm, expected] of cases) {
-    test(`unreadable ${comm} ${via}: both liveness and workspace probe give ${expected}`, () => {
+    test(`unreadable ${comm} ${via}: the shared snapshot and a direct probe give ${expected}`, () => {
       const root = tempRoot("reclaim-procs-");
       using cleanup = new DisposableStack();
       cleanup.defer(() => {
         rmSync(root, { recursive: true, force: true });
       });
       const proc = procFixture(root, comm, [via]);
-      const home = join(root, "home");
-      mkdirSync(join(home, ".claude/sessions"), { recursive: true });
-      const transcript = join(
-        home,
-        ".claude/projects/project",
-        `${uuid}.jsonl`,
-      );
-      mkdirSync(dirname(transcript), { recursive: true });
-      writeFileSync(transcript, "{}\n");
-      utimesSync(transcript, 1, 1);
-      const scratch = join(root, "scratch");
-      const ref = scratchRef(
-        join(scratch, "project", uuid, "scratchpad/repo"),
-        [scratch],
-      );
-      expect(ref).not.toBeNull();
-      assert.ok(ref !== null);
       const config = {
         repo_roots: [],
         repos: [],
-        scratch_roots: [scratch],
-        delete_roots: [],
         regenerable_ignored: [],
         ignore_unreadable_procs: ["sshd"],
-        session_grace_hours: 24,
       };
-      const snapshot = createLivenessSnapshot(config, { home, procs: proc });
-      const live = judge(ref, snapshot.facts(ref));
-      expect(live.verdict).toBe(expected === "RECLAIM" ? "dead" : "unknown");
+      const snapshot = createLivenessSnapshot(config, { procs: proc });
       const open = collectProcesses({
         ...proc,
-        uid: ref.uid,
         ignoreUnreadableProcs: config.ignore_unreadable_procs,
-      }).openPaths(ref.dir);
-      expect(judgeWorkspace({ ...safeWorkspace, open }).verdict).toBe(
-        via === "environ" ? "RECLAIM" : expected,
-      );
-      expect(snapshot.openPaths(ref.dir).unknown).toStrictEqual(open.unknown);
-      expect(snapshot.facts(ref)).toBe(snapshot.facts(ref));
-      expect(proc.scans()).toBe(2); // one shared snapshot + one independent compatibility probe
+      }).openPaths(root);
+      expect(open.unknown.length > 0).toBe(expected === "ASK");
+      expect(snapshot.openPaths(root).unknown).toStrictEqual(open.unknown);
+      expect(snapshot.openPaths(root)).toStrictEqual(snapshot.openPaths(root));
+      expect(proc.scans()).toBe(2); // one shared snapshot + one independent probe
     });
   }
 }
@@ -213,40 +171,21 @@ test("r99 privilege-boundary processes are expected while unrelated unreadable c
       detail.includes("comm=sshd-session-helper"),
     ),
   ).toBe(true);
-  expect(snapshot.environSessionIds.ok).toBe(false);
   expect(summaries).toContain(
-    "live-process scan: 0 fds (18 probes) in 6 processes unreadable (EACCES; expected permission boundary (non-dumpable process)) — expected, not a probe problem; excluded from in-use evidence, no effect on targets",
+    "live-process scan: 0 fds (12 probes) in 6 processes unreadable (EACCES; expected permission boundary (non-dumpable process)) — expected, not a probe problem; excluded from in-use evidence, no effect on targets",
   );
   expect(summaries).toContain(
-    "live-process scan: 0 fds (3 probes) in 1 processes unreadable (EACCES) — treated as unknown; idle-dependent candidates remain ASK unless positive use proves KEEP",
+    "live-process scan: 0 fds (2 probes) in 1 processes unreadable (EACCES) — treated as unknown; idle-dependent candidates remain ASK unless positive use proves KEEP",
   );
 });
 
-test("unreadable environ stays a liveness uncertainty with process identity details", () => {
-  const root = tempRoot("reclaim-proc-eacces-fact-");
-  using cleanup = new DisposableStack();
-  cleanup.defer(() => {
-    rmSync(root, { recursive: true, force: true });
-  });
-  const proc = procFixture(root, "python", ["environ"]);
-  const snapshot = collectProcesses({
-    ...proc,
-    ignoreUnreadableProcs: ["sshd"],
-  });
-  const fact = snapshot.environSessionIds;
-  expect(fact.ok).toBe(false);
-  if (fact.ok) return;
-  expect(fact.error).toContain("comm=python");
-  expect(snapshot.openPaths(root).unknown).toStrictEqual([]);
-});
-
-test("same-uid exe and mapped files resolve paths when environ is unreadable", async () => {
+test("same-uid exe and mapped files resolve paths", async () => {
   const root = tempRoot("reclaim-proc-maps-");
   using cleanup = new DisposableStack();
   cleanup.defer(() => {
     rmSync(root, { recursive: true, force: true });
   });
-  const proc = procFixture(root, "python", ["environ"]);
+  const proc = procFixture(root, "python", []);
   const cache = join(root, "cache with spaces");
   const mapped = join(cache, "lib", "module.so");
   const encoded = mapped.replaceAll(" ", "\\040");
@@ -255,12 +194,10 @@ test("same-uid exe and mapped files resolve paths when environ is unreadable", a
     `7f000000-7f001000 r-xp 00000000 08:01 12345 ${encoded} (deleted)\n`,
   );
   const snapshot = collectProcesses(proc);
-  expect(snapshot.environSessionIds.ok).toBe(false);
   expect(snapshot.openPaths(cache)).toStrictEqual({
     open: [{ pid: 9999999, via: "maps", path: mapped }],
     unknown: [],
   });
-  expect(snapshot.processes[0]?.openPaths).toContain(mapped);
   expect(
     await protectedReason(cache, {
       home: root,
@@ -299,7 +236,7 @@ test("same-uid EACCES rechecks process state and starttime once", () => {
       rmSync(root, { recursive: true, force: true });
     });
     const comm = "python";
-    const proc = procFixture(root, comm, ["environ", "fd"]);
+    const proc = procFixture(root, comm, ["cwd", "fd"]);
     const statPath = join(proc.base, "stat");
     const readText = proc.fs.readText;
     let statReads = 0;
@@ -349,16 +286,6 @@ test("allowlisted permission failures do not suppress readable live paths; delet
     snapshot.openPaths(join(root, "candidate-sibling")).open,
   ).toStrictEqual([]);
   expect(snapshot.openPaths(root).unknown).toStrictEqual([]);
-});
-
-test("a known conflict requires KEEP even when process evidence is unknown", () => {
-  expect(
-    judgeWorkspace({
-      ...safeWorkspace,
-      conflicts: ["conflicted"],
-      open: { open: [], unknown: ["pid 1 cwd"] },
-    }).verdict,
-  ).toBe("KEEP");
 });
 
 test("foreign uid unreadable processes have no effect", () => {

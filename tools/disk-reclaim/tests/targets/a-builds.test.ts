@@ -27,10 +27,7 @@ const context = (repoRoots: string[], procDir: string) => ({
   config: {
     repo_roots: repoRoots,
     repos: [],
-    scratch_roots: [],
-    delete_roots: [],
     regenerable_ignored: [],
-    session_grace_hours: 24,
     ignore_unreadable_procs: ["sshd"],
   },
   log: () => {},
@@ -79,7 +76,6 @@ const runWithCandidates = async (candidateCount: number) => {
     yes: true,
     captureLiveness: (config) =>
       createLivenessSnapshot(config, {
-        home,
         procs: { procRoot: procDir },
       }),
   });
@@ -154,7 +150,7 @@ describe("builds target", () => {
       headroom: { drives: [] },
       yes: true,
       captureLiveness: (config) =>
-        createLivenessSnapshot(config, { home, procs: { procRoot: procDir } }),
+        createLivenessSnapshot(config, { procs: { procRoot: procDir } }),
     });
     expect(result.exit).toBe(1);
     expect(result.plan?.targets[0]?.skip_reason).toContain(

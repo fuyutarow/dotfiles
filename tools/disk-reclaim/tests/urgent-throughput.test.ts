@@ -18,10 +18,7 @@ import { jsonOf } from "@dotfiles/shared/src/zod.ts";
 const config = {
   repo_roots: [],
   repos: [],
-  scratch_roots: [],
-  delete_roots: [],
   regenerable_ignored: [],
-  session_grace_hours: 24,
   ignore_unreadable_procs: [],
 };
 

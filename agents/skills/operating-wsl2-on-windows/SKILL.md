@@ -70,14 +70,13 @@ There is no single "clean up WSL". Each location has its own lever.
 
 | Bytes live in… | Lever | Reclaims | Frees C: how |
 |---|---|---|---|
-| guest package/build caches | `disk-reclaim plan clean builds system`; `disk-reclaim run clean builds system --yes` deletes eligible caches and runs system maintenance | GB–tens | frees guest space now; sparse discard may return space to C: live; measure C: after cleanup and fstrim; otherwise compact |
+| guest package/build caches | `disk-reclaim plan clean builds`; `disk-reclaim run clean builds --yes` deletes eligible caches and ends with fstrim | GB–tens | frees guest space now; sparse discard may return space to C: live; measure C: after cleanup and fstrim; otherwise compact |
 | the vhdx's sparse gap (logical ≫ used) | `disk-reclaim plan vhdx` (plan only, from WSL) | **the biggest**, ~100GB-class | operator compacts offline after `wsl --shutdown` |
-| orphaned `swap.vhdx` (dead distro instances) | `disk-reclaim plan host`; `disk-reclaim run host --yes` deletes eligible host items | tens of GB, recurring | directly, live-safe (OS locks the live one) |
-| winget cache, temp files older than 1 day, Delivery Optimization, WER/dumps | `disk-reclaim plan host` then `disk-reclaim run host --yes` | per-tier plan bytes | SSH from macOS/WSL; measure C: delta per lever; near-zero = inert here |
-| Windows Update component store | `disk-reclaim run host --yes` (DISM) | unknown until measured | slow; `disk-reclaim plan host` only reports; needs elevation |
+| orphaned `swap.vhdx` (dead distro instances) | in PowerShell: `Remove-Item "$env:TEMP\*\swap.vhdx"` | tens of GB, recurring | directly, live-safe (Windows refuses the one in use) |
+| winget cache, temp files, Delivery Optimization, WER/dumps | Windows Storage Sense, or `cleanmgr /sagerun:1` after `/sageset:1` | measure C: before and after | on the Windows desktop |
+| Windows Update component store | elevated `Dism /Online /Cleanup-Image /StartComponentCleanup` | unknown until measured | slow; needs elevation |
 | Windows restore point / VSS shadow storage | `vssadmin list shadowstorage` and `vssadmin list shadows /for=C:` | allocated storage, not ordinary file-scan totals | ASK only; deletion is irreversible and needs the owner; cap with `vssadmin resize shadowstorage` (may remove snapshots); observed 14.8 GB on 2026-10-12, details in `references/reclaim.md` |
-| Recycle Bin / `hiberfil.sys` | `disk-reclaim run host --yes --approve recycle-bin` / `disk-reclaim run host --yes --approve hibernate-off` | plan includes size | explicit approval only; hibernation changes a system setting |
-| WSL distro VHDX files | `disk-reclaim plan host --host r99` | allocated bytes, distro, state | report only; use `disk-reclaim plan vhdx` for compaction; never delete |
+| Recycle Bin / `hiberfil.sys` | `Clear-RecycleBin` / elevated `powercfg /h off` | their size | the owner's decision only; hibernation changes a system setting |
 | Windows-side app bloat | winget uninstall + `wsl:winget:dump` | tens of GB | directly |
 | an unused distro | `wsl.exe --unregister <name>` | its whole vhdx | directly |
 | C: is simply too small | relocate: `wsl --manage <distro> --move <D:\path>` | **the whole vhdx**, durable | moves it off C: entirely |

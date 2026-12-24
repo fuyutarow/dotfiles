@@ -24,8 +24,8 @@ test("retired task in a skill fails, while documented consumer tasks are exempt"
     child.exited,
   ]);
   expect(code).toBe(1);
-  expect(err).toContain(
-    "operating-wsl2-on-windows/SKILL.md:99: unknown mise task wsl:wake",
+  expect(err).toMatch(
+    /operating-wsl2-on-windows\/SKILL\.md:\d+: unknown mise task wsl:wake/u,
   );
   expect(err).not.toContain("unknown mise task latex:lint");
   expect(out).not.toContain("PASS");

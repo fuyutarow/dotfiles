@@ -1,23 +1,13 @@
 # Disk space.
 
 # ── reclaim ─────────────────────────────────────────────────────────────────
-# One preview surface and one explicit apply surface; the CLI owns candidate policy.
+# The timers run it; these are for a person.
 [reclaim]
-description = "Plan disk reclamation, including rip graveyard entries older than 24 hours; XDG Trash stays owner-only. Prints one JSONL record per candidate."
+description = "What disk-reclaim could remove, and why it keeps the rest. Removes nothing."
 raw = true
-run = 'bun "${MISE_PROJECT_ROOT}/tools/disk-reclaim/src/reclaim.ts" plan'
-
-["reclaim:yes"]
-description = "Plan then apply safe disk-reclamation records, including expired rip graveyard entries; XDG Trash remains owner-only and requires explicit approval."
-raw = true
-run = 'bun "${MISE_PROJECT_ROOT}/tools/disk-reclaim/src/reclaim.ts" --yes'
+run = 'bun "${MISE_PROJECT_ROOT}/tools/disk-reclaim/src/reclaim.ts"'
 
 ["disk:free"]
 description = "Free SIZE of rip graveyard payloads now, oldest first, preserving the undo window; reports one JSON result."
 raw = true
 run = 'bun "${MISE_PROJECT_ROOT}/tools/disk-reclaim/src/reclaim.ts" free'
-
-["disk:recover"]
-description = "Restore a mount's measured available bytes to --min-available from eligible graveyard payloads; use --yes to delete."
-raw = true
-run = 'bun "${MISE_PROJECT_ROOT}/tools/disk-reclaim/src/reclaim.ts" recover'

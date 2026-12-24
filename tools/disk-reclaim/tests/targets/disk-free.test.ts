@@ -32,10 +32,7 @@ const now = Temporal.Instant.from("2026-10-24T12:00:00Z").epochMilliseconds;
 const config = {
   repo_roots: [],
   repos: [],
-  scratch_roots: [],
-  delete_roots: [],
   regenerable_ignored: [],
-  session_grace_hours: 24,
   ignore_unreadable_procs: [],
   graveyard_min_age_hours: 24,
   graveyard_pressure_undo_minutes: 10,

@@ -1,13 +1,12 @@
 // bun test: the ccc index DB location has ONE declaration, config/cocoindex/db-root, and every consumer
-// follows it. The client (config/zsh/zshenv), the supervised daemon (config/cocoindex/ccc-daemon-launch.py via
-// ccc_db_mapping.py) and disk-reclaim's ccc-index-db target must resolve the same directory; a
+// follows it. The client (config/zsh/zshenv) and the supervised daemon (config/cocoindex/ccc-daemon-launch.py
+// via ccc_db_mapping.py) must resolve the same directory; a
 // second hand-written copy of the value anywhere in the repo fails here.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { declaredDbRoot } from "@dotfiles/disk-reclaim/src/targets/ccc-index-db.ts";
 
 const DECLARATION = join(REPO_ROOT, "config/cocoindex/db-root");
 const homes: string[] = [];
@@ -114,21 +113,11 @@ describe("ccc index DB location: one declaration", () => {
     expect(daemon).toBe(client);
   });
 
-  test("disk-reclaim's ccc-index-db root resolves the declared directory", async () => {
-    const home = await fakeHome();
-    const target = (await clientMapping(home)).split("=")[1] ?? "";
-    expect(target).not.toBe("");
-    const reclaim = await declaredDbRoot(home);
-    expect(reclaim.isOk() ? reclaim.value : reclaim.error.message).toBe(target);
-  });
-
-  test("a malformed declaration is refused by the daemon module and disk-reclaim alike", async () => {
+  test("a malformed declaration is refused by the daemon module", async () => {
     const home = await fakeHome();
     for (const bad of ["", "/abs/db", "../escape"]) {
       const declaration = join(home, "bad-db-root");
       await Bun.write(declaration, `${bad}\n`);
-      const reclaim = await declaredDbRoot(home, declaration);
-      expect(reclaim.isErr()).toBe(true);
       expect(await daemonModuleExit(home, declaration)).not.toBe(0);
     }
   });

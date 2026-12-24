@@ -1,15 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import assert from "node:assert/strict";
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import {
-  existsSync,
-  chmodSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { hostname } from "node:os";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
@@ -73,12 +65,6 @@ test("--no-progress suppresses plan progress on stderr", () => {
   expect(r.exit).toBe(0);
   expect(r.stderr).not.toContain("[reclaim]");
 });
-test("apply accepts --no-progress and proceeds to its stdin contract", () => {
-  const r = invoke(["apply", "--no-progress"]);
-  expect(r.exit).toBe(2);
-  expect(r.stderr).toContain("apply requires JSONL records on stdin");
-  expect(r.stderr).not.toContain("unknown option");
-});
 test("registry exposes every production target with its contract tier", () => {
   const r = invoke(["targets", "--json"]);
   expect(r.exit).toBe(0);
@@ -91,56 +77,21 @@ test("registry exposes every production target with its contract tier", () => {
   expect(rows.map(({ name, tier }) => [name, tier])).toStrictEqual([
     ["tmpfs", "blind"],
     ["clean", "blind"],
-    ["ccc-index-db", "blind"],
     ["builds", "blind"],
-    ["rust", "blind"],
-    ["toolchains", "blind"],
-    ["mise-configs", "blind"],
-    ["workspaces", "blind"],
-    ["scratch", "blind"],
-    ["system", "sudo"],
-    ["judgment", "owner"],
     ["rip-expire", "blind"],
-    ["purge", "irreversible"],
-    ["host", "owner"],
     ["vhdx", "plan-only"],
-    ["audit", "plan-only"],
   ]);
 });
 test("every registered target survives plan and run smoke checks in a fixture HOME", () => {
-  const names = [
-    "tmpfs",
-    "clean",
-    "ccc-index-db",
-    "builds",
-    "rust",
-    "toolchains",
-    "mise-configs",
-    "workspaces",
-    "scratch",
-    "system",
-    "rip-expire",
-    "judgment",
-    "purge",
-    "host",
-    "vhdx",
-    "audit",
-  ];
-  for (const name of names) {
+  for (const name of ["tmpfs", "clean", "builds", "rip-expire", "vhdx"]) {
     const planned = invoke(["plan", name, "--json"]);
     expect(planned.exit, `${name} plan: ${planned.stderr}`).toBe(0);
     expect(jsonOf(Plan).safeParse(planned.stdout).success).toBe(true);
-    const ran = invoke([
-      "run",
-      name,
-      "--yes",
-      ...(name === "purge" ? ["--under-pressure"] : []),
-      "--json",
-    ]);
+    const ran = invoke(["run", name, "--yes", "--json"]);
     expect(ran.stderr, `${name} run: ${ran.stderr}`).not.toContain(
       "finally is not a function",
     );
-    const planOnly = name === "vhdx" || name === "audit";
+    const planOnly = name === "vhdx";
     expect(ran.exit === 2, `${name} run: ${ran.stderr}`).toBe(planOnly);
     expect(planOnly ? ran.stderr : "plan-only").toContain("plan-only");
   }
@@ -155,7 +106,6 @@ test("usage failures exit 2, help exits 0", () => {
     ["targets", "--yes"],
     ["plan", "--continue-on-error"],
     ["receipts", "--path", "/tmp"],
-    ["wrap", "x", "--"],
     ["headroom", "extra"],
     ["receipts", "--last", "-1"],
   ])
@@ -166,77 +116,28 @@ test("usage failures exit 2, help exits 0", () => {
       .exit,
   ).toBe(0);
 }, 60_000);
-test("wrap preserves stdout, stderr, child status, output log, and v1 fields", () => {
-  const state = fixture();
-  const r = invoke(
-    ["wrap", "probe", "--", "sh", "-c", "echo freed; echo detail >&2; exit 3"],
-    state,
-  );
-  expect(r.exit).toBe(3);
-  expect(r.stdout).toContain("freed");
-  expect(r.stderr).toContain("detail");
-  expect(r.stderr).toContain("disk-reclaim: probe exit 3 · free");
-  const parsed = jsonOf(ReceiptV1).safeParse(
-    readFileSync(join(state, "log.jsonl"), "utf8").trim(),
-  );
-  expect(parsed.success).toBe(true);
-  if (!parsed.success) return;
-  expect(parsed.data.command).toStrictEqual([
-    "sh",
-    "-c",
-    "echo freed; echo detail >&2; exit 3",
-  ]);
-  assert.ok(parsed.data.output !== null);
-  expect(readFileSync(parsed.data.output, "utf8")).toContain("freed");
-  expect(readFileSync(parsed.data.output, "utf8")).toContain("detail");
-  expect(existsSync(join(state, "lock"))).toBe(false);
-  expect(readReceipts(1, state).errors).toStrictEqual([]);
-});
-test("wrap refuses non-TTY interactive before running", () => {
-  const state = fixture();
-  expect(
-    invoke(["wrap", "pick", "--interactive", "--", "true"], state).exit,
-  ).toBe(2);
-  expect(existsSync(join(state, "log.jsonl"))).toBe(false);
-});
-test("wrap takes over a dead holder", () => {
-  const state = fixture();
-  mkdirSync(join(state, "lock"));
-  writeFileSync(
-    join(state, "lock/owner.json"),
-    JSON.stringify({
-      pid: 4_194_999,
-      host: hostname(),
-      what: "dead",
-      since: "old",
-    }),
-  );
-  expect(invoke(["wrap", "t", "--", "true"], state).exit).toBe(0);
-  expect(readReceipts(1, state).receipts).toHaveLength(1);
-});
-test("wrap busy lock returns 3 naming the holder without command execution", () => {
-  const state = fixture();
-  mkdirSync(join(state, "lock"));
-  writeFileSync(
-    join(state, "lock/owner.json"),
-    JSON.stringify({
-      pid: process.pid,
-      host: hostname(),
-      what: "other",
-      since: "now",
-    }),
-  );
-  const r = invoke(["wrap", "t", "--", "sh", "-c", "echo RAN"], state, {
-    RECLAIM_LOCK_WAIT_S: "0.01",
-  });
-  expect(r.exit).toBe(3);
-  expect(r.stderr).toContain("held by other");
-  expect(r.stdout).not.toContain("RAN");
-  expect(existsSync(join(state, "log.jsonl"))).toBe(false);
-});
 test("receipts accepts v1; refuses future schema; last zero is empty", () => {
   const state = fixture();
-  invoke(["wrap", "t", "--", "true"], state);
+  writeReceipt(
+    {
+      schema: 2,
+      name: "t",
+      target: "t",
+      // A tier no target has any more: history must stay readable.
+      tier: "owner",
+      actions: [],
+      command: ["true"],
+      host: "fixture",
+      pid: 1,
+      started: "2026-10-11T00:00:00Z",
+      ended: "2026-10-11T00:00:01Z",
+      exit: 0,
+      free_before: 1,
+      free_after: 1,
+      output: null,
+    },
+    state,
+  );
   const first = readReceipts(1, state).receipts[0];
   assert.ok(first !== undefined);
   const legacy = ReceiptV1.safeParse(first);
@@ -259,9 +160,7 @@ test("state directory precedence and config declarations", () => {
     "/tmp/xdg/reclaim",
   );
   const config = loadConfig().config;
-  expect(config?.session_grace_hours).toBe(24);
   expect(config?.ignore_unreadable_procs).toStrictEqual(["sshd"]);
-  expect(config?.scratch_roots[0]).toMatch(/^\/tmp\/claude-\d+$/u);
 });
 test("engine loader accepts the real collection policy and remains strict", () => {
   const loaded = loadConfig();
@@ -276,7 +175,7 @@ test("engine loader accepts the real collection policy and remains strict", () =
   const path = join(fixture(), "unknown-top-level.toml");
   writeFileSync(
     path,
-    `repo_roots = []\nrepos = []\nscratch_roots = []\nsession_grace_hours = 24\nunknown_top_level = true\n`,
+    `repo_roots = []\nrepos = []\nunknown_top_level = true\n`,
   );
   const rejected = loadConfig(path);
   expect(rejected.config).toBeNull();
@@ -284,59 +183,10 @@ test("engine loader accepts the real collection policy and remains strict", () =
 });
 test("minimal reclaim config defaults unreadable process exceptions to sshd", () => {
   const path = join(fixture(), "minimal.toml");
-  writeFileSync(
-    path,
-    `repo_roots = []\nrepos = []\nscratch_roots = []\nsession_grace_hours = 24\n`,
-  );
+  writeFileSync(path, `repo_roots = []\nrepos = []\n`);
   expect(loadConfig(path).config?.ignore_unreadable_procs).toStrictEqual([
     "sshd",
   ]);
-});
-test("recover with the real config and no --yes leaves eligible payloads intact", () => {
-  const root = fixture();
-  const state = fixture();
-  const graveyard = join(root, "graveyard");
-  const payload = join(graveyard, "old-payload");
-  mkdirSync(graveyard, { recursive: true });
-  writeFileSync(payload, "eligible for recovery only with --yes");
-  writeFileSync(
-    join(graveyard, ".record"),
-    `2020-01-01T00:00:00Z\t/original\t${payload}\n`,
-  );
-  const result = invoke(
-    ["recover", "--path", root, "--min-available", "100TiB", "--json"],
-    join(state, "state"),
-    {
-      RECLAIM_CONFIG: join(REPO_ROOT, "tools/disk-reclaim/reclaim.toml"),
-      RIP_GRAVEYARD: graveyard,
-    },
-  );
-  expect(result.exit).toBe(1);
-  expect(result.stderr).not.toContain("unrecognized_keys");
-  const parsed = jsonOf(
-    z.object({
-      eligible_payloads: z.array(z.string()),
-      deleted_payloads: z.array(z.string()),
-    }),
-  ).safeParse(result.stdout);
-  expect(parsed.success).toBe(true);
-  if (!parsed.success) return;
-  expect(parsed.data.eligible_payloads).toContain(payload);
-  expect(parsed.data.deleted_payloads).toStrictEqual([]);
-  expect(existsSync(payload)).toBe(true);
-});
-test("delete prints a plan without --yes and leaves its candidate intact", () => {
-  const root = fixture();
-  const candidate = join(root, "candidate");
-  mkdirSync(candidate);
-  writeFileSync(join(candidate, "data"), "approved later");
-  const result = invoke(["delete", candidate, "--json"], join(root, "state"));
-  expect(result.exit).toBe(0);
-  expect(existsSync(candidate)).toBe(true);
-  const parsed = jsonOf(z.object({ rows: z.array(z.unknown()) })).safeParse(
-    result.stdout,
-  );
-  expect(parsed.success).toBe(true);
 });
 test("worker mutating commands refuse non-tmp HOME and state before touching anything", () => {
   const root = fixture();
@@ -355,66 +205,28 @@ test("worker mutating commands refuse non-tmp HOME and state before touching any
     ),
   };
 
-  for (const args of [
-    ["run", "purge", "--yes"],
-    ["delete", candidate, "--yes"],
-  ]) {
-    const result = invoke(args, join(root, "state"), workerEnv);
-    expect(result.exit).toBe(2);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toContain("agx worker guard");
-    expect(result.stderr).toContain("owner's own shell");
-    expect(result.stderr).toContain("set HOME to a tmp dir for tests");
-  }
+  const result = invoke(
+    ["run", "clean", "--yes"],
+    join(root, "state"),
+    workerEnv,
+  );
+  expect(result.exit).toBe(2);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toContain("agx worker guard");
+  expect(result.stderr).toContain("owner's own shell");
+  expect(result.stderr).toContain("set HOME to a tmp dir for tests");
   expect(existsSync(candidate)).toBe(true);
   expect(existsSync(join(root, "state", "lock"))).toBe(false);
 });
-test("worker with tmp HOME reaches run and delete actions", () => {
+test("worker with tmp HOME reaches run actions", () => {
   const root = fixture();
   const worker = {
     ...cliEnv(root),
     [AGX_WORKER_ENV]: AGX_WORKER_VALUE,
   };
-  const run = invoke(["run", "rust", "--yes"], join(root, "state"), worker);
+  const run = invoke(["run", "clean", "--yes"], join(root, "state"), worker);
   expect(run.exit).toBe(0);
-
-  const candidate = join(root, "candidate");
-  mkdirSync(candidate);
-  writeFileSync(join(candidate, "data"), "fixture");
-  const deleted = invoke(
-    ["delete", candidate, "--yes"],
-    join(root, "state"),
-    worker,
-  );
-  expect(deleted.exit).toBe(0);
-  expect(deleted.stdout).toContain(candidate);
-  expect(deleted.stderr).not.toContain("agx worker guard");
-  expect(deleted.stdout).not.toContain("process usage is unknown");
-  expect(existsSync(candidate)).toBe(false);
-});
-test("unreadable same-uid process blocks approved delete", () => {
-  const root = fixture();
-  const env = cliEnv(root);
-  const candidate = join(root, "candidate");
-  const pidDir = join(root, "proc", "424242");
-  mkdirSync(candidate);
-  writeFileSync(join(candidate, "data"), "fixture");
-  mkdirSync(pidDir);
-  using cleanup = new DisposableStack();
-  cleanup.defer(() => {
-    chmodSync(pidDir, 0o700);
-  });
-  chmodSync(pidDir, 0);
-  const deleted = invoke(
-    ["delete", candidate, "--yes"],
-    join(root, "state"),
-    env,
-  );
-  chmodSync(pidDir, 0o700);
-  expect(deleted.exit).toBe(2);
-  expect(deleted.stdout).toContain(candidate);
-  expect(deleted.stdout).toContain("process usage is unknown");
-  expect(existsSync(candidate)).toBe(true);
+  expect(run.stderr).not.toContain("agx worker guard");
 });
 test("worker read-only commands stay isolated under a tmp HOME", () => {
   const root = fixture();
@@ -434,7 +246,7 @@ test("worker read-only commands stay isolated under a tmp HOME", () => {
 });
 test("malformed config fails closed", () => {
   const path = join(fixture(), "bad.toml");
-  writeFileSync(path, "session_grace_hours = 'bad'");
+  writeFileSync(path, "graveyard_min_age_hours = 'bad'");
   expect(loadConfig(path).config).toBeNull();
   expect(
     Result.try({
@@ -442,17 +254,6 @@ test("malformed config fails closed", () => {
       catch: (e: unknown) => e,
     }).isOk(),
   ).toBe(true);
-});
-
-test("wrap spawn failure still records a failed v1-compatible receipt", () => {
-  const state = fixture();
-  const result = invoke(
-    ["wrap", "missing", "--", "/no/such/reclaim-command"],
-    state,
-  );
-  expect(result.exit).toBe(1);
-  expect(readReceipts(1, state).receipts[0]?.exit).toBe(1);
-  expect(existsSync(join(state, "lock"))).toBe(false);
 });
 
 test("concurrent plan and run refuse a held scan and a killed holder releases it", async () => {

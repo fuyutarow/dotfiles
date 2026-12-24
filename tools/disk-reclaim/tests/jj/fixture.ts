@@ -84,19 +84,12 @@ export class World {
     return {
       repo_roots: [this.root],
       repos: [],
-      scratch_roots: [],
-      delete_roots: [],
       regenerable_ignored: ["target", "node_modules"],
-      session_grace_hours: 24,
       ignore_unreadable_procs: ["sshd"],
       ...extra,
     };
   }
-  context(
-    mode: "plan" | "run",
-    extra: Partial<Config> = {},
-    recovery: unknown[] = [],
-  ): Context {
+  context(mode: "plan" | "run", extra: Partial<Config> = {}): Context {
     const procDir = join(this.root, "protected-proc");
     mkdirSync(procDir, { recursive: true });
     return {
@@ -105,9 +98,6 @@ export class World {
       scanCacheDir: join(this.root, "scan-cache-state"),
       config: this.config(extra),
       log: () => {},
-      recordRecovery: (_candidate, r) => {
-        recovery.push(r);
-      },
     };
   }
   dispose() {

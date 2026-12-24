@@ -78,7 +78,7 @@ export const createBuildsTarget = (
         const reason = await protect(path, ctx);
         if (
           options.includeOwned !== true &&
-          (reason === "owned by rust target" ||
+          (reason === "Rust target directory is never removed" ||
             reason === "owned by clean target")
         )
           continue;

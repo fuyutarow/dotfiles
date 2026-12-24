@@ -15,8 +15,6 @@ graveyard_pressure_undo_minutes = 10
 default_owner = "dotfiles"
 ttl_days = 14
 
-[collection_policy.class_rules.deregistered_index_db]
-ttl_days = 7
 `;
 
 async function withTempDirectory(

@@ -494,7 +494,7 @@ describe("enforce-storage-headroom", () => {
       "disk-reclaim",
       "disk-reclaim plan --tier owner",
       "disk-reclaim run --tier blind --yes",
-      "disk-reclaim delete /tmp/approved --yes",
+      "disk-reclaim free 20GiB",
       "storage-headroom",
       "storage-headroom --json",
       "ls -la",
@@ -599,7 +599,7 @@ describe("enforce-storage-headroom", () => {
       expect(d?.permissionDecisionReason).toContain("Allowlist:");
     }
     for (const command of [
-      "disk-reclaim delete /tmp/approved --yes",
+      "disk-reclaim free 20GiB",
       "df -h",
       "jj workspace forget x",
     ]) {

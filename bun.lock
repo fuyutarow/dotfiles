@@ -285,7 +285,7 @@
     },
     "tools/repo-retrieve": {
       "name": "@dotfiles/repo-retrieve",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "bin": {
         "rr": "src/repo-retrieve.ts",
         "repo-retrieve": "src/repo-retrieve.ts",
@@ -310,7 +310,7 @@
     },
     "tools/shared": {
       "name": "@dotfiles/shared",
-      "version": "0.22.4",
+      "version": "0.23.0",
       "bin": {
         "gpu-sampler": "src/gpu-sampler.ts",
       },

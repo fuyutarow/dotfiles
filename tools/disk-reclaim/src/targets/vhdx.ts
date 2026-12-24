@@ -254,15 +254,10 @@ export function createVhdxTarget(options: {
   return {
     name: "vhdx",
     tier: "plan-only",
-    available: async (ctx: Context) => {
+    available: (_ctx: Context) => {
       if (!runningInWsl())
         return { available: false, skip_reason: "vhdx planner requires WSL" };
-      const host = hostFor(ctx);
-      if (host === "local") return { available: true, skip_reason: null };
-      const connection = await ctx.remoteProbes?.get(host);
-      return connection?.available === false
-        ? connection
-        : { available: true, skip_reason: null };
+      return { available: true, skip_reason: null };
     },
     plan: async (ctx: Context) => {
       const host = hostFor(ctx);

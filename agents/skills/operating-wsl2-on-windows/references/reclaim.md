@@ -24,12 +24,11 @@ establish host reclaim. If discard returns little, consider offline compaction.
 Offline **compaction** is another way to reclaim unused allocation. Confirm sparse with
 `fsutil sparse queryflag <vhdx>` before assuming set-sparse would help.
 
-## Host cleanup — separate Windows cleanup tiers over SSH
+## Host cleanup — with what Windows has
 
-`disk-reclaim plan host` reports candidates without deleting. A fresh distro launch writes a new
-`%TEMP%\<guid>\swap.vhdx` and leaves the previous one behind. They accumulate across restarts (three
-present, 17 GB orphaned, on one box). READ-ONLY plan from macOS or WSL; `--host` defaults to `r99`.
-`disk-reclaim run host --yes` runs eligible swap, winget, temp files older than 1 day, Delivery Optimization, WER/dumps and slow DISM cleanup. Recycle Bin and hibernation require `--approve recycle-bin` / `--approve hibernate-off`. Each lever reports C: free delta; near-zero is "inert here". VHDX allocation/distro/state are report-only; guest `system` cleanup remains optional and separate.
+A fresh distro launch writes a new `%TEMP%\<guid>\swap.vhdx` and leaves the previous one behind. They accumulate across restarts (three present, 17 GB orphaned, on one box).
+`Remove-Item "$env:TEMP\*\swap.vhdx"` in PowerShell removes them. The other rows of the SKILL.md table are Storage Sense, `cleanmgr` and DISM. Until 2026-12-24 disk-reclaim did this over
+ssh; its timer had failed 21 times out of 21 to reach the host.
 
 Safe on a live box **by construction**. The running instance holds its swap.vhdx open, so Windows
 refuses to delete it (a sharing violation). Even if the newest-is-live heuristic were wrong, the OS
@@ -41,8 +40,7 @@ File scans can miss this allocation. Inspect elevated `vssadmin list shadowstora
 `vssadmin list shadows /for=C:`; check the storage volume as well as the protected volume.
 The owner's 2026-10-12 r99 output reported 14.8 GB allocated and a shadow created
 2026-10-11 19:00:10, type `ClientAccessibleWriters`. That is an incident anchor, not a fixed
-size threshold. `disk-reclaim plan --on windows` reports allocated storage as ASK, never applies it.
-Deleting a shadow is irreversible and requires the owner. The owner can cap growth with
+size threshold. Deleting a shadow is irreversible and requires the owner. The owner can cap growth with
 `vssadmin resize shadowstorage /for=C: /on=C: /maxsize=<owner-chosen-cap>`; shrinking the cap
 can remove snapshots too ([Microsoft command reference](https://learn.microsoft.com/windows-server/administration/windows-commands/vssadmin-resize-shadowstorage)).
 
@@ -133,7 +131,7 @@ box). Irreversible: it deletes the Linux disk.
 
 ## Order of attack when C: is tight
 
-1. `disk-reclaim plan host`, then `disk-reclaim run host --yes` for eligible live cleanup.
+1. The orphaned `swap.vhdx` files and Storage Sense, on the Windows side.
 2. Your own large guest run-data — identify disposable data; `rip` moves it to the graveyard and does not immediately free disk space. `mise run disk:free -- SIZE` frees eligible graveyard payloads now, preserving the undo window.
 3. `disk-reclaim plan vhdx` — plan only; offline compaction needs an idle box (shutdown).
 4. winget bloat + unused distros — Windows-side, direct.

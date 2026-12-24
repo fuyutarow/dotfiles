@@ -1,5 +1,4 @@
 import { fileFailure, type FileFailure } from "@dotfiles/shared/src/files.ts";
-import { ProgramAbsent } from "@dotfiles/shared/src/program.ts";
 import {
   appendFileSync,
   existsSync,
@@ -7,17 +6,10 @@ import {
   readFileSync,
   statfsSync,
 } from "node:fs";
-import {
-  appendFile,
-  mkdir,
-  readFile,
-  readdir,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { join, resolve } from "node:path";
-import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import { Result } from "@dotfiles/shared/src/result.ts";
 import { acquire, pidAlive } from "@dotfiles/shared/src/dir-lock.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import {
@@ -63,10 +55,6 @@ export async function registerForegroundWaiter(
     await rm(file, { force: true });
   };
 }
-/** A forwarded command could not be run through to its receipt. */
-class OwnerRunUnrecorded extends TaggedError("OwnerRunUnrecorded")<{
-  message: string;
-}> {}
 function maybeWaiting(failure: FileFailure): boolean {
   if (failure._tag === "FileAbsent") return false;
   process.stderr.write(`disk-reclaim: waiter unknown: ${failure.message}\n`);
@@ -166,30 +154,6 @@ export function writeReceipt(
   appendFileSync(path, `${JSON.stringify(receipt)}\n`, { mode: 0o600 });
   return path;
 }
-export async function writeReceiptAsync(
-  receipt: ReceiptV1 | ReceiptV2,
-  dir = stateDir(),
-): Promise<string> {
-  await mkdir(dir, { recursive: true });
-  const path = join(dir, "log.jsonl");
-  await appendFile(path, `${JSON.stringify(receipt)}\n`, { mode: 0o600 });
-  return path;
-}
-export function writeItemOutcomes(
-  outcomes: Omit<ReclaimItemOutcome, "event">[],
-  dir = stateDir(),
-): void {
-  if (outcomes.length === 0) return;
-  mkdirSync(dir, { recursive: true });
-  const path = join(dir, "log.jsonl");
-  appendFileSync(
-    path,
-    outcomes
-      .map((outcome) => JSON.stringify({ event: "item-outcome", ...outcome }))
-      .join("\n") + "\n",
-    { mode: 0o600 },
-  );
-}
 export function readReceipts(last = 10, dir = stateDir()) {
   const path = join(dir, "log.jsonl");
   if (!existsSync(path)) return { receipts: [], errors: [] };
@@ -220,97 +184,4 @@ export function finalLine(
   log(
     `disk-reclaim: ${receipt.name} exit ${receipt.exit} · free ${gib(receipt.free_before)} → ${gib(receipt.free_after)} · receipt ${path}`,
   );
-}
-export async function wrap(
-  name: string,
-  command: string[],
-  interactive = false,
-): Promise<number> {
-  if (command.length === 0 || (interactive && !process.stdin.isTTY)) {
-    process.stderr.write(
-      "disk-reclaim: wrap requires a command; --interactive requires a TTY\n",
-    );
-    return 2;
-  }
-  const dir = stateDir();
-  const lock = await waitForLock(name, dir);
-  if (lock.release === null) {
-    process.stderr.write(`disk-reclaim: ${lock.error}\n`);
-    return lock.exit;
-  }
-  using _lock = { [Symbol.dispose]: lock.release };
-  const result = await Result.tryPromise({
-    try: async () => {
-      const started = now();
-      const before = freeBytes();
-      const output = interactive ? null : outputPath(name, dir);
-      const log = output === null ? undefined : Bun.file(output).writer();
-      // bounded: forwarded owner command controls its own lifetime; interactive commands retain the terminal.
-      const spawned = Result.try({
-        try: () =>
-          Bun.spawn(command, {
-            stdin: interactive ? "inherit" : "ignore",
-            stdout: interactive ? "inherit" : "pipe",
-            stderr: interactive ? "inherit" : "pipe",
-          }),
-        catch: (cause) =>
-          new ProgramAbsent({
-            program: command[0] ?? "",
-            message: errorMessage(cause),
-          }),
-      });
-      let exit = 1;
-      const tee = async (
-        stream: ReadableStream<Uint8Array>,
-        to: NodeJS.WriteStream,
-      ) => {
-        for await (const chunk of stream) {
-          to.write(chunk);
-          await log?.write(chunk);
-        }
-      };
-      if (spawned.isOk()) {
-        const proc = spawned.value;
-        const [, , code] = await Promise.all([
-          proc.stdout === undefined
-            ? Promise.resolve()
-            : tee(proc.stdout, process.stdout),
-          proc.stderr === undefined
-            ? Promise.resolve()
-            : tee(proc.stderr, process.stderr),
-          proc.exited,
-        ]);
-        exit = code;
-      } else {
-        const message = `reclaim: ${errorMessage(spawned.error)}\n`;
-        process.stderr.write(message);
-        await log?.write(message);
-      }
-      await log?.end();
-      const receipt: ReceiptV2 = {
-        schema: 2,
-        target: name,
-        tier: interactive ? "interactive" : "owner",
-        actions: [],
-        name,
-        command,
-        host: hostname(),
-        pid: process.pid,
-        started,
-        ended: now(),
-        exit,
-        free_before: before,
-        free_after: freeBytes(),
-        output,
-      };
-      finalLine(receipt, writeReceipt(receipt, dir));
-      return exit;
-    },
-    catch: (cause) => new OwnerRunUnrecorded({ message: errorMessage(cause) }),
-  });
-  if (result.isErr()) {
-    process.stderr.write(`disk-reclaim: ${errorMessage(result.error)}\n`);
-    return 2;
-  }
-  return result.value;
 }

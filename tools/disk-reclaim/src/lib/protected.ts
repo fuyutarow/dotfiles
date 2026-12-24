@@ -200,12 +200,6 @@ export async function protectedReason(
       item.replace(/^~(?=\/|$)/u, homePath),
     ),
   ].map((root) => normalized(root));
-  if (options.ownerTarget === "toolchains") {
-    const withoutToolchains = protectedRoots.filter(
-      (root) => root !== rustupToolchains,
-    );
-    protectedRoots.splice(0, protectedRoots.length, ...withoutToolchains);
-  }
   const cleanOwnedRoots = [
     `${homePath}/.bun/install/cache`,
     `${homePath}/.npm/_cacache`,
@@ -223,18 +217,14 @@ export async function protectedReason(
     cleanOwnedRoots.some((root) => within(path, root) || within(root, path))
   )
     return "owned by clean target";
-  if (
-    options.ownerTarget !== "rust" &&
-    options.ownerTarget !== "delete" &&
-    path.split("/").includes("target")
-  )
-    return "owned by rust target";
-  if (options.ownerTarget !== "rust" && options.ownerTarget !== "delete") {
+  if (options.ownerTarget !== "delete" && path.split("/").includes("target"))
+    return "Rust target directory is never removed";
+  if (options.ownerTarget !== "delete") {
     const target = await entryAt(join(path, "target"));
     if (target.isErr())
       return `cannot look for a Rust target: ${target.error.message}`;
     if (target.value?.isDirectory() === true)
-      return "contains Rust target owned by rust target";
+      return "contains a Rust target directory";
   }
 
   const prefix =
@@ -245,8 +235,6 @@ export async function protectedReason(
     return `Homebrew prefix is unknown: ${prefix.error.message}`;
   if (prefix.value !== null) protectedRoots.push(prefix.value);
   if (protectedRoots.some((root) => within(path, root) || within(root, path)))
-    return "tool installation root";
-  if (options.ownerTarget === "toolchains" && path === rustupToolchains)
     return "tool installation root";
   const linked = await perStage(options.processes, `links:${homePath}`, () =>
     linkResolvedRoots(homePath),

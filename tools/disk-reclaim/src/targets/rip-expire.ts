@@ -57,9 +57,7 @@ type Expiry = {
 type Options = {
   config?: Pick<
     Config,
-    | "graveyard_min_age_hours"
-    | "graveyard_pressure_undo_minutes"
-    | "scratch_roots"
+    "graveyard_min_age_hours" | "graveyard_pressure_undo_minutes"
   >;
   context?: Context;
   only?: string | undefined;
@@ -760,4 +758,3 @@ export function createMultiRipExpiryTarget(
   };
 }
 export const purgeRip = createMultiRipExpiryTarget();
-export const ripExpiryCandidates = expiry.candidates;

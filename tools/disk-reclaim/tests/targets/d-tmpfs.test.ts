@@ -28,11 +28,8 @@ const fixtureContext = {
   config: {
     repo_roots: [],
     repos: [],
-    scratch_roots: [],
-    delete_roots: [],
     regenerable_ignored: [],
     ignore_unreadable_procs: ["sshd"],
-    session_grace_hours: 24,
   },
   log: () => {},
 };
@@ -209,11 +206,8 @@ describe("tmpfs target", () => {
       config: {
         repo_roots: [],
         repos: [],
-        scratch_roots: [],
-        delete_roots: [],
         regenerable_ignored: [],
         ignore_unreadable_procs: ["sshd"],
-        session_grace_hours: 24,
       },
       scanCacheDir: join(root, "state"),
       log: () => {},

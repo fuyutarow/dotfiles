@@ -1,3 +1,4 @@
+import { purgeRip } from "#src/targets/rip-expire.ts";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import * as fsPromises from "node:fs/promises";
 import {
@@ -11,20 +12,16 @@ import {
   utimesSync,
   writeFileSync,
   symlinkSync,
-  unlinkSync,
 } from "node:fs";
 import { join } from "node:path";
-import { deleteApproved } from "#src/delete.ts";
 import { loadConfig, run, type EngineOptions } from "#src/engine.ts";
 import { removeTree } from "#src/lib/remove-tree.ts";
 import { readReceipts } from "#src/receipt.ts";
 import { ReceiptV2 } from "#src/model.ts";
 import { createRipExpiryTarget } from "#src/targets/rip-expire.ts";
 import type { LivenessSnapshot } from "#src/liveness/facts.ts";
-import { purgeCandidates, purgeRip } from "#src/targets/purge.ts";
 import { createTmpfsTarget } from "#src/targets/tmpfs.ts";
 import type { Context } from "#src/targets/index.ts";
-import { procFixture } from "#tests/fixtures/procs.ts";
 import {
   SCALE_ENTRY_CAP,
   SCALE_BATCH_ENTRIES,
@@ -65,11 +62,7 @@ function writeExpiredBurialRecords(graveyard: string, paths: string[]): void {
   );
 }
 const quietLiveness: LivenessSnapshot = {
-  facts: () => {
-    expect.unreachable("liveness facts are not read for tmpfs candidates");
-  },
   openPaths: () => ({ open: [], unknown: [] }),
-  refresh: () => quietLiveness,
 };
 // Always fails the running test; a missing config cannot pass silently.
 const missingConfig = (reason: string | undefined): never =>
@@ -77,7 +70,7 @@ const missingConfig = (reason: string | undefined): never =>
 const config = () => {
   const loaded = loadConfig();
   const base = loaded.config ?? missingConfig(loaded.error);
-  return { ...base, repo_roots: [], repos: [], scratch_roots: [] };
+  return { ...base, repo_roots: [], repos: [] };
 };
 function repoStoreTree(path: string): void {
   mkdirSync(join(path, "repo", ".git", "objects"), { recursive: true });
@@ -85,53 +78,6 @@ function repoStoreTree(path: string): void {
   writeFileSync(join(path, "repo", ".git", "objects", "pack"), "x");
   writeFileSync(join(path, "repo", "src.ts"), "x");
 }
-
-test("delete of a graveyard subtree succeeds, repo stores included, with live and uid checks applied", async () => {
-  const base = root("reclaim-grave-delete-");
-  const graveyard = join(base, "graveyard");
-  const subtree = join(graveyard, "home", "fuyu");
-  mkdirSync(subtree, { recursive: true });
-  repoStoreTree(subtree);
-  writeExpiredBurialRecords(graveyard, [subtree]);
-  const procs = procFixture(base);
-  const options = {
-    config: { ...config(), delete_roots: [] },
-    graveyard,
-    state: join(base, "state"),
-    procRoot: procs.procRoot,
-  };
-  const plan = await deleteApproved([subtree], { ...options, yes: false });
-  expect(plan.rows[0]?.allowed).toBe(true);
-  expect(plan.lines.join("\n")).toContain("ok:configured-root");
-  expect(plan.lines.join("\n")).toContain("ok:repo-store");
-  // A foreign uid is still refused inside the graveyard.
-  const foreign = await removeTree(subtree, {
-    uid: process.getuid?.() ?? 0,
-    graveyard: true,
-    owner: () => ({ uid: (process.getuid?.() ?? 0) + 1, name: "foreign" }),
-    protection: { processes: quietLiveness },
-  });
-  expect(foreign.refused[0]?.reason).toBe("entry is owned by another uid");
-  expect(existsSync(subtree)).toBe(true);
-  unlinkSync(join(procs.base, "cwd"));
-  symlinkSync(subtree, join(procs.base, "cwd"));
-  const busy = await deleteApproved([subtree], { ...options, yes: true });
-  expect(busy.exit).not.toBe(0);
-  expect(existsSync(subtree)).toBe(true);
-  unlinkSync(join(procs.base, "cwd"));
-  symlinkSync("/elsewhere", join(procs.base, "cwd"));
-  const done = await deleteApproved([subtree], { ...options, yes: true });
-  expect(done.exit).toBe(0);
-  expect(existsSync(subtree)).toBe(false);
-  // The graveyard itself and paths outside it are not opened up.
-  const outside = join(base, "elsewhere");
-  mkdirSync(outside);
-  const refused = await deleteApproved([graveyard, outside], {
-    ...options,
-    yes: false,
-  });
-  expect(refused.rows.map((row) => row.allowed)).toStrictEqual([false, false]);
-});
 
 test("a graveyard entry holding .git and .jj is purged; outside a graveyard it is still refused", async () => {
   const base = root("reclaim-grave-store-");
@@ -318,7 +264,7 @@ test("rip-expire handles equally old subtrees in path order and can be limited t
   const procDir = join(base, "proc");
   mkdirSync(procDir);
   const process_ = { ...process.env, RIP_GRAVEYARD: graveyard };
-  const candidates = await purgeCandidates(process_, base, {
+  const candidates = await createRipExpiryTarget().candidates(process_, base, {
     config: config(),
     only: join(graveyard, "tmp"),
   });
@@ -683,11 +629,14 @@ test("rip-expire --only never follows an intermediate graveyard symlink", async 
   mkdirSync(join(outside, "child"), { recursive: true });
   symlinkSync(outside, join(graveyard, "escape"));
   expect(
-    await purgeCandidates({ RIP_GRAVEYARD: graveyard }, base, {
-      config: config(),
-      ripOnly: true,
-      only: join(graveyard, "escape", "child"),
-    }),
+    await createRipExpiryTarget().candidates(
+      { RIP_GRAVEYARD: graveyard },
+      base,
+      {
+        config: config(),
+        only: join(graveyard, "escape", "child"),
+      },
+    ),
   ).toStrictEqual([]);
   expect(existsSync(join(outside, "child"))).toBe(true);
 });

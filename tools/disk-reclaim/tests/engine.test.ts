@@ -1,3 +1,4 @@
+import type { Target } from "#src/targets/index.ts";
 import assert from "node:assert/strict";
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -14,9 +15,6 @@ import {
 } from "#src/engine.ts";
 import { Plan, ReceiptV2 } from "#src/model.ts";
 import { readReceipts } from "#src/receipt.ts";
-import { createSystemTarget } from "#src/targets/system.ts";
-import { createWorkspacesTarget } from "#src/targets/workspaces.ts";
-import { createHostTarget } from "#src/targets/host.ts";
 import { candidate, fakeTarget } from "#tests/fixtures/fake-target.ts";
 import { tempRoot } from "#tests/fixtures/temp.ts";
 
@@ -317,7 +315,7 @@ test("invalid target plans are recorded per target and do not block healthy targ
   });
   expect(healthy.acted).toStrictEqual(["delete"]);
 });
-test("jj listing and refused SSH probes skip only their targets and name failures", async () => {
+test("a target whose plan throws is named and skips only itself", async () => {
   const progress: { name: string; done: boolean }[] = [];
   const opts = options();
   opts.context.reportProgress = (
@@ -329,39 +327,26 @@ test("jj listing and refused SSH probes skip only their targets and name failure
   ) => {
     progress.push({ name, done });
   };
-  const workspaces = createWorkspacesTarget({
-    discover: () => ({ stores: ["/tmp/broken-store"], workspaces: [] }),
-    list: (store) => ({
-      store,
-      listed: null,
-      error: "Object 7fcec09b of type commit not found",
-    }),
-  });
-  const host = createHostTarget({
-    runner: () =>
-      Promise.resolve({
-        code: 255,
-        out: "",
-        err: "ssh: connect to host r99 port 22: Connection refused",
-        timedOut: false,
-      }),
-  });
+  const broken: Target = {
+    ...fakeTarget({ name: "broken" }).target,
+    plan: (ctx) => {
+      ctx.reportPlanError?.("listing broke");
+      return [];
+    },
+  };
   const healthy = fakeTarget({ name: "healthy" });
-  const result = await run([workspaces, host, healthy.target], opts);
+  const result = await run([broken, healthy.target], opts);
   expect(result.exit).toBe(1);
   expect(result.plan?.targets.map((row) => row.name)).toStrictEqual([
-    "workspaces",
-    "host",
+    "broken",
     "healthy",
   ]);
   expect(result.plan?.targets[0]?.exit).toBe(1);
-  expect(result.plan?.targets[0]?.skip_reason).toContain("/tmp/broken-store");
-  expect(result.plan?.targets[1]?.exit).toBe(1);
-  expect(result.plan?.targets[1]?.available).toBe(false);
-  expect(result.plan?.targets[1]?.skip_reason).toContain("Connection refused");
+  expect(result.plan?.targets[0]?.available).toBe(false);
+  expect(result.plan?.targets[0]?.skip_reason).toContain("listing broke");
   expect(healthy.acted).toStrictEqual(["delete"]);
   expect(progress.filter((row) => row.done).map((row) => row.name)).toContain(
-    "workspaces",
+    "broken",
   );
 });
 test("plan reports progress while a slow target is discovering candidates", async () => {
@@ -482,77 +467,18 @@ test("stopOnError restores stop-after-first-failure behavior", async () => {
   );
   expect(fake.acted).toStrictEqual(["a"]);
 });
-test("non-blind targets retain stop-after-first-failure behavior", async () => {
-  const fake = fakeTarget({
-    tier: "owner",
-    candidates: [candidate("a"), candidate("b")],
-    failIds: ["a"],
-  });
-  expect((await run([fake.target], options())).exit).toBe(1);
-  expect(fake.acted).toStrictEqual(["a"]);
-});
-test("run requires yes and refuses plan-only/unnamed irreversible targets", async () => {
+test("run requires yes and refuses plan-only targets", async () => {
   expect((await run([fakeTarget().target], options({ yes: false }))).exit).toBe(
     2,
   );
   expect(
     (await run([fakeTarget({ tier: "plan-only" }).target], options())).exit,
   ).toBe(2);
-  expect(
-    (await run([fakeTarget({ tier: "irreversible" }).target], options())).exit,
-  ).toBe(2);
 });
 test("explicit unavailable precondition exits 4; implicit selection skips successfully", async () => {
   const { target } = fakeTarget({ available: false });
   expect((await run([target], options({ explicit: ["fake"] }))).exit).toBe(4);
   expect((await run([target], options())).exit).toBe(0);
-});
-test("system precondition skips successfully for tier selection and exits 4 when named", async () => {
-  for (const systemOptions of [
-    { wsl: true, sudo: false },
-    { wsl: false, sudo: true },
-  ]) {
-    const logs: string[] = [];
-    const target = createSystemTarget({
-      ...systemOptions,
-      rootUnitSudo: false,
-      fstrimUnitInstalled: false,
-      run: () => ({ code: 1, out: "", err: "fixture denies system commands" }),
-    });
-    const implicit = await run(
-      [target],
-      options({
-        context: {
-          mode: "plan",
-          explicit: false,
-          config: fixtureConfig(),
-          log: (line) => {
-            logs.push(line);
-          },
-        },
-      }),
-    );
-    expect(implicit.exit).toBe(0);
-    expect(logs.some((line) => line.startsWith("SKIP system:"))).toBe(true);
-
-    logs.length = 0;
-    const named = await run(
-      [target],
-      options({
-        explicit: ["system"],
-        context: {
-          mode: "plan",
-          explicit: false,
-          config: fixtureConfig(),
-          log: (line) => {
-            logs.push(line);
-          },
-        },
-      }),
-    );
-    expect(named.exit).toBe(4);
-    expect(logs.some((line) => line.startsWith("SKIP system:"))).toBe(true);
-  }
 });
 test("busy lock waits briefly, returns 3 and never acts", async () => {
   const opts = options();

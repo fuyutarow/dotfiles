@@ -1,6 +1,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { jsonOf } from "@dotfiles/shared/src/zod.ts";
 import { Plan } from "#src/model.ts";
@@ -15,20 +15,28 @@ test("native plan CLI drains a large JSON document before exiting", async () => 
     rmSync(root, { recursive: true, force: true });
   });
   const env = cliEnv(root);
-  for (let n = 0; n < 5000; n++)
-    mkdirSync(join(env.HOME, ".cache", `item-${n}-${"fixture".repeat(20)}`), {
-      recursive: true,
-    });
+  const graveyard = join(root, "graveyard");
+  const records: string[] = [];
+  for (let n = 0; n < 500; n++) {
+    const payload = join(graveyard, `item-${n}-${"fixture".repeat(20)}`);
+    mkdirSync(payload, { recursive: true });
+    records.push(`2000-01-01T00:00:00Z\t/original/${n}\t${payload}`);
+  }
+  writeFileSync(join(graveyard, ".record"), `${records.join("\n")}\n`);
   const child = Bun.spawn(
     [
       process.execPath,
       join(REPO_ROOT, "tools/disk-reclaim/src/reclaim.ts"),
       "plan",
-      "audit",
+      "rip-expire",
       "--json",
     ],
     {
-      env: { ...env, RECLAIM_TEST_PROC_ROOT: env.RECLAIM_UNIT_PROC_ROOT },
+      env: {
+        ...env,
+        RIP_GRAVEYARD: graveyard,
+        RECLAIM_TEST_PROC_ROOT: env.RECLAIM_UNIT_PROC_ROOT,
+      },
       stdout: "pipe",
       stderr: "pipe",
       timeout: 10_000,
@@ -49,8 +57,8 @@ test("native plan CLI drains a large JSON document before exiting", async () => 
   expect(
     parsed.success
       ? parsed.data.targets[0]?.candidates.filter((candidate) =>
-          candidate.id.startsWith("cache:item-"),
+          candidate.id.includes("item-"),
         )
       : [],
-  ).toHaveLength(5000);
+  ).toHaveLength(500);
 }, 30_000);

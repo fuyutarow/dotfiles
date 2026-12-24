@@ -30,10 +30,7 @@ const planContext = {
   config: {
     repo_roots: [],
     repos: [],
-    scratch_roots: [],
-    delete_roots: [],
     regenerable_ignored: [],
-    session_grace_hours: 24,
     ignore_unreadable_procs: ["sshd"],
   },
   log: () => {},

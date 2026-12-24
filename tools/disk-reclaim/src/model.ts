@@ -4,14 +4,7 @@ import { CollectionPolicyConfig } from "#src/policy.ts";
 
 const absolute = z.string().refine(isAbsolute, "expected an absolute path");
 const bytes = z.number().nonnegative().nullable();
-export const Tier = z.enum([
-  "blind",
-  "sudo",
-  "owner",
-  "irreversible",
-  "interactive",
-  "plan-only",
-]);
+export const Tier = z.enum(["blind", "plan-only"]);
 export type Tier = z.output<typeof Tier>;
 export const Verdict = z.enum(["RECLAIM", "KEEP", "ASK"]);
 export const ActionKind = z.enum([
@@ -26,8 +19,6 @@ export const ActionResult = z.object({
   ok: z.boolean(),
   bytes_freed: bytes,
   error: z.string().nullable(),
-  mise_configs_before: z.number().int().nonnegative().optional(),
-  mise_configs_after: z.number().int().nonnegative().optional(),
   skipped: z
     .array(
       z.object({
@@ -37,9 +28,6 @@ export const ActionResult = z.object({
       }),
     )
     .optional(),
-  c_free_before: z.number().nonnegative().optional(),
-  c_free_after: z.number().nonnegative().optional(),
-  c_free_delta: z.number().optional(),
 });
 export type ActionResult = z.output<typeof ActionResult>;
 export const Candidate = z
@@ -57,14 +45,6 @@ export const Candidate = z
     ),
     bytes,
     bytes_kind: z.enum(["freed_now", "to_graveyard", "estimate"]),
-    host_lever: z
-      .object({
-        path: z.string(),
-        tier: z.string(),
-        live_safe: z.boolean(),
-        approval: z.string().nullable(),
-      })
-      .optional(),
     action: z.object({ kind: ActionKind, argv: z.array(z.string()) }),
     result: ActionResult.nullable(),
   })
@@ -150,8 +130,6 @@ export const ReceiptAction = z.object({
   bytes_freed: bytes,
   ok: z.boolean(),
   error: z.string().nullable(),
-  mise_configs_before: z.number().int().nonnegative().optional(),
-  mise_configs_after: z.number().int().nonnegative().optional(),
   skipped: ActionResult.shape.skipped,
   recovery: z
     .object({
@@ -177,7 +155,8 @@ export type ReceiptAction = z.output<typeof ReceiptAction>;
 export const ReceiptV2 = ReceiptV1.extend({
   schema: z.literal(2),
   target: z.string(),
-  tier: Tier,
+  // History also records tiers that no target has any more.
+  tier: z.string(),
   actions: z.array(ReceiptAction),
   headroom: Headroom.optional(),
   under_pressure: z.boolean().optional(),
@@ -209,8 +188,6 @@ export type ReclaimItemOutcome = z.output<typeof ReclaimItemOutcome>;
 export const Config = z.object({
   repo_roots: z.array(absolute),
   repos: z.array(absolute),
-  scratch_roots: z.array(absolute),
-  delete_roots: z.array(absolute),
   regenerable_ignored: z.array(z.string()),
   collection_policy: CollectionPolicyConfig.optional(),
   regenerable_caches: z
@@ -224,7 +201,6 @@ export const Config = z.object({
     .optional(),
   ignore_unreadable_procs: z.array(z.string().min(1)).default(["sshd"]),
   protected: z.array(absolute).optional(),
-  session_grace_hours: z.number().nonnegative(),
   graveyard_min_age_hours: z.number().nonnegative().default(24),
   graveyard_pressure_undo_minutes: z.number().nonnegative().default(10),
 });

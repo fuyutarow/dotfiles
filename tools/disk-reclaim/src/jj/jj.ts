@@ -26,12 +26,3 @@ export function jj(args: string[], cwd = "/"): JjResult {
     }),
   });
 }
-
-/** The quoted `<name>@` revset for a workspace's working-copy commit. */
-export const workingCopyRevset = (name: string): string =>
-  `${JSON.stringify(name)}@`;
-
-/** What counts as "on a remote": the git pseudo-remote mirrors local bookmarks, so it is excluded. */
-export const REMOTE_SET = '(remote_bookmarks(remote=~exact:"git") | trunk())';
-export const unpushedRevset = (name: string): string =>
-  `(::${workingCopyRevset(name)} ~ ::${REMOTE_SET})`;

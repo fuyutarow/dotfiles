@@ -65,12 +65,11 @@ inode_deny_pct = 95
 # at once; without the trim the return is lazy and partial.
 [deny]
 advice = """\
-Free space now: `disk-reclaim run --tier blind --yes` (caches, stale builds, finished-session scratch, fully-pushed jj workspaces — nothing that is not regenerable or already on a remote). Preview: `disk-reclaim plan`.
-Owner decisions: `disk-reclaim plan --tier owner` lists Rust targets of any age with sizes. XDG Trash remains on the explicit irreversible purge path; rip entries expire after 24 hours in the blind tier.
+Free space now: `disk-reclaim run --tier blind --yes` (expired rip graveyard, unused tmpfs folders, caches, build output — nothing that is not made again). Preview: `disk-reclaim plan`. A set amount from the graveyard: `disk-reclaim free <size>`.
 Verify a positive free delta (`disk-reclaim receipts --last 1`) before claiming recovery. Never purge the global Trash or remove research outputs without their retention rule.
-rip's recoverable graveyard lives at `$RIP_GRAVEYARD` on the user's data filesystem; doctor rejects tmpfs/ramfs and sizes above 10 GiB. rip frees nothing until entries are purged; on overlay filesystems (EXDEV) it copies first. To free other vetted paths, use `disk-reclaim delete <path> --yes` or run the blind tier.
+rip's recoverable graveyard lives at `$RIP_GRAVEYARD` on the user's data filesystem; doctor rejects tmpfs/ramfs and sizes above 10 GiB. rip frees nothing until entries are purged; on overlay filesystems (EXDEV) it copies first. To free another path that is certainly disposable, `rip` it, then `disk-reclaim free <size>`.
 STORAGE_ASSERT_OVERRIDE=1 does not bypass the tool-call allowlist or any deny line.
-WSL only: after large deletes, `disk-reclaim run system --yes` ends with fstrim so C: gets the blocks back now. If live reclaim cannot free C:, use `disk-reclaim plan vhdx`; offline vhdx compaction requires an idle distro and host admin."""
+WSL only: a run ends with fstrim, so C: gets the blocks back at once. If live reclaim cannot free C:, use `disk-reclaim plan vhdx`; offline vhdx compaction requires an idle distro and host admin."""
 
 # Commands that START work that writes bytes. A launch matches `command` at a command position
 # (after ; && || | ( then do, and through sudo/env/time/nice/timeout/VAR= prefixes), optionally

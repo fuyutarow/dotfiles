@@ -20,8 +20,6 @@ import {
   createRipExpiryTarget,
   createMultiRipExpiryTarget,
 } from "#src/targets/rip-expire.ts";
-import { purgeCandidates } from "#src/targets/purge.ts";
-import { deleteApproved } from "#src/delete.ts";
 import { RIP_GRAVEYARD_MAX_BYTES } from "#src/lib/graveyards.ts";
 import type { Context } from "#src/targets/index.ts";
 
@@ -29,10 +27,7 @@ const now = Temporal.Instant.from("2026-10-24T12:00:00Z").epochMilliseconds;
 const config = {
   repo_roots: [],
   repos: [],
-  scratch_roots: [],
-  delete_roots: [],
   regenerable_ignored: [],
-  session_grace_hours: 24,
   ignore_unreadable_procs: [],
   graveyard_min_age_hours: 24,
   graveyard_pressure_undo_minutes: 10,
@@ -121,13 +116,15 @@ for (const underPressure of [false, true]) {
         join(root, ".record"),
         `${Temporal.Instant.fromEpochMilliseconds(now - age).toString()}\t/original\t${payload}\n`,
       );
-      const rows = await purgeCandidates({ RIP_GRAVEYARD: root }, root, {
-        config,
-        ripOnly: true,
-        now,
-        underPressure,
-        availableBytes: () => 0,
-      });
+      const rows = await createRipExpiryTarget().candidates(
+        { RIP_GRAVEYARD: root },
+        root,
+        {
+          config,
+          now,
+          availableBytes: () => 0,
+        },
+      );
       expect(rows.find((row) => row.path === payload)?.verdict).toBe(
         age < 600_000 ? "KEEP" : "RECLAIM",
       );
@@ -143,26 +140,15 @@ for (const underPressure of [false, true]) {
       expect(shortfall?.reason ?? "").toMatch(
         age < 600_000 ? /at least 107374\d+ bytes over soft target/u : /(?:)/u,
       );
-      const purgeRows = await purgeCandidates({ RIP_GRAVEYARD: root }, root, {
-        config,
-        now,
-        underPressure,
-        availableBytes: () => 0,
-        headroom: {
-          drives: [
-            {
-              label: "fixture",
-              path: root,
-              state: "deny",
-              free: 1,
-              total: 100,
-              deny_line: 10,
-              warn_line: null,
-              stop_line: null,
-            },
-          ],
+      const purgeRows = await createRipExpiryTarget().candidates(
+        { RIP_GRAVEYARD: root },
+        root,
+        {
+          config,
+          now,
+          availableBytes: () => 0,
         },
-      });
+      );
       expect(purgeRows.find((row) => row.path === payload)?.verdict).toBe(
         age < 600_000 ? "KEEP" : "RECLAIM",
       );
@@ -170,7 +156,6 @@ for (const underPressure of [false, true]) {
       const ctx: Context = {
         mode: "run",
         config,
-        underPressure,
         log: (line) => {
           logs.push(line);
         },
@@ -232,15 +217,15 @@ for (const record of [
       [ctime + 1000, "KEEP"],
       [ctime + 2 * 86_400_000, "RECLAIM"],
     ] as const;
-    for (const [at, verdict, ripOnly] of cases.flatMap(([time, want]) =>
-      [false, true].map((only) => [time, want, only] as const),
-    )) {
-      const rows = await purgeCandidates({ RIP_GRAVEYARD: root }, root, {
-        ripOnly,
-        now: at,
-        config: { ...config, graveyard_min_age_hours: 0 },
-        underPressure: true,
-      });
+    for (const [at, verdict] of cases) {
+      const rows = await createRipExpiryTarget().candidates(
+        { RIP_GRAVEYARD: root },
+        root,
+        {
+          now: at,
+          config: { ...config, graveyard_min_age_hours: 0 },
+        },
+      );
       const row = rows.find((candidate) => candidate.path === payload);
       expect(row).toMatchObject({ verdict });
       // The fresh estimate is held with an estimated message; the wording depends on the path.
@@ -273,10 +258,13 @@ test("capacity expiry skips protected entries while retaining oldest-first eligi
     );
   }
   await writeFile(join(root, ".record"), records.join("\n"));
-  const rows = await purgeCandidates({ RIP_GRAVEYARD: root }, root, {
-    ripOnly: true,
-    now,
-  });
+  const rows = await createRipExpiryTarget().candidates(
+    { RIP_GRAVEYARD: root },
+    root,
+    {
+      now,
+    },
+  );
   expect(
     rows.filter((row) => row.verdict === "RECLAIM").map((row) => row.path),
   ).toStrictEqual([join(root, "z-oldest"), join(root, "a-next")]);
@@ -416,7 +404,7 @@ test("a changed burial record is checked again before expiry; an estimated buria
   );
 });
 
-test("purge holds an unknown sibling under a recorded mirrored parent", async () => {
+test("rip expiry holds an unknown sibling under a recorded mirrored parent", async () => {
   const root = await mkdtemp(join(tmpdir(), "rip-unknown-sibling-"));
   await using _cleanup = {
     [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
@@ -429,40 +417,18 @@ test("purge holds an unknown sibling under a recorded mirrored parent", async ()
     join(root, ".record"),
     `2000-01-01T00:00:00Z\t/original\t${join(parent, "recorded")}\n`,
   );
-  const rows = await purgeCandidates({ RIP_GRAVEYARD: root }, root, { now });
-  expect(rows.find((row) => row.path === parent)?.verdict).toBe("KEEP");
-});
-
-test("explicit delete holds fresh and unknown rip entries including descendants", async () => {
-  const root = await mkdtemp(join(tmpdir(), "rip-delete-undo-"));
-  await using _cleanup = {
-    [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
-  };
-  const graveyard = join(root, "graveyard");
-  const payload = join(graveyard, "payload");
-  const procRoot = join(root, "proc");
-  await mkdir(payload, { recursive: true });
-  await mkdir(procRoot);
-  const child = join(payload, "child");
-  await writeFile(child, "keep");
-  for (const record of [
-    "broken",
-    `${Temporal.Now.instant().toString()}\t/original\t${payload}\n`,
-  ]) {
-    await writeFile(join(graveyard, ".record"), record);
-    for (const path of [payload, child, graveyard]) {
-      const result = await deleteApproved([path], {
-        config: { ...config, delete_roots: [root] },
-        graveyard,
-        yes: true,
-        procRoot,
-        state: join(root, "state"),
-      });
-      expect(result.exit).toBe(2);
-      expect(result.lines.join("\n")).toContain("fail:graveyard-undo-window");
-      expect(await access(child).then(() => true)).toBe(true);
-    }
-  }
+  const rows = await createRipExpiryTarget().candidates(
+    { RIP_GRAVEYARD: root },
+    root,
+    {
+      now,
+    },
+  );
+  const reclaimed = rows
+    .filter((row) => row.verdict === "RECLAIM")
+    .map((row) => row.path);
+  expect(reclaimed).not.toContain(parent);
+  expect(reclaimed).not.toContain(join(parent, "unknown"));
 });
 
 test("rip expiry returns an unreadable graveyard age policy as an ASK candidate", async () => {

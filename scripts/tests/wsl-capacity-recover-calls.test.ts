@@ -101,7 +101,6 @@ describe("WSL capacity recovery names only commands that exist", () => {
     expect(calls.map((call) => call.name)).toStrictEqual([
       "tmpfs",
       "rip-expire",
-      "host",
       "builds",
       "clean",
       "cargo-clean",
@@ -152,10 +151,9 @@ describe("WSL capacity recovery names only commands that exist", () => {
     });
     expect(result.isOk()).toBe(true);
     expect(result.unwrap().failures).toStrictEqual([]);
-    expect(executed).toHaveLength(3);
-    expect(executed[0]).toContain("reclaim.ts run host --yes");
-    expect(executed[1]).toContain("reclaim.ts run builds --yes");
-    expect(executed[2]).toContain("reclaim.ts run clean --yes");
+    expect(executed).toHaveLength(2);
+    expect(executed[0]).toContain("reclaim.ts run builds --yes");
+    expect(executed[1]).toContain("reclaim.ts run clean --yes");
   });
 
   test("stages stop once the host is above the deny line", async () => {
@@ -174,7 +172,7 @@ describe("WSL capacity recovery names only commands that exist", () => {
       log: () => {},
       warn: () => {},
     });
-    expect(executed).toStrictEqual(["host"]);
+    expect(executed).toStrictEqual(["builds"]);
     expect(result.unwrap().free).toBe(70 * GiB);
   });
 
@@ -185,11 +183,8 @@ describe("WSL capacity recovery names only commands that exist", () => {
       free: 10 * GiB,
       denyBytes: 60 * GiB,
       run: (stage) => {
-        if (stage.name === "host") {
-          return spawnMissingCommand();
-        }
         if (stage.name === "builds") {
-          return Promise.resolve({ code: 1, timedOut: false, output: "bad" });
+          return spawnMissingCommand();
         }
         return Promise.resolve({ code: 0, timedOut: true, output: "" });
       },
@@ -200,11 +195,10 @@ describe("WSL capacity recovery names only commands that exist", () => {
       },
     });
     const failures = result.unwrap().failures;
-    expect(failures).toHaveLength(3);
-    expect(failures[0]).toContain("host");
-    expect(failures[1]).toContain("builds: exit=1");
-    expect(failures[2]).toContain("clean: exit=0 timeout=true");
-    expect(warnings).toHaveLength(3);
+    expect(failures).toHaveLength(2);
+    expect(failures[0]).toContain("builds");
+    expect(failures[1]).toContain("clean: exit=0 timeout=true");
+    expect(warnings).toHaveLength(2);
   });
 
   test("a failed free-space measurement aborts the stage loop", async () => {

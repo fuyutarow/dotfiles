@@ -10,18 +10,9 @@ import { basename, join, resolve } from "node:path";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 
-export type Probe<T> = { ok: true; value: T } | { ok: false; error: string };
 type ProcResult<T> = { ok: true; value: T } | { ok: false; error: unknown };
 export type OpenPath = { pid: number; via: string; path: string };
 export type OpenPaths = { open: OpenPath[]; unknown: string[] };
-export type ProcessFact = {
-  pid: number;
-  comm: string | undefined;
-  exe: string | undefined;
-  cwd: string | undefined;
-  environ: string | undefined;
-  openPaths: string[];
-};
 export type ProcFs = {
   readText: (path: string) => string | Error;
   readlink: (path: string) => string | Error;
@@ -52,8 +43,6 @@ export const resolveProcRoot = (root?: string): string =>
   process.env["RECLAIM_TEST_PROC_ROOT"] ??
   "/proc";
 export type ProcessSnapshot = {
-  environSessionIds: Probe<string[]>;
-  processes: ProcessFact[];
   openPaths: (dir: string) => OpenPaths;
 };
 const errorCode = (error: unknown): string | undefined => {
@@ -154,17 +143,14 @@ export function ignoreUnreadableProcess(
   return exe.ok && names.includes(basename(cleaned(exe.value)));
 }
 
-/** One same-uid scan supplies independent environment-liveness and path evidence. */
+/** One same-uid scan supplies open-path evidence. */
 export function collectProcesses(options: ProcOptions = {}): ProcessSnapshot {
   const root = resolveProcRoot(options.procRoot);
   const uid = options.uid ?? process.getuid?.() ?? 0;
   const fs = options.fs ?? procFs;
   const allow = options.ignoreUnreadableProcs ?? [];
   const paths: OpenPath[] = [];
-  const processes: ProcessFact[] = [];
-  const ids: string[] = [];
   const pathUnknown: { uid: number | undefined; detail: string }[] = [];
-  const environUnknown: { uid: number | undefined; detail: string }[] = [];
   const expectedFailures: string[] = [];
   const initialStats = new Map<number, ProcResult<ProcStat>>();
   const eaccesOutcomes = new Map<
@@ -173,11 +159,10 @@ export function collectProcesses(options: ProcOptions = {}): ProcessSnapshot {
   >();
   const names = procResult<string[]>(() => fs.readdir(root));
   if (!names.ok)
-    for (const unknown of [pathUnknown, environUnknown])
-      unknown.push({
-        uid: undefined,
-        detail: `process scan unavailable: ${root}: ${message(names.error)}`,
-      });
+    pathUnknown.push({
+      uid: undefined,
+      detail: `process scan unavailable: ${root}: ${message(names.error)}`,
+    });
   for (const name of names.ok ? names.value : []) {
     if (!/^\d+$/u.test(name)) continue;
     const pid = Number(name);
@@ -228,13 +213,12 @@ export function collectProcesses(options: ProcOptions = {}): ProcessSnapshot {
     const probe = <T>(
       via: string,
       read: () => Awaited<T> | Error,
-      scope: "paths" | "environ" | "none" = "paths",
+      scope: "paths" | "none" = "paths",
     ): T | undefined => {
       const result = procResult<T>(read);
       if (result.ok) return result.value;
       const unreadable =
         errorCode(result.error) === "EACCES" ? sameUidEacces() : null;
-      const unknown = scope === "environ" ? environUnknown : pathUnknown;
       if (scope !== "none" && unreadable === "expected")
         expectedFailures.push(
           `pid ${pid} ${via}: ${message(result.error)} [expected-unreadable ${eaccesIdentity(base, fs)}]`,
@@ -249,45 +233,24 @@ export function collectProcesses(options: ProcOptions = {}): ProcessSnapshot {
           ? !ignoreUnreadableProcess(result.error, base, allow, fs)
           : true)
       )
-        unknown.push({
+        pathUnknown.push({
           uid: owner.value,
           detail: `pid ${pid} ${via}: ${message(result.error)} [${eaccesIdentity(base, fs)}]`,
         });
       return undefined;
     };
-    const environ = probe(
-      "environ",
-      () => fs.readText(join(base, "environ")),
-      "environ",
-    );
-    ids.push(
-      ...(environ?.split("\0") ?? [])
-        .filter((entry) => entry.startsWith("CLAUDE_CODE_SESSION_ID="))
-        .map((entry) => entry.slice("CLAUDE_CODE_SESSION_ID=".length)),
-    );
-    const pathProbe = (via: string): string | undefined => {
+    const pathProbe = (via: string): void => {
       const path = probe(via, () => {
         const value = fs.readlink(join(base, via));
         return value instanceof Error ? value : cleaned(value);
       });
-      if (path !== undefined && path.startsWith("/")) {
+      if (path !== undefined && path.startsWith("/"))
         paths.push({ pid, via, path });
-        return path;
-      }
-      return undefined;
     };
-    const exe = pathProbe("exe");
-    const cwd = pathProbe("cwd");
+    pathProbe("exe");
+    pathProbe("cwd");
     const fds = probe("fd", () => fs.readdir(join(base, "fd")));
-    const openPaths = (fds ?? []).flatMap((fd) => {
-      const path = pathProbe(`fd/${fd}`);
-      return path === undefined ? [] : [path];
-    });
-    const comm = probe(
-      "comm",
-      () => fs.readText(join(base, "comm")),
-      "none",
-    )?.trim();
+    for (const fd of fds ?? []) pathProbe(`fd/${fd}`);
     const maps = probe("maps", () => fs.readText(join(base, "maps"))) ?? "";
     const mappedPaths = maps.split("\n").flatMap((line) => {
       const [, encodedPath] =
@@ -303,14 +266,6 @@ export function collectProcesses(options: ProcOptions = {}): ProcessSnapshot {
       return path.startsWith("/") ? [path] : [];
     });
     paths.push(...mappedPaths.map((path) => ({ pid, via: "maps", path })));
-    processes.push({
-      pid,
-      comm: comm === "" ? undefined : comm,
-      exe,
-      cwd,
-      environ,
-      openPaths: [...openPaths, ...mappedPaths],
-    });
   }
   if (process.env["RECLAIM_PROC_TRACE"] === "1" && pathUnknown.length > 0)
     pathUnknown.forEach((item) => {
@@ -318,22 +273,12 @@ export function collectProcesses(options: ProcOptions = {}): ProcessSnapshot {
     });
   const details = [
     ...new Set(
-      [...pathUnknown, ...environUnknown]
-        .map(({ detail }) => detail)
-        .concat(expectedFailures),
+      pathUnknown.map(({ detail }) => detail).concat(expectedFailures),
     ),
   ];
   for (const summary of summarizeProcessFailures(details))
     options.diagnostics?.(summary, details);
   return {
-    environSessionIds:
-      environUnknown.length === 0
-        ? { ok: true, value: ids }
-        : {
-            ok: false,
-            error: environUnknown.map(({ detail }) => detail).join("; "),
-          },
-    processes,
     openPaths: (dir) => ({
       open: paths.filter((p) => under(p.path, resolve(dir))),
       unknown: pathUnknown.map(({ detail }) => detail),

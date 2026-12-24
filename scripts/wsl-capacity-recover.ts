@@ -28,7 +28,7 @@ import {
 // Consumer: a user-systemd timer and the Claude storage hook. One short run checks the Windows
 // drive and host RAM under WSL, reclaims only the repository's unattended-safe tiers, and stops
 // compute work at an emergency floor. The hook starts the unit asynchronously; it never does GC.
-// Research outputs and the human-only reclaim:purge task are outside this controller.
+// Research outputs are outside this controller.
 
 const GiB = 1024 ** 3;
 const REGULAR_RECLAIM_COOLDOWN_MS = 60 * 60 * 1000;
@@ -418,12 +418,11 @@ export async function expireGraveyard(
   return run({ name: "rip-expire", argv, timeoutMs: 3 * 60_000 });
 }
 
-// Order is execution order: the Windows host levers first, then guest build output and caches.
+// Order is execution order: guest build output, then caches.
 // `builds` is the one stage with no age filter of its own; disk-reclaim refuses any path a live
 // process holds and reports an unreadable-process path as ASK, which --yes never runs.
 export function reclaimStages(mise: string): ReclaimStage[] {
   return [
-    { name: "host", timeoutMs: 120_000 },
     { name: "builds", timeoutMs: 180_000 },
     { name: "clean", timeoutMs: 120_000 },
   ].map(({ name, timeoutMs }) => ({

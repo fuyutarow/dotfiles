@@ -13,8 +13,6 @@ graveyard_pressure_undo_minutes = 10
 default_owner = "dotfiles"
 ttl_days = 14
 
-[collection_policy.class_rules.deregistered_index_db]
-ttl_days = 7
 `;
 
 async function withPolicy(
@@ -53,7 +51,6 @@ test("loads declared class policy and derives its graveyard age curve", async ()
     defaultOwner: "dotfiles",
     ttlDays: 14,
   });
-  expect(policy.classRules.deregisteredIndexDb).toStrictEqual({ ttlDays: 7 });
   expect(policy.graveyardMinAgeMinutesAt(48)).toBe(1440);
   expect(policy.graveyardMinAgeMinutesAt(27)).toBe(725);
   expect(policy.graveyardMinAgeMinutesAt(6)).toBe(10);
@@ -61,7 +58,7 @@ test("loads declared class policy and derives its graveyard age curve", async ()
 
 test("rejects unknown collection policy keys with a named error", async () => {
   await withPolicy(
-    config.replace("ttl_days = 7", "ttl_days = 7\nunknown = true"),
+    config.replace("ttl_days = 14", "ttl_days = 7\nunknown = true"),
     async (path) => {
       await expectPolicyError(path, "unknown");
     },
@@ -84,7 +81,7 @@ test("rejects a missing class rule with its name", async () => {
   await withPolicy(
     config.replace(
       '[collection_policy.class_rules.ownerless_cache]\ndefault_owner = "dotfiles"\nttl_days = 14\n',
-      "",
+      "[collection_policy.class_rules]\n",
     ),
     async (path) => {
       await expectPolicyError(
@@ -97,7 +94,7 @@ test("rejects a missing class rule with its name", async () => {
 
 test("graveyard age resolution returns a named error when its policy cannot load", async () => {
   await withPolicy(
-    config.replace("ttl_days = 7", "ttl_days = 7\nunknown = true"),
+    config.replace("ttl_days = 14", "ttl_days = 7\nunknown = true"),
     async (path) => {
       const result = await loadGraveyardAgePolicy("/fixture/graveyard", {
         availableBytes: () => 0,
@@ -109,8 +106,8 @@ test("graveyard age resolution returns a named error when its policy cannot load
       expect(
         result.error._tag === "CollectionPolicyUnusable"
           ? result.error.message
-          : "collection_policy.class_rules.deregistered_index_db",
-      ).toContain("collection_policy.class_rules.deregistered_index_db");
+          : "collection_policy.class_rules.ownerless_cache",
+      ).toContain("collection_policy.class_rules.ownerless_cache");
     },
   );
 });

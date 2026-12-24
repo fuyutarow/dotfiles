@@ -32,17 +32,12 @@ export function cliEnv(
     [
       `repo_roots = ${JSON.stringify(config.repoRoots ?? [])}`,
       "repos = []",
-      `scratch_roots = ${JSON.stringify(config.scratchRoots ?? [])}`,
-      `delete_roots = ${JSON.stringify([root])}`,
       'ignore_unreadable_procs = ["sshd"]',
-      "session_grace_hours = 24",
       "graveyard_min_age_hours = 24",
       "graveyard_pressure_undo_minutes = 10",
       "[collection_policy.class_rules.ownerless_cache]",
       'default_owner = "fixture"',
       "ttl_days = 14",
-      "[collection_policy.class_rules.deregistered_index_db]",
-      "ttl_days = 7",
     ].join("\n"),
   );
   const inherited: NodeJS.ProcessEnv = { ...process.env };

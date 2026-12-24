@@ -9,6 +9,7 @@ import {
   textBlocks,
   type TranscriptEntry,
 } from "@dotfiles/claude/hooks/lib.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 
 // A human prompt: a user entry with string content or a text block. Tool results are user
 // entries too, but they do not start a new human turn.
@@ -61,7 +62,16 @@ async function main(): Promise<number> {
     path === ""
   )
     return 0;
-  const { dispatched, text: transcriptText } = await readCurrentTurn(path);
+  const turn = await Result.tryPromise({
+    try: () => readCurrentTurn(path),
+    catch: fileFailure(path),
+  });
+  if (turn.isErr()) {
+    // A reminder never holds a Stop open over a transcript it cannot read; it says so.
+    if (turn.error._tag === "FileUnusable") hookStderr(turn.error.message);
+    return 0;
+  }
+  const { dispatched, text: transcriptText } = turn.value;
   if (dispatched) return 0;
   // The transcript is written asynchronously and can still end at the last tool result when Stop
   // fires, so the turn's closing text is missing from it (coralbase-fellow, 2026-12-03: five
@@ -121,5 +131,4 @@ async function main(): Promise<number> {
   return 2;
 }
 
-const result = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
-process.exitCode = result.isOk() ? result.value : 0;
+process.exitCode = await main();

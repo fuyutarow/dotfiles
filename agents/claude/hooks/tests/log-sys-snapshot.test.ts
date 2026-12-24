@@ -340,3 +340,11 @@ test("the hook preserves the formatter-owned Sys row even if GPU owner state cha
   );
   expect(body(fire(home, "Stop").stdout)).toBe(LINE);
 });
+
+test("a claim that cannot be read is not taken over", () => {
+  const home = homeWithCache(1_000);
+  const dir = join(home, ".cache", "claude", "sys-log");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "s1.claim"), "1\n", { mode: 0o200 });
+  expect(fire(home, "Stop", true).stdout).toBe("");
+});

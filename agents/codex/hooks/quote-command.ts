@@ -6,6 +6,7 @@ import {
   Result,
   TaggedError,
 } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import {
   access,
   mkdir,
@@ -59,11 +60,14 @@ const FinalMessageSchema = z.object({
 const ThreadIdSchema = z.uuid();
 const CountSchema = z.number().int().min(1).max(MAX_TURNS);
 
-/** A refusal of the quote request, printed to stderr; exit status 2. */
+class CopyUnstarted extends TaggedError("CopyUnstarted")<{
+  message: string;
+}> {}
 class QuoteFailed extends TaggedError("QuoteFailed")<{
   message: string;
 }> {}
 
+/** A refusal of the quote request, printed to stderr; exit status 2. */
 const refuse = (message: string) => Result.err(new QuoteFailed({ message }));
 
 const parsedArgs = cli({
@@ -101,7 +105,10 @@ function invocation(): Result<{ thread: string; count: number }, QuoteFailed> {
   return Result.ok({ thread: thread.data, count: count.data });
 }
 
-async function findRollouts(root: string, id: string): Promise<string[]> {
+async function findRollouts(
+  root: string,
+  id: string,
+): Promise<Result<string[], QuoteFailed>> {
   const found: string[] = [];
   async function visit(directory: string): Promise<void> {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -113,10 +120,12 @@ async function findRollouts(root: string, id: string): Promise<string[]> {
   }
   const accessible = await Result.tryPromise({
     try: () => access(root),
-    catch: (e: unknown) => e,
+    catch: fileFailure(root),
   });
+  if (accessible.isErr() && accessible.error._tag === "FileUnusable")
+    return refuse(`cannot look for rollouts: ${accessible.error.message}`);
   if (accessible.isOk()) await visit(root);
-  return found;
+  return Result.ok(found);
 }
 
 async function completedFinals(
@@ -241,10 +250,9 @@ async function copyText(text: string): Promise<string | null> {
     return "smart-copy is not on PATH; run mise run deps in the dotfiles checkout";
   const copied = await Result.tryPromise({
     try: () => runCommand("smart-copy", [], { input: text, timeout: 10000 }),
-    catch: (e: unknown) => e,
+    catch: (cause) => new CopyUnstarted({ message: errorMessage(cause) }),
   });
-  if (copied.isErr())
-    return `clipboard route failed: ${errorMessage(copied.error)}`;
+  if (copied.isErr()) return `clipboard route failed: ${copied.error.message}`;
   if (copied.value.exitCode !== 0)
     return `clipboard route failed: ${copied.value.stderr}`;
   return null;
@@ -259,7 +267,9 @@ async function main(): Promise<Result<void, QuoteFailed>> {
     configuredCodexHome === undefined || configuredCodexHome === ""
       ? join(HOME, ".codex")
       : configuredCodexHome;
-  const matches = await findRollouts(join(codexHome, "sessions"), thread);
+  const found = await findRollouts(join(codexHome, "sessions"), thread);
+  if (found.isErr()) return Result.err(found.error);
+  const matches = found.value;
   if (matches.length === 0)
     return refuse(`no rollout found for explicit thread ${thread}`);
   if (matches.length !== 1)
@@ -308,9 +318,16 @@ async function main(): Promise<Result<void, QuoteFailed>> {
   return Result.ok(undefined);
 }
 
-const result = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
+class QuoteUnfinished extends TaggedError("QuoteUnfinished")<{
+  message: string;
+}> {}
+
+const result = await Result.tryPromise({
+  try: main,
+  catch: (cause) => new QuoteUnfinished({ message: errorMessage(cause) }),
+});
 if (result.isErr()) {
-  process.stderr.write(`quote: ${errorMessage(result.error)}\n`);
+  process.stderr.write(`quote: ${result.error.message}\n`);
   process.exitCode = 2;
 } else if (result.value.isErr()) {
   process.stderr.write(`quote: ${result.value.error.message}\n`);

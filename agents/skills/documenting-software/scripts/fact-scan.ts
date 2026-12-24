@@ -44,7 +44,7 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { cli } from "cleye";
-import { Result } from "better-result";
+import { Result, TaggedError } from "better-result";
 
 // "row" is a reference-table row named by its label; "count" is a sentence stating N items whose
 // immediately following list or table has a different number of entries (a mismatch only).
@@ -182,6 +182,10 @@ const LABELS = new Set(
 function escapeRe(s: string): string {
   return s.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
+
+class InputUnreadable extends TaggedError("InputUnreadable")<{
+  message: string;
+}> {}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -1197,28 +1201,27 @@ async function main(): Promise<number> {
   const root = resolve(docdir);
   const isDirectory = await Result.tryPromise({
     try: () => stat(root),
-    catch: (e: unknown) => e,
+    catch: (cause) => new InputUnreadable({ message: messageOf(cause) }),
   });
   if (isDirectory.isErr())
-    return fail(`cannot read ${docdir}: ${messageOf(isDirectory.error)}`);
+    return fail(`cannot read ${docdir}: ${isDirectory.error.message}`);
   if (!isDirectory.value.isDirectory())
     return fail(`${docdir} is not a directory`);
 
   const listed = await Result.tryPromise({
     try: () => docFiles(root),
-    catch: (e: unknown) => e,
+    catch: (cause) => new InputUnreadable({ message: messageOf(cause) }),
   });
   if (listed.isErr())
-    return fail(`cannot list ${docdir}: ${messageOf(listed.error)}`);
+    return fail(`cannot list ${docdir}: ${listed.error.message}`);
   if (listed.value.length === 0)
     return fail(`no Markdown or TOML files under ${docdir}`);
 
   const loaded = await Result.tryPromise({
     try: () => loadInputs(root, listed.value, glossaryFlag),
-    catch: (e: unknown) => e,
+    catch: (cause) => new InputUnreadable({ message: messageOf(cause) }),
   });
-  if (loaded.isErr())
-    return fail(`cannot read input: ${messageOf(loaded.error)}`);
+  if (loaded.isErr()) return fail(`cannot read input: ${loaded.error.message}`);
 
   if (terms === true && loaded.value.glossary !== undefined) {
     const rows = termRows(loaded.value.sources, loaded.value.glossary);

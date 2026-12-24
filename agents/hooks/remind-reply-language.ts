@@ -2,7 +2,11 @@
 // into each prompt as additional context. Errors fail open so a broken settings file cannot stop
 // prompt submission. Zero external dependencies; preserve the former onPrompt wire behavior.
 
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +32,10 @@ const timer = setTimeout(() => {
   void leave(0);
 }, BUDGET_MS);
 
+class ReminderSkipped extends TaggedError("ReminderSkipped")<{
+  message: string;
+}> {}
+
 const result = await Result.tryPromise({
   try: async () => {
     const parsed = jsonOf(Payload).safeParse(await Bun.stdin.text());
@@ -47,11 +55,11 @@ const result = await Result.tryPromise({
     }
     return strAt(settings, "language") === "japanese" ? CONTEXT : false;
   },
-  catch: (e: unknown) => e,
+  catch: (cause) => new ReminderSkipped({ message: errorMessage(cause) }),
 });
 clearTimeout(timer);
 if (result.isErr()) {
-  hookStderr(errorMessage(result.error).replaceAll(/\s+/gu, " "));
+  hookStderr(result.error.message.replaceAll(/\s+/gu, " "));
 } else if (result.value instanceof Error) {
   hookStderr(result.value.message);
 } else if (performance.now() - started >= BUDGET_MS) {

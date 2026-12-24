@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { bareCommitVerb } from "#root/enforce-gated-commit.ts";
 import { decisionOf, runHook, tempDir } from "#tests/helpers.ts";
@@ -89,4 +89,12 @@ describe("enforce-gated-commit", () => {
     expect(bash("cat > t.ts <<'EOF'\njj commit -m x\nEOF", root)).toBeNull();
     expect(bash("echo 'jj commit -m x'", root)).toBeNull();
   });
+});
+
+test("a folder that cannot be looked into is not taken as holding no mise.toml", () => {
+  const root = repo(true);
+  chmodSync(join(root, "src"), 0o000);
+  const decision = bash("jj commit -m x", join(root, "src"));
+  chmodSync(join(root, "src"), 0o700);
+  expect(decision?.permissionDecision).toBe("deny");
 });

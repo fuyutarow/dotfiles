@@ -1,4 +1,8 @@
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { hookStderr } from "#hooks/lib.ts";
 // Stop hook — audit-theater guard.
 //
@@ -67,5 +71,14 @@ async function main(): Promise<number> {
   return 2;
 }
 
-const r = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
-process.exitCode = r.isOk() ? r.value : 0; // FAIL OPEN
+class ReplyUnchecked extends TaggedError("ReplyUnchecked")<{
+  message: string;
+}> {}
+
+const r = await Result.tryPromise({
+  try: main,
+  catch: (cause) => new ReplyUnchecked({ message: errorMessage(cause) }),
+});
+// FAIL OPEN: an advisory check does not hold a reply it cannot read; it says so.
+if (r.isErr()) hookStderr(r.error.message);
+process.exitCode = r.isOk() ? r.value : 0;

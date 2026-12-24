@@ -144,12 +144,19 @@ async function main(): Promise<void> {
   );
 }
 
-const r = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
+class CallUnjudged extends TaggedError("CallUnjudged")<{
+  message: string;
+}> {}
+
+const r = await Result.tryPromise({
+  try: main,
+  catch: (cause) => new CallUnjudged({ message: errorMessage(cause) }),
+});
 if (r.isErr()) {
   // FATAL: the hook itself failed, so no axis could be evaluated; fail closed.
   decidePre(
     "deny",
-    `dispatch-contract: hook error while verifying (${errorMessage(r.error)}) — failing closed. ` +
+    `dispatch-contract: hook error while verifying (${r.error.message}) — failing closed. ` +
       `Fix ~/.claude/hooks/enforce-dispatch-contract.ts.`,
   );
 }

@@ -487,23 +487,22 @@ async function collect(
   const root = resolve(docdir);
   const info = await Result.tryPromise({
     try: () => stat(root),
-    catch: (e: unknown) => e,
+    catch: (cause) => new InputUnreadable({ message: messageOf(cause) }),
   });
-  if (info.isErr()) return unreadable(`${docdir}: ${messageOf(info.error)}`);
+  if (info.isErr()) return unreadable(`${docdir}: ${info.error.message}`);
   if (!info.value.isDirectory())
     return unreadable(`${docdir} is not a directory`);
 
   const listed = await Result.tryPromise({
     try: () => listFiles(root, PAGE),
-    catch: (e: unknown) => e,
+    catch: (cause) => new InputUnreadable({ message: messageOf(cause) }),
   });
-  if (listed.isErr()) return unreadable(messageOf(listed.error));
+  if (listed.isErr()) return unreadable(listed.error.message);
   const conventionFiles = await Result.tryPromise({
     try: () => conventionFilesOf(conventions),
-    catch: (e: unknown) => e,
+    catch: (cause) => new InputUnreadable({ message: messageOf(cause) }),
   });
-  if (conventionFiles.isErr())
-    return unreadable(messageOf(conventionFiles.error));
+  if (conventionFiles.isErr()) return unreadable(conventionFiles.error.message);
 
   const glossaryAbs = glossary === undefined ? undefined : resolve(glossary);
   const labelsAbs = labels === undefined ? undefined : resolve(labels);
@@ -521,9 +520,9 @@ async function collect(
   const read = await Result.tryPromise({
     try: () =>
       readInputs(root, pages, glossaryAbs, labelsAbs, conventionFiles.value),
-    catch: (e: unknown) => e,
+    catch: (cause) => new InputUnreadable({ message: messageOf(cause) }),
   });
-  if (read.isErr()) return unreadable(messageOf(read.error));
+  if (read.isErr()) return unreadable(read.error.message);
   return Result.ok(read.value);
 }
 

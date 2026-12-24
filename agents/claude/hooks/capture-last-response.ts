@@ -12,7 +12,13 @@
 // Fires on every Stop (see settings.json's matcher). Best-effort only: never worth failing a
 // turn over a clipboard convenience feature.
 
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { hookStderr } from "#hooks/lib.ts";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { at, parseJson, strAt } from "@dotfiles/hooks/narrow.ts";
 import { MAX_QUOTE_TURNS } from "#hooks/quote.config.ts";
@@ -30,17 +36,18 @@ async function recordResponse(
   const dir = `${HOME}/.cache/claude/last-response`;
   const file = `${dir}/${sid}.jsonl`;
 
-  // no (readable) history yet -> start one
+  const read = await Result.tryPromise({
+    try: async () =>
+      (await readFile(file, "utf8")).split("\n").filter((l) => l.trim() !== ""),
+    catch: fileFailure(file),
+  });
+  // A history that is there and cannot be read is left alone: writing now would replace it with this one reply.
+  if (read.isErr() && read.error._tag === "FileUnusable") {
+    hookStderr(`capture-last-response: ${read.error.message}`);
+    return;
+  }
   const noHistory: string[] = [];
-  const lines = (
-    await Result.tryPromise({
-      try: async () =>
-        (await readFile(file, "utf8"))
-          .split("\n")
-          .filter((l) => l.trim() !== ""),
-      catch: (e: unknown) => e,
-    })
-  ).unwrapOr(noHistory);
+  const lines = read.unwrapOr(noHistory);
   const response = JSON.stringify({
     at: Temporal.Now.instant().epochMilliseconds,
     text,
@@ -54,6 +61,10 @@ async function recordResponse(
   await writeFile(file, `${lines.slice(-KEEP).join("\n")}\n`);
 }
 
+class SnapshotUnsaved extends TaggedError("SnapshotUnsaved")<{
+  message: string;
+}> {}
+
 // best-effort snapshot -> never fail Stop over this (a bad payload OR a failed write)
 await Result.tryPromise({
   try: async () => {
@@ -64,6 +75,6 @@ await Result.tryPromise({
       at(payload, "stop_hook_active") === true,
     );
   },
-  catch: (e: unknown) => e,
+  catch: (cause) => new SnapshotUnsaved({ message: errorMessage(cause) }),
 });
 process.exitCode = 0;

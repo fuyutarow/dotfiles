@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseJson } from "@dotfiles/hooks/narrow.ts";
 import { decoded } from "@dotfiles/hooks/tests/decode.ts";
@@ -106,4 +106,20 @@ describe("capture-last-response", () => {
       .map((record) => record.text);
     expect(texts).toStrictEqual(["final turn", "next turn"]);
   });
+});
+
+test("a history that cannot be read is not replaced by the newest reply", () => {
+  const home = tempHome();
+  const historyDir = join(home, ".cache", "claude", "last-response");
+  mkdirSync(historyDir, { recursive: true });
+  const history = join(historyDir, "locked.jsonl");
+  writeFileSync(history, '{"text":"kept"}\n');
+  chmodSync(history, 0o200); // writable, not readable
+  runHook(
+    "capture-last-response.ts",
+    { session_id: "locked", last_assistant_message: "newest" },
+    { HOME: home },
+  );
+  chmodSync(history, 0o600);
+  expect(readFileSync(history, "utf8")).toBe('{"text":"kept"}\n');
 });

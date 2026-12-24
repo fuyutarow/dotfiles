@@ -8,6 +8,7 @@ import {
   Result,
   TaggedError,
 } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { resolve } from "node:path";
 import { cli, command } from "cleye";
 import { jsonText, z } from "@dotfiles/hooks/zod.ts";
@@ -70,11 +71,11 @@ async function readJsonFile(
 ): Promise<Result<unknown, UsageRefused>> {
   const text = await Result.tryPromise({
     try: () => Bun.file(resolve(path)).text(),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (text.isErr()) {
     return Result.err(
-      usageRefused(`${locus} is unreadable JSON: ${errorMessage(text.error)}`),
+      usageRefused(`${locus} is unreadable JSON: ${text.error.message}`),
     );
   }
   const parsed = jsonText.safeParse(text.value);

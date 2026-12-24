@@ -1,4 +1,9 @@
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { hookJson } from "#hooks/lib.ts";
 // UserPromptExpansion hook (matcher: quote) — runs /quote to completion HERE and returns
 // decision:"block", so the turn ends without an inference call.
@@ -46,6 +51,18 @@ const TURN_SEPARATOR = "\n\n---\n\n";
 // MAX_TURNS comes from quote.config.ts, shared with capture-last-response.ts's KEEP — that
 // file only ever HAS this many turns to give, so validating against a different number here
 // would let a request past this check just to fail confusingly later.
+
+class SmartCopyUnstarted extends TaggedError("SmartCopyUnstarted")<{
+  message: string;
+}> {}
+
+class HookInputUnread extends TaggedError("HookInputUnread")<{
+  message: string;
+}> {}
+
+class QuoteUnsaved extends TaggedError("QuoteUnsaved")<{
+  message: string;
+}> {}
 
 // Delivers the block decision, then ends the process: the callers return what this returns.
 async function block(reason: string): Promise<never> {
@@ -122,12 +139,12 @@ async function copyToClipboard(text: string): Promise<CopyResult> {
     return { ok: false, reason: SMART_COPY_MISSING };
   const result = await Result.tryPromise({
     try: () => runChild("smart-copy", [], { stdin: text, timeoutMs: 10_000 }),
-    catch: (e: unknown) => e,
+    catch: (cause) => new SmartCopyUnstarted({ message: errorMessage(cause) }),
   });
   if (result.isErr())
     return {
       ok: false,
-      reason: `smart-copy could not start: ${errorMessage(result.error)}`,
+      reason: `smart-copy could not start: ${result.error.message}`,
     };
   return result.value.ok
     ? { ok: true }
@@ -174,7 +191,7 @@ async function quoteMain(): Promise<void> {
   let transcriptPath = "";
   const stdinRead = Result.try({
     try: readStdinJson,
-    catch: (e: unknown) => e,
+    catch: (cause) => new HookInputUnread({ message: errorMessage(cause) }),
   });
   if (stdinRead.isErr() || stdinRead.value === undefined) {
     return block("/quote could not read its hook input.");
@@ -220,7 +237,7 @@ async function quoteMain(): Promise<void> {
       ? undefined
       : await Result.tryPromise({
           try: () => turnBodiesTail(transcriptPath, count),
-          catch: (e: unknown) => e,
+          catch: fileFailure(transcriptPath),
         });
   let turns: string[] = [];
   let fallbackWhy = "the hook input names no transcript";
@@ -228,21 +245,17 @@ async function quoteMain(): Promise<void> {
     turns = transcriptRead.value;
     fallbackWhy = "the transcript has no assistant text";
   } else if (transcriptRead?.isErr() === true) {
-    fallbackWhy = `the transcript could not be read: ${errorMessage(transcriptRead.error)}`;
+    fallbackWhy = `the transcript could not be read: ${transcriptRead.error.message}`;
   }
   let source = "";
   if (turns.length === 0) {
     // Written every turn by capture-last-response.ts (Stop hook); newest last.
-    // no history file -> handled as "nothing captured" below
+    // no history file -> handled as "nothing captured" below; an unreadable one is named there
+    const replyLog = `${HOME}/.cache/claude/last-response/${sid}.jsonl`;
     const turnsRead = await Result.tryPromise({
       try: async () => {
         const entries: string[] = [];
-        for (const line of (
-          await readFile(
-            `${HOME}/.cache/claude/last-response/${sid}.jsonl`,
-            "utf8",
-          )
-        )
+        for (const line of (await readFile(replyLog, "utf8"))
           .split("\n")
           .filter((value) => value.trim() !== "")) {
           const parsed = parseJson(line);
@@ -252,9 +265,11 @@ async function quoteMain(): Promise<void> {
         }
         return entries;
       },
-      catch: (e: unknown) => e,
+      catch: fileFailure(replyLog),
     });
     turns = turnsRead.isOk() && turnsRead.value !== null ? turnsRead.value : [];
+    if (turnsRead.isErr() && turnsRead.error._tag === "FileUnusable")
+      fallbackWhy = `${fallbackWhy}; the reply log could not be read: ${turnsRead.error.message}`;
     if (turns.length > 0)
       source = ` — ${fallbackWhy}, so each entry is only the last reply of one Stop round`;
   }
@@ -316,7 +331,7 @@ async function quoteMain(): Promise<void> {
         await writeFile(savedFile, payloadText, { mode: 0o600 });
         return savedFile;
       },
-      catch: (e: unknown) => e,
+      catch: (cause) => new QuoteUnsaved({ message: errorMessage(cause) }),
     });
     if (saved.isErr()) {
       return block("Could not save the quote to a text file.");

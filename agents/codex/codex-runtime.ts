@@ -1,7 +1,12 @@
 // `bun agents/codex/codex-runtime.ts [deploy] [--check]` — reconcile WSL's
 // explicit `codex.exe` Windows Desktop launcher while plain `codex` stays native.
 import { leave } from "@dotfiles/shared/src/leave.ts";
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+import { fileFailure, type FileUnusable } from "@dotfiles/shared/src/files.ts";
 import { cli } from "cleye";
 import {
   access,
@@ -15,7 +20,6 @@ import {
 import { constants } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { z } from "@dotfiles/hooks/zod.ts";
 import {
   deployWindowsAssets,
   windowsAssetsDrift,
@@ -30,7 +34,6 @@ import {
 const DEFAULT_DOTFILES = join(process.env["HOME"] ?? homedir(), "dotfiles");
 const MANAGED_LAUNCHER =
   "# Managed by codex-runtime.ts; no shell alias is required.";
-const MissingPathError = z.looseObject({ code: z.literal("ENOENT") });
 
 function timestamp(): string {
   return Temporal.Now.instant().toString().replaceAll(/[:.]/gu, "-");
@@ -43,12 +46,12 @@ function quoteShellArgument(value: string): string {
 async function archive(home: string, target: string): Promise<void> {
   const metadata = await Result.tryPromise({
     try: () => lstat(target),
-    catch: (e: unknown) => e,
+    catch: fileFailure(target),
   });
   if (metadata.isErr()) {
-    if (MissingPathError.safeParse(metadata.error).success) return;
+    if (metadata.error._tag === "FileAbsent") return;
     process.stderr.write(
-      `codex-runtime: cannot inspect managed launcher ${target}: ${errorMessage(metadata.error)}\n`,
+      `codex-runtime: cannot inspect managed launcher ${target}: ${metadata.error.message}\n`,
     );
     return leave(2);
   }
@@ -74,20 +77,20 @@ export async function desktopLauncherProblem(
   const launcher = join(home, ".local/bin/codex.exe");
   const contents = await Result.tryPromise({
     try: () => Bun.file(launcher).text(),
-    catch: (e: unknown) => e,
+    catch: fileFailure(launcher),
   });
   const owner =
     "declared by agents/codex/codex-runtime.ts launcherContents; deploy with mise run codex:runtime";
   if (contents.isErr())
-    return `FAIL launcher ${launcher}: cannot read: ${errorMessage(contents.error)}; ${owner}`;
+    return `FAIL launcher ${launcher}: cannot read: ${contents.error.message}; ${owner}`;
   if (contents.value !== launcherContents(bun, dotfiles))
     return `FAIL launcher ${launcher}: contents differ from declaration (expected Bun ${bun}, entry ${join(dotfiles, "agents/codex/codex-wsl.ts")}); ${owner}`;
   const executable = await Result.tryPromise({
     try: () => access(launcher, constants.X_OK),
-    catch: (e: unknown) => e,
+    catch: fileFailure(launcher),
   });
   if (executable.isErr())
-    return `FAIL launcher ${launcher}: not executable: ${errorMessage(executable.error)}; ${owner}`;
+    return `FAIL launcher ${launcher}: not executable: ${executable.error.message}; ${owner}`;
   return undefined;
 }
 
@@ -123,12 +126,13 @@ export async function installDesktopFacade(
   if (await Bun.file(target).exists()) {
     const stat = await Result.tryPromise({
       try: () => lstat(target),
-      catch: (e: unknown) => e,
+      catch: fileFailure(target),
     });
     const existing = await Result.tryPromise({
       try: () => readFile(target, "utf8"),
-      catch: (e: unknown) => e,
+      catch: fileFailure(target),
     });
+    // A launcher that cannot be read is archived, not overwritten, so going on loses nothing.
     if (
       stat.isOk() &&
       stat.value.isFile() &&
@@ -145,30 +149,39 @@ export async function installDesktopFacade(
   await chmod(target, 0o755);
 }
 
-export async function hasManagedDefaultFacade(home: string): Promise<boolean> {
+export async function hasManagedDefaultFacade(
+  home: string,
+): Promise<Result<boolean, FileUnusable>> {
   const target = join(home, ".local/bin/codex");
   const stat = await Result.tryPromise({
     try: () => lstat(target),
-    catch: (e: unknown) => e,
+    catch: fileFailure(target),
   });
+  if (stat.isOk() && !stat.value.isFile()) return Result.ok(false);
   const existing = await Result.tryPromise({
     try: () => readFile(target, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(target),
   });
-  return (
-    stat.isOk() &&
-    stat.value.isFile() &&
-    existing.isOk() &&
-    existing.value.includes(MANAGED_LAUNCHER) &&
-    existing.value.includes("agents/codex/codex-wsl.ts")
-  );
+  if (existing.isOk())
+    return Result.ok(
+      existing.value.includes(MANAGED_LAUNCHER) &&
+        existing.value.includes("agents/codex/codex-wsl.ts"),
+    );
+  return existing.error._tag === "FileAbsent"
+    ? Result.ok(false)
+    : Result.err(existing.error);
 }
 
 export async function retireManagedDefaultFacade(
   home: string,
 ): Promise<boolean> {
   const target = join(home, ".local/bin/codex");
-  if (!(await hasManagedDefaultFacade(home))) return false;
+  const managed = await hasManagedDefaultFacade(home);
+  if (managed.isErr())
+    process.stderr.write(
+      `codex-runtime: left in place, cannot read ${target}: ${managed.error.message}\n`,
+    );
+  if (!managed.unwrapOr(false)) return false;
   await archive(home, target);
   return true;
 }
@@ -264,10 +277,12 @@ async function converge(
   const lines: string[] = [];
   const launcher = join(home, ".local/bin/codex.exe");
   if (checkOnly) {
-    lines.push(
-      `PASS launcher ${launcher}`,
-      `${(await hasManagedDefaultFacade(home)) ? "FAIL" : "PASS"} plain codex managed desktop facade retired`,
-    );
+    const facade = (await hasManagedDefaultFacade(home)).match({
+      ok: (managed) =>
+        `${managed ? "FAIL" : "PASS"} plain codex managed desktop facade retired`,
+      err: (error) => `FAIL plain codex facade: ${error.message}`,
+    });
+    lines.push(`PASS launcher ${launcher}`, facade);
     const assets = await windowsAssetsDrift(desktop.home);
     lines.push(
       `${assets.length === 0 ? "PASS" : "FAIL"} native assets ${assets.join("; ") === "" ? "converged" : assets.join("; ")}`,
@@ -357,13 +372,17 @@ async function main(): Promise<number> {
   return result.code;
 }
 
+class CommandUnfinished extends TaggedError("CommandUnfinished")<{
+  message: string;
+}> {}
+
 if (import.meta.main) {
   const result = await Result.tryPromise({
     try: main,
-    catch: (e: unknown) => e,
+    catch: (cause) => new CommandUnfinished({ message: errorMessage(cause) }),
   });
   if (result.isErr()) {
-    process.stderr.write(`codex-runtime: ${errorMessage(result.error)}\n`);
+    process.stderr.write(`codex-runtime: ${result.error.message}\n`);
     process.exitCode = 2;
   } else {
     process.exitCode = result.value;

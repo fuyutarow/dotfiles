@@ -1,7 +1,23 @@
 // Windows Codex invokes this through wsl.exe; hook implementations remain in WSL.
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { obj } from "@dotfiles/hooks/narrow.ts";
 import { jsonText } from "@dotfiles/hooks/zod.ts";
+
+class PathUntranslated extends TaggedError("PathUntranslated")<{
+  message: string;
+}> {}
+
+class PayloadUnread extends TaggedError("PayloadUnread")<{
+  message: string;
+}> {}
+
+class CommandUnforwarded extends TaggedError("CommandUnforwarded")<{
+  message: string;
+}> {}
 
 async function linuxPath(value: string): Promise<string> {
   const signal = AbortSignal.timeout(5_000);
@@ -18,7 +34,7 @@ async function linuxPath(value: string): Promise<string> {
       ]);
       return { code, stdout, timedOut: signal.aborted };
     },
-    catch: (e: unknown) => e,
+    catch: (cause) => new PathUntranslated({ message: errorMessage(cause) }),
   });
   if (translated.isErr() || translated.value.timedOut) return value;
   return translated.value.code === 0 ? translated.value.stdout.trim() : value;
@@ -40,7 +56,7 @@ async function main(): Promise<number> {
   if (command === undefined) return 2;
   const received = await Result.tryPromise({
     try: () => Bun.stdin.text(),
-    catch: (e: unknown) => e,
+    catch: (cause) => new PayloadUnread({ message: errorMessage(cause) }),
   });
   if (received.isErr()) return 2;
   const input = received.value;
@@ -62,7 +78,7 @@ async function main(): Promise<number> {
       await child.stdin.end();
       return child.exited;
     },
-    catch: (e: unknown) => e,
+    catch: (cause) => new CommandUnforwarded({ message: errorMessage(cause) }),
   });
   return forwardedChild.isOk() ? forwardedChild.value : 2;
 }

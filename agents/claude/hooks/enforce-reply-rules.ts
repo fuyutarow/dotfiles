@@ -1,4 +1,8 @@
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { hookJson, hookStderr } from "#hooks/lib.ts";
 // Claude Stop hook: select the final assistant message once and run the shared reply rules
 // (agents/hooks/reply-rules.ts) over it; a broken rule blocks with one reason naming them all.
@@ -8,6 +12,7 @@ import { hookJson, hookStderr } from "#hooks/lib.ts";
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { arr, at, parseJson, str, strAt } from "@dotfiles/hooks/narrow.ts";
 import {
   checkReply,
@@ -62,6 +67,10 @@ async function requiredLanguage(
   return audit.language;
 }
 
+class DecisionUnlogged extends TaggedError("DecisionUnlogged")<{
+  message: string;
+}> {}
+
 // Metadata only: distinguish loop guards, HOME/settings mismatches, stale input and errors
 // without persisting the user's response. Logging is best-effort and never changes a decision.
 async function recordDecision(
@@ -89,10 +98,10 @@ async function recordDecision(
         { mode: 0o600 },
       );
     },
-    catch: (e: unknown) => e,
+    catch: (cause) => new DecisionUnlogged({ message: errorMessage(cause) }),
   });
   if (result.isErr())
-    stderrLine(`decision log failed: ${errorMessage(result.error)}`);
+    stderrLine(`decision log failed: ${result.error.message}`);
   return 0;
 }
 
@@ -207,10 +216,17 @@ async function main(audit: DecisionAudit): Promise<number> {
   if (transcript !== undefined && transcript !== "" && response !== "") {
     const result = await Result.tryPromise({
       try: () => finalAssistantText(transcript),
-      catch: (e: unknown) => e,
+      catch: fileFailure(transcript),
     });
+    // With a response in hand the check goes on over all of it, and says the transcript was not used.
+    if (
+      result.isErr() &&
+      response !== undefined &&
+      result.error._tag === "FileUnusable"
+    )
+      stderrLine(`transcript not read: ${result.error.message}`);
     if (result.isErr() && response === undefined) {
-      const error = errorMessage(result.error);
+      const error = result.error.message;
       stderrLine(`check failed open: ${error}`);
       return recordDecision(audit, "allow", "check_error", error);
     }
@@ -263,6 +279,10 @@ async function main(audit: DecisionAudit): Promise<number> {
   return recordDecision(audit, "block", verdict.broken.join(","));
 }
 
+class ReplyUnchecked extends TaggedError("ReplyUnchecked")<{
+  message: string;
+}> {}
+
 if (import.meta.main) {
   const home = process.env["HOME"] ?? homedir();
   const audit: DecisionAudit = {
@@ -271,16 +291,11 @@ if (import.meta.main) {
   };
   const result = await Result.tryPromise({
     try: () => main(audit),
-    catch: (e: unknown) => e,
+    catch: (cause) => new ReplyUnchecked({ message: errorMessage(cause) }),
   });
   if (result.isErr()) {
-    stderrLine(`check failed open: ${errorMessage(result.error)}`);
-    await recordDecision(
-      audit,
-      "allow",
-      "check_error",
-      errorMessage(result.error),
-    );
+    stderrLine(`check failed open: ${result.error.message}`);
+    await recordDecision(audit, "allow", "check_error", result.error.message);
     process.exitCode = 0;
   } else {
     process.exitCode = result.value;

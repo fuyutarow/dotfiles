@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   checkTools,
   commandFindings,
@@ -237,7 +237,12 @@ async function cli(root: string, ...flags: string[]) {
       root,
     ],
     {
-      env: { ...process.env, MISE_TRUSTED_CONFIG_PATHS: root },
+      // The fixture is its own project: a temp folder under $HOME must not bring in the home folder's mise config.
+      env: {
+        ...process.env,
+        MISE_TRUSTED_CONFIG_PATHS: root,
+        MISE_CEILING_PATHS: dirname(root),
+      },
       timeout: 30_000,
       stdout: "pipe",
       stderr: "pipe",

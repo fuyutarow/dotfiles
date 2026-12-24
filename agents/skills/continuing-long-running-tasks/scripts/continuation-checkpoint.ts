@@ -17,6 +17,7 @@ import {
   MAX_RECORD_BYTES,
   readContinuationBindingAtSlot,
   validateContinuationRecord,
+  errorCode,
 } from "#scripts/continuation-record.ts";
 
 type Snapshot = Readonly<{
@@ -35,6 +36,24 @@ class CheckpointRefused extends TaggedError("CheckpointRefused")<{
 }> {}
 
 type TransactionResult<T> = Result<T, CheckpointRefused>;
+
+class ProposalUninspected extends TaggedError("ProposalUninspected")<{
+  absent: boolean;
+  message: string;
+}> {}
+class ProposalNotWritten extends TaggedError("ProposalNotWritten")<{
+  message: string;
+}> {}
+class TransactionInterrupted extends TaggedError("TransactionInterrupted")<{
+  message: string;
+}> {}
+class LeftoverNotRemoved extends TaggedError("LeftoverNotRemoved")<{
+  message: string;
+}> {}
+class LockNotTaken extends TaggedError("LockNotTaken")<{
+  held: boolean;
+  message: string;
+}> {}
 
 const failure = (
   code: string,
@@ -231,9 +250,19 @@ async function proposalText(
   }
   const statResult = await Result.tryPromise({
     try: () => lstat(proposal),
-    catch: (e: unknown) => e,
+    catch: (cause) =>
+      new ProposalUninspected({
+        absent: errorCode(cause) === "ENOENT",
+        message: String(cause),
+      }),
   });
-  if (statResult.isErr()) return failure("TCR49", "proposal does not exist");
+  if (statResult.isErr())
+    return failure(
+      "TCR49",
+      statResult.error.absent
+        ? "proposal does not exist"
+        : `proposal could not be inspected: ${statResult.error.message}`,
+    );
   const stat = statResult.value;
   return stat.isSymbolicLink() || !stat.isFile()
     ? failure("TCR49", "proposal must be a regular file, never a symlink")
@@ -358,7 +387,7 @@ async function createProposal(
   }
   const written = await Result.tryPromise({
     try: () => writeFile(proposal, text, { flag: "wx", mode: 0o600 }),
-    catch: (e: unknown) => e,
+    catch: (cause) => new ProposalNotWritten({ message: String(cause) }),
   });
   return written.isErr()
     ? failure("TCR49", "proposal already exists or could not be created")
@@ -379,7 +408,7 @@ async function applyCheckpoint(
 ): Promise<TransactionResult<void>> {
   const outcome = await Result.tryPromise({
     try: () => applyCheckpointTransaction(args),
-    catch: (e: unknown) => e,
+    catch: (cause) => new TransactionInterrupted({ message: String(cause) }),
   });
   if (outcome.isErr()) {
     return Result.err(
@@ -412,10 +441,10 @@ async function applyCheckpointTransaction(
   await using _cleanup = new AsyncDisposableStack();
   _cleanup.defer(async () => {
     if (lockHeld) {
-      // Fail closed on the next update; stale locks require human inspection.
+      // Fail closed on the next update; stale locks require human inspection, so a failed removal is left.
       await Result.tryPromise({
         try: () => unlink(lock),
-        catch: (e: unknown) => e,
+        catch: (cause) => new LeftoverNotRemoved({ message: String(cause) }),
       });
     }
   });
@@ -425,7 +454,7 @@ async function applyCheckpointTransaction(
       // The randomized incomplete file is never a canonical record.
       await Result.tryPromise({
         try: () => unlink(leftover),
-        catch: (e: unknown) => e,
+        catch: (cause) => new LeftoverNotRemoved({ message: String(cause) }),
       });
     }
   });
@@ -437,12 +466,18 @@ async function applyCheckpointTransaction(
         `${JSON.stringify({ pid: process.pid, started_at: Temporal.Now.instant().toString({ fractionalSecondDigits: 3 }), transaction: randomUUID() })}\n`,
         { flag: "wx", mode: 0o600 },
       ),
-    catch: (e: unknown) => e,
+    catch: (cause) =>
+      new LockNotTaken({
+        held: errorCode(cause) === "EEXIST",
+        message: String(cause),
+      }),
   });
   if (lockWritten.isErr()) {
     return failure(
       "TCR40",
-      "checkpoint is locked; do not wait or reclaim automatically",
+      lockWritten.error.held
+        ? "checkpoint is locked; do not wait or reclaim automatically"
+        : `checkpoint lock could not be created: ${lockWritten.error.message}`,
     );
   }
   lockHeld = true;

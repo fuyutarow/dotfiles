@@ -19,7 +19,11 @@
 // that one environment variable lifts is not a floor. MODEL_FLOOR_CONFIG points the hook at another
 // config (the test suite's fixtures).
 
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { decidePre, readStdinJson } from "#root/lib.ts";
@@ -43,6 +47,13 @@ async function loadConfig(): Promise<ReturnType<typeof parseFloorConfig>> {
   return parseFloorConfig(parseToml(await readFile(CONFIG_PATH, "utf8")));
 }
 
+class FloorsUnreadable extends TaggedError("FloorsUnreadable")<{
+  message: string;
+}> {}
+class OrderUnjudged extends TaggedError("OrderUnjudged")<{
+  message: string;
+}> {}
+
 async function main(): Promise<void> {
   const payload = readStdinJson();
   if (payload === undefined) {
@@ -63,7 +74,7 @@ async function main(): Promise<void> {
 
   const loaded = await Result.tryPromise({
     try: loadConfig,
-    catch: (e: unknown) => e,
+    catch: (cause) => new FloorsUnreadable({ message: errorMessage(cause) }),
   });
   if (loaded.isErr()) {
     // FATAL: without the floors nothing can be judged; the one fix is to repair the file.
@@ -104,7 +115,10 @@ async function main(): Promise<void> {
   );
 }
 
-const r = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
+const r = await Result.tryPromise({
+  try: main,
+  catch: (cause) => new OrderUnjudged({ message: errorMessage(cause) }),
+});
 if (r.isErr()) {
   // FATAL: the hook itself failed, so no order could be judged; fail closed with the one fix
   // (report the error) rather than guessing which orders would have been denied.

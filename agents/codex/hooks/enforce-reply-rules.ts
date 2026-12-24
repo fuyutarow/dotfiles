@@ -1,4 +1,8 @@
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { hookJson, hookStderr } from "#hooks/lib.ts";
 import { at, parseJson, strAt } from "@dotfiles/hooks/narrow.ts";
 import {
@@ -36,13 +40,17 @@ async function main(): Promise<number> {
   return 0;
 }
 
+class ReplyUnchecked extends TaggedError("ReplyUnchecked")<{
+  message: string;
+}> {}
+
 if (import.meta.main) {
   const result = await Result.tryPromise({
     try: main,
-    catch: (e: unknown) => e,
+    catch: (cause) => new ReplyUnchecked({ message: errorMessage(cause) }),
   });
   if (result.isErr()) {
-    stderrLine(`check failed open: ${errorMessage(result.error)}`);
+    stderrLine(`check failed open: ${result.error.message}`);
     process.exitCode = 0;
   } else {
     process.exitCode = result.value;

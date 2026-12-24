@@ -1,6 +1,10 @@
 import { leave } from "@dotfiles/shared/src/leave.ts";
-import { Result } from "@dotfiles/shared/src/result.ts";
-import { hookJson } from "#hooks/lib.ts";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+import { hookJson, hookStderr } from "#hooks/lib.ts";
 // PostToolUse (Write|Edit|MultiEdit) — the moment a NEW function or type is written, check whether
 // the repository already has one that does the same thing, and say so to the model.
 //
@@ -156,11 +160,21 @@ async function main(): Promise<void> {
   );
 }
 
+class SuggestionSkipped extends TaggedError("SuggestionSkipped")<{
+  message: string;
+}> {}
+
 // The whole hook is bounded: a cold reranker or a busy daemon must not hold an edit hostage.
 // Guarded so the tests can import definitionsIn without reading stdin.
 if (import.meta.main) {
   await Promise.race([
-    Result.tryPromise({ try: main, catch: (e: unknown) => e }),
+    Result.tryPromise({
+      try: main,
+      catch: (cause) => new SuggestionSkipped({ message: errorMessage(cause) }),
+    }).then((r) => {
+      // A suggestion is never a gate; the edit goes on and the reason is said.
+      if (r.isErr()) hookStderr(r.error.message);
+    }),
     Bun.sleep(BUDGET_MS + 4_000),
   ]);
   await leave(0);

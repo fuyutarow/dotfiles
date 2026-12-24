@@ -211,7 +211,7 @@ describe("WSL dual Codex runtime", () => {
     const contents = launcherContents("/opt/bun/bin/bun", "/work/dotfiles");
     writeFileSync(join(bin, "codex"), contents, "utf8");
 
-    expect(await hasManagedDefaultFacade(home)).toBe(true);
+    expect((await hasManagedDefaultFacade(home)).unwrap()).toBe(true);
     writeFileSync(join(bin, "codex.exe"), "stale desktop facade", "utf8");
     await installDesktopFacade(home, contents);
     expect(await retireManagedDefaultFacade(home)).toBe(true);
@@ -226,7 +226,7 @@ describe("WSL dual Codex runtime", () => {
     mkdirSync(bin, { recursive: true });
     writeFileSync(join(bin, "codex"), "#!/bin/sh\necho user\n", "utf8");
 
-    expect(await hasManagedDefaultFacade(home)).toBe(false);
+    expect((await hasManagedDefaultFacade(home)).unwrap()).toBe(false);
     expect(await retireManagedDefaultFacade(home)).toBe(false);
     expect(readFileSync(join(bin, "codex"), "utf8")).toContain("echo user");
   });
@@ -308,4 +308,11 @@ describe("WSL dual Codex runtime", () => {
     expect(readFileSync(join(existing, "SKILL.md"), "utf8")).toBe("new skill");
     expect(existsSync(join(existing, "old.md"))).toBe(false);
   });
+});
+
+test("a plain facade that cannot be read is not reported as retired", async () => {
+  const home = mkdtempSync(join(tmpdir(), "codex-facade-"));
+  mkdirSync(join(home, ".local/bin"), { recursive: true });
+  writeFileSync(join(home, ".local/bin/codex"), "x", { mode: 0o200 });
+  expect((await hasManagedDefaultFacade(home)).isErr()).toBe(true);
 });

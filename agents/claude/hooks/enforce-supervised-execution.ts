@@ -44,7 +44,11 @@
 //
 // FAIL CLOSED on hook errors (registered with run.sh --fail-closed).
 
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { strAt } from "@dotfiles/hooks/narrow.ts";
 import { effective, parseShell } from "@dotfiles/hooks/shell-syntax.ts";
 import { decidePre, readStdinJson } from "#hooks/lib.ts";
@@ -264,9 +268,13 @@ function main(): void {
   );
 }
 
+class CommandUnjudged extends TaggedError("CommandUnjudged")<{
+  message: string;
+}> {}
+
 const r = Result.try({
   try: main,
-  catch: (e: unknown) => e,
+  catch: (cause) => new CommandUnjudged({ message: errorMessage(cause) }),
 });
 if (r.isErr()) {
   // FATAL: the hook itself failed, so no axis could be evaluated; fail closed with the one fix
@@ -274,7 +282,7 @@ if (r.isErr()) {
   decidePre(
     "deny",
     `supervised-execution: hook error while classifying the command ` +
-      `(${errorMessage(r.error)}) — failing closed. ` +
+      `(${r.error.message}) — failing closed. ` +
       `Fix ~/.claude/hooks/enforce-supervised-execution.ts before retrying.`,
   );
 }

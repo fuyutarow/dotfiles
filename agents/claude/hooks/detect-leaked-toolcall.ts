@@ -1,5 +1,9 @@
-import { Result } from "@dotfiles/shared/src/result.ts";
-import { hookMessage } from "#hooks/lib.ts";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+import { hookMessage, hookStderr } from "#hooks/lib.ts";
 // Stop hook — "leaked tool-call" early-warning.
 //
 // Detects the Opus-4.x serialization regression where a tool call is emitted as PLAIN
@@ -19,8 +23,17 @@ import { hookMessage } from "#hooks/lib.ts";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { appendFile, writeFile } from "node:fs/promises";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { strAt } from "@dotfiles/hooks/narrow.ts";
 import { readStdinJson, stripCode, turnTextTail } from "#hooks/lib.ts";
+
+class NotificationUnsent extends TaggedError("NotificationUnsent")<{
+  message: string;
+}> {}
+
+class ReplyUnchecked extends TaggedError("ReplyUnchecked")<{
+  message: string;
+}> {}
 
 async function main(): Promise<void> {
   const payload = readStdinJson();
@@ -34,15 +47,18 @@ async function main(): Promise<void> {
   if (!/<(antml:)?invoke name=|<(antml:)?function_calls/u.test(stripped))
     return;
 
-  await Result.tryPromise({
+  const log = `${process.env["HOME"] ?? ""}/.claude/leaked-toolcall.log`;
+  const logged = await Result.tryPromise({
     try: async () => {
       await appendFile(
-        `${process.env["HOME"] ?? ""}/.claude/leaked-toolcall.log`,
+        log,
         `${Temporal.Now.instant().toString({ fractionalSecondDigits: 3 })}  leaked-toolcall  ${transcript}\n`,
       );
     },
-    catch: (e: unknown) => e,
-  }); // best-effort
+    catch: fileFailure(log),
+  });
+  // The bell below still rings without a log line; the lost line is reported.
+  if (logged.isErr()) hookStderr(logged.error.message);
 
   if (
     process.env["CLAUDE_HOOK_QUIET"] !== undefined &&
@@ -53,8 +69,8 @@ async function main(): Promise<void> {
     try: async () => {
       await writeFile("/dev/tty", "\u0007");
     },
-    catch: (e: unknown) => e,
-  }); // terminal bell (best-effort; no tty)
+    catch: fileFailure("/dev/tty"),
+  }); // terminal bell (best-effort; no tty is usual for a hook, so nothing is said)
   const msg = hookMessage("tool-call が漏れました — Esc Esc で /rewind を");
   await Result.tryPromise({
     try: async () => {
@@ -77,9 +93,13 @@ async function main(): Promise<void> {
         );
       }
     },
-    catch: (e: unknown) => e,
-  }); // best-effort
+    catch: (cause) => new NotificationUnsent({ message: errorMessage(cause) }),
+  }); // best-effort: the bell already rang
 }
 
-await Result.tryPromise({ try: main, catch: (e: unknown) => e }); // FAIL OPEN
+const checked = await Result.tryPromise({
+  try: main,
+  catch: (cause) => new ReplyUnchecked({ message: errorMessage(cause) }),
+});
+if (checked.isErr()) hookStderr(checked.error.message); // FAIL OPEN
 process.exitCode = 0;

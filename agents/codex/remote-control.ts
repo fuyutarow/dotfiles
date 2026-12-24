@@ -9,7 +9,12 @@
 //              exist (measured 2026-10-01).
 //   running    the live daemon's argv carries `--remote-control` (pid from app-server.pid).
 //              null = no daemon running, which is not drift: the next start reads `persisted`.
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+import { fileFailure, type FileUnusable } from "@dotfiles/shared/src/files.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
@@ -17,6 +22,7 @@ import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 const RecordSchema = z.record(z.string(), z.unknown());
 
 export type Live = {
+  unread?: string[];
   persisted: boolean;
   running: boolean | null;
   unmanaged?: boolean;
@@ -24,13 +30,17 @@ export type Live = {
 
 const DAEMON_DIR = (home: string) => join(home, ".codex/app-server-daemon");
 
+class DeclarationUnread extends TaggedError("DeclarationUnread")<{
+  message: string;
+}> {}
+
 /** The declared value, or an Error naming the broken declaration (fail closed). */
 export async function readDeclared(dotfiles: string): Promise<boolean | Error> {
   const path = join(dotfiles, "agents/codex/app-server.toml");
   const r = await Result.tryPromise({
     try: async (): Promise<unknown> =>
       Bun.TOML.parse(await readFile(path, "utf8")),
-    catch: (e: unknown) => e,
+    catch: (cause) => new DeclarationUnread({ message: errorMessage(cause) }),
   });
   if (r.isErr()) return new Error(`${path}: unreadable or not TOML`);
   const table = RecordSchema.safeParse(r.value);
@@ -41,20 +51,31 @@ export async function readDeclared(dotfiles: string): Promise<boolean | Error> {
     : new Error(`${path}: remote_control must be true or false`);
 }
 
-async function readJson(path: string): Promise<Record<string, unknown> | null> {
+/** null: no such file, or not JSON. A file that cannot be read is an error, not a missing one. */
+async function readJson(
+  path: string,
+): Promise<Result<Record<string, unknown> | null, FileUnusable>> {
   const r = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
-  if (r.isErr()) return null;
+  if (r.isErr())
+    return r.error._tag === "FileAbsent"
+      ? Result.ok(null)
+      : Result.err(r.error);
   const parsed = jsonOf(RecordSchema).safeParse(r.value);
-  return parsed.success ? parsed.data : null;
+  return Result.ok(parsed.success ? parsed.data : null);
 }
 
 /** The machine's state; `running` is null when no managed daemon is alive. */
 export async function readLive(home: string): Promise<Live> {
-  const settings = await readJson(join(DAEMON_DIR(home), "settings.json"));
-  const pidFile = await readJson(join(DAEMON_DIR(home), "app-server.pid"));
+  const read = [
+    await readJson(join(DAEMON_DIR(home), "settings.json")),
+    await readJson(join(DAEMON_DIR(home), "app-server.pid")),
+  ] as const;
+  const unread = read.flatMap((r) => (r.isErr() ? [r.error.message] : []));
+  if (unread.length > 0) return { persisted: false, running: null, unread };
+  const [settings, pidFile] = [read[0].unwrapOr(null), read[1].unwrapOr(null)];
   const persisted = settings?.["remoteControlEnabled"] === true;
   const pid = pidFile?.["pid"];
   if (typeof pid !== "number") {
@@ -102,6 +123,8 @@ export async function readLive(home: string): Promise<Live> {
 
 /** Human-readable drift lines; empty = the machine matches the declaration. */
 export function drift(declared: boolean, live: Live): string[] {
+  // Nothing is known of a machine whose daemon files cannot be read: it has not converged.
+  if (live.unread !== undefined) return [...live.unread];
   const out: string[] = [];
   if (live.persisted !== declared)
     out.push(

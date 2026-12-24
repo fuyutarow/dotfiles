@@ -35,7 +35,11 @@
 // from `$VAR` cannot be checked; inside an example-research context it is denied, outside it passes.
 // FAIL CLOSED on hook errors (registered with run.sh --fail-closed).
 
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { readonlyCommand } from "@dotfiles/shared/src/readonly-command.ts";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -178,6 +182,10 @@ async function askVcs(root: string, rel: string): Promise<boolean | undefined> {
   return undefined;
 }
 
+class VcsUnanswered extends TaggedError("VcsUnanswered")<{
+  message: string;
+}> {}
+
 export async function runVcs(
   cmd: string[],
   cwd: string,
@@ -218,7 +226,8 @@ export async function runVcs(
         ? undefined
         : { status, stdout };
     },
-    catch: (e: unknown) => e,
+    // No answer is not 'not committed': the caller gets undefined and does not take it as absence.
+    catch: (cause) => new VcsUnanswered({ message: errorMessage(cause) }),
   });
   return result.isOk() ? result.value : undefined;
 }
@@ -538,14 +547,21 @@ async function main(): Promise<void> {
     decidePre("deny", `official-execution: ${why}. ${OFFICIAL_ROUTE}`);
 }
 
+class CommandUnjudged extends TaggedError("CommandUnjudged")<{
+  message: string;
+}> {}
+
 if (import.meta.main) {
-  const r = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
+  const r = await Result.tryPromise({
+    try: main,
+    catch: (cause) => new CommandUnjudged({ message: errorMessage(cause) }),
+  });
   if (r.isErr()) {
     // FATAL: the hook itself failed, so the command could not be classified; fail closed
     decidePre(
       "deny",
       `official-execution: hook error while classifying the command ` +
-        `(${errorMessage(r.error)}) — failing closed. ` +
+        `(${r.error.message}) — failing closed. ` +
         `Fix ~/.claude/hooks/enforce-official-execution.ts before retrying.`,
     );
   }

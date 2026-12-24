@@ -1,4 +1,3 @@
-import { Result } from "@dotfiles/shared/src/result.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
   chmod,
@@ -150,13 +149,10 @@ async function withPath<T>(
 ): Promise<unknown> {
   const saved = process.env["PATH"];
   process.env["PATH"] = dir;
-  const result = await Result.tryPromise({
-    try: run,
-    catch: (e: unknown) => e,
-  });
+  const outcome = await run().catch((error: unknown) => error);
   if (saved === undefined) delete process.env["PATH"];
   else process.env["PATH"] = saved;
-  return result.isOk() ? result.value : result.error;
+  return outcome;
 }
 
 test("copyToClipboard pipes the id to the smart-copy command on PATH", async () => {

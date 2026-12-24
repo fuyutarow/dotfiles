@@ -12,7 +12,11 @@
 // denies.
 
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decidePre, readStdinJson } from "#root/lib.ts";
@@ -58,6 +62,10 @@ type MainOutcome =
   | { readonly kind: "error"; readonly message: string }
   | null;
 
+class CommandUnjudged extends TaggedError("CommandUnjudged")<{
+  message: string;
+}> {}
+
 function main(): MainOutcome {
   const payload = readStdinJson();
   if (payload === undefined)
@@ -80,7 +88,10 @@ function main(): MainOutcome {
 }
 
 if (import.meta.main) {
-  const r = Result.try({ try: main, catch: (e: unknown) => e });
+  const r = Result.try({
+    try: main,
+    catch: (cause) => new CommandUnjudged({ message: errorMessage(cause) }),
+  });
   if (r.isOk() && r.value !== null && r.value.kind === "deny") {
     // SINGLE-AXIS: one question (does the command run a command that has a declared route?)
     decidePre("deny", r.value.message);
@@ -94,7 +105,7 @@ if (import.meta.main) {
     // FATAL: the routes declaration could not be read or the check failed; fail closed.
     decidePre(
       "deny",
-      `command-routes: could not evaluate the command (${errorMessage(r.error)}); failing closed.`,
+      `command-routes: could not evaluate the command (${r.error.message}); failing closed.`,
     );
   }
   process.exitCode = 0;

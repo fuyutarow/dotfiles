@@ -1,5 +1,10 @@
-import { Result } from "@dotfiles/shared/src/result.ts";
-import { hookJson } from "#hooks/lib.ts";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { hookJson, hookStderr } from "#hooks/lib.ts";
 import { hasBareUnavailable } from "@dotfiles/statusline/src/ansi.ts";
 import {
   FleetSessionSchema,
@@ -56,6 +61,10 @@ const CLAIM_STALE_MS = 10_000;
 const unavailable = (value: unknown) =>
   `n/a (${FleetSessionUnavailableSchema.safeParse(value).data?.why ?? "not recorded"})`;
 
+class RunsUnread extends TaggedError("RunsUnread")<{
+  message: string;
+}> {}
+
 function sessionRows(session: FleetSession): string[] {
   const ctx = FleetSessionSchema.shape.ctx.options[0].safeParse(session.ctx);
   let context = `Ctx: ${unavailable(session.ctx)}`;
@@ -84,6 +93,10 @@ function publishedSessionRows(sess: unknown): string[] {
   return rows;
 }
 
+class SnapshotSkipped extends TaggedError("SnapshotSkipped")<{
+  message: string;
+}> {}
+
 async function main(): Promise<void> {
   const payload = readStdinJson();
   const event = strAt(payload, "hook_event_name") ?? "";
@@ -108,11 +121,14 @@ async function main(): Promise<void> {
   // It is session-owned state, not a sampler observation: updated_at is not a TTL.
   const fleet = FleetSessionSchema.safeParse(await readFleetSession(sid));
   // Legacy rows remain a fallback while the writer migrates to the shared handoff.
+  const sessionPath = `${SESSION_DIR}/${key}.json`;
   const read = await Result.tryPromise({
-    try: async () =>
-      parseJson(await readFile(`${SESSION_DIR}/${key}.json`, "utf8")),
-    catch: (e: unknown) => e,
+    try: async () => parseJson(await readFile(sessionPath, "utf8")),
+    catch: fileFailure(sessionPath),
   });
+  // A line for the person, not a decision: it shows the fleet as unavailable and says why.
+  if (read.isErr() && read.error._tag === "FileUnusable")
+    hookStderr(read.error.message);
   if (!fleet.success && read.isOk() && read.value === null) return;
   const sess: unknown = read.isOk() ? read.value : {};
   const sessAt = at(sess, "at");
@@ -135,13 +151,18 @@ async function main(): Promise<void> {
   const claimPath = `${STATE_DIR}/${key}.claim`;
   const claimed = await Result.tryPromise({
     try: () => writeFile(claimPath, `${now}\n`, { flag: "wx" }),
-    catch: (e: unknown) => e,
+    catch: fileFailure(claimPath),
   });
   if (claimed.isErr()) {
     const held = await Result.tryPromise({
       try: async () => Number(await readFile(claimPath, "utf8")),
-      catch: (e: unknown) => e,
+      catch: fileFailure(claimPath),
     });
+    // A claim nobody can read may be a live one: it is not taken over.
+    if (held.isErr() && held.error._tag === "FileUnusable") {
+      hookStderr(held.error.message);
+      return;
+    }
     if (held.isOk() && now - held.value < CLAIM_STALE_MS) return;
     await writeFile(claimPath, `${now}\n`);
   }
@@ -151,17 +172,20 @@ async function main(): Promise<void> {
   void release;
   const last = await Result.tryPromise({
     try: async () => Number(await readFile(statePath, "utf8")),
-    catch: (e: unknown) => e,
+    catch: fileFailure(statePath),
   });
+  // An unreadable stamp costs one line too many at most, so the line is still shown.
+  if (last.isErr() && last.error._tag === "FileUnusable")
+    hookStderr(last.error.message);
   const lastAt = last.isOk() && Number.isFinite(last.value) ? last.value : 0;
   if (now - lastAt < (event === "Stop" ? STOP_GAP_MS : TOOL_GAP_MS)) return;
 
   // This session's agx runs, last: "Agx: 0 running" or the running/unjudged runs, or n/a (why).
   const runs = await Result.tryPromise({
     try: () => agxRuns(sid, strAt(payload, "cwd") ?? process.cwd()),
-    catch: (e: unknown) => e,
+    catch: (cause) => new RunsUnread({ message: errorMessage(cause) }),
   });
-  const agx = `Agx: ${runs.isOk() ? runs.value : `n/a (${String(runs.error)})`}`;
+  const agx = `Agx: ${runs.isOk() ? runs.value : `n/a (${runs.error.message})`}`;
   const { user, host, stamp } = promptParts("");
   const shown = [
     `${DIM}${user}@${host}:${stamp}${RST}`,
@@ -174,5 +198,10 @@ async function main(): Promise<void> {
   process.stdout.write(`${hookJson({ systemMessage: shown })}\n`);
 }
 
-await Result.tryPromise({ try: main, catch: (e: unknown) => e }); // FAIL OPEN — a missing cache or state file just means no line this time
+const shownLine = await Result.tryPromise({
+  try: main,
+  catch: (cause) => new SnapshotSkipped({ message: errorMessage(cause) }),
+});
+// FAIL OPEN: a status line never blocks a turn; the reason is said.
+if (shownLine.isErr()) hookStderr(shownLine.error.message);
 process.exitCode = 0;

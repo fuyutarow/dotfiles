@@ -1,5 +1,10 @@
 import { leave } from "@dotfiles/shared/src/leave.ts";
-import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { homedir } from "node:os";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { join, resolve } from "node:path";
@@ -24,6 +29,10 @@ const WindowsRuntime = z.object({
   executable: z.string().min(1),
   home: z.string().min(1),
 });
+
+class TomlUnparsed extends TaggedError("TomlUnparsed")<{
+  message: string;
+}> {}
 
 export function hostKind(
   platform = process.platform,
@@ -50,16 +59,16 @@ export async function declaredProvider(
     return undeclared(`${path}: missing runtime declaration`);
   const source = await Result.tryPromise({
     try: () => Bun.file(path).text(),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (source.isErr())
-    return undeclared(`${path}: invalid TOML: ${String(source.error)}`);
+    return undeclared(`${path}: invalid TOML: ${source.error.message}`);
   const decoded = Result.try({
     try: () => Bun.TOML.parse(source.value),
-    catch: (e: unknown) => e,
+    catch: (cause) => new TomlUnparsed({ message: errorMessage(cause) }),
   });
   if (decoded.isErr())
-    return undeclared(`${path}: invalid TOML: ${String(decoded.error)}`);
+    return undeclared(`${path}: invalid TOML: ${decoded.error.message}`);
   const parsed = Declaration.safeParse(decoded.value);
   return parsed.success
     ? Result.ok(parsed.data.providers[kind])

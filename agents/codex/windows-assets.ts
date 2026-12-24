@@ -9,7 +9,7 @@ import { dirname, join, relative } from "node:path";
 import { obj } from "@dotfiles/hooks/narrow.ts";
 import { jsonText } from "@dotfiles/hooks/zod.ts";
 import { windowsPath } from "#root/runtime.ts";
-import { entryExists } from "@dotfiles/shared/src/files.ts";
+import { entryExists, fileFailure } from "@dotfiles/shared/src/files.ts";
 
 /** The native Windows Codex assets cannot be written from this checkout. */
 class WindowsAssetsNotDeployed extends TaggedError("WindowsAssetsNotDeployed")<{
@@ -67,8 +67,9 @@ async function writeAsset(
 ): Promise<string> {
   const current = await Result.tryPromise({
     try: () => Bun.file(target).text(),
-    catch: (e: unknown) => e,
+    catch: fileFailure(target),
   });
+  // Unreadable counts as different: the backup below copies it first, and fails rather than lose it.
   if (current.isErr() || current.value !== contents) {
     await backup(target, home);
     await mkdir(dirname(target), { recursive: true });
@@ -126,8 +127,9 @@ async function conptyBridge(
   const sourceHashPath = join(cache, CONPTY_HASH);
   const currentHash = await Result.tryPromise({
     try: () => Bun.file(sourceHashPath).text(),
-    catch: (e: unknown) => e,
+    catch: fileFailure(sourceHashPath),
   });
+  // A build cache: a hash that cannot be read means it is built again.
   if (
     currentHash.isOk() &&
     currentHash.value.trim() === sourceHash &&
@@ -224,9 +226,14 @@ export async function windowsAssetsDrift(home: string): Promise<string[]> {
   if (!(await entryExists(manifest))) drift.push(`${manifest} is missing`);
   const currentGuidance = await Result.tryPromise({
     try: () => Bun.file(guidance).text(),
-    catch: (e: unknown) => e,
+    catch: fileFailure(guidance),
   });
-  if (currentGuidance.isErr()) drift.push(`${guidance} is missing`);
+  if (currentGuidance.isErr())
+    drift.push(
+      currentGuidance.error._tag === "FileAbsent"
+        ? `${guidance} is missing`
+        : `${guidance}: ${currentGuidance.error.message}`,
+    );
   if (currentGuidance.isOk()) {
     const content = currentGuidance.value;
     if (!content.includes(BEGIN) || !content.includes(END))
@@ -234,9 +241,14 @@ export async function windowsAssetsDrift(home: string): Promise<string[]> {
   }
   const currentHooks = await Result.tryPromise({
     try: () => Bun.file(hooks).text(),
-    catch: (e: unknown) => e,
+    catch: fileFailure(hooks),
   });
-  if (currentHooks.isErr()) drift.push(`${hooks} is missing`);
+  if (currentHooks.isErr())
+    drift.push(
+      currentHooks.error._tag === "FileAbsent"
+        ? `${hooks} is missing`
+        : `${hooks}: ${currentHooks.error.message}`,
+    );
   if (currentHooks.isOk() && !jsonText.safeParse(currentHooks.value).success)
     drift.push(`${hooks} is invalid JSON`);
   if (!(await entryExists(conpty))) drift.push(`${conpty} is missing`);
@@ -309,13 +321,23 @@ export async function deployWindowsAssets(
       await mkdir(nativeHome, { recursive: true });
       const existingGuidance = await Result.tryPromise({
         try: () => Bun.file(join(nativeHome, "AGENTS.md")).text(),
-        catch: (e: unknown) => e,
+        catch: fileFailure(join(nativeHome, "AGENTS.md")),
       });
+      // Guidance that is there and cannot be read is not replaced by the managed block alone.
+      if (
+        existingGuidance.isErr() &&
+        existingGuidance.error._tag === "FileUnusable"
+      )
+        return Result.err(
+          new WindowsAssetsNotDeployed({
+            message: existingGuidance.error.message,
+          }),
+        );
       const assets: Record<string, string> = {
         "AGENTS.md": await writeAsset(
           join(nativeHome, "AGENTS.md"),
           mergeGuidance(
-            existingGuidance.isOk() ? existingGuidance.value : "",
+            existingGuidance.unwrapOr(""),
             nativeGuidance(guidance.value, distro, dotfiles, user),
           ),
           home,

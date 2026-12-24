@@ -24,12 +24,25 @@ import {
   resolve,
   sep,
 } from "node:path";
-import { Result } from "better-result";
+import { Result, TaggedError } from "better-result";
 
 export const MAX_RECORD_BYTES = 65_536;
 
+class InstantRefused extends TaggedError("InstantRefused")<{
+  message: string;
+}> {}
+class LocusRefused extends TaggedError("LocusRefused")<{
+  message: string;
+}> {}
+class SlotNotWritten extends TaggedError("SlotNotWritten")<{
+  message: string;
+}> {}
+class LeftoverNotRemoved extends TaggedError("LeftoverNotRemoved")<{
+  message: string;
+}> {}
+
 /** `.code` of a caught Node error, if it has one (ENOENT, EEXIST, ...). */
-function errorCode(error: unknown): string | undefined {
+export function errorCode(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null) return undefined;
   if (!Reflect.has(error, "code")) return undefined;
   const code: unknown = Reflect.get(error, "code");
@@ -39,7 +52,7 @@ function errorCode(error: unknown): string | undefined {
 const parseInstant = (value: string) =>
   Result.try({
     try: () => Temporal.Instant.from(value),
-    catch: (e: unknown) => e,
+    catch: (cause) => new InstantRefused({ message: String(cause) }),
   });
 
 const exists = (path: string): Promise<boolean> =>
@@ -269,7 +282,7 @@ export function validateContinuationRecord(
           recordPath.includes("\0") || claimedPath !== resolve(expectedPath)
         );
       },
-      catch: (e: unknown) => e,
+      catch: (cause) => new LocusRefused({ message: String(cause) }),
     });
     if (mismatch.isErr()) {
       findings.push({
@@ -657,7 +670,7 @@ export async function bindContinuationSlot(
         temporary.path = undefined;
         return [];
       },
-      catch: (e: unknown) => e,
+      catch: (cause) => new SlotNotWritten({ message: String(cause) }),
     });
   const result = await write();
   if (result.isOk()) return result.value;
@@ -666,7 +679,7 @@ export async function bindContinuationSlot(
   if (leftover !== undefined) {
     await Result.tryPromise({
       try: () => unlink(leftover),
-      catch: (e: unknown) => e,
+      catch: (cause) => new LeftoverNotRemoved({ message: String(cause) }),
     });
   }
   return [

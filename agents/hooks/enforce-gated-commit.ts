@@ -13,7 +13,12 @@
 // a commit. When the command cannot be parsed, the text is split at shell operators and judged at bashCwd (fail closed).
 // `jj`, `command jj` and `env jj` are matched. The gated commit spawns jj from bun, not through this tool.
 // FAIL CLOSED (run.sh --fail-closed): a hook error denies.
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+import { fileFailure, type FileUnusable } from "@dotfiles/shared/src/files.ts";
 import { stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -70,23 +75,31 @@ export function commitSites(
   });
 }
 
-async function isFile(path: string): Promise<boolean> {
+async function isFile(path: string): Promise<Result<boolean, FileUnusable>> {
   const result = await Result.tryPromise({
     try: () => stat(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
-  return result.isOk() && result.value.isFile();
+  if (result.isOk()) return Result.ok(result.value.isFile());
+  return result.error._tag === "FileAbsent"
+    ? Result.ok(false)
+    : Result.err(result.error);
 }
 
 /** The repository around `start` that has a commit task, and whether its checks run at the push. */
 async function gatedRoot(
   start: string,
 ): Promise<
-  Result<{ root: string; atPush: boolean } | null, MiseTasksUnreadable>
+  Result<
+    { root: string; atPush: boolean } | null,
+    MiseTasksUnreadable | FileUnusable
+  >
 > {
   let current = resolve(start);
   for (;;) {
-    if (await isFile(join(current, "mise.toml"))) {
+    const declares = await isFile(join(current, "mise.toml"));
+    if (declares.isErr()) return Result.err(declares.error);
+    if (declares.value) {
       const root = current;
       return (await miseTasks(root)).map((tasks) =>
         Object.hasOwn(tasks, "commit")
@@ -104,6 +117,10 @@ type Outcome =
   | { kind: "deny"; message: string }
   | { kind: "error"; message: string }
   | null;
+
+class CommandUnjudged extends TaggedError("CommandUnjudged")<{
+  message: string;
+}> {}
 
 async function main(): Promise<Outcome> {
   const payload = readStdinJson();
@@ -133,7 +150,10 @@ async function main(): Promise<Outcome> {
 }
 
 if (import.meta.main) {
-  const r = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
+  const r = await Result.tryPromise({
+    try: main,
+    catch: (cause) => new CommandUnjudged({ message: errorMessage(cause) }),
+  });
   if (r.isOk() && r.value !== null && r.value.kind === "deny") {
     // SINGLE-AXIS: one question (does this command commit around the repo's gate?)
     decidePre(

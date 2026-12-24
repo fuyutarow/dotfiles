@@ -4,9 +4,17 @@
 // function of the reply, so a new rule is one entry in REPLY_RULES: no new hook process, no second
 // transcript read, and one block that names every broken rule at once.
 import { join } from "node:path";
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { strAt } from "#root/narrow.ts";
 import { classifyJapanesePrimary } from "@dotfiles/detect-japanese/src/classify.ts";
+
+class ReplyLanguageUnread extends TaggedError("ReplyLanguageUnread")<{
+  message: string;
+}> {}
 
 /** The language each vendor's replies must be in, from the one policy declaration
  * (reply-language.toml). An unreadable or incomplete policy is an Error: the adapter turns the
@@ -19,9 +27,9 @@ export async function requiredReplyLanguage(
       Bun.TOML.parse(
         await Bun.file(join(import.meta.dir, "reply-language.toml")).text(),
       ),
-    catch: (e: unknown) => e,
+    catch: (cause) => new ReplyLanguageUnread({ message: errorMessage(cause) }),
   });
-  if (read.isErr()) return new Error(errorMessage(read.error));
+  if (read.isErr()) return new Error(read.error.message);
   return (
     strAt(read.value, vendor, "language") ??
     new Error(`missing ${vendor}.language in reply-language.toml`)

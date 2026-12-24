@@ -13,7 +13,12 @@
 // against the way SessionStart has). Shares the SAME cache file, so whichever of the three
 // warms it first still helps the others.
 
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { arr, at, parseJson, strAt } from "@dotfiles/hooks/narrow.ts";
 
@@ -29,6 +34,10 @@ const CLAUDE_BIN = process.env["CLAUDE_CODE_EXECPATH"] ?? "claude";
 type Entry = { name?: string; at: number };
 
 type Agent = { sessionId?: string | undefined; name?: string | undefined };
+
+class AgentListUnread extends TaggedError("AgentListUnread")<{
+  message: string;
+}> {}
 
 // `claude agents --json` output as a list of agents, read field by field. Output that is not a
 // Malformed output is an error value; the caller treats it like a failed lookup.
@@ -74,7 +83,8 @@ async function agentName(sid: string): Promise<string | undefined> {
     await Result.tryPromise({
       try: async (): Promise<unknown> =>
         parseJson(await readFile(AGENT_NAME_CACHE, "utf8")),
-      catch: (e: unknown) => e,
+      // Only a cache: absent or unreadable, the names are asked for again.
+      catch: fileFailure(AGENT_NAME_CACHE),
     })
   ).unwrapOr({});
   const hit = at(cache, sid);
@@ -107,7 +117,7 @@ async function agentName(sid: string): Promise<string | undefined> {
       const now = Temporal.Now.instant().epochMilliseconds;
       return buildEntries(listed.value, sid, now);
     },
-    catch: (e: unknown) => e,
+    catch: (cause) => new AgentListUnread({ message: errorMessage(cause) }),
   });
   if (fetched.isErr() || fetched.value === null) return undefined; // `claude` missing/slow/errored -> caller falls back
   const next = fetched.value;
@@ -118,7 +128,7 @@ async function agentName(sid: string): Promise<string | undefined> {
         await mkdir(`${HOME}/.cache/claude`, { recursive: true });
         await writeFile(AGENT_NAME_CACHE, JSON.stringify(next));
       },
-      catch: (e: unknown) => e,
+      catch: fileFailure(AGENT_NAME_CACHE),
     })
   ).unwrapOr(undefined);
   return next[sid]?.name;

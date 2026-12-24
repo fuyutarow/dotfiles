@@ -1,11 +1,23 @@
 // `mise run codex:config` — converge declared Codex settings into the Codex-owned config.
 // Exit: 0 converged/no-op · 1 drift in check mode or still drifting · 2 bad declaration/config.
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { drift, edit, readDeclared, readLive } from "#root/sandbox-network.ts";
 import { configHome } from "#root/runtime.ts";
+
+class ConfigUnwritten extends TaggedError("ConfigUnwritten")<{
+  message: string;
+}> {}
+
+class HomeUnresolved extends TaggedError("HomeUnresolved")<{
+  message: string;
+}> {}
 
 async function main(): Promise<number> {
   const dotfiles =
@@ -23,10 +35,10 @@ async function main(): Promise<number> {
   }
   const resolvedHome = await Result.tryPromise({
     try: () => configHome(dotfiles),
-    catch: (e: unknown) => e,
+    catch: (cause) => new HomeUnresolved({ message: errorMessage(cause) }),
   });
   if (resolvedHome.isErr()) {
-    process.stderr.write(`codex:config: ${errorMessage(resolvedHome.error)}\n`);
+    process.stderr.write(`codex:config: ${resolvedHome.error.message}\n`);
     return 2;
   }
   const home = resolvedHome.value;
@@ -50,11 +62,11 @@ async function main(): Promise<number> {
       await mkdir(join(home, ".codex"), { recursive: true });
       await Bun.write(path, edit(before.contents, declared));
     },
-    catch: (e: unknown) => e,
+    catch: (cause) => new ConfigUnwritten({ message: errorMessage(cause) }),
   });
   if (write.isErr()) {
     process.stderr.write(
-      `codex:config: cannot write ${path}: ${errorMessage(write.error)}\n`,
+      `codex:config: cannot write ${path}: ${write.error.message}\n`,
     );
     return 2;
   }

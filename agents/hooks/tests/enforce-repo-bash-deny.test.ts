@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { decisionOf, runHook, tempDir } from "#tests/helpers.ts";
 
@@ -88,4 +88,12 @@ describe("enforce-repo-bash-deny", () => {
     expect(d?.permissionDecision).toBe("deny");
     expect(d?.permissionDecisionReason).toContain("not a list");
   });
+});
+
+test("rules that cannot be looked at are not taken as no rules", () => {
+  const root = repo(GIT_BAN);
+  chmodSync(join(root, ".claude"), 0o000);
+  const decision = bash("git status", root);
+  chmodSync(join(root, ".claude"), 0o700);
+  expect(decision?.permissionDecision).toBe("deny");
 });

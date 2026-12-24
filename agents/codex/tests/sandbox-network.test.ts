@@ -1,6 +1,10 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import { drift, edit, readLive, type Declared } from "#root/sandbox-network.ts";
+import {
+  drift as remoteDrift,
+  readLive as readDaemon,
+} from "#root/remote-control.ts";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -299,4 +303,19 @@ command = "user-server"
       "mcp_servers.approved differs from .mcp.json",
     ]);
   });
+});
+
+test("a config that cannot be looked at is not an absent one", async () => {
+  const home = mkdtempSync(join(tmpdir(), "codex-config-"));
+  mkdirSync(join(home, ".codex"), { mode: 0o000 });
+  expect(await readLive(home)).toBeInstanceOf(Error);
+});
+
+test("daemon files that cannot be read do not pass as converged", async () => {
+  const home = mkdtempSync(join(tmpdir(), "codex-daemon-"));
+  const dir = join(home, ".codex/app-server-daemon");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "settings.json"), "{}", { mode: 0o200 });
+  const live = await readDaemon(home);
+  expect(remoteDrift(false, live)).not.toStrictEqual([]);
 });

@@ -1,7 +1,12 @@
 // The declaration is repo-owned; ~/.codex/config.toml remains Codex-owned. Read with Bun's real
 // TOML parser, then edit only the declared top-level assignments to preserve every other byte.
-import { Result } from "@dotfiles/shared/src/result.ts";
-import { access, readFile } from "node:fs/promises";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
@@ -33,6 +38,18 @@ const StatusLineItemSchema = z.enum([
   "reasoning",
   "task-progress",
 ]);
+
+class McpDeclarationUnread extends TaggedError("McpDeclarationUnread")<{
+  message: string;
+}> {}
+
+class DeclaredUnread extends TaggedError("DeclaredUnread")<{
+  message: string;
+}> {}
+
+class ConfigUnparsed extends TaggedError("ConfigUnparsed")<{
+  message: string;
+}> {}
 
 function topLevelValues(declared: Declared) {
   return {
@@ -151,7 +168,8 @@ async function declaredMcpServers(
   const parsed = await Result.tryPromise({
     try: async () =>
       jsonOf(McpDeclarationSchema).safeParse(await readFile(path, "utf8")),
-    catch: (e: unknown) => e,
+    catch: (cause) =>
+      new McpDeclarationUnread({ message: errorMessage(cause) }),
   });
   if (parsed.isErr() || !parsed.value.success)
     return new Error(`${path}: unreadable or invalid MCP declaration`);
@@ -243,7 +261,7 @@ export async function readDeclared(
   const path = join(dotfiles, "agents/codex/config.declared.toml");
   const parsed = await Result.tryPromise({
     try: async () => Bun.TOML.parse(await readFile(path, "utf8")),
-    catch: (e: unknown) => e,
+    catch: (cause) => new DeclaredUnread({ message: errorMessage(cause) }),
   });
   if (parsed.isErr()) return new Error(`${path}: unreadable or not TOML`);
   const result = values(parsed.value);
@@ -304,14 +322,13 @@ function managedMcpNames(contents: string | null): string[] {
 
 export async function readLive(home: string): Promise<Live | Error> {
   const path = join(home, ".codex/config.toml");
-  if (
-    !(
-      await Result.tryPromise({
-        try: () => access(path),
-        catch: (e: unknown) => e,
-      })
-    ).isOk()
-  ) {
+  const read = await Result.tryPromise({
+    try: () => readFile(path, "utf8"),
+    catch: fileFailure(path),
+  });
+  if (read.isErr()) {
+    if (read.error._tag === "FileUnusable")
+      return new Error(`${path}: ${read.error.message}`);
     return {
       contents: null,
       networkAccess: null,
@@ -325,14 +342,9 @@ export async function readLive(home: string): Promise<Live | Error> {
       managedMcpNames: [],
     };
   }
-  const read = await Result.tryPromise({
-    try: () => readFile(path, "utf8"),
-    catch: (e: unknown) => e,
-  });
-  if (read.isErr()) return new Error(`${path}: unreadable or not TOML`);
   const parsed = Result.try({
     try: () => Bun.TOML.parse(read.value),
-    catch: (e: unknown) => e,
+    catch: (cause) => new ConfigUnparsed({ message: errorMessage(cause) }),
   });
   if (parsed.isErr()) return new Error(`${path}: unreadable or not TOML`);
   const root = RecordSchema.safeParse(parsed.value);

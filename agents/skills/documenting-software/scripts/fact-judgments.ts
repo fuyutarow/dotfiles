@@ -29,7 +29,7 @@
 import { readFile } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { cli } from "cleye";
-import { Result } from "better-result";
+import { Result, TaggedError } from "better-result";
 
 export const VERDICTS = [
   "match",
@@ -66,6 +66,10 @@ export interface Judgment {
   readonly locationQuote: string;
   readonly context: string;
 }
+
+class InputUnreadable extends TaggedError("InputUnreadable")<{
+  message: string;
+}> {}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -459,7 +463,9 @@ async function preloadCited(
         ? undefined
         : await Result.tryPromise({
             try: () => readFile(path, "utf8"),
-            catch: (e: unknown) => e,
+            // A file left out here makes every reference into it "cannot be read", which fails the check.
+            catch: (cause) =>
+              new InputUnreadable({ message: messageOf(cause) }),
           });
     if (read?.isOk() === true) lines.set(label, read.value.split(/\r?\n/u));
   }
@@ -503,18 +509,17 @@ async function main(): Promise<number> {
 
   const scanText = await Result.tryPromise({
     try: () => readFile(scan, "utf8"),
-    catch: (e: unknown) => e,
+    catch: (cause) => new InputUnreadable({ message: messageOf(cause) }),
   });
   if (scanText.isErr())
-    return fail(`cannot read ${scan}: ${messageOf(scanText.error)}`);
+    return fail(`cannot read ${scan}: ${scanText.error.message}`);
   const files: ParsedFile[] = [];
   for (const path of parsed._) {
     const text = await Result.tryPromise({
       try: () => readFile(path, "utf8"),
-      catch: (e: unknown) => e,
+      catch: (cause) => new InputUnreadable({ message: messageOf(cause) }),
     });
-    if (text.isErr())
-      return fail(`cannot read ${path}: ${messageOf(text.error)}`);
+    if (text.isErr()) return fail(`cannot read ${path}: ${text.error.message}`);
     files.push(parseJudgments(path, text.value));
   }
 

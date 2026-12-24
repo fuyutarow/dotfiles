@@ -1,5 +1,9 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { hookJson, hookStderr } from "#hooks/lib.ts";
 // Codex PreToolUse gate for spawn_agent (hook tool name "Agent"): every subagent names its model
 // AND reasoning_effort explicitly, as one of the owner's allowed pairs (ALLOWED below). Nothing is
@@ -119,10 +123,18 @@ function output(decision: "allow" | "deny", reason: string): void {
   );
 }
 
+class PayloadUnread extends TaggedError("PayloadUnread")<{
+  message: string;
+}> {}
+
+class FloorsUnreadable extends TaggedError("FloorsUnreadable")<{
+  message: string;
+}> {}
+
 async function main(): Promise<number> {
   const parsed = await Result.tryPromise({
     try: async () => parseJson(await Bun.stdin.text()),
-    catch: (e: unknown) => e,
+    catch: (cause) => new PayloadUnread({ message: errorMessage(cause) }),
   });
   if (parsed.isErr()) return denyMalformed("invalid JSON payload");
   if (parsed.value === undefined) return denyMalformed("invalid JSON payload");
@@ -151,7 +163,7 @@ async function main(): Promise<number> {
   const floors = await Result.tryPromise({
     try: async () =>
       parseFloorConfig(Bun.TOML.parse(await readFile(CONFIG_PATH, "utf8"))),
-    catch: (e: unknown) => e,
+    catch: (cause) => new FloorsUnreadable({ message: errorMessage(cause) }),
   });
   if (floors.isErr()) return denyMalformed(`cannot read ${CONFIG_PATH}`);
   if (!floors.value.ok)

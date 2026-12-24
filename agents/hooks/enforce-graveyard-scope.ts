@@ -3,7 +3,11 @@
 //
 // FAIL CLOSED (run.sh --fail-closed): an unreadable payload or a runtime error denies.
 
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { decidePre, readStdinJson } from "#root/lib.ts";
 import { strAt } from "#root/narrow.ts";
 import {
@@ -41,9 +45,13 @@ function main(): MainOutcome {
   };
 }
 
+class CommandUnjudged extends TaggedError("CommandUnjudged")<{
+  message: string;
+}> {}
+
 const r = Result.try({
   try: main,
-  catch: (e: unknown) => e,
+  catch: (cause) => new CommandUnjudged({ message: errorMessage(cause) }),
 });
 if (r.isOk() && r.value !== null && r.value.kind === "deny") {
   // SINGLE-AXIS: one question (does the command name a graveyard other than the declared one?)

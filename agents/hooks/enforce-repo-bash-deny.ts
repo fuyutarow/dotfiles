@@ -20,13 +20,17 @@
 // FAIL CLOSED (run.sh --fail-closed): a hook error denies. An unreadable or malformed
 // settings file is that repo's own fault and denies with its path.
 
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { bashCwd, decidePre, readStdinJson } from "#root/lib.ts";
 import { arr, at, str, strAt } from "#root/narrow.ts";
 import { jsonOf, z } from "#root/zod.ts";
-import { exists } from "@dotfiles/shared/src/files.ts";
+import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
 
 type Rule = { text: string; prefix: string; exact: boolean };
 
@@ -35,25 +39,24 @@ const SEGMENT_SPLIT = /&&|\|\||[;|\n]|\$\(|`|\(|\)/u;
 async function settingsRoot(start: string): Promise<string | null | Error> {
   const result = await Result.tryPromise({
     try: () => stat(start),
-    catch: (e: unknown) => e,
+    catch: fileFailure(start),
   });
-  const code = result.isOk()
-    ? undefined
-    : z.looseObject({ code: z.string() }).safeParse(result.error);
-  if (
-    result.isErr() &&
-    !(
-      code?.success === true &&
-      (code.data.code === "ENOENT" || code.data.code === "ENOTDIR")
-    )
-  )
-    return new Error(errorMessage(result.error));
+  if (result.isErr() && result.error._tag === "FileUnusable")
+    return new Error(result.error.message);
   const st = result.isOk() ? result.value : null;
   let current = resolve(
     st !== null && !st.isDirectory() ? dirname(start) : start,
   );
   for (;;) {
-    if (await exists(join(current, ".claude", "settings.json"))) return current;
+    const settings = join(current, ".claude", "settings.json");
+    const found = await Result.tryPromise({
+      try: () => stat(settings),
+      catch: fileFailure(settings),
+    });
+    if (found.isOk()) return current;
+    // Rules that may be there and cannot be looked at are not taken as no rules.
+    if (found.error._tag === "FileUnusable")
+      return new Error(found.error.message);
     const parent = dirname(current);
     if (parent === current) return null;
     current = parent;
@@ -161,7 +164,14 @@ async function main(): Promise<MainOutcome> {
   };
 }
 
-const r = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
+class CommandUnjudged extends TaggedError("CommandUnjudged")<{
+  message: string;
+}> {}
+
+const r = await Result.tryPromise({
+  try: main,
+  catch: (cause) => new CommandUnjudged({ message: errorMessage(cause) }),
+});
 if (r.isOk() && r.value !== null && r.value.kind === "deny") {
   // SINGLE-AXIS: one question (does a repo deny rule match?); every match is already joined above
   decidePre("deny", r.value.message);

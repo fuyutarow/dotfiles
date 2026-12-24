@@ -1,9 +1,21 @@
 /** codex protocol adapter; semantics remain in agents/goal-kernel. */
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { jsonText } from "@dotfiles/hooks/zod.ts";
 import { processHookEvent } from "@dotfiles/goal-kernel/kernel.ts";
 import { hookJson, hookStderr } from "#hooks/lib.ts";
 import { parseJson } from "@dotfiles/hooks/narrow.ts";
+
+class EventUnprocessed extends TaggedError("EventUnprocessed")<{
+  message: string;
+}> {}
+
+class HookInputUnread extends TaggedError("HookInputUnread")<{
+  message: string;
+}> {}
 
 async function main(): Promise<void> {
   const input = await Result.tryPromise({
@@ -15,23 +27,23 @@ async function main(): Promise<void> {
       }
       return Buffer.concat(chunks).toString("utf8");
     },
-    catch: (e: unknown) => e,
+    catch: (cause) => new HookInputUnread({ message: errorMessage(cause) }),
   });
   const parsed = input.isOk() ? jsonText.safeParse(input.value) : undefined;
   if (input.isErr() || parsed?.success !== true) {
     const reason = input.isOk()
       ? (parsed?.error?.issues.map((issue) => issue.message).join("; ") ?? "")
-      : errorMessage(input.error);
+      : input.error.message;
     hookStderr(`goal-kernel: malformed hook JSON: ${reason}`);
     process.exitCode = 1;
     return;
   }
   const processed = await Result.tryPromise({
     try: () => processHookEvent("codex", parsed.data),
-    catch: (e: unknown) => e,
+    catch: (cause) => new EventUnprocessed({ message: errorMessage(cause) }),
   });
   if (processed.isErr()) {
-    hookStderr(`goal-kernel: ${errorMessage(processed.error)}`);
+    hookStderr(`goal-kernel: ${processed.error.message}`);
     process.exitCode = 1;
     return;
   }

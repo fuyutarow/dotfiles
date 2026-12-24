@@ -174,3 +174,32 @@ test("every language preset is listed and can be applied", async () => {
     expect((await preset("diff", name ?? "", "--to", repo)).exit).toBe(0);
   }
 });
+
+test.each([
+  ["julia", "Project.toml"],
+  ["rust", "Cargo.toml"],
+  ["python", "pyproject.toml"],
+])(
+  "applying %s again keeps the repository's mise.toml and manifest, and the publisher its tasks name is there",
+  async (name, manifest) => {
+    const repo = await mkdtemp(join(scratch, `own-${name}-`));
+    expect((await preset("apply", name, "--to", repo)).exit).toBe(0);
+    const sums = await run(
+      repo,
+      "shasum",
+      "-a",
+      "256",
+      "--check",
+      "--quiet",
+      ".publishing/SHA256SUMS",
+    );
+    expect(sums).toStrictEqual({ text: "", exit: 0 });
+    for (const file of ["mise.toml", manifest])
+      await Bun.write(join(repo, file), "# the repository's own\n");
+    expect((await preset("apply", name, "--to", repo)).exit).toBe(0);
+    for (const file of ["mise.toml", manifest])
+      expect(await Bun.file(join(repo, file)).text()).toBe(
+        "# the repository's own\n",
+      );
+  },
+);

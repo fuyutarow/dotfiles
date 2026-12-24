@@ -1,21 +1,29 @@
-# Add a verified Rust runtime under [tools] before running in a new environment.
-# One Cargo workspace, default features; review other scopes through writing-rust RG5.
+# One Cargo workspace with default features; add tasks for other workspaces or feature sets.
 # mise-contract: waive setup -- cargo resolves deps at build
+[tools]
+bun = "1.5.0"
+rust = "1.100"
 
 [tasks.fmt]
 alias = "f"
 run = "cargo fmt --all"
 
-[tasks."fmt:staged"]
-run = "fmt-staged --tool 'rs=rustfmt --edition 2024'"
-
 [tasks."fmt:check"]
 run = "cargo fmt --all -- --check"
 
-# Lint levels are declared in Cargo.toml rather than passed through RUSTFLAGS.
+# Lint levels are in Cargo.toml; a member without `[lints] workspace = true` silently gets none of them.
 [tasks.lint]
 alias = "l"
+depends = ["lint:publishing", "lint:clippy"]
+
+[tasks."lint:clippy"]
+hide = true
 run = "cargo clippy --workspace --all-targets"
+
+[tasks."lint:publishing"]
+description = "Refuse an edited copy of .publishing/publish.ts"
+hide = true
+run = "shasum -a 256 --check --quiet .publishing/SHA256SUMS"
 
 [tasks.test]
 alias = "t"
@@ -23,6 +31,7 @@ run = "cargo test --workspace"
 
 [tasks.up]
 alias = "u"
+description = "Raise the requirements in Cargo.toml to the latest majors and sync Cargo.lock"
 run = '''
 command -v cargo-upgrade >/dev/null 2>&1 || cargo install cargo-edit
 cargo upgrade --incompatible allow
@@ -30,14 +39,26 @@ cargo update
 '''
 
 [tasks."up:check"]
+description = "List what up would raise, without writing"
 run = '''
 command -v cargo-upgrade >/dev/null 2>&1 || cargo install cargo-edit
 cargo upgrade --incompatible allow --dry-run
 '''
 
+[tasks.commit]
+run = "bun .publishing/publish.ts commit"
+
+[tasks.push]
+run = "bun .publishing/publish.ts push"
+
 [tasks.check]
 alias = "c"
-depends = ["fmt:check", "lint", "test"]
+run = "bun .publishing/publish.ts check"
 
-[tasks."mise:contract"]
-run = "mise-contract"
+[tasks."push:check"]
+hide = true
+depends = ["fmt:check", "lint"]
+
+[tasks."check:parts"]
+hide = true
+depends = ["fmt:check", "lint", "test"]

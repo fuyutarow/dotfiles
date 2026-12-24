@@ -10,8 +10,8 @@ import {
   waitedFor,
 } from "#root/publishing/publish.ts";
 
-// Each case builds a remote and real jj checkouts.
-setDefaultTimeout(60_000);
+// Each case builds a remote and real jj checkouts, and all run at once: a loaded machine needs more than a minute.
+setDefaultTimeout(180_000);
 process.env["JJ_USER"] = "Fixture";
 process.env["JJ_EMAIL"] = "fixture@example.test";
 const scratch = await mkdtemp(join(tmpdir(), "push-test-"));

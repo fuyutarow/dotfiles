@@ -1,9 +1,16 @@
 name = "rust"
-description = "Cargo workspace lints, build profiles, tool defaults, and mise tasks"
+description = "Cargo workspace with a first crate, lints and profiles, mise tasks, and commit/push/check"
+# Yours after the first apply: every file but the publisher; a removed starter crate is not written again.
+# Owned here: .publishing/publish.ts; apply overwrites it, and .publishing/SHA256SUMS lets the repository refuse an edited copy.
 files = [
-  { source = "Cargo.toml", destination = "Cargo.toml" },
-  { source = "member-lints.toml", destination = "member-lints.toml" },
-  { source = "rustfmt.toml", destination = "rustfmt.toml" },
-  { source = "clippy.toml", destination = "clippy.toml" },
-  { source = "mise.toml", destination = "mise.toml" },
+  { source = "Cargo.toml", destination = "Cargo.toml", createOnly = true },
+  { source = "crate/Cargo.toml", destination = "crates/app/Cargo.toml", createOnly = true },
+  { source = "crate/src/lib.rs", destination = "crates/app/src/lib.rs", createOnly = true },
+  { source = "member-lints.toml", destination = "member-lints.toml", createOnly = true },
+  { source = "rustfmt.toml", destination = "rustfmt.toml", createOnly = true },
+  { source = "clippy.toml", destination = "clippy.toml", createOnly = true },
+  { source = "gitignore", destination = ".gitignore", createOnly = true },
+  { source = "mise.toml", destination = "mise.toml", createOnly = true },
+  { source = "publish.ts", destination = ".publishing/publish.ts" },
 ]
+checksums = ".publishing/SHA256SUMS"

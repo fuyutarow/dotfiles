@@ -1,7 +1,12 @@
 name = "julia"
-description = "Julia package Project.toml and test workspace skeletons with Runic mise tasks"
+description = "Julia package and test workspace skeletons, mise tasks (Runic, rumdl, Pkg.test), and commit/push/check"
+# Yours after the first apply: the project files and mise.toml. Run `mise run setup` once; it gives the skeleton a UUID.
+# Owned here: .publishing/publish.ts; apply overwrites it, and .publishing/SHA256SUMS lets the repository refuse an edited copy.
 files = [
-  { source = "Project.toml", destination = "Project.toml" },
-  { source = "test/Project.toml", destination = "test/Project.toml" },
-  { source = "mise-tasks.toml", destination = "mise.toml" },
+  { source = "Project.toml", destination = "Project.toml", createOnly = true },
+  { source = "test/Project.toml", destination = "test/Project.toml", createOnly = true },
+  { source = "mise-tasks.toml", destination = "mise.toml", createOnly = true },
+  { source = "setup-identity.jl", destination = "tools/setup-identity.jl", createOnly = true },
+  { source = "publish.ts", destination = ".publishing/publish.ts" },
 ]
+checksums = ".publishing/SHA256SUMS"

@@ -1,23 +1,19 @@
 # uv project configuration
 
 Apply with `mise run preset -- apply python --to <repo>` and compare with
-`mise run preset -- diff uv --to <repo>`. The target directory must exist.
+`mise run preset -- diff python --to <repo>`. The target directory must exist.
 
 `pyproject.toml` combines the writing-python skill's uv guard, conservative
 Python floor, exact Ruff pin, house Ruff policy, and strict Pyright setting.
 `uv-project` and `0.1.0` are scaffold metadata: rename them for the project.
 The default is an application without a build backend. Use `uv add` for actual
 runtime dependencies and commit the resulting `uv.lock`; no generated lockfile
-or environment is shipped here. Update the Ruff dependency and hook revision
+or environment is shipped here: `mise run setup` writes `uv.lock`, and `push` refuses a tree without it.
+`tests/test_scaffold.py` exists because pytest fails a run that collects no test; replace it with the first real one. Update the Ruff dependency and hook revision
 together when deliberately upgrading.
 
-`mise.toml` preserves the task fragment from
-`agents/skills/wiring-mise-tasks/templates/python.mise.toml:1`. That skill is
-outside this ticket's edit scope; preset-mise will replace its copy with a link.
-The tasks assume uv and the deployed `fmt-staged`, `mise-contract`, and
-`jj-commit` helpers. Select runtime pins in `[tools]` for the actual repository,
-and remove jj-only tasks for a Git-only repository, as the source template says.
-Applying files does not provision these tools or run their tasks.
+`mise.toml` declares Bun and uv under `[tools]` and the tasks `setup`, `fmt`, `lint`, `test`, `up`, `commit`, `push` and
+`check`. No task runs Pyright yet.
 
 The manifest also ships two optional examples, without activating them:
 

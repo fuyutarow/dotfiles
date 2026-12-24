@@ -1,6 +1,7 @@
 # Virtual workspace baseline; add the project's actual members.
 [workspace]
 resolver = "3"
+members = ["crates/*"]
 
 [workspace.package]
 edition = "2024"

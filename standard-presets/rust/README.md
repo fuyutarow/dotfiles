@@ -1,21 +1,17 @@
 # Cargo project configuration
 
 Apply from dotfiles with `mise run preset -- apply rust --to /path/to/repo`;
-compare with `mise run preset -- diff cargo --to /path/to/repo`.
-The destination must exist. Applying replaces the files listed in `preset.toml`.
+compare with `mise run preset -- diff rust --to /path/to/repo`.
+The destination must exist. Files the repository already has are kept, except `.publishing/publish.ts`.
 
-`Cargo.toml` is a virtual workspace baseline. Add actual workspace members and
-have member packages inherit its edition. Merge `member-lints.toml` into each
-member's manifest; it is an opt-in fragment, not a standalone package.
-Choose package names, versions, dependencies and MSRV for the project.
-The empty baseline is configuration, not a buildable Rust application.
+`Cargo.toml` is a virtual workspace over `crates/*`, with one starter member `crates/app` (Cargo refuses a workspace
+without members). Members inherit its edition. Merge `member-lints.toml` into each new member's manifest; it is an opt-in
+fragment, not a standalone package. Choose package names, versions, dependencies and MSRV for the project.
 
 `rustfmt.toml` and `clippy.toml` intentionally contain only comments: the skill
 prescribes rustfmt defaults and no custom Clippy options. Lint levels belong in
-`Cargo.toml`. `mise.toml` covers one workspace with default features; declare a
-verified runtime and review feature/target coverage before executing its tasks.
-Its bodies follow the existing Rust mise template, with lint levels supplied by
-the workspace manifest instead of the template's transitional warning flag.
+`Cargo.toml`. `mise.toml` covers one workspace with default features; review feature and target coverage for the project.
+`push:check` compiles for clippy in a new checkout, so its time grows with the dependencies.
 
 ## Inventory disposition
 
@@ -35,9 +31,3 @@ The skill retains explanations; reusable configuration lives here.
 | `project.md:147` profiles                                 | Moved to `Cargo.toml`; skill links there.                                                                                                                                                                          |
 | `performance.md:26` profile values                        | Replaced with a link to `Cargo.toml`.                                                                                                                                                                              |
 | `performance.md:33` native CPU flags                      | Stays: hardware-specific optimization is conditional on known deployment CPUs.                                                                                                                                     |
-| `wiring-mise-tasks/templates/rust.mise.toml:1` (mise row) | Retained outside this change's write scope as an explicitly unfinished wiring template with runtime and scope choices, jj hooks, and helper contracts; `mise.toml` here supplies the Cargo configuration baseline. |
-
-The fixture `../tests/fixtures/cargo/expected.json` records expected files and
-policy values. Its test applies to an empty temporary directory outside the
-workspace, compares exact source bytes and parsed policy, and checks drift and
-repair. It does not compile an application or install a Rust toolchain.

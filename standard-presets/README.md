@@ -42,6 +42,27 @@ test = 'bun test --parallel ${CHECK_REPORT:+--retry=1 --reporter=junit --reporte
 - A test that failed and passed on its second try does not stop a check; the record names it, and `require` prints it.
 - A deploy starts with `bun .publishing/publish.ts require <revision>`, which refuses a content that `check` has not passed.
 
+The `julia`, `rust` and `python` presets already hold the publisher and declare these tasks; nothing is added by hand.
+
+## Julia, Rust and Python
+
+```sh
+mise run preset -- apply rust --to <empty directory>    # or julia, python
+cd <that directory> && jj git init --colocate && mise trust && mise run setup   # rust has no setup
+```
+
+Each gives `mise.toml` with `fmt`, `lint`, `test`, `up`, `commit`, `push` and `check`, and the files those tasks read.
+All of them belong to the repository after the first `apply`, except `.publishing/publish.ts`.
+`push` also needs a remote named `origin` with an `alpha` bookmark.
+
+## Several languages in one repository
+
+Apply one preset, then merge the other language's tasks into its `mise.toml` by hand; a second `apply` keeps the file.
+Name the parts by language (`fmt:julia`, `fmt:rust`) and let `fmt`, `fmt:check`, `lint`, `test`, `up`, `push:check` and
+`check:parts` depend on them. A manifest below the root needs its path in each command
+(`cargo fmt --manifest-path harness/Cargo.toml --all`). For TeX, take the `latex:*` tasks of the `latex` preset and add
+`latex:check` to `check:parts`.
+
 ## TypeScript
 
 - `house.oxlintrc.json`: the lint level. A rule is in it when the failure it prevents fits in one sentence.

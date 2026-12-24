@@ -119,6 +119,16 @@ async function main() {
     ]);
     // One repository that fails does not keep the next from its turn.
     worst = Math.max(worst, code);
+    // Unreferenced objects only, at jj's default age: operations are never abandoned, so undo history stays.
+    const collected = await run(["jj", "-R", repository, "util", "gc"], {
+      timeoutMs: 300_000,
+    });
+    if (collected.isErr()) {
+      const failure = `ws-gc-log: jj util gc in ${repository}: ${collected.error.message}\n`;
+      await file.writeFile(failure);
+      process.stderr.write(failure);
+      worst = Math.max(worst, 1);
+    }
   }
   return worst;
 }

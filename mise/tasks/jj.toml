@@ -41,7 +41,3 @@ hide = true
 description = "Turn pending tool changesets into versions and changelogs, in the tree a push checks"
 # stdout is the title alone.
 run = "mise exec -- bun install --frozen-lockfile >&2 && bun scripts/release-tools.ts"
-
-[gc]
-description = "Clean up jj objects and operations by running only jj util gc; by default, remove items older than two weeks."
-run = "jj util gc"

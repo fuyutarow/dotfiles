@@ -254,6 +254,9 @@ test("WS-GC-TIMER: wrapper journals both streams and keeps the newest 48 run fil
     `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nif (process.argv.includes("-V")) { process.stdout.write("agx 11.9.1\\n"); process.exit(0); }\nappendFileSync(${JSON.stringify(join(f.home, "gc-args.jsonl"))}, JSON.stringify(process.argv.slice(2)) + "\\n");\nprocess.stdout.write('{"rows":1}\\n');\nprocess.stderr.write('gc removed /example reason=test\\n');\nprocess.exitCode = 7;\n`,
   );
   await chmod(mise, 0o755);
+  const jj = join(f.home, "bin/jj");
+  await Bun.write(jj, `#!${process.execPath}\n`);
+  await chmod(jj, 0o755);
   const child = Bun.spawn(
     [process.execPath, join(REPO_ROOT, "scripts/ws-gc-log.ts")],
     {

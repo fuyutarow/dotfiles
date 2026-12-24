@@ -161,6 +161,15 @@ test.skipIf(process.platform !== "linux")(
   },
 );
 
+test("a sample stays readable when the clock is set back by seconds, not when it lies far ahead", () => {
+  const at = Temporal.Now.instant().epochMilliseconds;
+  for (const [back, readable] of [
+    [2_500, true],
+    [5_000, true],
+    [5_001, false],
+  ] as const)
+    expect(gpuReadFromState(ownerState(at), at - back).isOk()).toBe(readable);
+});
 test("unreadable slot inventory writes a fresh reasoned pause and resumes immediately", async () => {
   const { options, calls, dir } = await fixture();
   const at = 1_000_000;
@@ -495,7 +504,7 @@ test("readers serve only fresh state and preserve an explicit unresponsive verdi
   ).toMatchObject({
     error: { message: "stale (GPU sample expired)" },
   });
-  expect(gpuReadFromState(ownerState(now), now - 1).isErr()).toBe(true);
+  expect(gpuReadFromState(ownerState(now), now - 60_000).isErr()).toBe(true);
   expect(
     gpuReadFromState({ ...ownerState(now), unresponsiveSince: now }, now),
   ).toMatchObject({

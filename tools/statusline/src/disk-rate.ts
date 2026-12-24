@@ -1,3 +1,4 @@
+import { ageMs } from "@dotfiles/shared/src/clock.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "#src/zod.ts";
@@ -82,8 +83,9 @@ export function updateDiskRates(
       .filter((s) => s.at <= now && now - s.at <= WINDOW_MS)
       .toSorted((a, b) => a.at - b.at);
     const latest = samples.at(-1);
-    // A backwards clock step or an expired window begins a new baseline.
-    if (prior?.samples.some((s) => s.at > now) === true) samples = [];
+    // Samples far ahead, or an expired window, begin a new baseline.
+    if (prior?.samples.some((s) => ageMs(s.at, now) === undefined) === true)
+      samples = [];
     const current = { at: now, freeBytes: d.freeG * GiB };
     const append =
       latest === undefined ||

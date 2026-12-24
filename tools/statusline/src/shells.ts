@@ -1,3 +1,4 @@
+import { ageMs } from "@dotfiles/shared/src/clock.ts";
 import {
   errorMessage,
   Result,
@@ -224,11 +225,12 @@ async function rowOf(
     return broken(`${name} unreadable: ${code(stated.error)}`);
   }
   const birth = stated.value.birthtimeMs;
-  if (!Number.isFinite(birth) || birth <= 0 || birth > now)
+  const age = ageMs(birth, now);
+  if (!Number.isFinite(birth) || birth <= 0 || age === undefined)
     return broken(`${name} has no usable birth time`);
   const row: ShellRow = {
     id: name.slice(0, -7),
-    seconds: Math.floor((now - birth) / 1000),
+    seconds: Math.floor(age / 1000),
   };
   if (command === UNRECOGNIZED_WRAPPER) row.commandUnrecognized = true;
   else if (command !== undefined) row.command = command;

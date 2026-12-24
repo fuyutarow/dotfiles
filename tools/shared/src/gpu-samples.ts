@@ -1,4 +1,5 @@
 // Read-only GPU state API. Only gpu-sampler.ts may execute the driver tool.
+import { isWithin } from "#src/clock.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Result, TaggedError } from "#src/result.ts";
@@ -44,9 +45,7 @@ export function gpuEstimate(
   samples: GpuSample[],
   now: number,
 ): GpuReading | "unknown" {
-  const retained = samples.filter(
-    (s) => s.ts <= now && now - s.ts <= RETAIN_MS,
-  );
+  const retained = samples.filter((s) => isWithin(s.ts, now, RETAIN_MS));
   const last = retained.at(-1);
   if (last === undefined) return "unknown";
   const parsed = GpuReadingSchema.safeParse({
@@ -162,7 +161,7 @@ export function gpuStateFailure(
     return `GPU stall recorded since ${Temporal.Instant.fromEpochMilliseconds(state.unresponsiveSince).toString()} (${state.stallEvidence ?? "evidence unavailable"})`;
   if (state.sampledAt === undefined)
     return state.why ?? "stale (no GPU sample)";
-  if (state.sampledAt > now || now - state.sampledAt > maxAgeMs)
+  if (!isWithin(state.sampledAt, now, maxAgeMs))
     return "stale (GPU sample expired)";
   if (state.paused === true) return undefined;
   return state.why;

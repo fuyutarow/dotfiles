@@ -2,3 +2,10 @@
 # Stale repository pins (old workspace bases still carry "github:fuyutarow/agx" = "1.6.3")
 # must not reinstall these tools through mise. Homebrew owns both.
 disable_tools = ["github:fuyutarow/agx", "github:fuyutarow/dx"]
+
+# A task is here when its body knows nothing of the repository: written in each of them, it was missing in some (2026-12-25:
+# research-record-v3, firedancer, QOED). A repository whose pull does more declares its own, and that one runs.
+[tasks.pull]
+description = "Fetch origin and put this working copy, with its commits, on the newest trunk"
+dir = "{{cwd}}"
+run = ["jj git fetch --remote origin", "jj rebase -b @ -d 'trunk()'"]

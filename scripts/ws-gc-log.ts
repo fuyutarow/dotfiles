@@ -2,6 +2,7 @@ import { mkdir, open, readdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { exists } from "@dotfiles/shared/src/files.ts";
+import { run } from "@dotfiles/shared/src/program.ts";
 
 // The repositories whose finished workspaces are removed unattended, home-relative. Named, never "all": a run deletes
 // directories, so a repository is added when its owner agrees. coralbase is left out: its removals need approval.
@@ -69,16 +70,23 @@ async function main() {
       target.write(chunk);
     }
   };
-  const agx = ["mise", "-C", join(homedir(), "dotfiles"), "exec", "--", "agx"];
-  const asked = Bun.spawn([...agx, "-V"], {
-    stdout: "pipe",
-    stderr: "inherit",
-    timeout: 30_000,
-  });
-  const version =
-    (await asked.stdout.text()).match(/\d+\.\d+\.\d+/u)?.[0] ?? "0.0.0";
+  const agx = [
+    "mise",
+    "-C",
+    join(homedir(), "dotfiles"),
+    "exec",
+    "--",
+    "agx",
+  ] as const;
+  const asked = await run([...agx, "-V"], { timeoutMs: 30_000 });
+  const version = asked.isOk()
+    ? (asked.value.stdout.match(/\d+\.\d+\.\d+/u)?.[0] ?? "0.0.0")
+    : "0.0.0";
   if (Bun.semver.order(version, AGX_MINIMUM) < 0) {
-    const refusal = `ws-gc-log: agx ${version} is older than ${AGX_MINIMUM}; nothing was collected (brew upgrade fuyutarow/tap/agx)\n`;
+    const why = asked.isErr()
+      ? asked.error.message
+      : `agx ${version} is older than ${AGX_MINIMUM} (brew upgrade fuyutarow/tap/agx)`;
+    const refusal = `ws-gc-log: ${why}; nothing was collected\n`;
     await file.writeFile(refusal);
     process.stderr.write(refusal);
     return 1;

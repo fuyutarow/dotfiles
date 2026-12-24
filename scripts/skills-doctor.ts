@@ -1,5 +1,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { lstat, readFile, readdir } from "node:fs/promises";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { homedir } from "node:os";
 import { basename, resolve, dirname } from "node:path";
@@ -41,10 +42,14 @@ async function repoFindings(
       findings.push(`${entry.name}: directory name is invalid`);
     const contents = await Result.tryPromise({
       try: () => readFile(skillPath, "utf8"),
-      catch: (e: unknown) => e,
+      catch: fileFailure(skillPath),
     });
     if (contents.isErr()) {
-      findings.push(`${entry.name}: SKILL.md is missing`);
+      findings.push(
+        contents.error._tag === "FileAbsent"
+          ? `${entry.name}: SKILL.md is missing`
+          : `${entry.name}: ${contents.error.message}`,
+      );
       continue;
     }
     const text = contents.value;
@@ -87,9 +92,12 @@ async function copyFinding(
   const target = resolve(home, root, name);
   const result = await Result.tryPromise({
     try: () => lstat(target),
-    catch: (e: unknown) => e,
+    catch: fileFailure(target),
   });
-  if (result.isErr()) return `${root}/${name} is missing`;
+  if (result.isErr())
+    return result.error._tag === "FileAbsent"
+      ? `${root}/${name} is missing`
+      : `${root}/${name}: ${result.error.message}`;
   const state = result.value;
   if (state.isSymbolicLink()) return `${root}/${name} is a symlink`;
   if (!state.isDirectory()) return `${root}/${name} is not a directory`;
@@ -98,7 +106,7 @@ async function copyFinding(
   if (invalid !== undefined) return invalid.message;
   const contents = await Result.tryPromise({
     try: () => readFile(installedSkill, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(installedSkill),
   });
   if (contents.isErr()) {
     return `${root}/${name}/SKILL.md is missing or stale`;
@@ -123,9 +131,14 @@ async function pluginSettingsFindings(
   for (const path of paths) {
     const contents = await Result.tryPromise({
       try: () => readFile(path, "utf8"),
-      catch: (e: unknown) => e,
+      catch: fileFailure(path),
     });
-    if (contents.isErr()) continue;
+    if (contents.isErr()) {
+      // No settings is fine; settings nobody can read were passed over as if there were none.
+      if (contents.error._tag === "FileUnusable")
+        findings.push(`${path}: ${contents.error.message}`);
+      continue;
+    }
     const text = contents.value;
     const settings = jsonOf(SettingsSchema).safeParse(text);
     if (!settings.success) {
@@ -173,7 +186,7 @@ async function machineFindings(
   const installedPath = resolve(home, ".claude/plugins/installed_plugins.json");
   const installedText = await Result.tryPromise({
     try: () => readFile(installedPath, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(installedPath),
   });
   if (installedText.isOk()) {
     const installed = jsonOf(InstalledPluginsSchema).safeParse(

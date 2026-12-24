@@ -1,8 +1,9 @@
 // one-failure/no-untagged-failure (UGP-1): the failure a Result carries is a TaggedError, so the refusal keeps its name down to
-// the display and the record. Two places write that failure, and the rule reads both:
+// the display and the record. Three places write that failure, and the rule reads them:
 //   - the argument of `<Result>.err(...)`: a string, a template literal, an object literal and a built-in Error (`new Error(...)`)
 //     carry no tag; `new X(...)` is the failure only when X is a class of this repository that extends TaggedError("…")
 //     (directly or through another such class);
+//   - the `catch` of `<Result>.try(...)` and `.tryPromise(...)` that hands the caught value on as it is, or as its text;
 //   - the failure type E of `<Result><T, E>`: string, an object type literal and a built-in Error carry no tag.
 // `<Result>` is the local name of an import of `Result` (from tools/shared/src/result.ts), so an alias is followed; a variable or a call as the argument is left to the type rule,
 // since a name does not say its type. The classes are read from the tree when the plugin loads (once per lint run).
@@ -54,6 +55,13 @@ const Argument = z
 const ErrCall = z.object({
   callee: z.object({ object: Identifier }),
   arguments: z.array(Argument),
+});
+const Named = z.object({ type: z.string(), name: z.string().optional() });
+const Catch = z.object({
+  value: Named.extend({
+    params: z.array(Named).optional(),
+    body: Named.optional(),
+  }),
 });
 const TypeArgument = z
   .object({ type: z.string(), typeName: Identifier.optional() })
@@ -138,7 +146,7 @@ const untaggedType = (failure: z.infer<typeof TypeArgument>) =>
     BUILT_IN_ERRORS.has(failure.typeName.name));
 
 type Context = {
-  report: (descriptor: { node: unknown; messageId: "err" | "type" }) => void;
+  report: (descriptor: { node: unknown; messageId: string }) => void;
   sourceCode: { text: string };
 };
 
@@ -194,7 +202,36 @@ const noUntaggedFailure = {
   },
 };
 
+// one-failure/no-raw-catch: the same, for what a Result catches.
+const noRawCatch = {
+  meta: {
+    type: "problem",
+    messages: {
+      raw: "the catch gives the caught value no tag, so 'not there' and 'not allowed' look the same: `catch: fileFailure(path)` for a file (tools/shared/src/files.ts), `run([...], { timeoutMs })` for a program (tools/shared/src/program.ts), else a TaggedError class that names what was refused (UGP-1).",
+    },
+  },
+  create: (context: Context) => ({
+    "CallExpression[callee.property.name=/^try(Promise)?$/] > ObjectExpression > Property[key.name='catch']":
+      (node: unknown) => {
+        const parsed = Catch.safeParse(node);
+        if (!parsed.success) return;
+        const { value } = parsed.data;
+        const asText =
+          value.type === "Identifier" &&
+          (value.name === "errorMessage" || value.name === "String");
+        const asIs =
+          value.type === "ArrowFunctionExpression" &&
+          value.body?.type === "Identifier" &&
+          value.body.name === value.params?.[0]?.name;
+        if (asText || asIs) context.report({ node, messageId: "raw" });
+      },
+  }),
+};
+
 export default {
   meta: { name: "one-failure" },
-  rules: { "no-untagged-failure": noUntaggedFailure },
+  rules: {
+    "no-untagged-failure": noUntaggedFailure,
+    "no-raw-catch": noRawCatch,
+  },
 };

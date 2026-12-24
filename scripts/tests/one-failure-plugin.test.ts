@@ -14,16 +14,27 @@ class Deeper extends Denied {}
 class Plain extends Error {}
 `;
 
-async function findings(name: string, body: string): Promise<number> {
+async function findings(
+  name: string,
+  body: string,
+  rule = "no-untagged-failure",
+): Promise<number> {
   const file = join(place, `${name}.ts`);
   await Bun.write(file, `${HEAD}${body}\n`);
-  const run = await $`${process.execPath} lint --format=unix ${file}`
-    .cwd(REPO_ROOT)
-    .nothrow()
-    .quiet();
-  return (
-    run.stdout.toString().split("one-failure(no-untagged-failure)").length - 1
+  const config = join(place, `${name}.json`);
+  await Bun.write(
+    config,
+    JSON.stringify({
+      extends: [join(REPO_ROOT, ".oxlintrc.json")],
+      rules: { [`one-failure/${rule}`]: "error" },
+    }),
   );
+  const run =
+    await $`${process.execPath} lint --disable-nested-config --config ${config} --format=unix ${file}`
+      .cwd(REPO_ROOT)
+      .nothrow()
+      .quiet();
+  return run.stdout.toString().split(`one-failure(${rule})`).length - 1;
 }
 
 test.each([
@@ -45,4 +56,17 @@ export const b = Result.err(new Deeper({ message: "no" }));
 export type R = Result<number, Denied>;`,
     ),
   ).toBe(0);
+});
+
+test.each([
+  [
+    "raw-catch",
+    "export const r = Result.try({ try: () => 1, catch: (e: unknown) => e });",
+  ],
+  [
+    "text-catch",
+    "export const r = Result.tryPromise({ try: async () => 1, catch: String });",
+  ],
+])("%s is refused as a catch", async (name, body) => {
+  expect(await findings(name, body, "no-raw-catch")).toBe(1);
 });

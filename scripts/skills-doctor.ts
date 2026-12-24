@@ -133,12 +133,10 @@ async function pluginSettingsFindings(
       try: () => readFile(path, "utf8"),
       catch: fileFailure(path),
     });
-    if (contents.isErr()) {
-      // No settings is fine; settings nobody can read were passed over as if there were none.
-      if (contents.error._tag === "FileUnusable")
-        findings.push(`${path}: ${contents.error.message}`);
-      continue;
-    }
+    // No settings is fine; settings nobody can read were passed over as if there were none.
+    if (contents.isErr() && contents.error._tag === "FileUnusable")
+      findings.push(`${path}: ${contents.error.message}`);
+    if (contents.isErr()) continue;
     const text = contents.value;
     const settings = jsonOf(SettingsSchema).safeParse(text);
     if (!settings.success) {

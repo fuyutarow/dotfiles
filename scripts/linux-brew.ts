@@ -2,7 +2,6 @@
 // Never removes mise installs or changes processes: existing jobs can keep their original executable/PATH.
 
 import {
-  access,
   lstat,
   mkdir,
   mkdtemp,
@@ -18,6 +17,37 @@ import { join, resolve, dirname } from "node:path";
 import { $ } from "bun";
 import { LINUXBREW } from "#root/core-tools.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  exists,
+  fileFailure,
+  type FileFailure,
+} from "@dotfiles/shared/src/files.ts";
+
+/** What a call on `path` gave; one that cannot be looked at is said, and gives `otherwise` like one not there. */
+async function readOr<T>(
+  path: string,
+  read: () => Promise<T>,
+  otherwise: T,
+): Promise<T> {
+  return (
+    await Result.tryPromise({ try: read, catch: fileFailure(path) })
+  ).match({
+    ok: (value) => value,
+    err: (error) => {
+      if (error._tag === "FileUnusable")
+        process.stderr.write(`WARN ${error.message}\n`);
+      return otherwise;
+    },
+  });
+}
+
+/**
+ * The kernel hides ssh-agent, `systemd --user` and (sd-pam) from their own user in every login, so a process
+ * that may not be read cannot block the retirement, or nothing would ever be retired.
+ */
+const hidden = (error: FileFailure): boolean =>
+  error._tag === "FileAbsent" ||
+  ["EACCES", "EPERM", "ESRCH"].includes(error.code);
 
 /** Cap the installer itself, so Go also sees two CPUs instead of the shared host's full count. */
 export function buildCpuList(allowed: string): string {
@@ -105,15 +135,7 @@ export async function installLinuxbrew(
     await mkdir(join(prefix, "bin"), { recursive: true });
     // Homebrew's manual install layout. The official shell installer limits path length, so
     // long shared-host HOME paths use the documented Git checkout layout instead.
-    const cloned = (
-      await Result.tryPromise({
-        try: async () => {
-          await access(join(prefix, "Homebrew/.git"));
-          return true;
-        },
-        catch: (e: unknown) => e,
-      })
-    ).unwrapOr(false);
+    const cloned = await exists(join(prefix, "Homebrew/.git"));
     if (!cloned)
       await $`git clone https://github.com/Homebrew/brew ${join(prefix, "Homebrew")}`;
     await symlink("../Homebrew/bin/brew", join(prefix, "bin/brew"));
@@ -132,57 +154,61 @@ export async function installLinuxbrew(
   await $`bash -c ${installer}`.env({ ...process.env, NONINTERACTIVE: "1" });
 }
 
+const textOf = (path: string): Promise<string> => Bun.file(path).text();
+
 export async function legacyPathUsers(
   home: string,
   ownPid: number,
   prefix: string,
   procRoot = "/proc",
 ): Promise<string[]> {
-  const entries = (
-    await Result.tryPromise({
-      try: () => readdir(procRoot),
-      catch: (e: unknown) => e,
-    })
-  ).unwrapOr(null);
-  if (entries === null)
-    return ["/proc unavailable; cannot prove legacy PATH unused"];
+  const entries = await Result.tryPromise({
+    try: () => readdir(procRoot),
+    catch: fileFailure(procRoot),
+  });
+  if (entries.isErr())
+    return [
+      `/proc unavailable; cannot prove legacy PATH unused: ${entries.error.message}`,
+    ];
+  const real = await Result.tryPromise({
+    try: () => realpath(home),
+    catch: fileFailure(home),
+  });
+  // A second spelling of HOME that cannot be resolved could hide a user of it.
+  if (real.isErr() && real.error._tag === "FileUnusable")
+    return [`cannot resolve ${home}: ${real.error.message}`];
   const users: string[] = [];
-  const homes = [
-    ...new Set([
-      home,
-      (
-        await Result.tryPromise({
-          try: () => realpath(home),
-          catch: (e: unknown) => e,
-        })
-      ).unwrapOr(home),
-    ]),
-  ];
+  const homes = [...new Set([home, real.unwrapOr(home)])];
   const runtimes = homes.map(
     (directory) => join(directory, ".local/share/mise/installs") + "/",
   );
-  for (const pid of entries
+  const unread: string[] = [];
+  for (const pid of entries.value
     .filter((name) => /^\d+$/u.test(name) && Number(name) !== ownPid)
     .toSorted((a, b) => Number(a) - Number(b))) {
     const directory = join(procRoot, pid);
-    const environment = (
-      await Result.tryPromise({
-        try: () => Bun.file(join(directory, "environ")).text(),
-        catch: (e: unknown) => e,
-      })
-    ).unwrapOr("");
-    const exe = (
-      await Result.tryPromise({
-        try: () => readlink(join(directory, "exe")),
-        catch: (e: unknown) => e,
-      })
-    ).unwrapOr("");
-    const maps = (
-      await Result.tryPromise({
-        try: () => Bun.file(join(directory, "maps")).text(),
-        catch: (e: unknown) => e,
-      })
-    ).unwrapOr("");
+    const look = async (
+      name: string,
+      read: (path: string) => Promise<string>,
+    ): Promise<string> => {
+      const path = join(directory, name);
+      return (
+        await Result.tryPromise({
+          try: () => read(path),
+          catch: fileFailure(path),
+        })
+      ).match({
+        ok: (text) => text,
+        err: (error) => {
+          if (!hidden(error)) users.push(`${pid}: ${error.message}`);
+          else if (error._tag === "FileUnusable") unread.push(path);
+          return "";
+        },
+      });
+    };
+    const environment = await look("environ", textOf);
+    const exe = await look("exe", (path) => readlink(path));
+    const maps = await look("maps", textOf);
     if (
       runtimes.some(
         (runtime) => exe.startsWith(runtime) || maps.includes(runtime),
@@ -208,6 +234,10 @@ export async function legacyPathUsers(
     if (legacy >= 0 && (brew < 0 || legacy < brew))
       users.push(`${pid}: inherited legacy PATH`);
   }
+  if (unread.length > 0)
+    process.stderr.write(
+      `WARN ${unread.length} process files may not be read; their PATH is unchecked\n`,
+    );
   return users;
 }
 
@@ -224,12 +254,8 @@ export async function legacyLinks(
   const paths = (
     await Promise.all(
       directories.map(async (directory) => {
-        const entries = (
-          await Result.tryPromise({
-            try: () => readdir(directory),
-            catch: (e: unknown) => e,
-          })
-        ).unwrapOr([]);
+        // Nothing is listed from a folder that cannot be read, so nothing in it is removed.
+        const entries = await readOr(directory, () => readdir(directory), []);
         return entries.map((name) => join(directory, name));
       }),
     )
@@ -249,25 +275,13 @@ async function isReplacedLegacyLink(
   if (!(await lstat(path)).isSymbolicLink()) return false;
   const directory = dirname(resolve(path));
   const name = path.split("/").at(-1) ?? "";
+  // Every fallback below leaves the link unmatched, so it stays.
   const target = resolve(
     directory,
-    (
-      await Result.tryPromise({
-        try: () => readlink(path),
-        catch: (e: unknown) => e,
-      })
-    ).unwrapOr(""),
+    await readOr(path, () => readlink(path), ""),
   );
   const homes = [
-    ...new Set([
-      home,
-      (
-        await Result.tryPromise({
-          try: () => realpath(home),
-          catch: (e: unknown) => e,
-        })
-      ).unwrapOr(home),
-    ]),
+    ...new Set([home, await readOr(home, () => realpath(home), home)]),
   ];
   const ours =
     homes.some((taskHome) =>
@@ -286,18 +300,12 @@ async function isReplacedLegacyLink(
   let replacement = false;
   for (const candidate of replacements) {
     if (Bun.which(candidate) === null) continue;
-    const candidatePath = (
-      await Result.tryPromise({
-        try: () => realpath(candidate),
-        catch: (e: unknown) => e,
-      })
-    ).unwrapOr("");
-    const prefixPath = (
-      await Result.tryPromise({
-        try: () => realpath(prefix),
-        catch: (e: unknown) => e,
-      })
-    ).unwrapOr(prefix);
+    const candidatePath = await readOr(
+      candidate,
+      () => realpath(candidate),
+      "",
+    );
+    const prefixPath = await readOr(prefix, () => realpath(prefix), prefix);
     if (candidatePath.startsWith(`${prefixPath}/`)) replacement = true;
   }
   return ours && replacement;
@@ -309,11 +317,7 @@ export async function removeLegacyLinks(
 ): Promise<void> {
   for (const link of links) await unlink(link);
   const runtime = join(home, ".local/share/dotfiles/runtime/bin");
-  const entries = (
-    await Result.tryPromise({
-      try: () => readdir(runtime),
-      catch: (e: unknown) => e,
-    })
-  ).unwrapOr(null);
+  // Only a folder seen to be empty goes.
+  const entries = await readOr(runtime, () => readdir(runtime), null);
   if (entries !== null && entries.length === 0) await rmdir(runtime);
 }

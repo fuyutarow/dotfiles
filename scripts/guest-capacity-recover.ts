@@ -14,7 +14,8 @@ import {
   type PressureLevel,
   type StorageMeasurement,
 } from "@dotfiles/shared/src/storage-headroom.ts";
-import { exists } from "@dotfiles/shared/src/files.ts";
+import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
+import { Result } from "@dotfiles/shared/src/result.ts";
 
 // Consumer: guest-capacity-recover.service, queued by the storage-headroom hook below the recover
 // line (and again below deny) and run by its timer between tool calls. It frees guest / and /tmp
@@ -81,24 +82,34 @@ export function expandHome(path: string, home = homedir()): string {
     : path;
 }
 
-/** True when a cargo/rustc/clippy-driver process exists (reads /proc comm; Linux only). */
+/**
+ * True when a cargo/rustc/clippy-driver process exists (reads /proc comm; Linux only), or when one cannot
+ * be looked at: nothing is cleaned under what may be a build.
+ */
 export async function hasBuildProcess(procRoot = "/proc"): Promise<boolean> {
-  const entries = await readdir(procRoot).then(
-    (value) => value,
-    () => [],
-  );
-  for (const entry of entries) {
+  const entries = await Result.tryPromise({
+    try: () => readdir(procRoot),
+    catch: fileFailure(procRoot),
+  });
+  if (entries.isErr()) return entries.error._tag === "FileUnusable";
+  for (const entry of entries.value) {
     if (!/^\d+$/u.test(entry)) continue;
-    const isBuildProcess = await readFile(
-      join(procRoot, entry, "comm"),
-      "utf8",
-    ).then(
-      (comm) => BUILD_PROCESS_NAMES.has(comm.trim()),
-      () => false,
-    );
-    if (isBuildProcess) return true;
+    if (await mayBeBuild(join(procRoot, entry, "comm"))) return true;
   }
   return false;
+}
+
+async function mayBeBuild(path: string): Promise<boolean> {
+  return (
+    await Result.tryPromise({
+      try: () => readFile(path, "utf8"),
+      catch: fileFailure(path),
+    })
+  ).match({
+    ok: (comm) => BUILD_PROCESS_NAMES.has(comm.trim()),
+    // ESRCH: the process exited between the listing and the read.
+    err: (error) => error._tag === "FileUnusable" && error.code !== "ESRCH",
+  });
 }
 
 const runCommand: RunCommand = async (cmd, { cwd, timeoutMs }) => {

@@ -11,6 +11,11 @@ import {
   statfs as statfsAsync,
   writeFile,
 } from "node:fs/promises";
+import {
+  type FileAbsent,
+  fileFailure,
+  type FileUnusable,
+} from "@dotfiles/shared/src/files.ts";
 import { open, unlink, stat as fileStat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -144,6 +149,22 @@ export class TmpfsThresholdRefused extends TaggedError(
   "TmpfsThresholdRefused",
 )<{ message: string }> {}
 
+/** The command could not be started, or what it printed could not be collected. */
+export class CommandUnrunnable extends TaggedError("CommandUnrunnable")<{
+  message: string;
+}> {}
+
+const unrunnable = (cause: unknown): CommandUnrunnable =>
+  new CommandUnrunnable({ message: String(cause) });
+
+/** The kernel did not deliver the signal. */
+export class SignalRefused extends TaggedError("SignalRefused")<{
+  message: string;
+}> {}
+
+const signalRefused = (cause: unknown): SignalRefused =>
+  new SignalRefused({ message: String(cause) });
+
 export function loadRecoveryPolicy(
   path = POLICY_PATH,
 ): Result<Policy, PolicyRefused> {
@@ -175,12 +196,9 @@ async function freeBytes(
 ): Promise<Result<number, FreeSpaceUnreadable>> {
   const stats = await Result.tryPromise({
     try: () => statfsAsync(path),
-    catch: (e: unknown) => e,
+    catch: (e: unknown) => new FreeSpaceUnreadable({ message: String(e) }),
   });
-  if (stats.isErr())
-    return Result.err(
-      new FreeSpaceUnreadable({ message: String(stats.error) }),
-    );
+  if (stats.isErr()) return Result.err(stats.error);
   const value = stats.value.bavail * stats.value.bsize;
   if (!Number.isSafeInteger(value) || value < 0) {
     return Result.err(
@@ -276,6 +294,9 @@ export function tmpfsThreshold(
   return Result.ok(percent);
 }
 
+const unmeasured = (cause: unknown): TmpfsCapacityUnreadable =>
+  new TmpfsCapacityUnreadable({ message: String(cause) });
+
 export async function recoverTmpfsCapacity(options: {
   thresholdPercent: number;
   measure: () =>
@@ -287,11 +308,11 @@ export async function recoverTmpfsCapacity(options: {
 }): Promise<void> {
   const measuredBefore = await Result.tryPromise({
     try: async () => options.measure(),
-    catch: (e: unknown) => e,
+    catch: unmeasured,
   });
   if (measuredBefore.isErr()) {
     options.warn(
-      `WARN tmpfs capacity measurement failed: ${String(measuredBefore.error)}\n`,
+      `WARN tmpfs capacity measurement failed: ${measuredBefore.error.message}\n`,
     );
     return;
   }
@@ -311,19 +332,19 @@ export async function recoverTmpfsCapacity(options: {
   }
   const action = await Result.tryPromise({
     try: options.runTarget,
-    catch: (e: unknown) => e,
+    catch: unrunnable,
   });
   if (action.isErr()) {
-    options.warn(`WARN tmpfs reclaim failed: ${String(action.error)}\n`);
+    options.warn(`WARN tmpfs reclaim failed: ${action.error.message}\n`);
     return;
   }
   const measuredAfter = await Result.tryPromise({
     try: async () => options.measure(),
-    catch: (e: unknown) => e,
+    catch: unmeasured,
   });
   if (measuredAfter.isErr()) {
     options.warn(
-      `WARN tmpfs post-reclaim measurement failed: ${String(measuredAfter.error)}\n`,
+      `WARN tmpfs post-reclaim measurement failed: ${measuredAfter.error.message}\n`,
     );
     return;
   }
@@ -443,15 +464,26 @@ async function runTmpfsTarget(): Promise<{
   return runBounded(diskReclaimArgv(miseBinary(), "tmpfs"), 120_000);
 }
 
-async function readLastAttemptMs(): Promise<number> {
+/**
+ * When the stamp says the last run was: 0 with no stamp, now with one that cannot be looked at, so a
+ * cooldown that cannot be read does not let a cleaner run.
+ */
+export async function readLastAttemptMs(path = STAMP_PATH): Promise<number> {
   return (
     await Result.tryPromise({
-      try: () => stat(STAMP_PATH),
-      catch: (e: unknown) => e,
+      try: () => stat(path),
+      catch: fileFailure(path),
     })
-  )
-    .map((value) => value.mtimeMs)
-    .unwrapOr(0);
+  ).match({
+    ok: (value) => value.mtimeMs,
+    err: stampUnread,
+  });
+}
+
+function stampUnread(error: FileAbsent | FileUnusable): number {
+  if (error._tag === "FileAbsent") return 0;
+  consola.warn(`WARN stamp unreadable, cooling down: ${error.message}`);
+  return Temporal.Now.instant().epochMilliseconds;
 }
 
 async function markAttempt(): Promise<void> {
@@ -465,10 +497,11 @@ async function markAttempt(): Promise<void> {
         `${Temporal.Now.instant().toString({ fractionalSecondDigits: 3 })}\n`,
       );
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(STAMP_PATH),
   });
+  // The reclaim still runs: its tiers are safe unattended, and a lost stamp only brings the next run sooner.
   if (result.isErr()) {
-    consola.warn(`WARN stamp unavailable: ${String(result.error)}`);
+    consola.warn(`WARN stamp unavailable: ${result.error.message}`);
   }
 }
 
@@ -479,16 +512,18 @@ export function shouldDropPageCache(
   return nowMs - lastAttemptMs >= CACHE_DROP_COOLDOWN_MS;
 }
 
-async function readLastCacheDropMs(): Promise<number> {
+export async function readLastCacheDropMs(
+  path = CACHE_DROP_STAMP_PATH,
+): Promise<number> {
   return (
     await Result.tryPromise({
-      try: async () =>
-        Number((await readFile(CACHE_DROP_STAMP_PATH, "utf8")).trim()),
-      catch: (e: unknown) => e,
+      try: async () => Number((await readFile(path, "utf8")).trim()),
+      catch: fileFailure(path),
     })
-  )
-    .map((value) => (Number.isFinite(value) ? value : 0))
-    .unwrapOr(0);
+  ).match({
+    ok: (value) => (Number.isFinite(value) ? value : 0),
+    err: stampUnread,
+  });
 }
 
 async function markCacheDropAttempt(): Promise<boolean> {
@@ -502,11 +537,11 @@ async function markCacheDropAttempt(): Promise<boolean> {
         `${Temporal.Now.instant().epochMilliseconds}\n`,
       );
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(CACHE_DROP_STAMP_PATH),
   });
   if (result.isErr()) {
     consola.warn(
-      `WARN cache-drop rate-limit stamp unavailable: ${String(result.error)}`,
+      `WARN cache-drop rate-limit stamp unavailable: ${result.error.message}`,
     );
     return false;
   }
@@ -644,9 +679,15 @@ export async function claimEmergencyCacheDrop(
   await mkdir(dirname(path), { recursive: true });
   const claimed = await Result.tryPromise({
     try: () => open(path, "wx"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
-  if (claimed.isErr()) return false;
+  // No claim, no extra drop, whatever the reason; only "already claimed" goes without a word.
+  if (claimed.isErr()) {
+    const { error } = claimed;
+    if (error._tag !== "FileUnusable" || error.code !== "EEXIST")
+      consola.warn(`WARN emergency episode claim failed: ${error.message}`);
+    return false;
+  }
   await using file = claimed.value;
   await file.sync();
   await using directory = await open(dirname(path), "r");
@@ -659,11 +700,11 @@ export async function resetEmergencyCacheDrop(
 ): Promise<void> {
   const removed = await Result.tryPromise({
     try: () => unlink(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
-  if (removed.isErr() && !String(removed.error).includes("ENOENT")) {
+  if (removed.isErr() && removed.error._tag === "FileUnusable") {
     consola.warn(
-      `WARN emergency episode reset failed: ${String(removed.error)}`,
+      `WARN emergency episode reset failed: ${removed.error.message}`,
     );
   }
 }
@@ -795,8 +836,9 @@ export async function recoverMemoryEmergency(
 async function guestBuffCacheMb(): Promise<number | null> {
   const result = await Result.tryPromise({
     try: () => readFile("/proc/meminfo", "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure("/proc/meminfo"),
   });
+  // Only a figure in a log line: "unknown" is right for either failure.
   if (result.isErr()) return null;
   const values = new Map(
     [
@@ -815,10 +857,11 @@ async function guestBuffCacheMb(): Promise<number | null> {
   return Math.max(0, Math.round(total / 1024));
 }
 
+// Either probe failing leaves the fallback drop, which pulls the same lever by another road.
 async function dropCacheLeverAvailable(): Promise<boolean> {
   const result = await Result.tryPromise({
     try: () => runBounded(["systemctl", "cat", DROP_CACHE_UNIT], 5_000),
-    catch: (e: unknown) => e,
+    catch: unrunnable,
   });
   return result.isOk() && result.value.code === 0 && !result.value.timedOut;
 }
@@ -827,7 +870,7 @@ async function startDropCacheLever(): Promise<boolean> {
   const result = await Result.tryPromise({
     try: () =>
       runBounded(["sudo", "-n", "systemctl", "start", DROP_CACHE_UNIT], 30_000),
-    catch: (e: unknown) => e,
+    catch: unrunnable,
   });
   return result.isOk() && result.value.code === 0 && !result.value.timedOut;
 }
@@ -858,7 +901,8 @@ export async function probeHostMemory({
           undefined,
           probeEnv,
         ),
-      catch: (e: unknown) => e,
+      // Unmeasured memory is "unknown", which never authorizes a stop.
+      catch: unrunnable,
     });
     if (result.isErr() || result.value.code !== 0 || result.value.timedOut) {
       return null;
@@ -872,7 +916,19 @@ export async function probeHostMemory({
   // fails with "Invalid argument". Like wsl-audit's local PowerShell transport, borrow a
   // live session socket. Socket files can outlive their sessions, so try up to four,
   // newest first. Keep the caller's environment and never override an explicit socket.
-  const names = await readdir(interopDirectory).catch((): string[] => []);
+  const names = (
+    await Result.tryPromise({
+      try: () => readdir(interopDirectory),
+      catch: fileFailure(interopDirectory),
+    })
+  ).match({
+    ok: (found) => found,
+    err: (error) => {
+      if (error._tag === "FileUnusable")
+        consola.warn(`WARN no interop socket to borrow: ${error.message}`);
+      return [];
+    },
+  });
   const sockets = await Promise.all(
     names
       .filter((name) => /^\d+_interop$/u.test(name))
@@ -911,10 +967,10 @@ exit $LASTEXITCODE
         ],
         30_000,
       ),
-    catch: (e: unknown) => e,
+    catch: unrunnable,
   });
   if (result.isErr()) {
-    consola.warn(`WARN page-cache drop failed: ${String(result.error)}`);
+    consola.warn(`WARN page-cache drop failed: ${result.error.message}`);
     return false;
   }
   process.stdout.write(
@@ -946,15 +1002,15 @@ export async function runReclaimStages(options: {
     const before = free;
     const result = await Result.tryPromise({
       try: () => options.run(stage),
-      catch: (e: unknown) => e,
+      catch: unrunnable,
     });
     const measured = await options.measure();
     if (measured.isErr()) return Result.err(measured.error);
     free = measured.value;
     if (result.isErr()) {
-      failures.push(`${stage.name}: ${String(result.error)}`);
+      failures.push(`${stage.name}: ${result.error.message}`);
       options.warn(
-        `WARN reclaim stage=${stage.name} failed: ${String(result.error)}\n`,
+        `WARN reclaim stage=${stage.name} failed: ${result.error.message}\n`,
       );
       continue;
     }
@@ -1031,42 +1087,66 @@ export function selectStopTargets(
   return [...targets.values()];
 }
 
-async function readProcess(pid: number): Promise<ComputeProcess | null> {
+/** `null` for a process that is not a compute one, or exited between the listing and the read. */
+async function readProcess(
+  root: string,
+  pid: number,
+): Promise<Result<ComputeProcess | null, FileUnusable>> {
+  const directory = `${root}/${pid}`;
   const result = await Result.tryPromise({
     try: async () => {
-      const root = `/proc/${pid}`;
-      const comm = (await readFile(`${root}/comm`, "utf8")).trim();
+      const comm = (await readFile(`${directory}/comm`, "utf8")).trim();
       if (!COMPUTE_NAMES.has(comm)) return null;
-      const status = await readFile(`${root}/status`, "utf8");
+      const status = await readFile(`${directory}/status`, "utf8");
       const uid = Number(/^Uid:\s+(\d+)/mu.exec(status)?.[1]);
-      const ticks = startTicks(await readFile(`${root}/stat`, "utf8"));
+      const ticks = startTicks(await readFile(`${directory}/stat`, "utf8"));
       if (!Number.isInteger(uid) || ticks === null) return null;
       return {
         pid,
         uid,
         comm,
         startTicks: ticks,
-        cgroup: await readFile(`${root}/cgroup`, "utf8"),
+        cgroup: await readFile(`${directory}/cgroup`, "utf8"),
       };
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(directory),
   });
-  return result.unwrapOr(null);
+  if (result.isOk()) return Result.ok(result.value);
+  const { error } = result;
+  return error._tag === "FileAbsent" || error.code === "ESRCH"
+    ? Result.ok(null)
+    : Result.err(error);
+}
+
+/** The compute processes seen, and what could not be looked at: an empty list alone is not "none". */
+export async function listProcesses(
+  root = "/proc",
+): Promise<{ processes: ComputeProcess[]; unread: FileUnusable[] }> {
+  const names = await Result.tryPromise({
+    try: () => readdir(root),
+    catch: fileFailure(root),
+  });
+  const processes: ComputeProcess[] = [];
+  const unread: FileUnusable[] = [];
+  if (names.isErr() && names.error._tag === "FileUnusable")
+    unread.push(names.error);
+  const read = await Promise.all(
+    names
+      .unwrapOr([])
+      .filter((name) => /^\d+$/u.test(name))
+      .map((name) => readProcess(root, Number(name))),
+  );
+  for (const one of read) {
+    if (one.isErr()) unread.push(one.error);
+    else if (one.value !== null) processes.push(one.value);
+  }
+  for (const error of unread)
+    process.stderr.write(`WARN process unreadable: ${error.message}\n`);
+  return { processes, unread };
 }
 
 async function liveTargets(): Promise<StopTarget[]> {
-  const names = await Result.tryPromise({
-    try: () => readdir("/proc"),
-    catch: (e: unknown) => e,
-  });
-  if (names.isErr()) return [];
-  const processes = (
-    await Promise.all(
-      names.value
-        .filter((name) => /^\d+$/u.test(name))
-        .map((name) => readProcess(Number(name))),
-    )
-  ).flatMap((p) => (p === null ? [] : [p]));
+  const { processes } = await listProcesses();
   return selectStopTargets(processes, process.getuid?.() ?? -1);
 }
 
@@ -1082,25 +1162,25 @@ export function hasLiveBuildProcess(
 }
 
 async function buildStillRunning(): Promise<boolean> {
-  const names = await Result.tryPromise({
-    try: () => readdir("/proc"),
-    catch: (e: unknown) => e,
-  });
-  if (names.isErr()) return false;
-  const processes = (
-    await Promise.all(
-      names.value
-        .filter((name) => /^\d+$/u.test(name))
-        .map((name) => readProcess(Number(name))),
-    )
-  ).flatMap((p) => (p === null ? [] : [p]));
-  return hasLiveBuildProcess(processes, process.getuid?.() ?? -1);
+  const { processes, unread } = await listProcesses();
+  // What cannot be looked at may be a build: nothing is cleaned under it.
+  return (
+    unread.length > 0 ||
+    hasLiveBuildProcess(processes, process.getuid?.() ?? -1)
+  );
 }
 
 async function sameProcess(
   target: Extract<StopTarget, { kind: "pid" }>,
 ): Promise<boolean> {
-  const current = await readProcess(target.pid);
+  // An unreadable process cannot be shown to be the recorded one, so it is not signalled.
+  const current = (await readProcess("/proc", target.pid)).match({
+    ok: (found) => found,
+    err: (error) => {
+      process.stderr.write(`WARN process unreadable: ${error.message}\n`);
+      return null;
+    },
+  });
   return (
     current !== null &&
     current.startTicks === target.startTicks &&
@@ -1135,27 +1215,14 @@ export async function recordCapacityDecision(
   const path = context.recordPath ?? capacityDecisionPath();
   let members: ComputeProcess[] = [];
   if (target?.kind === "unit") {
-    const listed = await Result.tryPromise({
-      try: () => readdir("/proc"),
-      catch: (e: unknown) => e,
-    });
-    const candidates = listed.isErr()
-      ? []
-      : await Promise.all(
-          listed.value
-            .filter((name) => /^\d+$/u.test(name))
-            .map((name) => readProcess(Number(name))),
-        );
-    members = candidates.flatMap((member) =>
-      member !== null &&
-      member.cgroup.split("/").some((part) => part.trim() === target.name)
-        ? [member]
-        : [],
+    members = (await listProcesses()).processes.filter((member) =>
+      member.cgroup.split("/").some((part) => part.trim() === target.name),
     );
   }
+  // For the record alone: an unreadable process is written down as unknown.
   const current =
     target?.kind === "pid"
-      ? await readProcess(target.pid)
+      ? (await readProcess("/proc", target.pid)).unwrapOr(null)
       : (members[0] ?? null);
   const record = {
     schema: 1,
@@ -1228,12 +1295,12 @@ async function stopTarget(
     const stopped = await Result.tryPromise({
       try: () =>
         runBounded(["systemctl", "--user", "stop", target.name], 25_000),
-      catch: (e: unknown) => e,
+      catch: unrunnable,
     });
     const active = await Result.tryPromise({
       try: () =>
         runBounded(["systemctl", "--user", "is-active", target.name], 5_000),
-      catch: (e: unknown) => e,
+      catch: unrunnable,
     });
     process.stdout.write(
       `STOP unit=${target.name} record=${recordPath} exit=${stopped.isOk() ? stopped.value.code : "error"} ` +
@@ -1251,7 +1318,7 @@ async function stopTarget(
   if (!(await sameProcess(target))) return;
   const result = Result.try({
     try: () => process.kill(target.pid, "SIGTERM"),
-    catch: (e: unknown) => e,
+    catch: signalRefused,
   });
   if (result.isOk()) {
     raw.push(target);
@@ -1261,7 +1328,7 @@ async function stopTarget(
     return;
   }
   process.stderr.write(
-    `WARN pid=${target.pid} TERM failed: ${String(result.error)}\n`,
+    `WARN pid=${target.pid} TERM failed: ${result.error.message}\n`,
   );
 }
 
@@ -1295,7 +1362,7 @@ export async function stopCompute(
     if (!(await sameProcess(target))) continue;
     const result = Result.try({
       try: () => process.kill(target.pid, "SIGKILL"),
-      catch: (e: unknown) => e,
+      catch: signalRefused,
     });
     if (result.isOk()) {
       process.stdout.write(
@@ -1303,7 +1370,7 @@ export async function stopCompute(
       );
     } else {
       process.stderr.write(
-        `WARN pid=${target.pid} KILL failed: ${String(result.error)}\n`,
+        `WARN pid=${target.pid} KILL failed: ${result.error.message}\n`,
       );
     }
   }
@@ -1315,13 +1382,17 @@ async function emergencyBuildReclaim(
   // This is a regenerable Cargo target, never research output. It is cleaned only after the
   // emergency stop, and only after every observed Cargo/rustc/clippy process has exited.
   const project = join(homedir(), "Workspace/polysearch-rs");
-  if (
-    !(await access(join(project, "Cargo.toml")).then(
-      () => true,
-      () => false,
-    ))
-  ) {
-    process.stdout.write("BUILD_RECLAIM skip=project-absent\n");
+  const manifest = join(project, "Cargo.toml");
+  const found = await Result.tryPromise({
+    try: () => access(manifest),
+    catch: fileFailure(manifest),
+  });
+  if (found.isErr()) {
+    process.stdout.write(
+      found.error._tag === "FileAbsent"
+        ? "BUILD_RECLAIM skip=project-absent\n"
+        : `BUILD_RECLAIM skip=project-unreadable ${found.error.message}\n`,
+    );
     return freeBytes(policy.path);
   }
   if (await buildStillRunning()) {
@@ -1335,7 +1406,7 @@ async function emergencyBuildReclaim(
   const result = await Result.tryPromise({
     try: () =>
       runBounded([mise, "exec", "--", "cargo", "clean"], 300_000, project),
-    catch: (e: unknown) => e,
+    catch: unrunnable,
   });
   const afterResult = await freeBytes(policy.path);
   if (afterResult.isErr()) return Result.err(afterResult.error);
@@ -1346,7 +1417,7 @@ async function emergencyBuildReclaim(
   process.stdout.write(
     `BUILD_RECLAIM exit=${result.isOk() ? result.value.code : "error"} ` +
       `host_delta=${gib(after - before)} ` +
-      `detail=${JSON.stringify(result.isOk() ? result.value.output : String(result.error))}\n`,
+      `detail=${JSON.stringify(result.isOk() ? result.value.output : result.error.message)}\n`,
   );
   return Result.ok(after);
 }
@@ -1426,10 +1497,10 @@ async function main(): Promise<number> {
           parsed.flags.dryRun === true ? Number.POSITIVE_INFINITY : 1200,
         ),
       ),
-    catch: (e: unknown) => e,
+    catch: unrunnable,
   });
   if (expiry.isErr()) {
-    process.stderr.write(`GRAVEYARD failed: ${String(expiry.error)}\n`);
+    process.stderr.write(`GRAVEYARD failed: ${expiry.error.message}\n`);
     exitCode = 1;
   } else {
     process.stdout.write(

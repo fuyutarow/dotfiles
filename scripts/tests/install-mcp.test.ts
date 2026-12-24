@@ -167,10 +167,14 @@ describe("install-mcp: pure helpers", () => {
   });
 
   test("loadMcpServers returns {} (not a throw) for a missing or malformed .mcp.json", async () => {
-    expect(await loadMcpServers("/nonexistent/.mcp.json")).toStrictEqual({});
+    expect(
+      (await loadMcpServers("/nonexistent/.mcp.json")).unwrap(),
+    ).toStrictEqual({});
     const dir = await mkdtemp(join(tmpdir(), "install-mcp-bad-"));
     await writeFile(join(dir, ".mcp.json"), "{ not json");
-    expect(await loadMcpServers(join(dir, ".mcp.json"))).toStrictEqual({});
+    expect(
+      (await loadMcpServers(join(dir, ".mcp.json"))).unwrap(),
+    ).toStrictEqual({});
     await cleanup(dir);
   });
 

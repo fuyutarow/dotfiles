@@ -13,7 +13,7 @@
 
 import { join } from "node:path";
 import { cli } from "cleye";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import { errorMessage } from "@dotfiles/shared/src/result.ts";
 
 type Verdict = "PASS" | "FAIL" | "WARN" | "SKIP";
 
@@ -536,9 +536,8 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  const r = await Result.tryPromise({ try: main, catch: (e: unknown) => e });
-  if (!r.isOk()) {
-    process.stderr.write(`FATAL: ${errorMessage(r.error)}\n`);
+  await main().catch((error: unknown) => {
+    process.stderr.write(`FATAL: ${errorMessage(error)}\n`);
     process.exitCode = 2;
-  }
+  });
 }

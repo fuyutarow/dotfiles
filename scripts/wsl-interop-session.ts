@@ -40,7 +40,11 @@ import {
 import { connect } from "node:net";
 import { join } from "node:path";
 import { cli } from "cleye";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
 export const WSL_DIR = "/run/WSL";
@@ -298,6 +302,11 @@ export function fileCache(
   };
 }
 
+/** Looking for the desktop session's socket broke down before it could choose one. */
+class SocketUnprobed extends TaggedError("SocketUnprobed")<{
+  message: string;
+}> {}
+
 async function main(): Promise<number> {
   const parsed = cli({
     name: "wsl-interop-session.ts",
@@ -323,11 +332,11 @@ async function main(): Promise<number> {
         ...fileCache(process.env["XDG_RUNTIME_DIR"]),
         now: () => performance.now(),
       }),
-    catch: (e: unknown) => e,
+    catch: (e: unknown) => new SocketUnprobed({ message: errorMessage(e) }),
   });
   const outcome: Selection = result.isOk()
     ? result.value
-    : { ok: false, reason: errorMessage(result.error) };
+    : { ok: false, reason: result.error.message };
   if (!outcome.ok) {
     process.stderr.write(`wsl-interop-session: ${outcome.reason}\n`);
     return 1;

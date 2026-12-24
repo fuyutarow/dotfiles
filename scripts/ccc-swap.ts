@@ -84,7 +84,12 @@ import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { Database } from "bun:sqlite";
 import { cli, command } from "cleye";
-import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+import { fileFailure, type FileUnusable } from "@dotfiles/shared/src/files.ts";
 import { match } from "ts-pattern";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
@@ -143,12 +148,36 @@ export async function resolveHome(
   return (
     await Result.tryPromise({
       try: () => realpath(abs),
-      catch: (e: unknown) => e,
+      catch: fileFailure(abs),
     })
   ).match({
     ok: (path) => path,
-    err: () => abs,
+    // Only a path that is not there may keep its own spelling: an uncanonical one can reach the live index.
+    err: (error) => {
+      if (error._tag === "FileAbsent") return abs;
+      process.stderr.write(`FATAL: ${error.message}\n`);
+      return null;
+    },
   });
+}
+
+/** Whether something is at `path`; "could not look" is an error, never "no". */
+async function isThere(path: string): Promise<Result<boolean, FileUnusable>> {
+  return (
+    await Result.tryPromise({
+      try: () => access(path),
+      catch: fileFailure(path),
+    })
+  ).match({
+    ok: () => Result.ok(true),
+    err: (error) =>
+      error._tag === "FileAbsent" ? Result.ok(false) : Result.err(error),
+  });
+}
+
+/** ccc runs as the same user and cannot search what cannot be looked at here, so the walk says so and goes on. */
+function noteSkipped(error: FileUnusable): void {
+  process.stderr.write(`NOTE: skipped, cannot look: ${error.message}\n`);
 }
 
 export function resolveShadowDir(
@@ -192,19 +221,24 @@ export async function discoverProjects(
     dir: string,
     full: string,
   ): Promise<void> => {
-    const result = await Result.tryPromise({
-      try: () => access(join(full, PROJECT_SETTINGS_FILE)),
-      catch: (e: unknown) => e,
+    (await isThere(join(full, PROJECT_SETTINGS_FILE))).match({
+      ok: (there) => {
+        if (there) found.push(dir);
+      },
+      err: noteSkipped,
     });
-    if (result.isOk()) found.push(dir);
   };
 
   const walk = async (dir: string): Promise<void> => {
     const entriesResult = await Result.tryPromise({
       try: () => readdir(dir, { withFileTypes: true }),
-      catch: (e: unknown) => e,
+      catch: fileFailure(dir),
     });
-    if (entriesResult.isErr()) return; // permission denied / vanished mid-walk — skip, never crash discover
+    if (entriesResult.isErr()) {
+      if (entriesResult.error._tag === "FileUnusable")
+        noteSkipped(entriesResult.error);
+      return;
+    }
     for (const entry of entriesResult.value) {
       if (entry.isSymbolicLink() || !entry.isDirectory()) continue;
       const full = join(dir, entry.name);
@@ -222,75 +256,88 @@ export async function discoverProjects(
   return found.toSorted();
 }
 
+/** The entries of a folder: none for one that is not there. */
+async function entriesOf(dir: string): Promise<Result<Dirent[], FileUnusable>> {
+  const listed = await Result.tryPromise({
+    try: () => readdir(dir, { withFileTypes: true }),
+    catch: fileFailure(dir),
+  });
+  if (listed.isOk()) return Result.ok(listed.value);
+  return listed.error._tag === "FileAbsent"
+    ? Result.ok([])
+    : Result.err(listed.error);
+}
+
 /** One `readdirSync` entry's contribution to {@link dirSizeBytes}: bytes to add, dirs pushed onto `stack`. */
 async function accumulateDirEntry(
   current: string,
   entry: Dirent,
   stack: string[],
-): Promise<number> {
-  if (entry.isSymbolicLink()) return 0;
+): Promise<Result<number, FileUnusable>> {
+  if (entry.isSymbolicLink()) return Result.ok(0);
   const full = join(current, entry.name);
   if (entry.isDirectory()) {
     stack.push(full);
-    return 0;
+    return Result.ok(0);
   }
-  if (!entry.isFile()) return 0;
-  // vanished mid-walk
+  if (!entry.isFile()) return Result.ok(0);
   const sizeResult = await Result.tryPromise({
     try: async () => (await stat(full)).size,
-    catch: (e: unknown) => e,
+    catch: fileFailure(full),
   });
-  return sizeResult.isOk() ? sizeResult.value : 0;
+  if (sizeResult.isOk()) return Result.ok(sizeResult.value);
+  // vanished mid-walk
+  return sizeResult.error._tag === "FileAbsent"
+    ? Result.ok(0)
+    : Result.err(sizeResult.error);
 }
 
-export async function dirSizeBytes(dir: string): Promise<number> {
-  let total = 0;
+export async function dirSizeBytes(
+  dir: string,
+): Promise<Result<number, FileUnusable>> {
+  let total: Result<number, FileUnusable> = Result.ok(0);
   const stack = [dir];
-  while (stack.length > 0) {
+  while (stack.length > 0 && total.isOk()) {
     const current = stack.pop();
     if (current === undefined) continue;
-    const entriesResult = await Result.tryPromise({
-      try: () => readdir(current, { withFileTypes: true }),
-      catch: (e: unknown) => e,
-    });
-    if (entriesResult.isErr()) continue;
-    for (const entry of entriesResult.value) {
-      total += await accumulateDirEntry(current, entry, stack);
+    const entries = await entriesOf(current);
+    if (entries.isErr()) return Result.err(entries.error);
+    for (const entry of entries.value) {
+      const size = await accumulateDirEntry(current, entry, stack);
+      total = total.andThen((sum) => size.map((bytes) => sum + bytes));
     }
   }
   return total;
 }
 
 /** Size of a file, or the recursive size of a directory (e.g. `cocoindex.db`). Missing -> 0. */
-export async function pathSizeBytes(path: string): Promise<number> {
+export async function pathSizeBytes(
+  path: string,
+): Promise<Result<number, FileUnusable>> {
   const statResult = await Result.tryPromise({
     try: () => stat(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
-  if (statResult.isErr()) return 0;
+  if (statResult.isErr())
+    return statResult.error._tag === "FileAbsent"
+      ? Result.ok(0)
+      : Result.err(statResult.error);
   if (statResult.value.isDirectory()) return dirSizeBytes(path);
-  return statResult.value.size;
+  return Result.ok(statResult.value.size);
 }
 
 /** The subset of `names` that exist directly under `dir`, in order. */
 async function presentArtifacts(
   dir: string,
   names: readonly string[],
-): Promise<string[]> {
+): Promise<Result<string[], FileUnusable>> {
   const present: string[] = [];
   for (const name of names) {
-    if (
-      (
-        await Result.tryPromise({
-          try: () => access(join(dir, name)),
-          catch: (e: unknown) => e,
-        })
-      ).isOk()
-    ) {
-      present.push(name);
-    }
+    const there = await isThere(join(dir, name));
+    if (there.isErr()) return Result.err(there.error);
+    if (there.value) present.push(name);
   }
-  return present;
+  return Result.ok(present);
 }
 
 /**
@@ -298,12 +345,16 @@ async function presentArtifacts(
  * of `dbDir` as a whole. A mapped DB dir can hold a NESTED project's DB dir (worktree hazard, see
  * file header); a whole-directory size would silently fold that project's bytes into this one's.
  */
-export async function dbArtifactsSizeBytes(dbDir: string): Promise<number> {
+export async function dbArtifactsSizeBytes(
+  dbDir: string,
+): Promise<Result<number, FileUnusable>> {
   let total = 0;
   for (const name of DB_ARTIFACTS) {
-    total += await pathSizeBytes(join(dbDir, name));
+    const size = await pathSizeBytes(join(dbDir, name));
+    if (size.isErr()) return size;
+    total += size.value;
   }
-  return total;
+  return Result.ok(total);
 }
 
 export function humanSize(bytes: number): string {
@@ -325,30 +376,32 @@ const CountRowSchema = z.object({ n: z.number() });
 // The marker a cutover leaves behind: only the model it replaced is read back.
 const CutoverMarkerSchema = z.object({ previousModel: z.string().nullish() });
 
-// The `code` of a failed fs call (EXDEV, ...); any other thrown value has none.
-const ErrnoSchema = z.object({ code: z.unknown() });
+/** An index is there and could not be looked into: not the same as no index, or an empty one. */
+export class IndexUnreadable extends TaggedError("IndexUnreadable")<{
+  message: string;
+}> {}
 
-/** Parses the `embedding float[N]` DDL fragment out of `code_chunks_vec`'s sqlite_master row. */
-export async function computeIndexDimension(
-  targetSqliteDbPath: string,
-): Promise<number | null> {
-  if (
-    (
-      await Result.tryPromise({
-        try: () => access(targetSqliteDbPath),
-        catch: (e: unknown) => e,
-      })
-    ).isErr()
-  )
-    return null;
+const unreadable =
+  (path: string) =>
+  (cause: unknown): IndexUnreadable =>
+    new IndexUnreadable({ message: `${path}: ${errorMessage(cause)}` });
+
+/** `read` on the index at `path`; no file, or no `table` in it, is `null`. */
+async function readIndex(
+  path: string,
+  table: string,
+  read: (db: Database, sql: string | null | undefined) => number | null,
+): Promise<Result<number | null, IndexUnreadable>> {
+  const there = await isThere(path);
+  if (there.isErr()) return Result.err(unreadable(path)(there.error));
+  if (!there.value) return Result.ok(null);
   const dbResult = Result.try({
-    try: () => new Database(targetSqliteDbPath, { readonly: true }),
-    catch: (e: unknown) => e,
+    try: () => new Database(path, { readonly: true }),
+    catch: unreadable(path),
   });
-  if (dbResult.isErr()) return null;
+  if (dbResult.isErr()) return Result.err(dbResult.error);
   const db = dbResult.value;
-  // Cleanup runs on return AND on throw, same as the prior try/finally: the sqlite handle closes
-  // once this block ends, in either case.
+  // The sqlite handle closes once this block ends.
   using _db = {
     [Symbol.dispose]: () => {
       db.close();
@@ -359,61 +412,38 @@ export async function computeIndexDimension(
       const row = SqliteMasterRowSchema.safeParse(
         db
           .query(
-            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'code_chunks_vec'",
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
           )
-          .get(),
+          .get(table),
       );
-      const dimensionMatch = row.success
-        ? row.data.sql?.match(/embedding\s+float\[(\d+)\]/u)
-        : null;
-      if (
-        dimensionMatch === null ||
-        dimensionMatch?.[1] === undefined ||
-        dimensionMatch[1] === ""
-      )
-        return null;
-      const dim = Number(dimensionMatch[1]);
-      return Number.isFinite(dim) ? dim : null;
+      return row.success ? read(db, row.data.sql) : null;
     },
-    catch: (e: unknown) => e,
-  }).unwrapOr(null);
+    catch: unreadable(path),
+  });
+}
+
+/** Parses the `embedding float[N]` DDL fragment out of `code_chunks_vec`'s sqlite_master row. */
+export async function computeIndexDimension(
+  targetSqliteDbPath: string,
+): Promise<Result<number | null, IndexUnreadable>> {
+  return readIndex(targetSqliteDbPath, "code_chunks_vec", (_db, sql) => {
+    const digits = sql?.match(/embedding\s+float\[(\d+)\]/u)?.[1];
+    if (digits === undefined || digits === "") return null;
+    const dim = Number(digits);
+    return Number.isFinite(dim) ? dim : null;
+  });
 }
 
 /** Row count of `code_chunks_vec_rowids` — a plain table, queryable without the vec0 extension. */
 export async function countIndexedRows(
   targetSqliteDbPath: string,
-): Promise<number | null> {
-  if (
-    (
-      await Result.tryPromise({
-        try: () => access(targetSqliteDbPath),
-        catch: (e: unknown) => e,
-      })
-    ).isErr()
-  )
-    return null;
-  const dbResult = Result.try({
-    try: () => new Database(targetSqliteDbPath, { readonly: true }),
-    catch: (e: unknown) => e,
+): Promise<Result<number | null, IndexUnreadable>> {
+  return readIndex(targetSqliteDbPath, "code_chunks_vec_rowids", (db) => {
+    const row = CountRowSchema.safeParse(
+      db.query("SELECT COUNT(*) as n FROM code_chunks_vec_rowids").get(),
+    );
+    return row.success ? row.data.n : null;
   });
-  if (dbResult.isErr()) return null;
-  const db = dbResult.value;
-  // Cleanup runs on return AND on throw, same as the prior try/finally: the sqlite handle closes
-  // once this block ends, in either case.
-  using _db = {
-    [Symbol.dispose]: () => {
-      db.close();
-    },
-  };
-  return Result.try({
-    try: () => {
-      const row = CountRowSchema.safeParse(
-        db.query("SELECT COUNT(*) as n FROM code_chunks_vec_rowids").get(),
-      );
-      return row.success ? row.data.n : null;
-    },
-    catch: (e: unknown) => e,
-  }).unwrapOr(null);
 }
 
 /** Majority-vote "expected" dimension across already-indexed projects; null-dim entries excluded. */
@@ -554,50 +584,39 @@ async function snapshotFile(
   snap: Map<string, FileSnapshot>,
   dir: string,
   full: string,
-): Promise<void> {
+): Promise<Result<void, FileUnusable>> {
   const statResult = await Result.tryPromise({
     try: () => stat(full),
-    catch: (e: unknown) => e,
+    catch: fileFailure(full),
   });
   if (statResult.isOk()) {
     const st = statResult.value;
     snap.set(relative(dir, full), { size: st.size, mtimeMs: st.mtimeMs });
+  } else if (statResult.error._tag === "FileUnusable") {
+    return Result.err(statResult.error);
   }
+  return Result.ok(undefined);
 }
 
 /** Recursive (relative-path -> size/mtime) snapshot, for the before/after safety diff. */
 export async function snapshotDir(
   dir: string,
-): Promise<Map<string, FileSnapshot>> {
+): Promise<Result<Map<string, FileSnapshot>, FileUnusable>> {
   const snap = new Map<string, FileSnapshot>();
-  if (
-    (
-      await Result.tryPromise({
-        try: () => access(dir),
-        catch: (e: unknown) => e,
-      })
-    ).isErr()
-  )
-    return snap;
-  const walk = async (current: string): Promise<void> => {
-    const entriesResult = await Result.tryPromise({
-      try: () => readdir(current, { withFileTypes: true }),
-      catch: (e: unknown) => e,
-    });
-    if (entriesResult.isErr()) return;
-    for (const entry of entriesResult.value) {
+  const walk = async (current: string): Promise<Result<void, FileUnusable>> => {
+    const entries = await entriesOf(current);
+    if (entries.isErr()) return Result.err(entries.error);
+    for (const entry of entries.value) {
       if (entry.isSymbolicLink()) continue;
       const full = join(current, entry.name);
-      if (entry.isDirectory()) {
-        await walk(full);
-      } else if (entry.isFile()) {
-        // vanished mid-walk
-        await snapshotFile(snap, dir, full);
-      }
+      let seen: Result<void, FileUnusable> = Result.ok(undefined);
+      if (entry.isDirectory()) seen = await walk(full);
+      else if (entry.isFile()) seen = await snapshotFile(snap, dir, full);
+      if (seen.isErr()) return seen;
     }
+    return Result.ok(undefined);
   };
-  await walk(dir);
-  return snap;
+  return (await walk(dir)).map(() => snap);
 }
 
 export function diffSnapshots(
@@ -627,35 +646,41 @@ export function diffSnapshots(
  */
 export async function snapshotDbArtifacts(
   dbDir: string,
-): Promise<Map<string, FileSnapshot>> {
+): Promise<Result<Map<string, FileSnapshot>, FileUnusable>> {
   const snap = new Map<string, FileSnapshot>();
   for (const name of DB_ARTIFACTS) {
-    await snapshotDbArtifact(snap, dbDir, name);
+    const seen = await snapshotDbArtifact(snap, dbDir, name);
+    if (seen.isErr()) return Result.err(seen.error);
   }
-  return snap;
+  return Result.ok(snap);
 }
 
 async function snapshotDbArtifact(
   snap: Map<string, FileSnapshot>,
   dbDir: string,
   name: string,
-): Promise<void> {
+): Promise<Result<void, FileUnusable>> {
   const full = join(dbDir, name);
   const statResult = await Result.tryPromise({
     try: () => stat(full),
-    catch: (e: unknown) => e,
+    catch: fileFailure(full),
   });
-  if (statResult.isErr()) return;
+  if (statResult.isErr())
+    return statResult.error._tag === "FileAbsent"
+      ? Result.ok(undefined)
+      : Result.err(statResult.error);
   if (statResult.value.isDirectory()) {
-    for (const [rel, snapshot] of await snapshotDir(full)) {
+    const inner = await snapshotDir(full);
+    if (inner.isErr()) return Result.err(inner.error);
+    for (const [rel, snapshot] of inner.value)
       snap.set(join(name, rel), snapshot);
-    }
-    return;
+    return Result.ok(undefined);
   }
   snap.set(name, {
     size: statResult.value.size,
     mtimeMs: statResult.value.mtimeMs,
   });
+  return Result.ok(undefined);
 }
 
 export interface PrevGeneration {
@@ -677,19 +702,16 @@ function escapeRegExp(literal: string): string {
  */
 export async function listPrevGenerations(
   dbDir: string,
-): Promise<PrevGeneration[]> {
+): Promise<Result<PrevGeneration[], FileUnusable>> {
   const parent = dirname(dbDir);
   const re = new RegExp(
     `^${escapeRegExp(basename(dbDir))}\\.prev-(\\d+)$`,
     "u",
   );
-  const entriesResult = await Result.tryPromise({
-    try: () => readdir(parent, { withFileTypes: true }),
-    catch: (e: unknown) => e,
-  });
-  if (entriesResult.isErr()) return [];
+  const entries = await entriesOf(parent);
+  if (entries.isErr()) return Result.err(entries.error);
   const gens: PrevGeneration[] = [];
-  for (const entry of entriesResult.value) {
+  for (const entry of entries.value) {
     if (!entry.isDirectory()) continue;
     const generationMatch = entry.name.match(re);
     if (generationMatch?.[1] === undefined || generationMatch[1] === "")
@@ -700,7 +722,7 @@ export async function listPrevGenerations(
       path: join(parent, entry.name),
     });
   }
-  return gens.toSorted((a, b) => b.timestamp - a.timestamp);
+  return Result.ok(gens.toSorted((a, b) => b.timestamp - a.timestamp));
 }
 
 /**
@@ -727,13 +749,14 @@ export async function isLiveDaemonRunning(
   liveSettingsDir: string,
   env: Record<string, string | undefined> = process.env,
 ): Promise<boolean> {
-  return (
-    await Result.tryPromise({
-      try: () => access(daemonSocketPath(liveSettingsDir, env)),
-      catch: (e: unknown) => e,
-    })
-  ).isOk();
+  // A socket that cannot be looked at counts as a running daemon: relocate must not move under one.
+  return (await isThere(daemonSocketPath(liveSettingsDir, env))).unwrapOr(true);
 }
+
+/** `rip` did not take the directory. */
+export class RipFailed extends TaggedError("RipFailed")<{
+  message: string;
+}> {}
 
 function baseEnv(): Record<string, string> {
   const env: Record<string, string> = {};
@@ -803,8 +826,9 @@ export async function removeDir(
           stdout: "ignore",
           stderr: "ignore",
         }).exited,
-      catch: (e: unknown) => e,
+      catch: (e: unknown) => new RipFailed({ message: errorMessage(e) }),
     });
+    // The caller asked for this path to go, so the `rm` below still does it when `rip` cannot.
     ripOk = result.map((code) => code === 0).unwrapOr(false);
   }
   if (!ripOk) {
@@ -830,42 +854,34 @@ export async function moveDbArtifact(
 ): Promise<MoveResult> {
   const renameResult = await Result.tryPromise({
     try: () => rename(src, dst),
-    catch: (e: unknown) => e,
+    catch: fileFailure(src),
   });
   if (renameResult.isOk()) return { ok: true };
   const error = renameResult.error;
-  const errno = ErrnoSchema.safeParse(error);
-  const code = errno.success ? errno.data.code : undefined;
-  if (code !== "EXDEV") {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : String(error),
-    };
+  if (error._tag !== "FileUnusable" || error.code !== "EXDEV") {
+    return { ok: false, error: error.message };
   }
   const srcBytes = await pathSizeBytes(src);
+  if (srcBytes.isErr()) return { ok: false, error: srcBytes.error.message };
   const copyResult = await Result.tryPromise({
     try: async () => {
       await cp(src, dst, { recursive: true, errorOnExist: true });
       const dstBytes = await pathSizeBytes(dst);
-      if (dstBytes !== srcBytes) {
+      // The source goes only when both sides could be measured in full.
+      if (dstBytes.isErr()) return Result.err(dstBytes.error);
+      if (dstBytes.value !== srcBytes.value) {
         return Result.err(
           new DbArtifactCopyMismatch({
-            message: `byte mismatch after cross-device copy: src=${srcBytes} dst=${dstBytes}`,
+            message: `byte mismatch after cross-device copy: src=${srcBytes.value} dst=${dstBytes.value}`,
           }),
         );
       }
       await removeDir(src);
       return Result.ok(undefined);
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(dst),
   });
-  if (copyResult.isErr()) {
-    const copyError = copyResult.error;
-    return {
-      ok: false,
-      error: copyError instanceof Error ? copyError.message : String(copyError),
-    };
-  }
+  if (copyResult.isErr()) return { ok: false, error: copyResult.error.message };
   if (copyResult.value.isErr())
     return { ok: false, error: copyResult.value.error.message };
   return { ok: true };
@@ -876,15 +892,9 @@ async function moveDbArtifactIfPresent(
   dst: string,
   onFailure: (error: string | undefined) => void,
 ): Promise<void> {
-  if (
-    (
-      await Result.tryPromise({
-        try: () => access(src),
-        catch: (e: unknown) => e,
-      })
-    ).isErr()
-  )
-    return;
+  const there = await isThere(src);
+  if (there.isErr()) onFailure(there.error.message);
+  if (!there.unwrapOr(false)) return;
   const moved = await moveDbArtifact(src, dst);
   if (!moved.ok) onFailure(moved.error);
 }
@@ -910,6 +920,13 @@ interface Ctx {
   // code path as production, never a separate branch that could drift.
   env: Record<string, string | undefined>;
   dbDirError: DbDirRefused | undefined;
+}
+
+function readText(path: string) {
+  return Result.tryPromise({
+    try: () => readFile(path, "utf8"),
+    catch: fileFailure(path),
+  });
 }
 
 async function dbDirForCommand(
@@ -943,25 +960,38 @@ async function cmdDiscover(ctx: Ctx): Promise<number> {
     dim: number | null;
     chunks: number | null;
     size: number;
+    refused: string | undefined;
   }> = [];
   for (const root of projects) {
     const dbDir = await dbDirForCommand(root, ctx);
     if (dbDir === null) return 2;
     const dbPath = join(dbDir, TARGET_SQLITE_DB);
+    const dim = await computeIndexDimension(dbPath);
+    const chunks = await countIndexedRows(dbPath);
+    const size = await dbArtifactsSizeBytes(dbDir);
     rows.push({
       root,
-      dim: await computeIndexDimension(dbPath),
-      chunks: await countIndexedRows(dbPath),
-      size: await dbArtifactsSizeBytes(dbDir),
+      dim: dim.unwrapOr(null),
+      chunks: chunks.unwrapOr(null),
+      // humanSize shows NaN as "unknown".
+      size: size.unwrapOr(Number.NaN),
+      refused: [dim, chunks, size].flatMap((r) =>
+        r.isErr() ? [r.error.message] : [],
+      )[0],
     });
   }
 
   const modeDim = pickModeDimension(rows.map((r) => r.dim));
 
   let mismatches = 0;
+  let unread = 0;
   for (const r of rows) {
     let status = "OK";
-    if (r.dim === null) {
+    if (r.refused !== undefined) {
+      status = "UNREADABLE";
+      unread += 1;
+      process.stderr.write(`NOTE: ${r.refused}\n`);
+    } else if (r.dim === null) {
       status = "NOT_INDEXED";
     } else if (modeDim !== null && r.dim !== modeDim) {
       status = "MISMATCH";
@@ -977,7 +1007,7 @@ async function cmdDiscover(ctx: Ctx): Promise<number> {
       "(majority vote across indexed projects — ccc exposes no static model->dimension table, " +
       `learning it exactly would require loading the model); ${mismatches} mismatch(es)\n`,
   );
-  return mismatches > 0 ? 1 : 0;
+  return mismatches + unread > 0 ? 1 : 0;
 }
 
 interface BuildPlan {
@@ -1005,21 +1035,16 @@ async function cmdBuild(
     ctx.liveSettingsDir,
     GLOBAL_SETTINGS_FILE,
   );
-  if (
-    (
-      await Result.tryPromise({
-        try: () => access(liveGlobalSettingsPath),
-        catch: (e: unknown) => e,
-      })
-    ).isErr()
-  ) {
+  const live = await readText(liveGlobalSettingsPath);
+  if (live.isErr()) {
     process.stderr.write(
-      `FATAL: live global settings not found: ${liveGlobalSettingsPath}\n`,
+      live.error._tag === "FileAbsent"
+        ? `FATAL: live global settings not found: ${liveGlobalSettingsPath}\n`
+        : `FATAL: ${live.error.message}\n`,
     );
     return 2;
   }
-  const liveYaml = await readFile(liveGlobalSettingsPath, "utf8");
-  const shadowYamlResult = replaceEmbeddingModel(liveYaml, flags.model);
+  const shadowYamlResult = replaceEmbeddingModel(live.value, flags.model);
   if (shadowYamlResult.isErr()) {
     const error = shadowYamlResult.error;
     process.stderr.write(`FATAL: ${error.message}\n`);
@@ -1031,7 +1056,15 @@ async function cmdBuild(
     projects.map(async (root) => {
       const shadowDbDir = mirrorShadowDbDir(ctx.shadowDir, root);
       const rows = await countIndexedRows(join(shadowDbDir, TARGET_SQLITE_DB));
-      return { root, shadowDbDir, alreadyBuilt: (rows ?? 0) > 0 };
+      // An unreadable shadow index is built again: a build never touches the live one.
+      const alreadyBuilt = rows.match({
+        ok: (count) => (count ?? 0) > 0,
+        err: (error) => {
+          process.stderr.write(`NOTE: ${error.message}\n`);
+          return false;
+        },
+      });
+      return { root, shadowDbDir, alreadyBuilt };
     }),
   );
   const toBuild = plans.filter((p) => flags.force || !p.alreadyBuilt);
@@ -1076,7 +1109,14 @@ async function cmdBuild(
   for (const root of projects) {
     const dbDir = await dbDirForCommand(root, ctx);
     if (dbDir === null) return 2;
-    liveSnapshots.set(root, await snapshotDbArtifacts(dbDir));
+    const before = await snapshotDbArtifacts(dbDir);
+    if (before.isErr()) {
+      process.stderr.write(
+        `FATAL-SAFETY: cannot snapshot the live index, nothing built: ${before.error.message}\n`,
+      );
+      return 2;
+    }
+    liveSnapshots.set(root, before.value);
   }
 
   await mkdir(ctx.shadowDir, { recursive: true });
@@ -1149,7 +1189,10 @@ async function cmdBuild(
     if (before === undefined) continue;
     const dbDir = await dbDirForCommand(root, ctx);
     if (dbDir === null) return 2;
-    const diff = diffSnapshots(before, await snapshotDbArtifacts(dbDir));
+    const diff = (await snapshotDbArtifacts(dbDir)).match({
+      ok: (after) => diffSnapshots(before, after),
+      err: (error) => [`cannot verify: ${error.message}`],
+    });
     if (diff.length > 0) liveTouched.push(`${root}: ${diff.join(", ")}`);
   }
   if (liveTouched.length > 0) {
@@ -1180,21 +1223,16 @@ async function cmdCutover(ctx: Ctx, flags: { yes: boolean }): Promise<number> {
   }
 
   const shadowYamlPath = join(ctx.shadowDir, GLOBAL_SETTINGS_FILE);
-  if (
-    (
-      await Result.tryPromise({
-        try: () => access(shadowYamlPath),
-        catch: (e: unknown) => e,
-      })
-    ).isErr()
-  ) {
+  const shadow = await readText(shadowYamlPath);
+  if (shadow.isErr()) {
     process.stderr.write(
-      `FATAL: no shadow global settings at ${shadowYamlPath} — run build first\n`,
+      shadow.error._tag === "FileAbsent"
+        ? `FATAL: no shadow global settings at ${shadowYamlPath} — run build first\n`
+        : `FATAL: ${shadow.error.message}\n`,
     );
     return 2;
   }
-  const shadowYaml = await readFile(shadowYamlPath, "utf8");
-  const newModel = readEmbeddingModel(shadowYaml);
+  const newModel = readEmbeddingModel(shadow.value);
   if (newModel === null || newModel === "") {
     process.stderr.write(
       `FATAL: could not read embedding.model from ${shadowYamlPath}\n`,
@@ -1206,21 +1244,16 @@ async function cmdCutover(ctx: Ctx, flags: { yes: boolean }): Promise<number> {
     ctx.liveSettingsDir,
     GLOBAL_SETTINGS_FILE,
   );
-  if (
-    (
-      await Result.tryPromise({
-        try: () => access(liveGlobalSettingsPath),
-        catch: (e: unknown) => e,
-      })
-    ).isErr()
-  ) {
+  const live = await readText(liveGlobalSettingsPath);
+  if (live.isErr()) {
     process.stderr.write(
-      `FATAL: live global settings not found: ${liveGlobalSettingsPath}\n`,
+      live.error._tag === "FileAbsent"
+        ? `FATAL: live global settings not found: ${liveGlobalSettingsPath}\n`
+        : `FATAL: ${live.error.message}\n`,
     );
     return 2;
   }
-  const liveYaml = await readFile(liveGlobalSettingsPath, "utf8");
-  const previousModel = readEmbeddingModel(liveYaml);
+  const previousModel = readEmbeddingModel(live.value);
 
   const checks: Array<{
     root: string;
@@ -1230,6 +1263,7 @@ async function cmdCutover(ctx: Ctx, flags: { yes: boolean }): Promise<number> {
     dim: number | null;
     rows: number | null;
     exists: boolean;
+    refused: string | undefined;
     ready: boolean;
   }> = [];
   for (const root of projects) {
@@ -1237,23 +1271,23 @@ async function cmdCutover(ctx: Ctx, flags: { yes: boolean }): Promise<number> {
     const shadowDb = join(shadowDbDir, TARGET_SQLITE_DB);
     const dim = await computeIndexDimension(shadowDb);
     const rowCount = await countIndexedRows(shadowDb);
-    const exists = (
-      await Result.tryPromise({
-        try: () => access(shadowDb),
-        catch: (e: unknown) => e,
-      })
-    ).isOk();
+    const there = (await isThere(shadowDb)).unwrapOr(true);
     const liveDbDir = await dbDirForCommand(root, ctx);
     if (liveDbDir === null) return 2;
-    const ready = exists && dim !== null && (rowCount ?? 0) > 0;
+    const refused = [dim, rowCount].flatMap((r) =>
+      r.isErr() ? [r.error.message] : [],
+    )[0];
+    const rows = rowCount.unwrapOr(null);
+    const ready = there && dim.unwrapOr(null) !== null && (rows ?? 0) > 0;
     checks.push({
       root,
       shadowDbDir,
       shadowDb,
       liveDbDir,
-      dim,
-      rows: rowCount,
-      exists,
+      dim: dim.unwrapOr(null),
+      rows,
+      exists: there,
+      refused,
       ready,
     });
   }
@@ -1262,6 +1296,10 @@ async function cmdCutover(ctx: Ctx, flags: { yes: boolean }): Promise<number> {
   for (const c of checks) {
     if (c.ready) continue;
     const reason = match(c)
+      .when(
+        (x) => x.refused !== undefined,
+        (x) => `shadow index unreadable: ${x.refused}`,
+      )
       .when(
         (x) => !x.exists,
         () => "no shadow index (missing)",
@@ -1372,7 +1410,7 @@ async function cmdCutover(ctx: Ctx, flags: { yes: boolean }): Promise<number> {
     ),
     "utf8",
   );
-  const updatedYaml = replaceEmbeddingModel(liveYaml, newModel);
+  const updatedYaml = replaceEmbeddingModel(live.value, newModel);
   if (updatedYaml.isErr()) {
     process.stderr.write(`FATAL: ${updatedYaml.error.message}\n`);
     return 2;
@@ -1393,6 +1431,16 @@ async function cmdCutover(ctx: Ctx, flags: { yes: boolean }): Promise<number> {
   return 0;
 }
 
+async function removeIfEmpty(path: string): Promise<void> {
+  const remaining = await Result.tryPromise({
+    try: () => readdir(path),
+    catch: fileFailure(path),
+  });
+  if (remaining.isOk() && remaining.value.length === 0) await removeDir(path);
+  if (remaining.isErr() && remaining.error._tag === "FileUnusable")
+    process.stderr.write(`NOTE: kept: ${remaining.error.message}\n`);
+}
+
 async function cmdRollback(
   ctx: Ctx,
   flags: { yes: boolean; generation: string | undefined },
@@ -1409,11 +1457,12 @@ async function cmdRollback(
   for (const root of projects) {
     const liveDbDir = await dbDirForCommand(root, ctx);
     if (liveDbDir === null) return 2;
-    perProject.push({
-      root,
-      liveDbDir,
-      gens: await listPrevGenerations(liveDbDir),
-    });
+    const gens = await listPrevGenerations(liveDbDir);
+    if (gens.isErr()) {
+      process.stderr.write(`FATAL: ${gens.error.message}\n`);
+      return 2;
+    }
+    perProject.push({ root, liveDbDir, gens: gens.value });
   }
   const withGens = perProject.filter((p) => p.gens.length > 0);
   if (withGens.length === 0) {
@@ -1472,24 +1521,14 @@ async function cmdRollback(
   );
   const markerPath = join(ctx.shadowDir, `cutover-${targetTs}.json`);
   let previousModel: string | null = null;
-  if (
-    (
-      await Result.tryPromise({
-        try: () => access(markerPath),
-        catch: (e: unknown) => e,
-      })
-    ).isOk()
-  ) {
-    // best effort
-    const markerResult = await Result.tryPromise({
-      try: async () => {
-        const text = await readFile(markerPath, "utf8");
-        const marker = jsonOf(CutoverMarkerSchema).safeParse(text);
-        return marker.success ? (marker.data.previousModel ?? null) : null;
-      },
-      catch: (e: unknown) => e,
-    });
-    if (markerResult.isOk()) previousModel = markerResult.value;
+  const markerText = await readText(markerPath);
+  if (markerText.isOk()) {
+    const marker = jsonOf(CutoverMarkerSchema).safeParse(markerText.value);
+    previousModel = marker.success ? (marker.data.previousModel ?? null) : null;
+  } else if (markerText.error._tag === "FileUnusable") {
+    // Restoring the indexes without the model they were built with would leave the two disagreeing.
+    process.stderr.write(`FATAL: ${markerText.error.message}\n`);
+    return 2;
   }
   process.stdout.write(
     previousModel !== null && previousModel !== ""
@@ -1536,13 +1575,7 @@ async function cmdRollback(
     // `.prev-*` count stays flat (park one, consume one) the way the old whole-dir rename did.
     // An OLD-FORMAT generation that still holds a leftover settings.yml is left as-is — its
     // settings.yml is never touched, so the dir is never actually empty in that case.
-    const remaining = await Result.tryPromise({
-      try: () => readdir(u.gen.path),
-      catch: (e: unknown) => e,
-    });
-    if (remaining.isOk() && remaining.value.length === 0) {
-      await removeDir(u.gen.path);
-    }
+    await removeIfEmpty(u.gen.path);
     process.stdout.write(
       `ROLLBACK ${u.root}: current artifacts -> ${parkedDir}, ${u.gen.dirName} artifacts -> ${u.liveDbDir}\n`,
     );
@@ -1554,18 +1587,13 @@ async function cmdRollback(
     return 2;
   }
 
-  if (
-    previousModel !== null &&
-    previousModel !== "" &&
-    (
-      await Result.tryPromise({
-        try: () => access(liveGlobalSettingsPath),
-        catch: (e: unknown) => e,
-      })
-    ).isOk()
-  ) {
-    const liveYaml = await readFile(liveGlobalSettingsPath, "utf8");
-    const updatedYaml = replaceEmbeddingModel(liveYaml, previousModel);
+  const live = await readText(liveGlobalSettingsPath);
+  if (live.isErr() && live.error._tag === "FileUnusable") {
+    process.stderr.write(`FATAL: ${live.error.message}\n`);
+    return 2;
+  }
+  if (previousModel !== null && previousModel !== "" && live.isOk()) {
+    const updatedYaml = replaceEmbeddingModel(live.value, previousModel);
     if (updatedYaml.isErr()) {
       process.stderr.write(`FATAL: ${updatedYaml.error.message}\n`);
       return 2;
@@ -1602,7 +1630,12 @@ async function cmdGc(
   for (const root of projects) {
     const dbDir = await dbDirForCommand(root, ctx);
     if (dbDir === null) return 2;
-    perProject.push({ root, gens: await listPrevGenerations(dbDir) });
+    const gens = await listPrevGenerations(dbDir);
+    if (gens.isErr()) {
+      process.stderr.write(`FATAL: nothing deleted: ${gens.error.message}\n`);
+      return 2;
+    }
+    perProject.push({ root, gens: gens.value });
   }
 
   const toDelete: PrevGeneration[] = [];
@@ -1644,7 +1677,7 @@ async function cmdGc(
       }),
   );
   // best effort — shadowDir may not exist yet
-  await Result.tryPromise({
+  const swept = await Result.tryPromise({
     try: async () => {
       for (const entry of await readdir(ctx.shadowDir, {
         withFileTypes: true,
@@ -1657,8 +1690,10 @@ async function cmdGc(
         }
       }
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(ctx.shadowDir),
   });
+  if (swept.isErr() && swept.error._tag === "FileUnusable")
+    process.stderr.write(`NOTE: markers left: ${swept.error.message}\n`);
 
   process.stdout.write(
     `RESULT: gc deleted ${toDelete.length} generation(s), kept ${flags.keep} newest per project\n`,
@@ -1720,7 +1755,12 @@ async function cmdRelocate(ctx: Ctx, flags: { yes: boolean }): Promise<number> {
       skipped += 1;
       continue;
     }
-    const present = await presentArtifacts(p.from, DB_ARTIFACTS);
+    const from = await presentArtifacts(p.from, DB_ARTIFACTS);
+    if (from.isErr()) {
+      conflicts.push(`${p.root}: ${from.error.message}`);
+      continue;
+    }
+    const present = from.value;
     if (present.length === 0) {
       process.stdout.write(
         `PLAN ${p.root}: SKIP (no DB artifacts at ${p.from})\n`,
@@ -1728,7 +1768,12 @@ async function cmdRelocate(ctx: Ctx, flags: { yes: boolean }): Promise<number> {
       skipped += 1;
       continue;
     }
-    const conflicting = await presentArtifacts(p.to, present);
+    const to = await presentArtifacts(p.to, present);
+    if (to.isErr()) {
+      conflicts.push(`${p.root}: ${to.error.message}`);
+      continue;
+    }
+    const conflicting = to.value;
     if (conflicting.length > 0) {
       conflicts.push(
         `${p.root}: ${conflicting.join(", ")} present at BOTH ${p.from} and ${p.to} — refusing to overwrite`,

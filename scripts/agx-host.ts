@@ -2,7 +2,7 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { access, readFile } from "node:fs/promises";
 import { cli } from "cleye";
 import { consola } from "consola";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import { errorMessage } from "@dotfiles/shared/src/result.ts";
 
 type ProbeSet = Readonly<{
   isContainer: () => boolean | Promise<boolean>;
@@ -202,12 +202,8 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  const result = await Result.tryPromise({
-    try: main,
-    catch: (e: unknown) => e,
-  });
-  if (!result.isOk()) {
-    process.stderr.write(`FATAL: ${errorMessage(result.error)}\n`);
+  await main().catch((error: unknown) => {
+    process.stderr.write(`FATAL: ${errorMessage(error)}\n`);
     process.exitCode = 2;
-  }
+  });
 }

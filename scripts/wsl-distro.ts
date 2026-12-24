@@ -1,4 +1,6 @@
 import { cli } from "cleye";
+import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure, type FileUnusable } from "@dotfiles/shared/src/files.ts";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { chmod, copyFile, rename, stat, unlink } from "node:fs/promises";
@@ -442,11 +444,16 @@ export function writeAliasBlock(
 export async function updateConfigLocal(
   path: string,
   spec: AliasBlockSpec,
-): Promise<void> {
-  const contents = await Bun.file(path)
-    .text()
-    .catch(() => "");
-  await Bun.write(path, writeAliasBlock(contents, spec));
+): Promise<Result<void, FileUnusable>> {
+  const contents = await Result.tryPromise({
+    try: () => Bun.file(path).text(),
+    catch: fileFailure(path),
+  });
+  // Writing the block over a file that could not be read would drop the rest of it.
+  if (contents.isErr() && contents.error._tag === "FileUnusable")
+    return Result.err(contents.error);
+  await Bun.write(path, writeAliasBlock(contents.unwrapOr(""), spec));
+  return Result.ok(undefined);
 }
 
 function psEncoded(script: string): string {
@@ -771,9 +778,13 @@ async function main(): Promise<number | Error> {
     return 0;
   }
   const keyPath = join(homedir(), ".ssh", "id_ed25519.pub");
-  const publicKey = await Bun.file(keyPath)
-    .text()
-    .catch(() => "");
+  const read = await Result.tryPromise({
+    try: () => Bun.file(keyPath).text(),
+    catch: fileFailure(keyPath),
+  });
+  if (read.isErr() && read.error._tag === "FileUnusable")
+    return new Error(read.error.message);
+  const publicKey = read.unwrapOr("");
   if (
     !publicKey.trim().startsWith("ssh-") &&
     !publicKey.trim().startsWith("ecdsa-")
@@ -802,13 +813,14 @@ async function main(): Promise<number | Error> {
       `provisioning did not report the guest login user (${USER_MARKER} <name>)`,
     );
 
-  await updateConfigLocal(configLocalPath(), {
+  const updated = await updateConfigLocal(configLocalPath(), {
     id: options.alias,
     distro: options.name,
     port: options.port,
     user,
     proxyJump: host,
   });
+  if (updated.isErr()) return new Error(updated.error.message);
   process.stdout.write(
     `updated marked SSH block ${options.alias} in ${configLocalPath()}\n`,
   );

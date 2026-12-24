@@ -4,11 +4,12 @@ import { createConsola } from "consola";
 import {
   Result,
   TaggedError,
+  errorMessage,
   matchError,
 } from "@dotfiles/shared/src/result.ts";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
-import { exists } from "@dotfiles/shared/src/files.ts";
+import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
 
 const consola = createConsola({ level: 4 });
 
@@ -318,12 +319,12 @@ async function restore(
   const { win, wsl } = await scratch();
   const staged = await Result.tryPromise({
     try: () => copyFile(repoFile, wsl),
-    catch: (e: unknown) => e,
+    catch: fileFailure(repoFile),
   });
   if (staged.isErr())
     return Result.err(
       new RestoreRefused({
-        message: `could not stage manifest at ${wsl}: ${String(staged.error)}`,
+        message: `could not stage manifest at ${wsl}: ${staged.error.message}`,
       }),
     );
   const winget = await wingetPath();
@@ -417,17 +418,12 @@ function report(error: WingetRefusal): number {
   });
 }
 
-const attempted = await Result.tryPromise({
-  try: main,
-  catch: (e: unknown) => e,
-});
-if (attempted.isErr()) {
-  const error = attempted.error;
-  consola.error(
-    `FATAL: ${error instanceof Error ? error.message : String(error)}`,
-  );
-  process.exitCode = 1;
-} else {
-  const result = attempted.value;
-  if (result.isErr()) process.exitCode = report(result.error);
-}
+await main().then(
+  (result) => {
+    if (result.isErr()) process.exitCode = report(result.error);
+  },
+  (error: unknown) => {
+    consola.error(`FATAL: ${errorMessage(error)}`);
+    process.exitCode = 1;
+  },
+);

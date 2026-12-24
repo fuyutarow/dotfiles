@@ -258,18 +258,22 @@ describe("computeIndexDimension / countIndexedRows", () => {
     const home = await makeHome();
     const ccDir = join(home, "p", ".cocoindex_code");
     await makeProjectIndex(ccDir, { dim: 384, chunks: 7 });
-    expect(await computeIndexDimension(join(ccDir, "target_sqlite.db"))).toBe(
-      384,
-    );
-    expect(await countIndexedRows(join(ccDir, "target_sqlite.db"))).toBe(7);
+    expect(
+      (await computeIndexDimension(join(ccDir, "target_sqlite.db"))).unwrap(),
+    ).toBe(384);
+    expect(
+      (await countIndexedRows(join(ccDir, "target_sqlite.db"))).unwrap(),
+    ).toBe(7);
   });
 
   test("returns null for a missing db, never throws", async () => {
     expect(
-      await computeIndexDimension("/does/not/exist/target_sqlite.db"),
+      (
+        await computeIndexDimension("/does/not/exist/target_sqlite.db")
+      ).unwrap(),
     ).toBeNull();
     expect(
-      await countIndexedRows("/does/not/exist/target_sqlite.db"),
+      (await countIndexedRows("/does/not/exist/target_sqlite.db")).unwrap(),
     ).toBeNull();
   });
 });
@@ -350,12 +354,14 @@ describe("snapshotDir / diffSnapshots", () => {
     const dir = join(home, "d");
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, "a.txt"), "hello");
-    const before = await snapshotDir(dir);
-    expect(diffSnapshots(before, await snapshotDir(dir))).toStrictEqual([]);
+    const before = (await snapshotDir(dir)).unwrap();
+    expect(
+      diffSnapshots(before, (await snapshotDir(dir)).unwrap()),
+    ).toStrictEqual([]);
     await writeFile(join(dir, "a.txt"), "hello world");
-    expect(diffSnapshots(before, await snapshotDir(dir))).toStrictEqual([
-      "a.txt",
-    ]);
+    expect(
+      diffSnapshots(before, (await snapshotDir(dir)).unwrap()),
+    ).toStrictEqual(["a.txt"]);
   });
 });
 
@@ -366,7 +372,7 @@ describe("dirSizeBytes / humanSize", () => {
     await mkdir(join(dir, "sub"), { recursive: true });
     await writeFile(join(dir, "a.txt"), "12345"); // 5 bytes
     await writeFile(join(dir, "sub", "b.txt"), "1234567890"); // 10 bytes
-    expect(await dirSizeBytes(dir)).toBe(15);
+    expect((await dirSizeBytes(dir)).unwrap()).toBe(15);
   });
   test("formats human-readable units", () => {
     expect(humanSize(0)).toBe("0B");
@@ -384,7 +390,9 @@ describe("listPrevGenerations", () => {
     // Unmapped default: the live DB dir IS `<root>/.cocoindex_code`, so its `.prev-<ts>`
     // siblings sit directly under `root` — same fixture shape as before the signature change
     // from projectRoot to liveDbDir (mapped mode parks a generation far outside the project).
-    const gens = await listPrevGenerations(join(root, ".cocoindex_code"));
+    const gens = (
+      await listPrevGenerations(join(root, ".cocoindex_code"))
+    ).unwrap();
     expect(gens.map((g) => g.timestamp)).toStrictEqual([200, 100]);
   });
 
@@ -395,7 +403,7 @@ describe("listPrevGenerations", () => {
     const mappedDbDir = join(mapTarget, "p");
     await mkdir(join(mapTarget, "p.prev-300"), { recursive: true });
     await mkdir(mappedDbDir, { recursive: true });
-    const gens = await listPrevGenerations(mappedDbDir);
+    const gens = (await listPrevGenerations(mappedDbDir)).unwrap();
     expect(gens.map((g) => g.timestamp)).toStrictEqual([300]);
   });
 });
@@ -693,7 +701,7 @@ describe("CLI: full build -> cutover -> rollback -> gc lifecycle (fake-ccc)", ()
     expect(await sha256(join(liveCcDir, "target_sqlite.db"))).not.toBe(
       preBuildLiveHash,
     );
-    const gens = await listPrevGenerations(liveCcDir);
+    const gens = (await listPrevGenerations(liveCcDir)).unwrap();
     expect(gens.length).toBe(1);
     // the parked prev generation IS the original live content, byte for byte
     const [firstGeneration] = gens;
@@ -707,7 +715,7 @@ describe("CLI: full build -> cutover -> rollback -> gc lifecycle (fake-ccc)", ()
     const rollbackDry = await runScript(["rollback", "--home", home]);
     expect(rollbackDry.code).toBe(0);
     expect(rollbackDry.out).toContain("dry run");
-    expect((await listPrevGenerations(liveCcDir)).length).toBe(1);
+    expect((await listPrevGenerations(liveCcDir)).unwrap().length).toBe(1);
     expect(readEmbeddingModel(await readFile(globalSettingsPath, "utf8"))).toBe(
       "new/model-b",
     );
@@ -731,7 +739,7 @@ describe("CLI: full build -> cutover -> rollback -> gc lifecycle (fake-ccc)", ()
     );
     // rollback itself is undoable: it parked the (post-cutover) state as a new generation while
     // consuming the one it restored from — net count of .prev-* dirs for this project stays 1
-    const genAfterRollback = await listPrevGenerations(liveCcDir);
+    const genAfterRollback = (await listPrevGenerations(liveCcDir)).unwrap();
     expect(genAfterRollback.length).toBe(1);
     // and it is NOT the same generation any more — it is the just-parked post-cutover state
     const [parkedPostCutoverGeneration] = genAfterRollback;
@@ -748,13 +756,13 @@ describe("CLI: full build -> cutover -> rollback -> gc lifecycle (fake-ccc)", ()
     const gcDry = await runScript(["gc", "--home", home, "--keep", "0"]);
     expect(gcDry.code).toBe(0);
     expect(gcDry.out).toContain("dry run");
-    expect((await listPrevGenerations(liveCcDir)).length).toBe(1);
+    expect((await listPrevGenerations(liveCcDir)).unwrap().length).toBe(1);
 
     // real gc, keep=0 — deletes the last remaining generation
     const gc = await runScript(["gc", "--home", home, "--keep", "0", "--yes"]);
     expect(gc.code).toBe(0);
     expect(gc.out).toContain("RESULT: gc deleted 1 generation(s)");
-    expect((await listPrevGenerations(liveCcDir)).length).toBe(0);
+    expect((await listPrevGenerations(liveCcDir)).unwrap().length).toBe(0);
   }, 60_000); // a dozen CLI runs; 5 s was exceeded under load
 });
 
@@ -779,7 +787,7 @@ describe("dbArtifactsSizeBytes", () => {
     await writeFile(join(dbDir, "cocoindex.db", "part"), "123"); // 3 bytes
     // an unrelated file in the same dir must NOT be counted — never size the DB dir as a whole
     await writeFile(join(dbDir, "settings.yml"), "this is 20 bytes!!!");
-    expect(await dbArtifactsSizeBytes(dbDir)).toBe(5 + 10 + 3);
+    expect((await dbArtifactsSizeBytes(dbDir)).unwrap()).toBe(5 + 10 + 3);
   });
 });
 
@@ -890,8 +898,8 @@ describe("CLI: cutover under a mapping with a nested project (worktree hazard)",
     );
 
     // Each project parked its OWN generation, holding ITS OWN pre-cutover bytes.
-    const parentGens = await listPrevGenerations(parentLiveDbDir);
-    const childGens = await listPrevGenerations(childLiveDbDir);
+    const parentGens = (await listPrevGenerations(parentLiveDbDir)).unwrap();
+    const childGens = (await listPrevGenerations(childLiveDbDir)).unwrap();
     expect(parentGens.length).toBe(1);
     expect(childGens.length).toBe(1);
     const [parentGen] = parentGens;

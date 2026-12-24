@@ -1,4 +1,6 @@
 import { cli } from "cleye";
+import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -126,10 +128,14 @@ export function encodePowerShell(script: string): string {
 export async function managedDistrosFromConfig(
   path = join(homedir(), ".ssh", "config.local"),
 ): Promise<ManagedDistro[] | Error> {
-  const contents = await Bun.file(path)
-    .text()
-    .catch(() => "");
-  return parseManagedDistros(contents);
+  const contents = await Result.tryPromise({
+    try: () => Bun.file(path).text(),
+    catch: fileFailure(path),
+  });
+  // No file manages no distro; one that cannot be read is not that.
+  if (contents.isErr() && contents.error._tag === "FileUnusable")
+    return new Error(contents.error.message);
+  return parseManagedDistros(contents.unwrapOr(""));
 }
 
 async function main(): Promise<number | Error> {

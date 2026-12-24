@@ -1,8 +1,8 @@
-import { copyFile } from "node:fs/promises";
+import { copyFile, readFile } from "node:fs/promises";
 import { createConsola } from "consola";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
-import { exists } from "@dotfiles/shared/src/files.ts";
+import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
 
 const consola = createConsola({ level: 4 });
 
@@ -137,11 +137,22 @@ async function main(): Promise<number> {
   // Idempotent: byte-identical means nothing to do. Report drift explicitly rather than silently
   // overwriting, so a hand-edit on the Windows side is noticed before it is destroyed.
   const srcBytes = await Bun.file(src).arrayBuffer();
-  if (await exists(dest)) {
-    const destBytes = await Bun.file(dest).arrayBuffer();
+  const held = await Result.tryPromise({
+    try: () => readFile(dest),
+    catch: fileFailure(dest),
+  });
+  // Only a host copy that is not there may be written without a backup.
+  if (held.isErr() && held.error._tag === "FileUnusable") {
+    consola.error(
+      `could not read ${dest}: ${held.error.message}\nhost copy left untouched — nothing was written.`,
+    );
+    return 1;
+  }
+  if (held.isOk()) {
+    const destBytes = held.value;
     const same =
       srcBytes.byteLength === destBytes.byteLength &&
-      Buffer.from(srcBytes).equals(Buffer.from(destBytes));
+      Buffer.from(srcBytes).equals(destBytes);
     if (same) {
       consola.success(
         `already current: ${dest} (${srcBytes.byteLength} bytes)`,
@@ -153,11 +164,11 @@ async function main(): Promise<number> {
     // failed replace, so a run that could not write it must not go on to replace anything.
     const saved = await Result.tryPromise({
       try: () => copyFile(dest, backup),
-      catch: (e: unknown) => e,
+      catch: fileFailure(backup),
     });
     if (saved.isErr()) {
       consola.error(
-        `could not back up ${dest} to ${backup}: ${String(saved.error)}\nhost copy left untouched — nothing was written.`,
+        `could not back up ${dest} to ${backup}: ${saved.error.message}\nhost copy left untouched — nothing was written.`,
       );
       return 1;
     }
@@ -169,11 +180,11 @@ async function main(): Promise<number> {
   // through a stack trace that says nothing about what to do next.
   const wroteRes = await Result.tryPromise({
     try: () => copyFile(src, dest),
-    catch: (e: unknown) => e,
+    catch: fileFailure(dest),
   });
   if (wroteRes.isErr()) {
     consola.error(
-      `could not write ${dest}: ${String(wroteRes.error)}\nIf this is ENOSPC, free space on C: first — the .bak (if any) still holds the\nprevious contents, so the host is in its pre-run state.`,
+      `could not write ${dest}: ${wroteRes.error.message}\nIf this is ENOSPC, free space on C: first — the .bak (if any) still holds the\nprevious contents, so the host is in its pre-run state.`,
     );
     return 1;
   }

@@ -13,7 +13,7 @@ import {
   hostKind,
   type HostKind,
 } from "@dotfiles/codex/runtime.ts";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import { errorMessage } from "@dotfiles/shared/src/result.ts";
 
 type Installer = { label: string; command: string; args: string[] };
 
@@ -110,17 +110,13 @@ async function main(): Promise<number | Error> {
 }
 
 if (import.meta.main) {
-  const result = await Result.tryPromise({
-    try: main,
-    catch: (e: unknown) => e,
-  });
-  if (!result.isOk()) {
-    process.stderr.write(`FATAL: ${errorMessage(result.error)}\n`);
-    process.exitCode = 2;
-  } else if (result.value instanceof Error) {
-    process.stderr.write(`FATAL: ${result.value.message}\n`);
+  const result = await main().catch((error: unknown) =>
+    error instanceof Error ? error : new Error(errorMessage(error)),
+  );
+  if (result instanceof Error) {
+    process.stderr.write(`FATAL: ${result.message}\n`);
     process.exitCode = 2;
   } else {
-    process.exitCode = result.value;
+    process.exitCode = result;
   }
 }

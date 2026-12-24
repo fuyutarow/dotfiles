@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { cli } from "cleye";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import { errorMessage } from "@dotfiles/shared/src/result.ts";
 
 export type CliName = "codex" | "claude" | "gh";
 type Ran = Readonly<{ code: number; out: string; err: string }>;
@@ -240,12 +240,8 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  const result = await Result.tryPromise({
-    try: main,
-    catch: (e: unknown) => e,
-  });
-  if (!result.isOk()) {
-    process.stderr.write(`FATAL: ${errorMessage(result.error)}\n`);
+  await main().catch((error: unknown) => {
+    process.stderr.write(`FATAL: ${errorMessage(error)}\n`);
     process.exitCode = 2;
-  }
+  });
 }

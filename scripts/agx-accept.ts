@@ -2,7 +2,11 @@ import { Result } from "@dotfiles/shared/src/result.ts";
 import { cli } from "cleye";
 import { readFile } from "node:fs/promises";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
-import { exists } from "@dotfiles/shared/src/files.ts";
+import {
+  exists,
+  fileFailure,
+  type FileFailure,
+} from "@dotfiles/shared/src/files.ts";
 
 const parsed = cli(
   {
@@ -34,10 +38,10 @@ const RunSchema = z.object({
   report_path: z.string().nullable(),
   verify: z.array(VerifySchema),
 });
-const safeRead = (path: string): Promise<Result<string, unknown>> =>
+const safeRead = (path: string): Promise<Result<string, FileFailure>> =>
   Result.tryPromise({
     try: () => readFile(path, "utf8"),
-    catch: (error: unknown) => error,
+    catch: fileFailure(path),
   });
 
 type Run = z.output<typeof RunSchema>;
@@ -62,6 +66,9 @@ const printVerify = async (run: Run): Promise<void> => {
     process.stdout.write(`VERIFY exit=${verify.exit} ${verify.cmd}\n`);
     if (verify.exit === 0) continue;
     const log = await safeRead(verify.log_path);
+    // No log adds nothing to the exit status above; one that cannot be read may hide the failures.
+    if (log.isErr() && log.error._tag === "FileUnusable")
+      process.stdout.write(`  (log unreadable: ${log.error.message})\n`);
     if (log.isErr()) continue;
     const failures = log.value
       .split(/\r?\n/u)
@@ -79,7 +86,11 @@ const printReport = async (run: Run): Promise<void> => {
   }
   const reportText = await safeRead(run.report_path);
   if (reportText.isErr()) {
-    process.stdout.write("  (report unavailable or invalid JSON)\n");
+    process.stdout.write(
+      reportText.error._tag === "FileUnusable"
+        ? `  (report unreadable: ${reportText.error.message})\n`
+        : "  (report unavailable or invalid JSON)\n",
+    );
     return;
   }
   const report = jsonOf(z.unknown()).safeParse(reportText.value);

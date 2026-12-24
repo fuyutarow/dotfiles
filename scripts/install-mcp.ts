@@ -48,7 +48,6 @@
 
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
-  access,
   readFile,
   mkdir,
   realpath,
@@ -60,7 +59,13 @@ import {
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { cli } from "cleye";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  exists,
+  fileFailure,
+  type FileUnusable,
+} from "@dotfiles/shared/src/files.ts";
+import { ProgramAbsent, run } from "@dotfiles/shared/src/program.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { cccBackend } from "@dotfiles/repo-retrieve/src/ccc-entry.ts";
 
@@ -216,15 +221,18 @@ export function commOnlyInSecond(a: string[], b: string[]): string[] {
 // the repo's real .mcp.json before porting.
 export async function loadMcpServers(
   mcpJsonPath: string,
-): Promise<Record<string, ServerEntry>> {
+): Promise<Result<Record<string, ServerEntry>, FileUnusable>> {
   const text = await Result.tryPromise({
     try: () => readFile(mcpJsonPath, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(mcpJsonPath),
   });
-  const parsed = text.isOk()
-    ? jsonOf(McpJsonSchema).safeParse(text.value)
-    : undefined;
-  return parsed?.success === true ? (parsed.data.mcpServers ?? {}) : {};
+  // No file declares no server; one that cannot be read declares who knows what.
+  if (text.isErr())
+    return text.error._tag === "FileAbsent"
+      ? Result.ok({})
+      : Result.err(text.error);
+  const parsed = jsonOf(McpJsonSchema).safeParse(text.value);
+  return Result.ok(parsed.success ? (parsed.data.mcpServers ?? {}) : {});
 }
 
 const RUNTIME_FOR_COMMAND: Readonly<Record<string, string>> = {
@@ -287,13 +295,7 @@ export function buildPlan(name: string, entry: ServerEntry): Plan {
 /** `command -v bin`: a fixture path (contains "/") is checked for existence; a bare name is
  * resolved on PATH via Bun.which. */
 async function which(bin: string): Promise<boolean> {
-  if (bin.includes("/"))
-    return (
-      await Result.tryPromise({
-        try: () => access(bin),
-        catch: (e: unknown) => e,
-      })
-    ).isOk();
+  if (bin.includes("/")) return exists(bin);
   return Bun.which(bin) !== null;
 }
 
@@ -310,7 +312,8 @@ async function runIgnoringFailure(bin: string, args: string[]): Promise<void> {
       });
       await proc.exited;
     },
-    catch: (e: unknown) => e,
+    catch: (e: unknown) =>
+      new ProgramAbsent({ program: bin, message: errorMessage(e) }),
   });
 }
 
@@ -346,7 +349,8 @@ async function runOrAbort(
       });
       return proc.exited;
     },
-    catch: (e: unknown) => e,
+    catch: (e: unknown) =>
+      new ProgramAbsent({ program: bin, message: errorMessage(e) }),
   });
   let exitCode: number;
   if (result.isOk()) exitCode = result.value;
@@ -525,7 +529,12 @@ async function main(): Promise<AbortError | UsageError | undefined> {
     await installCccEntry(home, entry);
   }
 
-  const servers = await loadMcpServers(mcpJsonPath);
+  const loaded = await loadMcpServers(mcpJsonPath);
+  if (loaded.isErr()) {
+    process.stderr.write(`FATAL: ${loaded.error.message}\n`);
+    return new AbortError(loaded.error.message, 1);
+  }
+  const servers = loaded.value;
   const names = Object.keys(servers).toSorted();
   const partition = await partitionAvailableServers(servers, (tool) =>
     which(tool === "uv" ? uvBin : tool),
@@ -578,22 +587,16 @@ async function main(): Promise<AbortError | UsageError | undefined> {
   const declared = names; // already alphabetically sorted, matching jq's `keys[] | sort`
   // matches the shell: a failed `claude mcp list` still ends in `| sort`, whose own exit status
   // is what `set -e` sees — never an abort.
-  const live = await Result.tryPromise({
-    try: async () => {
-      const proc = Bun.spawn([claudeBin, "mcp", "list"], {
-        stdin: "inherit",
-        stdout: "pipe",
-        stderr: "ignore",
-      });
-      const [text] = await Promise.all([
-        new Response(proc.stdout).text(),
-        proc.exited,
-      ]);
-      return text;
+  const live = await run([claudeBin, "mcp", "list"], { timeoutMs: 120_000 });
+  const liveText = live.match({
+    ok: ({ stdout }) => stdout,
+    err: (error) => {
+      if (error._tag === "ProgramFailed") return error.stdout;
+      // An empty list reads as "no drift", so say that none was looked for.
+      process.stderr.write(`WARN drift not checked: ${error.message}\n`);
+      return "";
     },
-    catch: (e: unknown) => e,
   });
-  const liveText = live.isOk() ? live.value : "";
   const liveNames = liveText
     .split("\n")
     .map((line) => /^([a-zA-Z0-9_-]*): /u.exec(line)?.[1])

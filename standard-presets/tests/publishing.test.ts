@@ -367,6 +367,26 @@ test.concurrent("check records the content it passed: an edit loses the record, 
   expect(moved.text).toContain("files changed while it ran");
 });
 
+test.concurrent("check on a revision looks at that revision alone, not at the files here", async () => {
+  const origin = await remoteWith({
+    "mise.toml": '[tasks]\n"check:parts" = "! grep -q broken a.txt"\n',
+    "a.txt": "a\n",
+  });
+  const at = await origin.clone("one");
+  await Bun.write(join(at, "a.txt"), "broken\n");
+  const file = join(REPO_ROOT, "standard-presets/publishing/publish.ts");
+  const run = (...argv: string[]) =>
+    $`${process.execPath} ${file} ${argv}`
+      .cwd(at)
+      .env({ ...process.env, XDG_STATE_HOME: `${at}-state` })
+      .nothrow()
+      .quiet();
+  expect((await run("check", "alpha@origin")).exitCode).toBe(0);
+  expect((await run("require", "alpha@origin")).exitCode).toBe(0);
+  expect((await run("require", "@")).exitCode).toBe(1);
+  expect(await $`jj workspace list`.cwd(at).text()).not.toContain("push-");
+});
+
 test.concurrent("a test that passes only on its second try is named in the record", async () => {
   const origin = await remoteWith({
     "mise.toml": `[tasks]

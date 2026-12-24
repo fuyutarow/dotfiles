@@ -26,7 +26,7 @@ function fixture() {
   const ssh = join(dir, "ssh");
   writeFileSync(
     mise,
-    `#!${process.execPath}\nconst args=process.argv.slice(2); if(args.includes("check:passed")){ if(process.env.DEPLOY_NOT_PASSED){process.stderr.write("has not passed\\n");process.exit(1)} process.stdout.write("passed on fixture\\n");process.exit(0)} process.stdout.write(process.env.DEPLOY_TIMER_OUTPUT ?? ""); if(args.at(-1)==="doctor") process.stdout.write(process.env.DEPLOY_DOCTOR_OUTPUT ?? "PASS healthy\\nRESULT: PASS · FAIL 0 · WARN 0 · PASS 1 · SKIP 0\\n");\n`,
+    `#!${process.execPath}\nconst args=process.argv.slice(2); const mark=process.env.DEPLOY_EVENTS+".checked"; if(args.includes("check:passed")){ if(process.env.DEPLOY_NOT_PASSED&&!(await Bun.file(mark).exists())){process.stderr.write("has not passed\\n");process.exit(1)} process.stdout.write("passed on fixture\\n");process.exit(0)} if(args.includes("check")){ if(process.env.DEPLOY_NOT_PASSED==="fails"){process.stderr.write("(fail) one test\\n");process.exit(1)} await Bun.write(mark,args.join(" "));process.exit(0)} process.stdout.write(process.env.DEPLOY_TIMER_OUTPUT ?? ""); if(args.at(-1)==="doctor") process.stdout.write(process.env.DEPLOY_DOCTOR_OUTPUT ?? "PASS healthy\\nRESULT: PASS · FAIL 0 · WARN 0 · PASS 1 · SKIP 0\\n");\n`,
   );
   writeFileSync(
     ssh,
@@ -164,7 +164,7 @@ test("a missing or timed-out doctor cannot report healthy counts", () => {
   });
 });
 
-test("an alpha that has not passed reaches no host", async () => {
+test("an alpha whose check fails reaches no host", async () => {
   const f = fixture();
   const events = join(f.dir, "events");
   const result = Bun.spawnSync([process.execPath, script], {
@@ -174,14 +174,39 @@ test("an alpha that has not passed reaches no host", async () => {
       DEPLOY_MISE: f.mise,
       DEPLOY_SSH: f.ssh,
       DEPLOY_EVENTS: events,
-      DEPLOY_NOT_PASSED: "1",
+      DEPLOY_NOT_PASSED: "fails",
     },
     stdout: "pipe",
     stderr: "pipe",
     timeout: 20_000,
   });
   expect(result.exitCode).toBe(2);
-  expect(result.stderr.toString()).toContain("has not passed");
+  expect(result.stderr.toString()).toContain("(fail) one test");
   expect(await Bun.file(events).exists()).toBe(false);
-  expect(result.stdout.toString()).toBe("");
+  expect(result.stdout.toString()).toMatch(
+    /^\[deploy\] alpha [0-9a-f]{12} has no recorded pass: checking it first\n$/u,
+  );
+});
+
+test("an alpha without a record is checked, and then deployed", async () => {
+  const f = fixture();
+  const events = join(f.dir, "events");
+  const result = Bun.spawnSync([process.execPath, script], {
+    cwd: REPO_ROOT,
+    env: {
+      ...process.env,
+      DEPLOY_MISE: f.mise,
+      DEPLOY_SSH: f.ssh,
+      DEPLOY_EVENTS: events,
+      DEPLOY_NOT_PASSED: "yet",
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 20_000,
+  });
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(await Bun.file(`${events}.checked`).text()).toMatch(
+    /^run check -- [0-9a-f]{40}$/u,
+  );
+  expect(await Bun.file(events).text()).toContain("r99-u27\t");
 });

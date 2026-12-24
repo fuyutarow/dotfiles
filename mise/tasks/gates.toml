@@ -15,7 +15,7 @@ run = "bun check"
 # lint.depends: dotfiles has no reports/memos to scan (they live in research repos).
 [check]
 alias = "c"
-description = "Format, lint, types and every test; records the content that passed, which `deploy` asks for"
+description = "Format, lint, types and every test; records the content that passed, which `deploy` asks for. `-- <revision>` checks that one in a checkout of its own"
 run = "bun standard-presets/publishing/publish.ts check"
 
 ["check:passed"]

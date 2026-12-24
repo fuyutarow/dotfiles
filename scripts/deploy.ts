@@ -1,11 +1,13 @@
 // `mise run deploy`: put alpha on this machine and on each host of the registry, one after the other.
-// Only a content that `mise run check` passed is handed over, and each host stops when alpha moved past it meanwhile. A pass is
-// from one machine; what differs on a host is what its doctor looks at afterwards.
+// Only a content that passed `check` is handed over: one without a record is checked first, so nobody has to remember to. Each
+// host stops when alpha moved past it meanwhile. A pass is from one machine; what differs on a host is what its doctor looks at
+// afterwards.
 // Exit: 0 every host is done or skipped; 1 one failed; 2 usage, or this alpha has not passed.
 import { cli } from "cleye";
 import { commitId, jj } from "@dotfiles/standard-presets/publishing/publish.ts";
 import { LAND_HOSTS } from "#root/config-registry.ts";
 import { doctorReport, doctorStep, foreignWip } from "#root/deploy-report.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { shellQuote } from "@dotfiles/shared/src/shell-text.ts";
 
 const emit = (line: string) => process.stdout.write(`[deploy] ${line}\n`);
@@ -115,6 +117,35 @@ async function deployLocal(revision: string): Promise<string> {
   );
 }
 
+/** This content does not pass, so nobody may receive it. */
+class DidNotPass extends TaggedError("DidNotPass")<{ message: string }> {}
+
+/** Where the content of a revision passed `check`; one without a record is checked now, in a checkout of its own. */
+async function passedAt(revision: string): Promise<Result<string, DidNotPass>> {
+  const ask = () =>
+    execute(
+      [mise, "run", "--quiet", "check:passed", "--", revision],
+      process.cwd(),
+    );
+  const recorded = await ask();
+  if (recorded.code === 0) return Result.ok(recorded.stdout.trim());
+  emit(
+    `alpha ${revision.slice(0, 12)} has no recorded pass: checking it first`,
+  );
+  const checked = await execute(
+    [mise, "run", "check", "--", revision],
+    process.cwd(),
+    1_800_000,
+  );
+  if (checked.code !== 0)
+    return Result.err(
+      new DidNotPass({
+        message: `check refused ${revision.slice(0, 12)}: ${diagnostic(checked.stdout + checked.stderr)}`,
+      }),
+    );
+  return Result.ok((await ask()).stdout.trim());
+}
+
 async function main(): Promise<number> {
   const parsed = cli({
     name: "deploy",
@@ -135,15 +166,12 @@ async function main(): Promise<number> {
   await jj(process.cwd(), ["git", "fetch", "--remote", "origin"]);
   const revision = await commitId(process.cwd(), "alpha@origin");
 
-  const passed = await execute(
-    [mise, "run", "--quiet", "check:passed", "--", revision],
-    process.cwd(),
-  );
-  if (passed.code !== 0) {
-    process.stderr.write(`FATAL: ${diagnostic(passed.stderr)}\n`);
+  const passed = await passedAt(revision);
+  if (passed.isErr()) {
+    process.stderr.write(`FATAL: ${passed.error.message}\n`);
     return 2;
   }
-  emit(`alpha ${revision.slice(0, 12)} ${passed.stdout.trim()}`);
+  emit(`alpha ${revision.slice(0, 12)} ${passed.value}`);
 
   const local = await deployLocal(revision);
   state.set("local", local);

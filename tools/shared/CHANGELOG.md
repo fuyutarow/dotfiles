@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.0 — 2026-12-24
+
+- service-manager.ts: one way to ask systemd and launchd, whose answer keeps the exit code and the reason when none came.
+
 ## 0.24.0 — 2026-12-24
 
 - Removed the model-order judging library (model-orders) with the model-floor hook; the Codex dispatch gate no longer refuses a subagent model for its generation

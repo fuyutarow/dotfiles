@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1 — 2026-12-24
+
+- A question that meets the engine's own restart is asked once more instead of failing.
+
 ## 2.2.0 — 2026-12-24
 
 - The search hook refuses a search from a folder down in a registered repository; reading named files and filtering output passes

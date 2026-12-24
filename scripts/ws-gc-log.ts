@@ -6,18 +6,18 @@ import { run } from "@dotfiles/shared/src/program.ts";
 
 // The repositories whose finished workspaces are removed unattended, home-relative. Named, never "all": a run deletes
 // directories, so a repository is added when its owner agrees. coralbase is left out: its removals need approval.
-// soks and firedancer are left out until agx keeps a workspace that holds ignored files: 11.10.0 removes them unseen, and both
-// ignore results that exist nowhere else (soks youtube/, firedancer /experiments/; found 2026-12-24).
 const REPOSITORIES = [
   "dotfiles",
+  "Workspace/firedancer",
   "Workspace/research-record-v3",
   "Workspace/retrospectives",
+  "Workspace/soks",
   "Workspace/standard-skills",
 ];
 
-// Up to 11.9.0 the collector took a workspace that held another Git repository for one with nothing unsaved in it, and
-// removed both. Nothing is collected with an agx older than this.
-const AGX_MINIMUM = "11.9.1";
+// Up to 11.10.0 the collector removed a workspace whose only leftovers were ignored files, without a word; soks and firedancer
+// ignore results that exist nowhere else. Nothing is collected with an agx older than this.
+const AGX_MINIMUM = "11.11.0";
 
 const directory = join(
   process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state"),

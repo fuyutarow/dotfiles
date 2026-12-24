@@ -26,7 +26,11 @@ run = "bun standard-presets/publishing/publish.ts require"
 ["check:parts"]
 hide = true
 description = "What check runs"
-depends = ["fmt:check", "lint", "test"]
+# A revision is checked in a checkout of its own, which starts without dependencies.
+run = [
+  "mise exec -- bun install --frozen-lockfile",
+  { tasks = ["fmt:check", "lint", "test"] },
+]
 
 # ── git hooks ────────────────────────────────────────────────────────────────────────────────
 # 規律: .githooks/<event> は `mise run hook:<event>` を呼ぶだけの薄い殻。git の各 hook で

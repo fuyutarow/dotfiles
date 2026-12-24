@@ -238,7 +238,7 @@
     },
     "tools/herdr-btm": {
       "name": "@dotfiles/herdr-btm",
-      "version": "0.2.13",
+      "version": "0.2.14",
       "bin": {
         "btmp": "src/btmp.ts",
       },
@@ -341,7 +341,7 @@
     },
     "tools/statusline": {
       "name": "@dotfiles/statusline",
-      "version": "0.25.9",
+      "version": "0.25.10",
       "bin": {
         "statusline": "src/statusline.ts",
       },

@@ -11,7 +11,7 @@
 //   publish.ts require <revision>                   print where that content passed, or exit 1; a deploy asks
 //
 // What differs between repositories is in their tasks. In the checkout itself:
-//   check:parts    everything, tests included. A test runner that retries writes a JUnit file to $CHECK_REPORT, and what
+//   check:parts    everything, tests included. Installs what it needs, as push:check does. A test runner that retries writes a JUnit file to $CHECK_REPORT, and what
 //                  passed only on a second try is named in the record: for Bun,
 //                  ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"}
 // In the tree that leaves:

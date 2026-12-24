@@ -699,45 +699,6 @@ test("CLI invalid SIZE always emits one JSON document, including negative and fl
   }
 });
 
-test("mise disk:free resolves and forwards SIZE to JSON command on temporary root", async () => {
-  await using f = await fixture();
-  await f.payload("eligible", 1024, 700_000);
-  // CLI uses the current clock rather than fixture clock; an ancient burial remains eligible.
-  await writeFile(
-    join(f.root, ".record"),
-    `2000-01-01T00:00:00Z\t/original\t${join(f.root, "eligible")}\n`,
-  );
-  const procRoot = join(f.temp, "proc");
-  await mkdir(procRoot);
-  const proc = Bun.spawn(["mise", "run", "disk:free", "--", "1KiB"], {
-    cwd: REPO_ROOT,
-    env: {
-      ...process.env,
-      MISE_TRUSTED_CONFIG_PATHS: REPO_ROOT,
-      RIP_GRAVEYARD: f.root,
-      RECLAIM_STATE_DIR: f.options.state,
-      RECLAIM_TEST_PROC_ROOT: procRoot,
-    },
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 20_000,
-  });
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  expect(err).toContain("disk:free: root");
-  expect(code).toBe(0);
-  expect(jsonText.safeParse(out).data).toMatchObject({
-    schema: "reclaim.free/1",
-    outcome: "met",
-    requested_bytes: 1024,
-    unlinked_bytes: 1024,
-    root: f.root,
-  });
-}, 60_000);
-
 test("fresh or unknown burial written during process checks is kept", async () => {
   await using f = await fixture();
   const payload = await f.payload("old", 1024, 800_000);

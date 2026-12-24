@@ -653,9 +653,8 @@ export async function isRecoveryOrRead(
             return true;
           if (eff.name === "disk-reclaim" || eff.name === "storage-headroom")
             return true;
-          if (eff.name === "mise" && sub === "run")
-            return third.startsWith("reclaim");
-          if (eff.name === "m") return sub.startsWith("reclaim");
+          if (eff.name === "mise" && sub === "run") return third === "gc";
+          if (eff.name === "m") return sub === "gc";
           if (eff.name === "jj")
             return (
               (sub === "workspace" &&
@@ -1013,7 +1012,7 @@ async function budgetStatus(
 }
 
 const ALLOWLIST =
-  "Allowlist: cleanup: disk-reclaim, storage-headroom, mise run reclaim*, m reclaim*, jj workspace forget, jj abandon; read-only: df, duf, du, dust, ls, cat, head, tail, rr, jj st, jj log, jj workspace list.";
+  "Allowlist: cleanup: disk-reclaim, storage-headroom, mise run gc, m gc, jj workspace forget, jj abandon; read-only: df, duf, du, dust, ls, cat, head, tail, rr, jj st, jj log, jj workspace list.";
 
 async function collectBudgetStatus(
   budgets: Budget[],

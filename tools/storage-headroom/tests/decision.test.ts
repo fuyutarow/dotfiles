@@ -489,8 +489,8 @@ describe("enforce-storage-headroom", () => {
       "df -h / /mnt/c",
       "du -sh ~/.julia/compiled",
       "dust -d 2 /",
-      "mise run reclaim",
-      "m reclaim:builds",
+      "mise run gc",
+      "m gc",
       "disk-reclaim",
       "disk-reclaim plan --tier owner",
       "disk-reclaim run --tier blind --yes",
@@ -817,7 +817,7 @@ describe("enforce-storage-headroom", () => {
         expect(d?.permissionDecisionReason).toContain(join(root, "target"));
         expect(d?.permissionDecisionReason).toContain("incremental");
       }
-      for (const command of ["cargo clean", "mise run reclaim:builds"]) {
+      for (const command of ["cargo clean", "mise run gc"]) {
         const r = runHook(
           HOOK,
           { ...bash(command), cwd: root },

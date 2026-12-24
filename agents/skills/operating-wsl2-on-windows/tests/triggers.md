@@ -24,10 +24,10 @@ adjacent asks that MUST route elsewhere — they prove the cut against `securing
 | 1 | "how do I set up ssh into my WSL2 box from my Mac" | `securing-remote-access` | ACCESS setup, not operation |
 | 2 | "which shell does a Windows ssh session land in — cmd or PowerShell?" | `securing-remote-access` | DefaultShell = access |
 | 3 | "install Tailscale on my Windows box" | `securing-remote-access` | reachability setup |
-| 4 | "my Linux server's `/` is full" (no Windows/WSL) | plain debugging / `mise run reclaim` (plan only) | no HOST under it |
+| 4 | "my Linux server's `/` is full" (no Windows/WSL) | plain debugging / `disk-reclaim` (plan only) | no HOST under it |
 | 5 | "harden my sshd / rotate keys" | `securing-remote-access` | auth hardening |
 | 6 | "set up the WSL keepalive so it stays reachable" | `securing-remote-access` (Setup 4) | prevention CONFIG, not recovery |
-| 7 | "reclaim disk on my Mac" | `mise run reclaim` (plan only) | no WSL2 |
+| 7 | "reclaim disk on my Mac" | `disk-reclaim` (plan only) | no WSL2 |
 
 ## CO-FIRE (sequential, not racing)
 

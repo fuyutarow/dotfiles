@@ -132,6 +132,6 @@ box). Irreversible: it deletes the Linux disk.
 ## Order of attack when C: is tight
 
 1. The orphaned `swap.vhdx` files and Storage Sense, on the Windows side.
-2. Your own large guest run-data — identify disposable data; `rip` moves it to the graveyard and does not immediately free disk space. `mise run disk:free -- SIZE` frees eligible graveyard payloads now, preserving the undo window.
+2. Your own large guest run-data — identify disposable data; `rip` moves it to the graveyard and does not immediately free disk space. `mise run gc` empties what is old enough; `disk-reclaim free 20GiB` takes a set amount, never what was removed in the last ten minutes.
 3. `disk-reclaim plan vhdx` — plan only; offline compaction needs an idle box (shutdown).
 4. winget bloat + unused distros — Windows-side, direct.

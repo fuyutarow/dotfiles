@@ -121,7 +121,7 @@ and does not wake another distro.
 |---|---|
 | setting up ssh/Tailscale INTO a WSL box, DefaultShell, remote editors | `securing-remote-access` |
 | a Linux-only disk/memory question with no Windows host under it | ordinary debugging; no skill |
-| "reclaim my Mac/Linux disk" (no WSL2/Windows) | `mise run reclaim` plans cleanup, or use plain cleanup |
+| "reclaim my Mac/Linux disk" (no WSL2/Windows) | `disk-reclaim` plans cleanup, `mise run gc` does it |
 | securing/hardening/exposing the SSH server | `securing-remote-access` |
 | the box is healthy and I'm configuring the standing keepalive/.wslconfig | `securing-remote-access` (Setup 4) |
 

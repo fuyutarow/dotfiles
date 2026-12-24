@@ -466,7 +466,7 @@ export async function checkRipGraveyard(
     : fail(
         "rip-graveyard",
         `${problems.length} graveyard problem(s)`,
-        "source the updated shell config, then run mise run reclaim",
+        "source the updated shell config, then run mise run gc",
         problems,
       );
 }

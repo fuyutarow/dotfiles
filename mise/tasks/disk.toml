@@ -1,13 +1,4 @@
-# Disk space.
-
-# ── reclaim ─────────────────────────────────────────────────────────────────
-# The timers run it; these are for a person.
-[reclaim]
-description = "What disk-reclaim could remove, and why it keeps the rest. Removes nothing."
-raw = true
-run = 'bun "${MISE_PROJECT_ROOT}/tools/disk-reclaim/src/reclaim.ts"'
-
-["disk:free"]
-description = "Free SIZE of rip graveyard payloads now, oldest first, preserving the undo window; reports one JSON result."
-raw = true
-run = 'bun "${MISE_PROJECT_ROOT}/tools/disk-reclaim/src/reclaim.ts" free'
+# Disk space. One entry for a person; the timers clean by themselves, and `disk-reclaim` on PATH shows and does the single steps.
+[gc]
+description = "Get disk space now: empty the old part of the rip graveyard, unused tmp folders and package caches, and start collecting finished workspaces. Nothing unsaved goes"
+run = "bun scripts/gc.ts"

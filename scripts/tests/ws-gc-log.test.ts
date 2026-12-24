@@ -9,7 +9,7 @@ const script = join(REPO_ROOT, "scripts/ws-gc-log.ts");
 test("WS-GC-LOG: jj util gc follows each agx ws gc, and a failure in the first repository stops nothing", async () => {
   const home = await mkdtemp(join(tmpdir(), "ws-gc-log-"));
   const first = join(home, "dotfiles");
-  const second = join(home, "Workspace/soks");
+  const second = join(home, "Workspace/research-record-v3");
   await mkdir(first, { recursive: true });
   await mkdir(second, { recursive: true });
   const calls = join(home, "calls");

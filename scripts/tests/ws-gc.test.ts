@@ -253,7 +253,7 @@ test("WS-GC-TIMER: wrapper journals both streams and keeps the newest 48 run fil
   // Two that are named, and one that must be left alone.
   for (const repository of [
     "dotfiles",
-    "Workspace/soks",
+    "Workspace/research-record-v3",
     "Workspace/coralbase",
   ])
     await mkdir(join(f.home, repository), { recursive: true });
@@ -307,7 +307,7 @@ test("WS-GC-TIMER: wrapper journals both streams and keeps the newest 48 run fil
   // Only named repositories that exist, each by itself; the first one failing does not stop the second.
   expect(
     (await Bun.file(join(f.home, "gc-args.jsonl")).text()).trim().split("\n"),
-  ).toStrictEqual([call("dotfiles"), call("Workspace/soks")]);
+  ).toStrictEqual([call("dotfiles"), call("Workspace/research-record-v3")]);
   expect(out).toBe('{"rows":1}\n'.repeat(2));
   expect(err).toBe("gc removed /example reason=test\n".repeat(2));
   const { readdir } = await import("node:fs/promises");

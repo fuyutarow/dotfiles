@@ -6,12 +6,12 @@ import { run } from "@dotfiles/shared/src/program.ts";
 
 // The repositories whose finished workspaces are removed unattended, home-relative. Named, never "all": a run deletes
 // directories, so a repository is added when its owner agrees. coralbase is left out: its removals need approval.
+// soks and firedancer are left out until agx keeps a workspace that holds ignored files: 11.10.0 removes them unseen, and both
+// ignore results that exist nowhere else (soks youtube/, firedancer /experiments/; found 2026-12-24).
 const REPOSITORIES = [
   "dotfiles",
-  "Workspace/firedancer",
   "Workspace/research-record-v3",
   "Workspace/retrospectives",
-  "Workspace/soks",
   "Workspace/standard-skills",
 ];
 

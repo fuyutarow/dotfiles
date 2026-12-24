@@ -254,3 +254,18 @@ test("missing alpha fails closed instead of passing", async () => {
   await jj(root, ["git", "init", "--colocate", "."]);
   expect(await lintToolChangesets(root)).toBeUndefined();
 });
+
+const packageProblems = (before: string, after: string) =>
+  toolChangesetProblems([{ path: packagePath, status: "M" }], {
+    base: () => before,
+    current: () => after,
+  });
+
+test("a package without a version may change; losing or gaining one is still refused", () => {
+  const plain = JSON.stringify({ name: tool });
+  const changed = JSON.stringify({ name: tool, private: true });
+  expect(packageProblems(plain, changed)).toStrictEqual([]);
+  expect(packageProblems(packageAt("1.0.0"), plain)).not.toStrictEqual([]);
+  expect(packageProblems(plain, packageAt("1.0.0"))).not.toStrictEqual([]);
+  expect(packageProblems("{", "{}")).not.toStrictEqual([]);
+});

@@ -16,12 +16,13 @@ const relevantToolPath =
 const VERSIONED_CHANGESET = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?\.md$/u;
 const CHANGESET_SLUG = /^[a-z0-9][a-z0-9-]*\.md$/u;
 
-function packageVersion(text: string | undefined): string | undefined {
+/** Null: the package declares no version, so it is never released. Undefined: there is no readable package. */
+function packageVersion(text: string | undefined): string | null | undefined {
   if (text === undefined) return undefined;
   const parsed = jsonOf(
     z.looseObject({ version: z.string().optional() }),
   ).safeParse(text);
-  return parsed.success ? parsed.data.version : undefined;
+  return parsed.success ? (parsed.data.version ?? null) : undefined;
 }
 
 function readyChangeset(tool: string): string {

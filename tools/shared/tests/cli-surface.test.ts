@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { jsonOf, z } from "#src/zod.ts";
 const PackageSchema = jsonOf(
   z.object({
-    version: z.string(),
+    // The programs of this repository's own tasks (tools/repo) have no version and no bin.
+    version: z.string().optional(),
     bin: z.record(z.string(), z.string()).optional(),
   }),
 );

@@ -203,8 +203,6 @@ bin name has a classification.
 | `jj-precommit` | B | A consumer repository's commit gate runs its pinned pre-commit helper. |
 | `fmt-staged` | B | A consumer repository's staged formatter runs from its own source copy. |
 | `mise-contract` | B | A consumer repository checks its own mise task contract. |
-| `continuation-check` | B | A consumer repository validates its own continuation record. |
-| `continuation-checkpoint` | B | A consumer repository checkpoints its own continuation record. |
 | `tex-oracle` | B | A consumer repository's TeX gate uses its pinned oracle helper. |
 | `scope-check` | B | A consumer repository checks its own harness scope. |
 | `gate-diagnostics-check` | B | A consumer repository checks its own gate diagnostics. |

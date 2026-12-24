@@ -80,7 +80,6 @@ Question clarification within an authorized local task stays with its content ow
 | Decision | Owned result | Sole owner |
 |---|---|---|
 | Which documents are authoritative, retained or retired? | Document admission/lifecycle | `governing-research-documentation` |
-| What task state survives handoff or compaction? | TASK-CONTINUATION | `continuing-long-running-tasks` |
 | Which trade-off wins when actors cannot confer? | Ordered doctrine | `codifying-doctrine` |
 
 Ordinary theoretical or experimental work does not require creating a programme, section or fleet.
@@ -92,7 +91,6 @@ qualify the result, and revise the affected theory. These are feedback loops, no
 
 ### Agent harness
 
-- [`continuing-long-running-tasks`](continuing-long-running-tasks/) — Keep one evidence-linked task record trustworthy across compact, resume, and Codex/Claude handoff.
 - [`driving-antigravity`](driving-antigravity/) — Drive the Antigravity CLI (`agy`) as a headless worker: multi-vendor roster on one subscription, no per-call meter, unconfined by default.
 - [`driving-grok`](driving-grok/) — Drive xAI's Grok Build CLI (`grok`) as a headless worker: metered + real sandbox, but an EXFIL-RISK data-minimize law, catalog by probe.
 - [`driving-cocoindex`](driving-cocoindex/) — Route declared query shapes through `repo-retrieve`: ccc for concepts/structure, rg for lexical enumeration.

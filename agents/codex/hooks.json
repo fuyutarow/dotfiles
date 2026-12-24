@@ -11,16 +11,6 @@
         ]
       },
       {
-        "matcher": "startup|resume|compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:codex-task-continuity sh ~/.codex/hooks/run-continuity.sh",
-            "timeout": 5
-          }
-        ]
-      },
-      {
         "hooks": [
           {
             "type": "command",
@@ -58,18 +48,6 @@
             "type": "command",
             "command": "{reason-network} hook codex user-prompt-submit",
             "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PreCompact": [
-      {
-        "matcher": "manual|auto",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:codex-task-continuity sh ~/.codex/hooks/run-continuity.sh",
-            "timeout": 5
           }
         ]
       }

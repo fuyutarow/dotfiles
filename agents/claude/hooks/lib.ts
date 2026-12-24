@@ -15,7 +15,6 @@ export {
   decidePre,
   findExe,
   readStdinJson,
-  readBoundedStdinJson,
   hookJson,
   hookStderr,
 } from "@dotfiles/hooks/lib.ts";

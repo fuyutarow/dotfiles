@@ -9,7 +9,7 @@ description: >-
   HERE admits loci and retains negative terminals. Corpus synthesis →
   systematizing-knowledge first. Orchestrating-agents owns actors/visibility/acceptance; HERE lifecycle.
   Cuts: prose→linting-prose;
-  transient task→continuing-long-running-tasks; install-only→setup owner. English skill; respond in the
+  install-only→setup owner. English skill; respond in the
   user's language (default Japanese).
 ---
 
@@ -215,7 +215,6 @@ That skill never decides `DOC ADMISSION` or lifecycle meaning. This skill consum
 | One granted section's local candidate, run, or learning judgment | `directing-research-sections`; co-fire HERE only when its artifact must become durable |
 | One frozen bounded research-process retrospective | `auditing-research-processes`; co-fire HERE only when its artifact must become durable |
 | Actors, visibility, dependencies, vetoes, or acceptance topology | `base-coord`; HERE retains admission/lifecycle meaning |
-| One task's resumable transient state | `continuing-long-running-tasks` |
 | Records-store, code, or run-artifact home and landing in a research notebook repo | `keeping-research-notebooks`; the document portfolio stays HERE |
 | Wiki/search product installation without a governance problem | product/setup owner |
 | Naming or renaming one ordinary file with no R&D portfolio decision | repository/domain owner |

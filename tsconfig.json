@@ -31,9 +31,6 @@
       "@dotfiles/skill-compiling-latex/*": [
         "./agents/skills/compiling-latex/*"
       ],
-      "@dotfiles/skill-continuing-long-running-tasks/*": [
-        "./agents/skills/continuing-long-running-tasks/*"
-      ],
       "@dotfiles/skill-wiring-mise-tasks/*": [
         "./agents/skills/wiring-mise-tasks/*"
       ],

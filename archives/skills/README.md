@@ -25,6 +25,12 @@ A = 60 日間の呼出し 0 で、入口から届かない skill。B1 = 入口�
 | [`writing-rust`](writing-rust/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 B1 | none |
 | [`renting-cloud-gpus`](renting-cloud-gpus/SKILL.md) | 2026-12-11 | 60 日間の呼出し 0、owner 承認 2026-12-11。区分 A | none |
 
+## 2026-12-24 retirement
+
+| Skill | Archived | Why | Successor |
+|---|---|---|---|
+| [`continuing-long-running-tasks`](continuing-long-running-tasks/SKILL.md) | 2026-12-24 | 60 日間の session 開始 4,813 回のすべてで記録が無く、最後の記録は 2026-10-14。scripts と hook は履歴にある | `agents/claude/CLAUDE.md` の Compact instructions |
+
 ## 2026-12-11 consolidation (redesign phase 4b)
 
 Salvage: the same three steps as the section above; a skill with a `package.json` also needs its path entry in

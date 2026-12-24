@@ -1069,7 +1069,6 @@ describe("Reason Network Codex hooks", () => {
     }
     const text = readFileSync(join(home, ".codex/hooks.json"), "utf8");
     expect(text).not.toContain("{reason-network}");
-    expect(text).toContain("codex-task-continuity");
     expect(text).toContain("herdr-agent-state.sh session");
     // The tracked declaration never carries the machine path.
     expect(
@@ -1085,7 +1084,7 @@ describe("Reason Network Codex hooks", () => {
     expect(r.out).toContain("5 Reason Network Codex hook(s) omitted");
     expect(reasonNetworkHooks(home)).toStrictEqual([]);
     expect(readFileSync(join(home, ".codex/hooks.json"), "utf8")).toContain(
-      "codex-task-continuity",
+      "herdr-agent-state.sh session",
     );
     cleanup(home);
   });

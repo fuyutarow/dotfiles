@@ -53,14 +53,6 @@
         "cleye": "2.7.0",
       },
     },
-    "agents/skills/continuing-long-running-tasks": {
-      "name": "@dotfiles/skill-continuing-long-running-tasks",
-      "version": "0.0.0",
-      "dependencies": {
-        "better-result": "3.0.1",
-        "cleye": "2.7.0",
-      },
-    },
     "agents/skills/designing-cli-contracts": {
       "name": "@dotfiles/skill-designing-cli-contracts",
       "version": "0.0.0",
@@ -279,7 +271,7 @@
     },
     "tools/repo-retrieve": {
       "name": "@dotfiles/repo-retrieve",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "bin": {
         "rr": "src/repo-retrieve.ts",
         "repo-retrieve": "src/repo-retrieve.ts",
@@ -446,8 +438,6 @@
     "@dotfiles/skill-compiling-latex": ["@dotfiles/skill-compiling-latex@workspace:agents/skills/compiling-latex"],
 
     "@dotfiles/skill-configuring-typescript-projects": ["@dotfiles/skill-configuring-typescript-projects@workspace:agents/skills/configuring-typescript-projects"],
-
-    "@dotfiles/skill-continuing-long-running-tasks": ["@dotfiles/skill-continuing-long-running-tasks@workspace:agents/skills/continuing-long-running-tasks"],
 
     "@dotfiles/skill-designing-cli-contracts": ["@dotfiles/skill-designing-cli-contracts@workspace:agents/skills/designing-cli-contracts"],
 

@@ -20,4 +20,4 @@ Use the narrowest relevant verification for the change and report the command an
 
 ## Long-running work
 
-Use `continuing-long-running-tasks` only when work must survive compaction, resume, or handoff and a continuation locus is actually injected and bound for this run. Reconcile any record with current files and external state before relying on it; only its named writer may checkpoint it. A dispatched worker's brief and workspace are its state unless that worker has its own bound locus.
+A compaction keeps the objective, what is verified and how, what blocks, and the one next step. Compare them with the current files before relying on them.

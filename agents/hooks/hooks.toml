@@ -121,11 +121,6 @@ script = "claude/hooks/record-bash-duration.ts"
 commands = ["sh ~/.claude/hooks/run.sh record-bash-duration.ts"]
 
 [[vendor_hook]]
-slug = "claude-task-continuity"
-script = "claude/hooks/task-continuity.ts"
-commands = ["sh ~/.claude/hooks/run.sh task-continuity.ts"]
-
-[[vendor_hook]]
 slug = "codex-dispatch-contract"
 script = "codex/hooks/enforce-dispatch-contract.ts"
 commands = ["sh ~/.codex/hooks/run-dispatch-contract.sh"]
@@ -146,11 +141,6 @@ matcher = "*"
 fail_closed = false
 timeout = 10
 vendors = ["codex"]
-
-[[vendor_hook]]
-slug = "codex-task-continuity"
-script = "codex/hooks/task-continuity.ts"
-commands = ["sh ~/.codex/hooks/run-continuity.sh"]
 
 [[external]]
 command = "sh ~/.codex/herdr-agent-state.sh session"

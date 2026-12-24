@@ -264,3 +264,31 @@ test("Codex rollout selection writes its session handoff on the entrypoint", asy
     ctx: { tokens: 100, pct: 10 },
   });
 });
+
+test.each([
+  [
+    "above its window",
+    { inputTokens: 750_000, compactWindow: 600_000 },
+    { tokens: 750_000, window: 600_000, pct: 125 },
+  ],
+  ["before the first answer", {}, { na: true, why: "no token count yet" }],
+  [
+    "without a window",
+    { inputTokens: 1200 },
+    { na: true, why: "no window size" },
+  ],
+])(
+  "the context of a session %s is handed on as it is",
+  async (_, context, ctx) => {
+    const runtime = join(root, `context-${crypto.randomUUID()}`);
+    process.env["XDG_RUNTIME_DIR"] = runtime;
+    await writeStatuslineFleetSession(
+      { sessionId: "context-session", cwd: "/work/example-project", context },
+      "claude",
+      "dotfiles-agt_fixture",
+    );
+    expect(
+      await readFleetSession("context-session", { XDG_RUNTIME_DIR: runtime }),
+    ).toMatchObject({ ctx });
+  },
+);

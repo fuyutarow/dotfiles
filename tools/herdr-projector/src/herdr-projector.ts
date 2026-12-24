@@ -1356,15 +1356,16 @@ export function agentSecondRow(
   row: string | undefined,
   context: string | undefined,
   width = ROW3_FIT_WIDTH,
+  why = "no reading",
 ): AgentSecondRow {
   const match = /^(\d+(?:\.\d+)?)% \([^/()]+\/([\d.]+[kM]?)\)$/u.exec(
     context ?? "",
   );
   const pct = match?.[1];
-  const limit = match?.[2] ?? "?";
+  const limit = match?.[2] ?? "";
   const ctx: AgentSecondRow["ctx"] =
     pct === undefined
-      ? { token: "ctx_off", text: `ctx ?/${limit}` }
+      ? { token: "ctx_off", text: `ctx: ${why}` }
       : {
           token: `ctx_${usageLevel(Math.round(Number(pct)))}`,
           text: `ctx ${pct}%/${limit}`,
@@ -1510,6 +1511,9 @@ export async function projectAgents(
       })
       .safeParse(identity?.ctx);
     let contextText: string | undefined;
+    const unread = FleetSessionUnavailableSchema.safeParse(identity?.ctx);
+    let contextWhy = unread.data?.why;
+    if (identity !== undefined) contextWhy ??= "no window size";
     if (context.success) {
       const { tokens, pct, window } = context.data;
       const limit =
@@ -1654,7 +1658,12 @@ export async function projectAgents(
       `effort=${effort}`,
       ...(isAgent
         ? agentSecondRowArgs(
-            agentSecondRow(modelDetail(model, effort), contextText),
+            agentSecondRow(
+              modelDetail(model, effort),
+              contextText,
+              ROW3_FIT_WIDTH,
+              contextWhy,
+            ),
           )
         : []),
       ...(marker !== ""

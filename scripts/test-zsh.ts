@@ -1,17 +1,18 @@
-import { $ } from "bun";
-import { consola } from "consola";
+// Terminal-state hygiene regression tests (real pty via zsh/zpty). One guarded regression is a hang, so the suite is bounded; the
+// bound is far above its two minutes on a busy machine, because a cut-off suite says nothing about the terminal.
+import { ending } from "@dotfiles/shared/src/program.ts";
 
-// Terminal-state hygiene regression tests (real pty via zsh/zpty; the timeout IS an
-// assertion — one guarded regression is a hang).
-const to = Bun.which("timeout") ?? Bun.which("gtimeout");
+const SUITE_MS_MAX = 10 * 60_000;
 
-if (to === null) {
-  consola.error(
-    "[FAIL] timeout(1) is required to bound the terminal-hygiene regression suite",
+const suite = await ending(
+  ["zsh", "config/zsh/tests/terminal-hygiene.test.zsh"],
+  { timeoutMs: SUITE_MS_MAX },
+);
+process.stdout.write(suite.stdout);
+process.stderr.write(suite.stderr);
+// The last case printed is the one before the case that hung.
+if (suite.timedOut)
+  process.stderr.write(
+    "[FAIL] terminal-hygiene: a case after the last one printed did not end\n",
   );
-  process.exitCode = 1;
-} else {
-  const res =
-    await $`${to} 120 zsh config/zsh/tests/terminal-hygiene.test.zsh`.nothrow();
-  process.exitCode = res.exitCode;
-}
+process.exitCode = suite.code;

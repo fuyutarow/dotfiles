@@ -56,7 +56,8 @@ export const FleetSessionSchema = z.strictObject({
   ctx: z.union([
     z.strictObject({
       tokens: z.number().int().nonnegative(),
-      pct: z.number().min(0).max(100),
+      /** Above 100 when the session holds more than its window. */
+      pct: z.number().min(0),
       window: z.number().int().positive().optional(),
     }),
     FleetSessionUnavailableSchema,
@@ -377,7 +378,7 @@ function tokenCountFromLines(
     const tokens = usage.last_token_usage.total_tokens;
     const window = usage.model_context_window;
     return {
-      ctx: { tokens, window, pct: Math.min(100, (100 * tokens) / window) },
+      ctx: { tokens, window, pct: (100 * tokens) / window },
     };
   }
   return undefined;

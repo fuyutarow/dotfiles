@@ -104,11 +104,26 @@ test("ctx level: 0, 69, 70, 89, 90 and unknown choose exactly one token, the res
   expect(agentSecondRow("x", "89.4% (1k/600k)").ctx.token).toBe("ctx_mid");
   expect(agentSecondRow("x", "89.5% (1k/600k)").ctx.token).toBe("ctx_hi");
   expect(agentSecondRow("x", "69.4% (1k/600k)").ctx.token).toBe("ctx_lo");
+  expect(agentSecondRow("x", "107% (764200/712k)").ctx).toStrictEqual({
+    token: "ctx_hi",
+    text: "ctx 107%/712k",
+  });
   // Unknown goes to the neutral token.
   for (const context of [undefined, "", "203k 29%"]) {
-    const second = agentSecondRow("opus-medium", context);
-    expect(second.ctx).toStrictEqual({ token: "ctx_off", text: "ctx ?/?" });
-    expect(agentSecondRowArgs(second).join(" ")).toContain("ctx_off=ctx ?/?");
+    const second = agentSecondRow(
+      "opus-medium",
+      context,
+      undefined,
+      "no token count yet",
+    );
+    expect(second.ctx).toStrictEqual({
+      token: "ctx_off",
+      text: "ctx: no token count yet",
+    });
+    expect(second.detail).toBe("opus-medium");
+    expect(agentSecondRowArgs(second)).toContain(
+      "ctx_off=ctx: no token count yet",
+    );
     for (const other of ["ctx_lo", "ctx_mid", "ctx_hi"])
       expect(agentSecondRowArgs(second).join(" ")).toContain(
         `--clear-token ${other}`,
@@ -116,13 +131,12 @@ test("ctx level: 0, 69, 70, 89, 90 and unknown choose exactly one token, the res
   }
 });
 
-test("codex row: unknown model and context read '? · ctx ?/?' with ctx_off", () => {
+test("a row without any record says that there is no reading", () => {
   const second = agentSecondRow(undefined, undefined);
   expect(second).toStrictEqual({
     detail: "?",
-    ctx: { token: "ctx_off", text: "ctx ?/?" },
+    ctx: { token: "ctx_off", text: "ctx: no reading" },
   });
-  expect(`${second.detail} · ${second.ctx.text}`).toBe("? · ctx ?/?");
 });
 
 test("row 2 fit: an over-wide row drops the detail whole, never cuts a token", () => {

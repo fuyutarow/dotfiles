@@ -229,7 +229,7 @@ test("rejects malformed, incomplete, and out-of-range records with a reason", ()
     { ...record, effort: { na: true, why: "" } },
     { ...record, ctx: { tokens: -1, pct: 0 } },
     { ...record, ctx: { tokens: 1.5, pct: 0 } },
-    { ...record, ctx: { tokens: 1, pct: 101 } },
+    { ...record, ctx: { tokens: 1, pct: -1 } },
     { ...record, rate: { ...record.rate, five_h_pct: -1 } },
     { ...record, rate: { ...record.rate, seven_d_pct: 101 } },
     { ...record, cwd: "" },

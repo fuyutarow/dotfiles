@@ -128,7 +128,7 @@ agent_panel_sort = "spaces"
 # Row 2's ctx is graded by the same function and colors: the projector reports exactly one of $ctx_lo /
 # $ctx_mid / $ctx_hi ("ctx 38%/600k", level of the rounded percentage from usageLevel, the function
 # behind the statusline's Ctx percentage and the cpu token, so the boundaries 70 and 90 agree), or
-# $ctx_off (Grey39, "ctx ?/?") when the reading is unknown, and clears the other three. $agent_detail
+# $ctx_off (Grey39, "ctx: <why>") when there is no reading, and clears the other three. $agent_detail
 # keeps Turquoise4. If row 2 would not fit, the projector drops $agent_detail whole and keeps ctx.
 # Each count is colored the same way as cpu, with no rules: the projector reports exactly one token of
 # the pair, $workers_on / $shells_on when the count is >= 1 (DarkTurquoise) and $workers_off /

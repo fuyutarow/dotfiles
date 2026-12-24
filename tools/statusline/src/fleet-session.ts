@@ -142,8 +142,7 @@ export async function writeStatuslineFleetSession(
         context.inputTokens >= 0 &&
         pct !== undefined &&
         Number.isFinite(pct) &&
-        pct >= 0 &&
-        pct <= 100
+        pct >= 0
       ) {
         ctx = {
           tokens: context.inputTokens,
@@ -154,7 +153,9 @@ export async function writeStatuslineFleetSession(
         };
       } else {
         ctx = unavailable(
-          "context tokens and percentage are not both available",
+          context?.inputTokens === undefined
+            ? "no token count yet"
+            : "no window size",
         );
       }
 

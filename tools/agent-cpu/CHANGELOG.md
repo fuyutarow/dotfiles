@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2 — 2026-12-24
+
+- agent-cpu.json says why agx was not read (agx_why).
+
 ## 0.5.1 — 2026-12-24
 
 - A measuring program that hangs ends at its time limit.

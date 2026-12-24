@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.11 — 2026-12-24
+
+- Row 4 gives the reason when agx was not read.
+
 ## 0.7.10 — 2026-12-24
 
 - Row 2 shows a context above its window as it is, and an unread context with its reason instead of ?/?.

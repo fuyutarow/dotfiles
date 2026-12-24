@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0 — 2026-12-24
+
+- Removed the model-order judging library (model-orders) with the model-floor hook; the Codex dispatch gate no longer refuses a subagent model for its generation
+
 ## 0.23.0 — 2026-12-24
 
 - The GPU stall desktop notification is gone: gpu-stall-notify.service and .path are removed; gpu-sampler --check still reports a recorded stall

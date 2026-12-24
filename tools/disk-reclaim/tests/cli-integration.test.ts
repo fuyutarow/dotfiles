@@ -64,7 +64,6 @@ test("tmp HOME CLI plans every target and blind run includes bounded rip expiry;
   expect(preview.targets.map((t) => t.name)).toStrictEqual([
     "tmpfs",
     "clean",
-    "builds",
     "rip-expire",
     "vhdx",
   ]);
@@ -83,21 +82,20 @@ test("tmp HOME CLI plans every target and blind run includes bounded rip expiry;
   expect(executed.targets.map((t) => t.name)).toStrictEqual([
     "tmpfs",
     "clean",
-    "builds",
     "rip-expire",
   ]);
-  for (const removed of [cache, build])
+  for (const removed of [cache])
     expect(
       existsSync(removed),
       `not removed: ${removed}\n${JSON.stringify(executed.targets.flatMap((t) => t.candidates))}`,
     ).toBe(false);
-  for (const kept of [w.repo, retained, grave])
+  for (const kept of [w.repo, retained, grave, build])
     expect(existsSync(kept)).toBe(true);
 
   const lines = readFileSync(join(env.RECLAIM_STATE_DIR, "log.jsonl"), "utf8")
     .trim()
     .split("\n");
-  expect(lines).toHaveLength(4);
+  expect(lines).toHaveLength(3);
   const receipts = lines.flatMap((line) => {
     const parsed = jsonOf(ReceiptV2).safeParse(line);
     return parsed.success ? [parsed.data] : [];

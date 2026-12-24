@@ -7,13 +7,12 @@ Frees disk space without anyone typing it: two timers start it, and the storage 
 | `rip-expire` | entries of the rip graveyard older than 24 hours; above 10 GiB the oldest first, never within the 10 minutes in which a person may take one back | 2,050 GiB |
 | `tmpfs` | the user's own folders under a tmpfs that nobody has open and nothing has changed for an hour | 56 GiB |
 | `clean` | caches of package managers, through their own clean commands, and those declared in `reclaim.toml` | 12 GiB |
-| `builds` | build output that its project makes again | 1.8 GiB |
 | `vhdx` | nothing: it plans the offline compaction of the WSL disk and prints the steps | |
 
 ```text
 disk-reclaim                                  what could go, for a person
 disk-reclaim plan [target...]                 the same, one JSON object per candidate
-disk-reclaim run <target>... --yes            act; --tier blind stands for the first four targets
+disk-reclaim run <target>... --yes            act; --tier blind stands for the first three targets
 disk-reclaim run rip-expire --only <folder> --yes
 disk-reclaim free <size>                      take that much from the graveyard now, oldest first
 disk-reclaim targets | receipts [--last N]

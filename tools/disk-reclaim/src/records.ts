@@ -29,7 +29,7 @@ export const ReclaimRecord = z.object({
 });
 export type ReclaimRecord = z.output<typeof ReclaimRecord>;
 
-const regenTargets = new Set(["clean", "builds"]);
+const regenTargets = new Set(["clean"]);
 const holdersOf = (candidate: Plan["targets"][number]["candidates"][number]) =>
   candidate.checks.flatMap((check) =>
     check.name === "not in use" && check.ok !== true ? [check.detail] : [],

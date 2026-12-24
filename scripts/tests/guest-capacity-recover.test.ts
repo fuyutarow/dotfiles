@@ -171,17 +171,16 @@ describe("recover", () => {
   test("stages run in the declared fast-first order", async () => {
     const h = harness(30, {});
     const outcome = await recover(guest, h.deps, false);
-    expect(h.cmds.slice(0, 4)).toStrictEqual(
+    expect(h.cmds.slice(0, 3)).toStrictEqual(
       DISK_RECLAIM_STAGES.map((s) => `disk-reclaim run ${s} --yes`),
     );
     expect([...DISK_RECLAIM_STAGES]).toStrictEqual([
       "tmpfs",
       "rip-expire",
       "clean",
-      "builds",
     ]);
-    expect(h.cmds).toHaveLength(6);
-    expect(h.cmds[4]).toContain("cargo");
+    expect(h.cmds).toHaveLength(5);
+    expect(h.cmds[3]).toContain("cargo");
     expect(outcome.level).toBe("deny");
   });
 
@@ -265,7 +264,7 @@ describe("recover", () => {
     expect(
       h.logs.filter((l) => l.startsWith("WOULD cargo-clean")),
     ).toHaveLength(2);
-    expect(outcome.ran).toHaveLength(6);
+    expect(outcome.ran).toHaveLength(5);
   });
 
   test("a stage that times out is reported and the next stage still runs", async () => {
@@ -285,11 +284,10 @@ describe("recover", () => {
     );
     const outcome = await recover(guest, h.deps, false);
     expect(outcome.failed).toStrictEqual(["rip-expire"]);
-    expect(h.cmds.slice(0, 4).map((c) => c.split(" ")[2])).toStrictEqual([
+    expect(h.cmds.slice(0, 3).map((c) => c.split(" ")[2])).toStrictEqual([
       "tmpfs",
       "rip-expire",
       "clean",
-      "builds",
     ]);
     expect(h.logs.some((l) => l.includes("rip-expire exit=143 TIMEOUT"))).toBe(
       true,
@@ -307,7 +305,7 @@ describe("recover", () => {
   });
 
   test("cheap stages get smaller budgets than the slow one", () => {
-    expect(STAGE_TIMEOUT_MS.tmpfs).toBeLessThan(STAGE_TIMEOUT_MS.builds);
+    expect(STAGE_TIMEOUT_MS.tmpfs).toBeLessThan(STAGE_TIMEOUT_MS.clean);
     expect(Math.max(...Object.values(STAGE_TIMEOUT_MS))).toBeLessThanOrEqual(
       180_000,
     );
@@ -317,7 +315,7 @@ describe("recover", () => {
     const h = harness(30, {});
     await recover(guest, h.deps, false);
     expect(h.logs[0]).toStartWith("START level=deny");
-    expect(h.logs.filter((l) => l.startsWith("STAGE "))).toHaveLength(6);
+    expect(h.logs.filter((l) => l.startsWith("STAGE "))).toHaveLength(5);
     expect(h.logs.at(-1)).toStartWith("END level=deny");
   });
 });

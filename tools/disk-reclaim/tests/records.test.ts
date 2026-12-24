@@ -17,7 +17,7 @@ test("plan candidates become one flat record with allocation and holder facts", 
     headroom: { drives: [] },
     targets: [
       {
-        name: "builds",
+        name: "clean",
         tier: "blind",
         available: true,
         skip_reason: null,
@@ -48,7 +48,7 @@ test("plan candidates become one flat record with allocation and holder facts", 
   const rows = await recordsFromPlan(parsedPlan.data);
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({
-    target: "builds",
+    target: "clean",
     host: "fixture-host",
     path,
     bytes_allocated: 4096,

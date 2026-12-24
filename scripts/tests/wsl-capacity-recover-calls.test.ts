@@ -101,7 +101,6 @@ describe("WSL capacity recovery names only commands that exist", () => {
     expect(calls.map((call) => call.name)).toStrictEqual([
       "tmpfs",
       "rip-expire",
-      "builds",
       "clean",
       "cargo-clean",
     ]);
@@ -151,16 +150,18 @@ describe("WSL capacity recovery names only commands that exist", () => {
     });
     expect(result.isOk()).toBe(true);
     expect(result.unwrap().failures).toStrictEqual([]);
-    expect(executed).toHaveLength(2);
-    expect(executed[0]).toContain("reclaim.ts run builds --yes");
-    expect(executed[1]).toContain("reclaim.ts run clean --yes");
+    expect(executed).toHaveLength(1);
+    expect(executed[0]).toContain("reclaim.ts run clean --yes");
   });
 
   test("stages stop once the host is above the deny line", async () => {
     const executed: string[] = [];
     let free = 10 * GiB;
     const result = await runReclaimStages({
-      stages: reclaimStages(MISE),
+      stages: [
+        { name: "first", argv: ["first"], timeoutMs: 1 },
+        ...reclaimStages(MISE),
+      ],
       free,
       denyBytes: 60 * GiB,
       run: (stage) => {
@@ -172,18 +173,21 @@ describe("WSL capacity recovery names only commands that exist", () => {
       log: () => {},
       warn: () => {},
     });
-    expect(executed).toStrictEqual(["builds"]);
+    expect(executed).toStrictEqual(["first"]);
     expect(result.unwrap().free).toBe(70 * GiB);
   });
 
   test("a stage that errors, exits non-zero, or times out is reported as a failure", async () => {
     const warnings: string[] = [];
     const result = await runReclaimStages({
-      stages: reclaimStages(MISE),
+      stages: [
+        { name: "first", argv: ["first"], timeoutMs: 1 },
+        ...reclaimStages(MISE),
+      ],
       free: 10 * GiB,
       denyBytes: 60 * GiB,
       run: (stage) => {
-        if (stage.name === "builds") {
+        if (stage.name === "first") {
           return spawnMissingCommand();
         }
         return Promise.resolve({ code: 0, timedOut: true, output: "" });
@@ -196,7 +200,7 @@ describe("WSL capacity recovery names only commands that exist", () => {
     });
     const failures = result.unwrap().failures;
     expect(failures).toHaveLength(2);
-    expect(failures[0]).toContain("builds");
+    expect(failures[0]).toContain("first");
     expect(failures[1]).toContain("clean: exit=0 timeout=true");
     expect(warnings).toHaveLength(2);
   });

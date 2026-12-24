@@ -7,7 +7,6 @@ import type {
 } from "#src/model.ts";
 import type { LivenessSnapshot } from "#src/liveness/facts.ts";
 import { clean } from "#src/targets/clean.ts";
-import { builds } from "#src/targets/builds.ts";
 import { purgeRip } from "#src/targets/rip-expire.ts";
 import { vhdx } from "#src/targets/vhdx.ts";
 import { tmpfs } from "#src/targets/tmpfs.ts";
@@ -107,13 +106,6 @@ export const registry: Target[] = [
     description: {
       what: "regenerable package caches",
       why: "recover cache space",
-    },
-  },
-  {
-    ...builds,
-    description: {
-      what: "regenerable build directories",
-      why: "kondo --all parity",
     },
   },
   {

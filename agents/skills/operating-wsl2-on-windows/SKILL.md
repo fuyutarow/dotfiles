@@ -70,7 +70,7 @@ There is no single "clean up WSL". Each location has its own lever.
 
 | Bytes live in… | Lever | Reclaims | Frees C: how |
 |---|---|---|---|
-| guest package/build caches | `disk-reclaim plan clean builds`; `disk-reclaim run clean builds --yes` deletes eligible caches and ends with fstrim | GB–tens | frees guest space now; sparse discard may return space to C: live; measure C: after cleanup and fstrim; otherwise compact |
+| guest package caches | `disk-reclaim plan clean`; `disk-reclaim run clean --yes` deletes eligible caches and ends with fstrim | GB–tens | frees guest space now; sparse discard may return space to C: live; measure C: after cleanup and fstrim; otherwise compact |
 | the vhdx's sparse gap (logical ≫ used) | `disk-reclaim plan vhdx` (plan only, from WSL) | **the biggest**, ~100GB-class | operator compacts offline after `wsl --shutdown` |
 | orphaned `swap.vhdx` (dead distro instances) | in PowerShell: `Remove-Item "$env:TEMP\*\swap.vhdx"` | tens of GB, recurring | directly, live-safe (Windows refuses the one in use) |
 | winget cache, temp files, Delivery Optimization, WER/dumps | Windows Storage Sense, or `cleanmgr /sagerun:1` after `/sageset:1` | measure C: before and after | on the Windows desktop |

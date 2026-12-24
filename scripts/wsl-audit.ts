@@ -383,7 +383,7 @@ export function judge(
       f.push({
         level: "WARN",
         key: "c-free",
-        text: `C: ${pct.toFixed(1)}% free (${gb(cFree)}) — below ${C_FREE_WARN_PCT}%; disk-reclaim plan clean builds reports cleanup candidates`,
+        text: `C: ${pct.toFixed(1)}% free (${gb(cFree)}) — below ${C_FREE_WARN_PCT}%; disk-reclaim plan clean reports cleanup candidates`,
       });
     }
   }

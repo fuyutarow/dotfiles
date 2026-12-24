@@ -76,13 +76,12 @@ test("registry exposes every production target with its contract tier", () => {
   expect(rows.map(({ name, tier }) => [name, tier])).toStrictEqual([
     ["tmpfs", "blind"],
     ["clean", "blind"],
-    ["builds", "blind"],
     ["rip-expire", "blind"],
     ["vhdx", "plan-only"],
   ]);
 });
 test("every registered target survives plan and run smoke checks in a fixture HOME", () => {
-  for (const name of ["tmpfs", "clean", "builds", "rip-expire", "vhdx"]) {
+  for (const name of ["tmpfs", "clean", "rip-expire", "vhdx"]) {
     const planned = invoke(["plan", name, "--json"]);
     expect(planned.exit, `${name} plan: ${planned.stderr}`).toBe(0);
     expect(jsonOf(Plan).safeParse(planned.stdout).success).toBe(true);

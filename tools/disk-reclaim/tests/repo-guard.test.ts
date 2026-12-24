@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { directoryProtection, removeTree } from "#src/lib/remove-tree.ts";
+import { protectedReason } from "#src/lib/protected.ts";
 import { tempRoot } from "#tests/fixtures/temp.ts";
 
 const cleanups: (() => void)[] = [];
@@ -128,4 +129,31 @@ test("what may be immutable is kept, with the command that settles it", async ()
   });
   expect(result.refused[0]?.repair).toContain("chattr");
   expect(existsSync(join(tree, "data"))).toBe(true);
+});
+
+test.each([
+  ["repo/.venv", "project environment or dependencies belong to repo"],
+  ["repo/node_modules", "project environment or dependencies belong to repo"],
+  [
+    "repo/node_modules/package",
+    "project environment or dependencies belong to repo",
+  ],
+  // The programs of ~/.bun/bin lead here, though no repository owns the folder.
+  [".bun/install/global/node_modules", "tool installation root"],
+])("%s is kept: %s", async (path, reason) => {
+  const home = tempRoot("repo-guard-home-");
+  cleanups.push(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+  mkdirSync(join(home, path), { recursive: true });
+  expect(
+    await protectedReason(join(home, path), {
+      home,
+      procDir,
+      repoRoots: [join(home, "repo")],
+      protectedPaths: [],
+      ignoreUnreadableProcs: [],
+      brewPrefix: null,
+    }),
+  ).toBe(reason);
 });

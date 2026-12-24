@@ -420,14 +420,8 @@ export async function expireGraveyard(
   return run({ name: "rip-expire", argv, timeoutMs: 3 * 60_000 });
 }
 
-// Order is execution order: guest build output, then caches.
-// `builds` is the one stage with no age filter of its own; disk-reclaim refuses any path a live
-// process holds and reports an unreadable-process path as ASK, which --yes never runs.
 export function reclaimStages(mise: string): ReclaimStage[] {
-  return [
-    { name: "builds", timeoutMs: 180_000 },
-    { name: "clean", timeoutMs: 120_000 },
-  ].map(({ name, timeoutMs }) => ({
+  return [{ name: "clean", timeoutMs: 120_000 }].map(({ name, timeoutMs }) => ({
     name,
     argv: diskReclaimArgv(mise, name),
     timeoutMs,

@@ -26,15 +26,9 @@ import { Result } from "@dotfiles/shared/src/result.ts";
 // is gone. Every action is a line on stdout, which the journal keeps.
 
 const POLICY_PATH = join(REPO_ROOT, "agents/hooks/storage-headroom.toml");
-// Fast first: tmpfs and the graveyard free space in seconds; caches and build dirs take longer.
-export const DISK_RECLAIM_STAGES = [
-  "tmpfs",
-  "rip-expire",
-  "clean",
-  "builds",
-] as const;
-// Per-stage budgets, cheap first: one slow stage (builds walking huge node_modules took 300 s on
-// 2026-10-15) is cut off and reported, and the next stage still runs.
+// Fast first: tmpfs and the graveyard free space in seconds; caches take longer.
+export const DISK_RECLAIM_STAGES = ["tmpfs", "rip-expire", "clean"] as const;
+// Per-stage budgets, cheap first: a slow stage is cut off and reported, and the next stage still runs.
 export const STAGE_TIMEOUT_MS: Record<
   (typeof DISK_RECLAIM_STAGES)[number],
   number
@@ -42,7 +36,6 @@ export const STAGE_TIMEOUT_MS: Record<
   tmpfs: 60_000,
   "rip-expire": 120_000,
   clean: 120_000,
-  builds: 180_000,
 };
 const CARGO_CLEAN_TIMEOUT_MS = 5 * 60 * 1000;
 const BUILD_PROCESS_NAMES = new Set(["cargo", "rustc", "clippy-driver"]);

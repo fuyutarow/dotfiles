@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.10 — 2026-12-24
+
+- A version check that fails names its cause.
+
 ## 0.2.9 — 2026-12-11
 
 - df routes to duf

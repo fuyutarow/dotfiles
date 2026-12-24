@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.10 — 2026-12-24
+
+- A helper that hangs is stopped at its time limit together with its children.
+
 ## 1.2.9 — 2026-12-24
 
 - A directory that cannot be read is reported with the cause.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.9 — 2026-12-24
+
+- Reads that only feed the display share one way to be skipped.
+
 ## 0.7.8 — 2026-12-23
 
 - herdr-projector counts a pane's workers from agent-cpu's running_runs by the pane's session id instead of the process-attributed count

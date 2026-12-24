@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.0 — 2026-12-24
+
+- program.ts gives `ending`, for a caller to whom every exit is an answer; a program stopped at its time limit keeps what it printed and no longer holds its caller. files.ts gives `existsNow`, `isLink` and `textIfAny`, peek.ts gives `peek` and `discard`.
+
 ## 0.25.0 — 2026-12-24
 
 - service-manager.ts: one way to ask systemd and launchd, whose answer keeps the exit code and the reason when none came.

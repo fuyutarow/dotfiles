@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.13 — 2026-12-24
+
+- A herdr command that hangs ends at its time limit and says so.
+
 ## 0.2.12 — 2026-12-24
 
 - A closed btm tab is recreated within 60 s instead of 5 s

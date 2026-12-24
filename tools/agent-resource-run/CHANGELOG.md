@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.6 — 2026-12-24
+
+- The exit codes are explained where they are set.
+
 ## 1.15.5 — 2026-12-24
 
 - A recovery verdict that cannot be read refuses admission instead of counting as missing; an unreadable decision record is reported.

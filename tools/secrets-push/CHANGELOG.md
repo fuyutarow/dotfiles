@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5 — 2026-12-24
+
+- A failure of the command itself is reported as in the other tools.
+
 ## 0.2.4 — 2026-11-25
 
 - Error handling uses better-result instead of neverthrow

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3 — 2026-12-24
+
+- A clipboard command that hangs ends after 10 seconds.
+
 ## 0.2.2 — 2026-12-24
 
 - A rollout or folder that cannot be read is named instead of being left out silently.

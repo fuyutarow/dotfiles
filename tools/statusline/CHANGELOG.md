@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.9 — 2026-12-24
+
+- A segment that fails says why, not only that it is unavailable.
+
 ## 0.25.8 — 2026-12-24
 
 - Uses a quarter of the CPU: CPU and RAM refresh about every 25 s, worker rows every 30 s, landing and judgment counts and changed lines every 2 min, Jev spend and routing warnings every 5 min; a large repository shows its branch even when counting changed lines times out; GPU and VRAM say their age when the reading is old

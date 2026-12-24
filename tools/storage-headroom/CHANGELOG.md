@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.15 — 2026-12-24
+
+- The verdict no longer cuts its output on a pipe.
+
 ## 0.2.14 — 2026-12-24
 
 - A drive that cannot be measured is reported instead of being skipped silently.

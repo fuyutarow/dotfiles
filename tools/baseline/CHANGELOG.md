@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4 — 2026-12-24
+
+- The runner says why it does not use the shared one.
+
 ## 0.1.3 — 2026-11-25
 
 - Error handling uses better-result instead of neverthrow

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 — 2026-12-24
+
+- Each route's refusal is one kind of result, with the same words as before.
+
 ## 0.1.4 — 2026-11-27
 
 - Paths follow the repository's move of topic directories under config/ (for example config/cocoindex, config/zsh).

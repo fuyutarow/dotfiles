@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1 — 2026-12-24
+
+- A path that cannot be looked at is no longer taken for one that is not there.
+
 ## 2.0.0 — 2026-12-24
 
 - Four targets that free space and the plan for the WSL disk remain; recover, delete, apply, wrap and eleven targets nobody ran are gone

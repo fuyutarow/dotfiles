@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.3 — 2026-12-24
+
+- A failure of the command itself exits 2, not 1, and is marked FATAL.
+
 ## 0.5.2 — 2026-11-25
 
 - Error handling uses better-result instead of neverthrow

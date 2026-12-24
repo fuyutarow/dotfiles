@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 — 2026-12-24
+
+- A measuring program that hangs ends at its time limit.
+
 ## 0.5.0 — 2026-12-23
 
 - agent-cpu recognises daemon-started Claude sessions (versioned binary, --session-id) and publishes running_runs with each run's dispatcher session

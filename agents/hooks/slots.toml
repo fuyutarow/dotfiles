@@ -6,7 +6,9 @@
 # repo-bash-deny gate). scripts/hook-registry.ts checks this file against hooks.toml:
 #   - a live hook's [[slot]] must match its event and position; positions never change;
 #   - a new hook needs a [[slot]] whose position is above every earlier one of its event;
-#   - a removed hook is marked retired = true, and only the last position of its event may go.
+#   - a removed hook is marked retired = true, and only the last position of its event may go;
+#     an intended removal from the middle also says reindexes = true, and Codex must then be told
+#     to trust the later hooks again (/hooks).
 # Entries are only ever appended; never edit or delete a line that has been committed.
 
 [[slot]]
@@ -18,6 +20,8 @@ position = 0
 script = "enforce-model-floor.ts"
 event = "PreToolUse"
 position = 1
+retired = true
+reindexes = true
 
 [[slot]]
 script = "enforce-search-route.ts"
@@ -48,6 +52,7 @@ position = 0
 script = "enforce-coord-idle-turn.ts"
 event = "Stop"
 position = 0
+retired = true
 
 [[slot]]
 script = "enforce-gated-commit.ts"

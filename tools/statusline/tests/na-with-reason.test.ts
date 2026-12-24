@@ -1,4 +1,3 @@
-import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -191,46 +190,13 @@ test.each([false, true])(
       expect(cached.data.rows.map((row) => row.ansi)).toStrictEqual(
         snapshot.slice(0, 2),
       );
-      // The hook prints at most one line a minute per session; each case starts a fresh window.
-      await rm(join(home, ".cache", "claude", "sys-log"), {
-        recursive: true,
-        force: true,
-      });
-      const child = Bun.spawn(
-        [
-          process.execPath,
-          join(REPO_ROOT, "agents/claude/hooks/log-sys-snapshot.ts"),
-        ],
-        {
-          env: { ...process.env, HOME: home },
-          stdin: new Blob([
-            JSON.stringify({ hook_event_name: "Stop", session_id: "parity" }),
-          ]),
-          stdout: "pipe",
-          stderr: "pipe",
-          timeout: 10000,
-        },
-      );
-      const [stdout, stderr, code] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-      ]);
-      expect(code, stderr).toBe(0);
-      const decoded = jsonOf(z.object({ systemMessage: z.string() })).safeParse(
-        stdout,
-      );
-      expect(decoded.success).toBe(true);
-      if (!decoded.success) return;
-      const message = decoded.data.systemMessage;
-      for (const row of snapshot) expect(message).toContain(row);
-      expectReason(message);
+      expectReason(cached.data.rows.map((row) => row.ansi).join("\n"));
       // no rate_limits before the first API response is an absence, not a failed read
       const bare = !rich;
-      expect(bare ? plain(message) : "").toContain(
+      expect(bare ? plain(snapshot[0] ?? "") : "").toContain(
         bare ? "Ctx: 610k n/a (input has no context percentage)" : "",
       );
-      expect(bare ? plain(message) : "").toContain(
+      expect(bare ? plain(snapshot[1] ?? "") : "").toContain(
         bare ? "claude none (no API response yet)" : "",
       );
     }
@@ -333,44 +299,4 @@ test("snapshot publication composes same-session fleet Claude with cached Codex 
   expect(rate).toContain("7d 91%");
   expect(rate).toContain("codex 7d  8%");
   expect(rate.match(/⟳/gu)?.length).toBe(3);
-
-  const child = Bun.spawn(
-    [
-      process.execPath,
-      join(REPO_ROOT, "agents/claude/hooks/log-sys-snapshot.ts"),
-    ],
-    {
-      env: {
-        ...process.env,
-        HOME: home,
-        XDG_RUNTIME_DIR: runtime,
-        XDG_STATE_HOME: join(home, ".local/state"),
-      },
-      stdin: new Blob([
-        JSON.stringify({
-          hook_event_name: "Stop",
-          session_id: "mixed-provider",
-        }),
-      ]),
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 10000,
-    },
-  );
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  expect(code, stderr).toBe(0);
-  const decoded = jsonOf(z.object({ systemMessage: z.string() })).safeParse(
-    stdout,
-  );
-  expect(decoded.success).toBe(true);
-  if (!decoded.success) return;
-  const message = plain(decoded.data.systemMessage);
-  expect(message).toContain("Ctx: 610k 61%");
-  expect(message).toContain("claude 5h  1%");
-  expect(message).toContain("7d 91%");
-  expect(message).toContain("codex 7d  8%");
 });

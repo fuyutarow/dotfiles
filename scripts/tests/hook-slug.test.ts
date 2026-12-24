@@ -7,7 +7,6 @@ import {
   readFileSync,
   rmSync,
   writeFileSync,
-  symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -156,13 +155,13 @@ test("missing slug, duplicate slug and unlisted command each fail the lint", asy
   const dir = fixture();
   const registry = join(dir, "agents/hooks/hooks.toml");
   const original = readFileSync(registry, "utf8");
-  writeFileSync(registry, original.replace('slug = "model-floor"\n', ""));
+  writeFileSync(registry, original.replace('slug = "search-route"\n', ""));
   expect((await lintHookSlugs(dir)).join("\n")).toContain(
     "missing or invalid slug",
   );
   writeFileSync(
     registry,
-    original.replace('slug = "model-floor"', 'slug = "storage-headroom"'),
+    original.replace('slug = "search-route"', 'slug = "storage-headroom"'),
   );
   expect((await lintHookSlugs(dir)).join("\n")).toContain("duplicate slug");
   writeFileSync(
@@ -193,7 +192,7 @@ test("raw literal and variable protocol emissions and raw stderr fail", async ()
   ).toStrictEqual([]);
   const dir = fixture();
   writeFileSync(
-    join(dir, "agents/hooks/enforce-model-floor.ts"),
+    join(dir, "agents/hooks/enforce-search-route.ts"),
     'console.log(JSON.stringify({permissionDecisionReason:"raw"}));',
   );
   expect((await lintHookSlugs(dir)).join("\n")).toContain(
@@ -285,57 +284,6 @@ test("real hook process emits prefixed valid deny JSON", () => {
   expect(result.exitCode).toBe(0);
   expect(jsonText.safeParse(result.stdout.toString()).success).toBe(true);
   expect(result.stdout.toString()).toContain("[dotfiles:dispatch-contract] ");
-});
-
-test("both Goal Kernel launchers prefix missing-runtime stderr without changing exits", () => {
-  const dir = mkdtempSync(join(tmpdir(), "hook-slug-launcher-"));
-  mkdirSync(join(dir, ".git"));
-  mkdirSync(join(dir, ".agent-state/goal-kernel"), { recursive: true });
-  for (const vendor of ["claude", "codex"]) {
-    mkdirSync(join(dir, `.${vendor}`));
-    symlinkSync(
-      join(REPO_ROOT, `agents/${vendor}/hooks`),
-      join(dir, `.${vendor}/hooks`),
-    );
-    const result = Bun.spawnSync(
-      ["sh", join(dir, `.${vendor}/hooks/run-goal-kernel.sh`), "--enforce"],
-      {
-        cwd: dir,
-        env: {
-          ...process.env,
-          GOAL_KERNEL_BUN: "/missing-hook-bun",
-          HOOK_SLUG: "",
-        },
-        timeout: 5_000,
-      },
-    );
-    expect(result.exitCode).toBe(2);
-    expect(result.stdout.toString()).toBe("");
-    expect(result.stderr.toString()).toStartWith(
-      `[dotfiles:${vendor}-goal-kernel] `,
-    );
-  }
-  rmSync(dir, { recursive: true, force: true });
-});
-
-test("Goal Kernel adapters retain malformed-input exits and diagnostic text", () => {
-  for (const vendor of ["claude", "codex"]) {
-    const result = Bun.spawnSync(
-      [
-        process.execPath,
-        join(REPO_ROOT, `agents/${vendor}/hooks/goal-kernel.ts`),
-      ],
-      {
-        stdin: Buffer.from("null"),
-        timeout: 5_000,
-      },
-    );
-    expect(result.exitCode).toBe(1);
-    expect(result.stdout.toString()).toBe("");
-    expect(result.stderr.toString()).toBe(
-      `[dotfiles:${vendor}-goal-kernel] GK_HOOK_PAYLOAD: input must be an object\n`,
-    );
-  }
 });
 
 test("shell fallback reads the declared slug independently of TOML field order", () => {

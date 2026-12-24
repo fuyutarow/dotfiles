@@ -19,7 +19,6 @@ const PATTERNS = [
   "agents/claude/hooks/*.ts",
   "agents/hooks/*.ts",
   "agents/skills/*/scripts/**/*.ts",
-  "agents/goal-kernel/cli.ts",
   "tools/agent-resource-run/src/*.ts",
   "tools/serena-foreground/src/*.ts",
   "tools/smart-open/src/*.ts",

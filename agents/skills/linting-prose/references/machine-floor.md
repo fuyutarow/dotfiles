@@ -117,8 +117,7 @@ Willpower is not a harness; the floor is only real when it is in the command you
   decoration.
 - A check not in the aggregate command is not enforced; a noisy misconfigured floor gets
   `|| true`-ignored and is equally dead (the consumer repository lesson — see ledger).
-- The Stop hook `detect-audit-theater.ts` co-polices the agent's own turn text; scripts own the
-  greppable tier — never spawn an agent to run the lint.
+- Scripts own the greppable tier — never spawn an agent to run the lint.
 
 ## EN stack — **STATUS: UNSHIPPED (guidance only)**
 

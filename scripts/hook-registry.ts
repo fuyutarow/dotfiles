@@ -39,6 +39,8 @@ export type Slot = {
   event: string;
   position: number;
   retired: boolean;
+  /** A retired slot removed from the middle of its event: Codex must trust the later hooks again. */
+  reindexes?: boolean;
 };
 
 const SlotsSchema = z.object({
@@ -48,6 +50,7 @@ const SlotsSchema = z.object({
       event: z.string(),
       position: z.number().int().nonnegative(),
       retired: z.boolean().optional(),
+      reindexes: z.boolean().optional(),
     }),
   ),
 });
@@ -79,7 +82,9 @@ const knownVendorsOf = (vendors: unknown): Vendor[] =>
 
 /** Every live position must be the one the append-only history records (slots.toml). Positions
  * are per event and never reused; a new hook takes a position above all recorded ones; a removed
- * hook must be the last live position of its event, else the hooks after it would shift index. */
+ * hook must be the last live position of its event, else the hooks after it would shift index —
+ * unless its slot says `reindexes = true`, the record that the removal and the new trust it costs
+ * were intended. */
 export function checkHistory(specs: HookSpec[], history: Slot[]): string[] {
   const errors: string[] = [];
   const highest = new Map<string, number>();
@@ -119,6 +124,7 @@ export function checkHistory(specs: HookSpec[], history: Slot[]): string[] {
       );
       continue;
     }
+    if (slot.reindexes === true) continue;
     for (const spec of specs.filter(
       (s) => s.event === slot.event && s.position > slot.position,
     ))
@@ -261,6 +267,7 @@ export async function loadRegistry(hooksDir: string): Promise<{
     event: s.event,
     position: s.position,
     retired: s.retired ?? false,
+    reindexes: s.reindexes ?? false,
   }));
   return parseRegistry(raw, (name) => existence.get(name) ?? false, history);
 }

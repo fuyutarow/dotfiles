@@ -32,7 +32,7 @@ export function hookPrefix(slug = hookSlug()): string {
 export function hookMessage(text: string, slug = hookSlug()): string {
   // Replace historic ad-hoc labels, preserving everything after them.
   const old = text.replace(
-    /^(?:enforce-|detect-|remind-|log-|suggest-|record-)?(?:storage-headroom|model-floor|search-route|repo-bash-deny|reply-language|dispatch-contract|supervised-execution|official-execution|background-waits|no-new-bash|ccc-gpu-hold|goal-kernel|task-continuity|agx-usehooks):\s*/u,
+    /^(?:enforce-|detect-|remind-|log-|suggest-|record-)?(?:storage-headroom|search-route|repo-bash-deny|reply-language|dispatch-contract|supervised-execution|official-execution|background-waits|no-new-bash|ccc-gpu-hold|task-continuity|agx-usehooks):\s*/u,
     "",
   );
   const prefix = hookPrefix(slug);

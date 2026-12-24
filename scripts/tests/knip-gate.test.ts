@@ -38,7 +38,6 @@ test("production roots follow the repository's entry declarations", async () => 
     "agents/hooks/enforce-storage-headroom.ts", // shared hook
     "agents/codex/hooks/enforce-dispatch-contract.ts", // vendor hook
     "agents/skills/compiling-latex/scripts/tex-oracle.ts", // skill
-    "agents/goal-kernel/cli.ts", // documented CLI
     "agents/codex/codex-update.ts", // topgrade
     "agents/codex/codex-wsl.ts", // generated launcher
     "agents/codex/windows-hook.ts", // Windows hook bridge

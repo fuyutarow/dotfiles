@@ -1,4 +1,3 @@
-import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   Result,
   errorMessage,
@@ -8,19 +7,8 @@ import { hookJson, hookStderr } from "#hooks/lib.ts";
 // Codex PreToolUse gate for spawn_agent (hook tool name "Agent"): every subagent names its model
 // AND reasoning_effort explicitly, as one of the owner's allowed pairs (ALLOWED below). Nothing is
 // injected. Fail closed: malformed input exits 2.
-// The allowlist is mechanical only; role rationale belongs in base-coord. The generation
-// floor is shared with enforce-model-floor.ts (agents/hooks/model-floor.toml).
+// The allowlist is mechanical only; role rationale belongs in base-coord.
 
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import {
-  compareVersions,
-  exampleSlug,
-  floorOf,
-  modelName,
-  parseFloorConfig,
-  type Floors,
-} from "@dotfiles/shared/src/model-orders.ts";
 import { at, obj, parseJson, str, strAt } from "@dotfiles/hooks/narrow.ts";
 
 // Codex spawn_agent (hooks see it as tool "Agent") takes per-call `model` and
@@ -29,19 +17,15 @@ import { at, obj, parseJson, str, strAt } from "@dotfiles/hooks/narrow.ts";
 // must be present and form an allowed pair, so Codex's default_subagent_model /
 // default_subagent_reasoning_effort never decide silently.
 //
-// Two owners, two files. WHICH GENERATION may be ordered is the shared floor in
-// agents/hooks/model-floor.toml (sol >= 6.1, ...; a newer generation passes with no edit here).
-// WHICH EFFORT each family may run at is this table (owner's allowlist, 2026-09-27); a family
-// absent from it is not dispatchable at all, whatever its floor says.
+// WHICH MODEL FAMILY may run at which effort is this table (owner's allowlist, 2026-09-27); a family
+// absent from it is not dispatchable at all. The generation in the model's name is not judged.
 const EFFORTS: Record<string, readonly string[] | "any"> = {
   terra: ["high"],
   sol: ["medium", "high"],
   luna: "any",
 };
 
-const CONFIG_PATH =
-  process.env["MODEL_FLOOR_CONFIG"] ??
-  join(REPO_ROOT, "agents/hooks/model-floor.toml");
+const CODEX_MODEL = /^gpt-\d+(?:\.\d+)*-([a-z][a-z0-9]*)$/u;
 
 function effortsFor(family: string): string {
   const efforts = EFFORTS[family];
@@ -49,21 +33,15 @@ function effortsFor(family: string): string {
   return (efforts ?? []).map((e) => `'${e}'`).join(" or ");
 }
 
-/** The dispatchable slug of a family at its floor, e.g. `gpt-6.1-sol`, or the family name if it has no floor row. */
-function slugAtFloor(floors: Floors, family: string): string {
-  const row = floors.get(`openai:${family}`);
-  return row === undefined ? family : exampleSlug(row);
-}
+const slugOf = (family: string): string => `gpt-<generation>-${family}`;
 
-function allowedHelp(floors: Floors): string {
+function allowedHelp(): string {
   return Object.keys(EFFORTS)
-    .map((family) => {
-      const slug = slugAtFloor(floors, family);
-      const efforts = EFFORTS[family];
-      return efforts === "any"
-        ? `model:'${slug}' (or newer) with any reasoning_effort`
-        : `model:'${slug}' (or newer) with reasoning_effort:${effortsFor(family)}`;
-    })
+    .map((family) =>
+      EFFORTS[family] === "any"
+        ? `model:'${slugOf(family)}' with any reasoning_effort`
+        : `model:'${slugOf(family)}' with reasoning_effort:${effortsFor(family)}`,
+    )
     .join(", ");
 }
 
@@ -72,9 +50,8 @@ function allowedHelp(floors: Floors): string {
 function pairProblem(
   model: string | null,
   effort: string | null,
-  floors: Floors,
 ): string | null {
-  const help = allowedHelp(floors);
+  const help = allowedHelp();
   if (model === null && effort === null) {
     return `no model and no reasoning_effort — add one of: ${help}`;
   }
@@ -83,25 +60,18 @@ function pairProblem(
       const efforts = EFFORTS[family];
       return efforts === "any" || (efforts ?? []).includes(effort ?? "");
     });
-    return `model is missing (reasoning_effort '${effort}') — add model: ${fits.map((f) => `'${slugAtFloor(floors, f)}'`).join(" or ")}`;
+    return `model is missing (reasoning_effort '${effort}') — add model: ${fits.map((f) => `'${slugOf(f)}'`).join(" or ")}`;
   }
-  const name = modelName(model, "codex");
-  const efforts = name === undefined ? undefined : EFFORTS[name.family];
-  if (name === undefined || efforts === undefined) {
+  const family = CODEX_MODEL.exec(model)?.[1] ?? "";
+  const efforts = Object.hasOwn(EFFORTS, family) ? EFFORTS[family] : undefined;
+  if (efforts === undefined) {
     return `model '${model}' is not allowed — ${help}`;
   }
-  const row = floorOf(floors, name);
-  if (row === undefined) {
-    return `model '${model}' is not allowed — family '${name.family}' has no floor in agents/hooks/model-floor.toml; ${help}`;
-  }
-  if (compareVersions(name.version, row.min) < 0) {
-    return `model '${model}' is generation ${name.version}, below the ${name.family} floor >= ${row.min} — use '${exampleSlug(row)}' or any newer ${name.family}`;
-  }
   if (effort === null) {
-    return `reasoning_effort is missing for model '${model}' — add reasoning_effort: ${effortsFor(name.family)}`;
+    return `reasoning_effort is missing for model '${model}' — add reasoning_effort: ${effortsFor(family)}`;
   }
   if (efforts !== "any" && !efforts.includes(effort)) {
-    return `model '${model}' with reasoning_effort '${effort}' is not allowed — set reasoning_effort: ${effortsFor(name.family)}`;
+    return `model '${model}' with reasoning_effort '${effort}' is not allowed — set reasoning_effort: ${effortsFor(family)}`;
   }
   return null;
 }
@@ -124,10 +94,6 @@ function output(decision: "allow" | "deny", reason: string): void {
 }
 
 class PayloadUnread extends TaggedError("PayloadUnread")<{
-  message: string;
-}> {}
-
-class FloorsUnreadable extends TaggedError("FloorsUnreadable")<{
   message: string;
 }> {}
 
@@ -160,17 +126,7 @@ async function main(): Promise<number> {
   const model = str(rawModel) ?? null;
   const effort = str(rawEffort) ?? null;
 
-  const floors = await Result.tryPromise({
-    try: async () =>
-      parseFloorConfig(Bun.TOML.parse(await readFile(CONFIG_PATH, "utf8"))),
-    catch: (cause) => new FloorsUnreadable({ message: errorMessage(cause) }),
-  });
-  if (floors.isErr()) return denyMalformed(`cannot read ${CONFIG_PATH}`);
-  if (!floors.value.ok)
-    return denyMalformed(
-      `${CONFIG_PATH} is invalid — ${floors.value.errors.join("; ")}`,
-    );
-  const pair = pairProblem(model, effort, floors.value.floors);
+  const pair = pairProblem(model, effort);
   if (pair === null) return 0;
   output("deny", `dispatch-contract: ${pair}.`);
   return 0;

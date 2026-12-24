@@ -8,10 +8,10 @@ import { join } from "node:path";
 import { afterAll, expect, test } from "bun:test";
 import {
   entryOf,
+  readTranscriptTail,
   textBlocks,
   type TranscriptEntry,
 } from "#hooks/lib/transcript-tail.ts";
-import { lastUserTextTail, turnTextTail } from "#hooks/lib.ts";
 import { parseJson } from "@dotfiles/hooks/narrow.ts";
 
 // Test-only full-file reference: the oracle the bounded readers must agree with. Not production code.
@@ -24,6 +24,11 @@ async function readTranscript(path: string): Promise<TranscriptEntry[]> {
     if (parsed !== undefined) entries.push(entryOf(parsed));
   }
   return entries;
+}
+
+// The whole file through the backward reader, put back in file order.
+async function readBackward(path: string): Promise<TranscriptEntry[]> {
+  return (await Array.fromAsync(readTranscriptTail(path))).toReversed();
 }
 
 function turnText(entries: TranscriptEntry[]): string {
@@ -184,11 +189,14 @@ test("tail readers match full-file readers over randomized transcripts", async (
     const path = join(dir, `t-${seed}.jsonl`);
     writeFileSync(path, build(seed, lines));
     const ref = await reference(path);
-    expect({ seed, turn: await turnTextTail(path) }).toStrictEqual({
+    expect({ seed, turn: turnText(await readBackward(path)) }).toStrictEqual({
       seed,
       turn: ref.turn,
     });
-    expect({ seed, user: await lastUserTextTail(path) }).toStrictEqual({
+    expect({
+      seed,
+      user: lastUserText(await readBackward(path)),
+    }).toStrictEqual({
       seed,
       user: ref.user,
     });
@@ -215,20 +223,20 @@ test("tail readers match on a line longer than several read chunks and across bo
   const path = join(dir, "big.jsonl");
   writeFileSync(path, lines.join("\n") + "\n");
   const ref = await reference(path);
-  expect(await turnTextTail(path)).toBe(ref.turn);
-  expect(await lastUserTextTail(path)).toBe(ref.user);
+  expect(turnText(await readBackward(path))).toBe(ref.turn);
+  expect(lastUserText(await readBackward(path))).toBe(ref.user);
   expect(ref.user).toBe("最初の依頼");
 });
 
 test("empty and single-line files", async () => {
   const empty = join(dir, "empty.jsonl");
   writeFileSync(empty, "");
-  expect(await turnTextTail(empty)).toBe("");
-  expect(await lastUserTextTail(empty)).toBe("");
+  expect(turnText(await readBackward(empty))).toBe("");
+  expect(lastUserText(await readBackward(empty))).toBe("");
   const one = join(dir, "one.jsonl");
   writeFileSync(
     one,
     JSON.stringify({ type: "assistant", message: { content: "solo" } }),
   );
-  expect(await turnTextTail(one)).toBe("solo");
+  expect(turnText(await readBackward(one))).toBe("solo");
 });

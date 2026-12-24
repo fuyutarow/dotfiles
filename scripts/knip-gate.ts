@@ -187,8 +187,6 @@ export async function rootsResult(
   );
   if (lint.isErr()) return Result.err(lint.error);
   for (const plugin of lint.value.jsPlugins) await add(plugin.specifier);
-  // Goal Kernel is a documented operator CLI even though it is not published as a package bin.
-  await add("agents/goal-kernel/cli.ts");
   const tasks = await miseTasks(root);
   if (tasks.isErr())
     return Result.err(new KnipGateFatal({ message: tasks.error.message }));
@@ -320,11 +318,6 @@ export async function rootsResult(
     )
       await add(path);
   }
-  const kernel = await Bun.file(
-    join(root, "agents/goal-kernel/README.md"),
-  ).text();
-  for (const match of kernel.matchAll(/agents\/goal-kernel\/[\w./-]+\.ts\b/gu))
-    await add(match[0]);
   for await (const manifest of new Bun.Glob(
     "standard-presets/*/preset.toml",
   ).scan({

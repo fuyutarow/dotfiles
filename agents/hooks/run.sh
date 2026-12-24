@@ -19,7 +19,7 @@ if [ "${1:-}" = "--fail-closed" ]; then
 fi
 hook="$dir/${1:?usage: run.sh [--fail-closed] <hook>.ts}"
 # A session keeps the hooks it started with: one that was removed since then has nothing to say.
-[ -f "$hook" ] || [ "$mode" = "closed" ] || exit 0
+[ -f "$hook" ] || [ "$mode" = "closed" ] && [ "$1" != "enforce-model-floor.ts" ] || exit 0
 slug_lib="$dir/slug.sh"
 [ -f "$slug_lib" ] || slug_lib="$dir/../../hooks/slug.sh"
 # shellcheck source=agents/hooks/slug.sh

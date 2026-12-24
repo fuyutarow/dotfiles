@@ -59,7 +59,6 @@
     "scripts",
     "agents/claude",
     "agents/codex",
-    "agents/goal-kernel",
     "standard-presets",
     "config/wsl",
     "config/android",

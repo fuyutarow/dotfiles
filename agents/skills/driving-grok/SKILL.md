@@ -125,9 +125,7 @@ rc=$?   # or: out=$(timeout 300 grok … </dev/null); rc=$?  — never $? after 
 > interpolated.
 
 - `-m`/`--model`: exact model id (`grok models`). Unknown id → free RC=1 client-side fast-fail;
-  `-m grok-4.7` above is a dated example (G1 resolves it live for real work). The
-  `enforce-model-floor` gate denies an order below the floor in `agents/hooks/model-floor.toml`
-  (grok >= 4.7 today), so a model resolved live must be at or above it.
+  `-m grok-4.7` above is a dated example (G1 resolves it live for real work).
 - `--output-format json`: `{text, stopReason, sessionId, usage{…}, modelUsage{…}, structuredOutput?}`.
   Parse `.text`; read `.usage` for spend (METERED). `streaming-json` = NDJSON `{type: thought|text|end}`,
   the `end` event carries the full usage envelope. `--json-schema '<schema>'` implies json and adds a

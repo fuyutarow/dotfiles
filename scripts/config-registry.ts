@@ -696,7 +696,6 @@ const OTHER: readonly Surface[] = [
       "tools/skill-check/package.json",
       "agents/claude/package.json",
       "agents/codex/package.json",
-      "agents/goal-kernel/package.json",
       "config/android/package.json",
       "config/cocoindex/package.json",
       "scripts/fresh-machine/package.json",
@@ -861,12 +860,10 @@ const OTHER: readonly Surface[] = [
     when: "all",
     sources: [
       "agents/hooks/storage-headroom.toml",
-      "agents/hooks/model-floor.toml",
       "agents/hooks/reply-language.toml",
     ],
     deployed: "the checkout, via ~/.agents/hooks",
-    consumer:
-      "the storage-headroom, model-floor, and reply-rules hooks (Claude Code, Codex)",
+    consumer: "the storage-headroom and reply-rules hooks (Claude Code, Codex)",
     writer: "human, in the repo",
     verify: "mise run test:ts -- agents/hooks agents/claude/hooks",
   },

@@ -29,12 +29,6 @@
         "yaml": "2.9.1",
       },
     },
-    "agents/goal-kernel": {
-      "name": "@dotfiles/goal-kernel",
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
-    },
     "agents/hooks": {
       "name": "@dotfiles/hooks",
     },
@@ -240,7 +234,7 @@
     },
     "tools/disk-reclaim": {
       "name": "@dotfiles/disk-reclaim",
-      "version": "1.13.3",
+      "version": "2.0.0",
       "bin": {
         "disk-reclaim": "src/reclaim.ts",
       },
@@ -420,8 +414,6 @@
     "@dotfiles/disk-reclaim": ["@dotfiles/disk-reclaim@workspace:tools/disk-reclaim"],
 
     "@dotfiles/fresh-machine": ["@dotfiles/fresh-machine@workspace:scripts/fresh-machine"],
-
-    "@dotfiles/goal-kernel": ["@dotfiles/goal-kernel@workspace:agents/goal-kernel"],
 
     "@dotfiles/herdr-btm": ["@dotfiles/herdr-btm@workspace:tools/herdr-btm"],
 

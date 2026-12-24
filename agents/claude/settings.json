@@ -42,16 +42,6 @@
         ]
       },
       {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:claude-goal-kernel sh ~/.claude/hooks/run-goal-kernel.sh --enforce",
-            "timeout": 5
-          }
-        ]
-      },
-      {
         "matcher": "Bash",
         "hooks": [
           {
@@ -81,38 +71,6 @@
             "timeout": 5
           }
         ]
-      },
-      {
-        "matcher": "startup|resume|clear|compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:claude-goal-kernel sh ~/.claude/hooks/run-goal-kernel.sh",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
-    "SessionEnd": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:claude-goal-kernel sh ~/.claude/hooks/run-goal-kernel.sh",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:claude-goal-kernel sh ~/.claude/hooks/run-goal-kernel.sh --enforce",
-            "timeout": 5
-          }
-        ]
       }
     ],
     "UserPromptExpansion": [
@@ -123,30 +81,6 @@
             "type": "command",
             "command": "HOOK_SLUG=dotfiles:quote-command sh ~/.claude/hooks/run.sh quote-command.ts",
             "timeout": 20
-          }
-        ]
-      }
-    ],
-    "SubagentStart": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:claude-goal-kernel sh ~/.claude/hooks/run-goal-kernel.sh",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:claude-goal-kernel sh ~/.claude/hooks/run-goal-kernel.sh",
-            "timeout": 5
           }
         ]
       }
@@ -168,39 +102,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "HOOK_SLUG=dotfiles:claude-goal-kernel sh ~/.claude/hooks/run-goal-kernel.sh",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:leaked-toolcall sh ~/.claude/hooks/run.sh detect-leaked-toolcall.ts"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:audit-theater sh ~/.claude/hooks/run.sh detect-audit-theater.ts"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:groundless-claim sh ~/.claude/hooks/run.sh detect-groundless-claim.ts"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
             "command": "HOOK_SLUG=dotfiles:reply-rules sh ~/.claude/hooks/run.sh enforce-reply-rules.ts"
           }
         ]
@@ -212,56 +113,15 @@
             "command": "HOOK_SLUG=dotfiles:capture-last-response sh ~/.claude/hooks/run.sh capture-last-response.ts"
           }
         ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:sys-snapshot sh ~/.claude/hooks/run.sh log-sys-snapshot.ts",
-            "timeout": 5
-          }
-        ]
       }
     ],
     "PostToolUse": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:claude-goal-kernel sh ~/.claude/hooks/run-goal-kernel.sh",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:sys-snapshot sh ~/.claude/hooks/run.sh log-sys-snapshot.ts",
-            "timeout": 5
-          }
-        ]
-      },
       {
         "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
             "command": "HOOK_SLUG=dotfiles:bash-duration sh ~/.claude/hooks/run.sh record-bash-duration.ts"
-          }
-        ]
-      }
-    ],
-    "PostToolUseFailure": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "HOOK_SLUG=dotfiles:claude-goal-kernel sh ~/.claude/hooks/run-goal-kernel.sh",
-            "timeout": 5
           }
         ]
       }

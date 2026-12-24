@@ -15,7 +15,6 @@
       "@dotfiles/detect-japanese/*": ["./tools/detect-japanese/*"],
       "@dotfiles/disk-reclaim/*": ["./tools/disk-reclaim/*"],
       "@dotfiles/fresh-machine/*": ["./scripts/fresh-machine/*"],
-      "@dotfiles/goal-kernel/*": ["./agents/goal-kernel/*"],
       "@dotfiles/herdr-btm/*": ["./tools/herdr-btm/*"],
       "@dotfiles/herdr-projector/*": ["./tools/herdr-projector/*"],
       "@dotfiles/hooks/*": ["./agents/hooks/*"],

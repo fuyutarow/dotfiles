@@ -372,43 +372,6 @@ describe("render-home: base only", () => {
     expect(rendered["cleanupPeriodDays"]).toBe(36500);
   });
 
-  test("real Claude settings render one snapshot hook, sys-snapshot, on Stop and PostToolUse", async () => {
-    const base = jsonOf(JsonObject).safeParse(
-      await Bun.file(join(ROOT, "agents/claude/settings.json")).text(),
-    );
-    expect(base.success).toBe(true);
-    if (!base.success) return;
-    const dotfiles = makeDotfiles(base.data);
-    const home = makeHome();
-    const result = run({ HOME: home, DOTFILES: dotfiles });
-    expect(result.code, result.out).toBe(0);
-    const hooks = HooksConfigSchema.safeParse(readDest(home)["hooks"]);
-    expect(hooks.success).toBe(true);
-    if (!hooks.success) return;
-    for (const event of ["Stop", "PostToolUse"]) {
-      const groups = hooks.data[event] ?? [];
-      const agx = groups.filter((group) =>
-        group.hooks.some(
-          (hook) =>
-            hook["command"] ===
-            "HOOK_SLUG=dotfiles:agx:snapshot sh ~/.claude/hooks/run.sh log-agx-snapshot.ts",
-        ),
-      );
-      const sys = groups.filter((group) =>
-        group.hooks.some(
-          (hook) =>
-            hook["command"] ===
-            "HOOK_SLUG=dotfiles:sys-snapshot sh ~/.claude/hooks/run.sh log-sys-snapshot.ts",
-        ),
-      );
-      // The agx run summary is a segment of the sys-snapshot line, not a second hook.
-      expect(agx).toHaveLength(0);
-      expect(sys).toHaveLength(1);
-      expect(sys[0]?.["hooks"][0]?.["timeout"]).toBe(5);
-    }
-    cleanup(dotfiles, home);
-  });
-
   test("strips the retired dotfiles marketplace and plugin entries", () => {
     const dotfiles = makeDotfiles({
       extraKnownMarketplaces: {
@@ -1106,7 +1069,7 @@ describe("Reason Network Codex hooks", () => {
     }
     const text = readFileSync(join(home, ".codex/hooks.json"), "utf8");
     expect(text).not.toContain("{reason-network}");
-    expect(text).toContain("codex-goal-kernel");
+    expect(text).toContain("codex-task-continuity");
     expect(text).toContain("herdr-agent-state.sh session");
     // The tracked declaration never carries the machine path.
     expect(
@@ -1122,7 +1085,7 @@ describe("Reason Network Codex hooks", () => {
     expect(r.out).toContain("5 Reason Network Codex hook(s) omitted");
     expect(reasonNetworkHooks(home)).toStrictEqual([]);
     expect(readFileSync(join(home, ".codex/hooks.json"), "utf8")).toContain(
-      "codex-goal-kernel",
+      "codex-task-continuity",
     );
     cleanup(home);
   });
@@ -1252,6 +1215,20 @@ describe("render-home: Codex PreToolUse indices are declared, not listed", () =>
     expect(removed.errors.join("\n")).toContain("would shift c.ts");
   });
 
+  test("a middle removal recorded as reindexing the later hooks is accepted", async () => {
+    const removed = await registry(
+      [
+        ["a.ts", 0],
+        ["c.ts", 2],
+      ],
+      baseSlots.replace(
+        slotEntry("b.ts", 1),
+        `${slotEntry("b.ts", 1, true)}reindexes = true\n`,
+      ),
+    );
+    expect(removed.errors).toStrictEqual([]);
+  });
+
   test("the rendered order follows declared positions, not list order", async () => {
     const shuffled = await registry(
       [
@@ -1280,9 +1257,9 @@ describe("render-home: Codex PreToolUse indices are declared, not listed", () =>
     if (!codexFile.success) return;
     const groups =
       wire(codexFile.data.hooks, live.specs, "codex")["PreToolUse"] ?? [];
-    // Groups 0 and 1 are the hand-written entries; the registry's start at 2, in declared order.
+    // Group 0 is the hand-written entry; the registry's start at 1, in declared order.
     const registryScripts = groups
-      .slice(2)
+      .slice(1)
       .map((group) => String(group.hooks[0]?.["command"]).split(" ").at(-1));
     // Derived from the declaration: every Codex PreToolUse hook, in declared position order.
     const declared = z
@@ -1309,7 +1286,7 @@ describe("render-home: Codex PreToolUse indices are declared, not listed", () =>
       )
       .toSorted((a, b) => a.position - b.position)
       .map((hook) => hook.script);
-    expect(groups).toHaveLength(2 + codexPreToolUse.length);
+    expect(groups).toHaveLength(1 + codexPreToolUse.length);
     expect(registryScripts).toStrictEqual(codexPreToolUse);
   });
 });

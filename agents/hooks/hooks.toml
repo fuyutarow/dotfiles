@@ -31,18 +31,6 @@ position = 0
 fail_closed = true
 vendors = ["claude", "codex"]
 
-# Orders to codex / grok / claude / agy must name a model of the CURRENT generation: the floors per
-# model family are in model-floor.toml (sol >= 6.1, grok >= 4.7, ...), so a newer generation passes
-# without an edit. Both vendors, because a Codex session orders work from grok and claude too.
-[[hook]]
-slug = "model-floor"
-script = "enforce-model-floor.ts"
-event = "PreToolUse"
-position = 1
-matcher = "Bash"
-fail_closed = true
-vendors = ["claude", "codex"]
-
 [[hook]]
 slug = "search-route"
 script = "enforce-search-route.ts"
@@ -115,32 +103,12 @@ script = "claude/hooks/quote-command.ts"
 commands = ["sh ~/.claude/hooks/run.sh quote-command.ts"]
 
 [[vendor_hook]]
-slug = "audit-theater"
-script = "claude/hooks/detect-audit-theater.ts"
-commands = ["sh ~/.claude/hooks/run.sh detect-audit-theater.ts"]
-
-[[vendor_hook]]
-slug = "groundless-claim"
-script = "claude/hooks/detect-groundless-claim.ts"
-commands = ["sh ~/.claude/hooks/run.sh detect-groundless-claim.ts"]
-
-[[vendor_hook]]
-slug = "leaked-toolcall"
-script = "claude/hooks/detect-leaked-toolcall.ts"
-commands = ["sh ~/.claude/hooks/run.sh detect-leaked-toolcall.ts"]
-
-[[vendor_hook]]
 slug = "reply-rules"
 script = "claude/hooks/enforce-reply-rules.ts"
 commands = [
   "sh ~/.claude/hooks/run.sh enforce-reply-rules.ts",
   "sh ~/.codex/hooks/run-reply-rules.sh",
 ]
-
-[[vendor_hook]]
-slug = "sys-snapshot"
-script = "claude/hooks/log-sys-snapshot.ts"
-commands = ["sh ~/.claude/hooks/run.sh log-sys-snapshot.ts"]
 
 [[vendor_hook]]
 slug = "capture-last-response"
@@ -151,14 +119,6 @@ commands = ["sh ~/.claude/hooks/run.sh capture-last-response.ts"]
 slug = "bash-duration"
 script = "claude/hooks/record-bash-duration.ts"
 commands = ["sh ~/.claude/hooks/run.sh record-bash-duration.ts"]
-
-[[vendor_hook]]
-slug = "claude-goal-kernel"
-script = "claude/hooks/goal-kernel.ts"
-commands = [
-  "sh ~/.claude/hooks/run-goal-kernel.sh --enforce",
-  "sh ~/.claude/hooks/run-goal-kernel.sh",
-]
 
 [[vendor_hook]]
 slug = "claude-task-continuity"
@@ -188,14 +148,6 @@ timeout = 10
 vendors = ["codex"]
 
 [[vendor_hook]]
-slug = "codex-goal-kernel"
-script = "codex/hooks/goal-kernel.ts"
-commands = [
-  "sh ~/.codex/hooks/run-goal-kernel.sh",
-  "sh ~/.codex/hooks/run-goal-kernel.sh --enforce",
-]
-
-[[vendor_hook]]
 slug = "codex-task-continuity"
 script = "codex/hooks/task-continuity.ts"
 commands = ["sh ~/.codex/hooks/run-continuity.sh"]
@@ -209,15 +161,6 @@ reason = "Herdr installs and owns this session-state integration outside the rep
 command = "sh ~/.claude/hooks/herdr-agent-state.sh session"
 owner = "herdr"
 reason = "Vendored Herdr integration; upstream owns and overwrites its implementation."
-
-[[hook]]
-slug = "coord-idle-turn"
-script = "enforce-coord-idle-turn.ts"
-event = "Stop"
-position = 0
-fail_closed = false
-timeout = 20
-vendors = ["claude"]
 
 # Reason Network's own hooks for Codex (what `reason-network setup` writes; reason-network
 # src/setup.rs codex()). The tracked command carries the {reason-network} token; scripts/render-home.ts

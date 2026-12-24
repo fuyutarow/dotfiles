@@ -140,7 +140,7 @@ Topic-first: one configured tool owns one directory under `config/`; OS variance
 │   ├── smart-open/  # smart-open (`o`/`oo`, git/jj `o`): over ssh/herdr a URL → the client you sit at, a path → its VS Code Remote-SSH; else here; src/receive.ts + launchd plist on mac
 │   ├── storage-headroom/ # storage decisions (decide) and read-only headroom CLI; hooks adapt the verdict
 │   ├── agent-cpu/   # agent and worker CPU samples for the Herdr display
-│   └── shared/      # code several tools import (Bash syntax parsing, hook path resolution, zod, attempt, narrow, jev-client, sockets, model-orders, worker-env)
+│   └── shared/      # code several tools import (Bash syntax parsing, hook path resolution, zod, attempt, narrow, jev-client, sockets, worker-env)
 ├── scripts/     # plumbing — config-registry.ts, link-dots.ts, check-tools.sh, shared tool lookup;
 │                #   lint/ (lint rules and data), fresh-machine/ (fresh-machine image build)
 ├── standard-presets/ # language presets applied to other repositories

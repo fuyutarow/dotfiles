@@ -77,12 +77,6 @@ const cases = [
     reason: "one .ts file run by bun",
   },
   {
-    name: "model-floor",
-    claude: false,
-    command: "codex exec -m gpt-5.6-sol x",
-    reason: "sol floor >= 6.1",
-  },
-  {
     name: "search-route",
     claude: false,
     command: "ccc index",

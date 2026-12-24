@@ -31,12 +31,12 @@ run = "rumdl fmt"
 ["fmt:sh"]
 hide = true
 description = "Format bash scripts in place with shfmt (2-space, -ci -sr -bn -s; bash dialect)"
-run = "bun scripts/fmt-sh.ts"
+run = "bun tools/repo/fmt-sh.ts"
 
 ["fmt:sh:check"]
 hide = true
 description = "Check bash formatting without writing (CI gate; prints diff + non-zero on drift)"
-run = "bun scripts/fmt-sh-check.ts"
+run = "bun tools/repo/fmt-sh-check.ts"
 
 ["fmt:ts"]
 hide = true

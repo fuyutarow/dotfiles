@@ -40,7 +40,7 @@ PS=$(command -v powershell.exe 2>/dev/null || echo /mnt/c/Windows/System32/Windo
 # The clipboard is per Windows session: a stale or session-0 WSL_INTEROP lands in session 0 and misses a Win+Shift+S capture.
 # The helper names the socket of the desktop session; if it fails the inherited WSL_INTEROP stays.
 ps_run() {
-  local s; s=$(bun "${self%/wsl/bin/*}/scripts/wsl-interop-session.ts" 2>/dev/null) && local -x WSL_INTEROP=$s
+  local s; s=$(bun "${self%/wsl/bin/*}/tools/repo/wsl-interop-session.ts" 2>/dev/null) && local -x WSL_INTEROP=$s
   timeout 15 "$PS" -NoProfile -NonInteractive -Sta -Command \
     "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $1" 2>/dev/null
 }

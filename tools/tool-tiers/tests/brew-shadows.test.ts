@@ -77,7 +77,7 @@ test("doctor fails naming both paths and rip; without the shadow it passes", asy
     `${brew}:${system}`,
   ]) {
     const child = Bun.spawn(
-      [process.execPath, join(REPO_ROOT, "scripts/doctor.ts")],
+      [process.execPath, join(REPO_ROOT, "tools/repo/doctor.ts")],
       {
         env: {
           ...process.env,

@@ -1,11 +1,11 @@
 # Vendor-neutral hook registry — the hook analogue of agents/skills/.
 #
 # One source, N agent CLIs: every [[hook]] below is wired into each vendor's DEPLOYED config by
-# scripts/render-home.ts (`mise run link:dots`):
+# tools/repo/render-home.ts (`mise run link:dots`):
 #   claude → ~/.claude/settings.json  (from agents/claude/settings.json)
 #   codex  → ~/.codex/hooks.json      (from agents/codex/hooks.json)
 # beside every hand-written entry. It owns exactly the hook commands that run through
-# ~/.agents/hooks/run.sh (agents/hooks, linked by scripts/link-dots.ts); such a command written
+# ~/.agents/hooks/run.sh (agents/hooks, linked by tools/repo/link-dots.ts); such a command written
 # into a committed vendor file is a second writer, and `mise run lint:one-writer` fails on it.
 #
 # WHAT BELONGS HERE: a hook whose whole protocol surface is shared by the vendors it lists (see
@@ -153,7 +153,7 @@ owner = "herdr"
 reason = "Vendored Herdr integration; upstream owns and overwrites its implementation."
 
 # Reason Network's own hooks for Codex (what `reason-network setup` writes; reason-network
-# src/setup.rs codex()). The tracked command carries the {reason-network} token; scripts/render-home.ts
+# src/setup.rs codex()). The tracked command carries the {reason-network} token; tools/repo/render-home.ts
 # resolves it to the machine's absolute executable path, so no machine path is ever tracked.
 [[external]]
 command = "{reason-network} hook codex session-start"

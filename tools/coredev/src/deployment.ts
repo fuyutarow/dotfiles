@@ -74,7 +74,7 @@ export async function readSelection(
     {
       command: "bun",
       args: [
-        `${dotfiles}/scripts/deployment-selection.ts`,
+        `${dotfiles}/tools/repo/deployment-selection.ts`,
         "--kind",
         kind,
         "--phase",
@@ -148,11 +148,11 @@ function remoteExecutable(command: Command): readonly string[] | undefined {
   if (
     command.command === "bun" &&
     selector !== undefined &&
-    selector.endsWith("/scripts/deployment-selection.ts")
+    selector.endsWith("/tools/repo/deployment-selection.ts")
   )
     return [
       "bun",
-      "./scripts/deployment-selection.ts",
+      "./tools/repo/deployment-selection.ts",
       ...command.args.slice(1),
     ];
   if (command.command === "mise") return ["mise", ...command.args];

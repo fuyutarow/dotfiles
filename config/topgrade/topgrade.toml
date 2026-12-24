@@ -1,4 +1,4 @@
-# topgrade — dotfiles-managed (symlinked to ~/.config/topgrade.toml by scripts/link-dots.ts).
+# topgrade — dotfiles-managed (symlinked to ~/.config/topgrade.toml by tools/repo/link-dots.ts).
 # Shared across mac & WSL. Step identifiers are the clap values from
 # `topgrade --disable __x__` (e.g. flutter, tlmgr, claude_code, juliaup, ...).
 
@@ -46,7 +46,7 @@ pull_predefined = false
 # `status` is a READ-ONLY special parameter (csh-compatible synonym for `$?`), so its
 # `status=$?` aborted with "read-only variable: status" and the whole step reported FAILED.
 # Two things let that ship: code inside a config string is seen by no linter (this repo's
-# `lint:sh` covers scripts/ config/tmux/scripts agents/claude lazygit .githooks — not this file),
+# `lint:sh` covers tools/repo/ config/tmux/scripts agents/claude lazygit .githooks — not this file),
 # and shellcheck could not have caught it anyway because it does not analyse zsh.
 # As agents/codex/codex-update.ts it is covered by the existing fmt:ts / lint:bun tasks.
 [commands]

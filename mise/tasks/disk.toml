@@ -1,4 +1,4 @@
 # Disk space. One entry for a person; the timers clean by themselves, and `disk-reclaim` on PATH shows and does the single steps.
 [gc]
 description = "Get disk space now: empty the old part of the rip graveyard, unused tmp folders and package caches, and start collecting finished workspaces. Nothing unsaved goes"
-run = "bun scripts/gc.ts"
+run = "bun tools/repo/gc.ts"

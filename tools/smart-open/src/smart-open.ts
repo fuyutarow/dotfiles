@@ -11,7 +11,7 @@
 //   2. this machine: macOS `open`; WSL → explorer.exe (a path converted by `wslpath -w` first,
 //      because explorer.exe reads only Windows paths); other Linux → xdg-open.
 // On WSL the explorer.exe child is started through the interop socket of the owner's DESKTOP session
-// (scripts/wsl-interop-session.ts via src/desktop-interop.ts), not the inherited WSL_INTEROP, which
+// (tools/repo/wsl-interop-session.ts via src/desktop-interop.ts), not the inherited WSL_INTEROP, which
 // in a long-lived pane may be dead or serve session 0; if none qualifies the inherited one stays
 // and one stderr line says so.
 // A PATH lives here, so the client's Finder cannot show it. Over a live forward it goes to the client
@@ -444,7 +444,7 @@ function refusalHint(reply: string): string {
 
 // The environment for the one opener spawn. On WSL, explorer.exe must start in the owner's desktop
 // session: the inherited WSL_INTEROP of a long-lived pane may be dead or serve session 0, so the
-// spawn gets the socket scripts/wsl-interop-session.ts chose (src/desktop-interop.ts). Only this
+// spawn gets the socket tools/repo/wsl-interop-session.ts chose (src/desktop-interop.ts). Only this
 // child's env changes. When no socket qualifies the inherited value stays and one stderr line says so.
 async function windowsEnv(): Promise<Record<string, string | undefined>> {
   if (!isWsl()) return process.env;

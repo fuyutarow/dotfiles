@@ -141,7 +141,7 @@ No reviewer claims to have certified a mathematical theorem or measured downstre
 The routing review and paired exercise results above remain separate observations.
 
 - Atomic asset/reference existence check: exit 0.
-- `mise exec -- bun scripts/lint-skills-index.ts` in the isolated worktree: skills index complete.
+- `mise exec -- bun tools/repo/lint-skills-index.ts` in the isolated worktree: skills index complete.
 - New-skill `skill-check.ts`: exit 0, zero FAIL and zero prose warnings.
 - `mise run lint:skills-floor`: exit 0; 75 skills / 64,873 charged characters versus a 65,242 ceiling.
   The earlier 74-skill collection charged 65,104: this addition reduces total listing by 231 characters.

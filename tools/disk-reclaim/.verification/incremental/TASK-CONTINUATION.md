@@ -19,7 +19,7 @@ RECONCILED_AT: 2026-10-13T14:18:00Z amended scope, all five foreground checks, s
 ## Established state
 
 - Fact: Two required regressions reproduced, initially repaired; supplemental-key editing briefly broke saving and was corrected.
-  Evidence: tools/disk-reclaim/tests/targets/tree-cache.test.ts; scripts/tests/deploy.test.ts; command bun test those files.
+  Evidence: tools/disk-reclaim/tests/targets/tree-cache.test.ts; tools/repo/tests/deploy.test.ts; command bun test those files.
 - Fact: Baseline fixture 0.064 seconds; host completed targets include tmpfs 47.047, clean 74.377, toolchains 68.215, rip-expire 190.843, rust 425.825 seconds.
   Evidence: /tmp/reclaim-baseline.log; /tmp/reclaim-fixture-timing.ts.
 - Fact: Host measurements have finished; no matching host measurement process remains. Last default JSONL plan returned 18756 valid records in 55.074 seconds with 157 cache hits and six tree walks; target budget failures remain explicit.
@@ -42,7 +42,7 @@ RECONCILED_AT: 2026-10-13T14:18:00Z amended scope, all five foreground checks, s
 
 ## Validation
 
-- VERIFY: bun test tools/disk-reclaim; UV_CACHE_DIR=/tmp/reclaim-uv-cache bun test scripts/tests; bunx --bun tsgo --noEmit; bunx --bun oxlint --type-aware; MISE_STATE_DIR=/tmp/reclaim-mise-state MISE_CACHE_DIR=/tmp/reclaim-mise-cache mise run lint:bun
+- VERIFY: bun test tools/disk-reclaim; UV_CACHE_DIR=/tmp/reclaim-uv-cache bun test tools/repo/tests; bunx --bun tsgo --noEmit; bunx --bun oxlint --type-aware; MISE_STATE_DIR=/tmp/reclaim-mise-state MISE_CACHE_DIR=/tmp/reclaim-mise-cache mise run lint:bun
 - RESULT: pass — exits 0, 0, 0, 0, 0; reclaim 253 passed/2 skipped, scripts 651 passed/4 skipped; Bun floor has six existing warnings; formatting of 27 changed TypeScript files passed.
 
 ## Drift and blockers

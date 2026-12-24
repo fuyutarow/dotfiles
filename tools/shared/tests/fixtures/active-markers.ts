@@ -18,8 +18,8 @@ export const ownFreshMarker = {
     writes: [
       "tools/agx-run/**",
       "agents/models/**",
-      "scripts/render-home.ts",
-      "scripts/tests/render-home.test.ts",
+      "tools/repo/render-home.ts",
+      "tools/repo/tests/render-home.test.ts",
     ],
   },
 };

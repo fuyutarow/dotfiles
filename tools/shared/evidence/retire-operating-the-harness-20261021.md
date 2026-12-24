@@ -15,7 +15,7 @@ with local task guidance or an explicit archived-reference rule.
 inventory and `skills:sync` cannot install it as a callable skill. The complete historical package
 is retained at `archives/skills/operating-the-harness/`, indexed by the dated archive entry.
 
-The two executable checks were retained as live, non-skill contracts at `scripts/harness/`:
+The two executable checks were retained as live, non-skill contracts at `tools/repo/harness/`:
 
 - `scope-check.ts` remains the implementation for `scope-check` and `lint:harness-scope`.
 - `gate-diagnostics-check.ts` remains the implementation for `gate-diagnostics-check` and
@@ -41,9 +41,9 @@ removes both installed copies.
 
 ## Narrow checks
 
-- `SKILLS_LINT_WORKTREE=1 bun scripts/lint-skills-floor.ts` exited 0: 56 active skills and
+- `SKILLS_LINT_WORKTREE=1 bun tools/repo/lint-skills-floor.ts` exited 0: 56 active skills and
   49,116 static name-plus-description characters; it reported 77 existing prose-debt warnings.
-- `SKILLS_LINT_WORKTREE=1 bun scripts/lint-skills-index.ts` exited 0: the active skill index is
+- `SKILLS_LINT_WORKTREE=1 bun tools/repo/lint-skills-index.ts` exited 0: the active skill index is
   complete after removal.
 - A classified `rr` active-caller audit found no remaining reference in active `SKILL.md` or
   `references/` content.

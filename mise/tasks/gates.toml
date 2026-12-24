@@ -43,6 +43,6 @@ description = "After pull/merge: restore dependencies, relink dotfiles, converge
 # deps first: a pulled commit that adds a dependency (cli-progress, 2026-10-06)
 # otherwise fails at import on every box that only pulled. An unchanged lockfile is a no-op.
 run = '''
-exec "$(mise which bun)" scripts/post-merge.ts
+exec "$(mise which bun)" tools/repo/post-merge.ts
 '''
 

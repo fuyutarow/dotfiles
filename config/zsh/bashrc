@@ -1,4 +1,4 @@
-# Linked to ~/.bashrc by scripts/link-dots.ts (Linux). Where bash is the login shell (sol), sshd
+# Linked to ~/.bashrc by tools/repo/link-dots.ts (Linux). Where bash is the login shell (sol), sshd
 # runs `ssh host 'cmd'` — and `herdr --remote`'s bridge — as `bash -c`, and bash reads only this
 # file there. So it gives the same thin environment config/zsh/zshenv gives zsh: user CLIs in ~/.local/bin
 # (herdr, mise, claude, the Brewfile.core tools) and bun's global bins in ~/.bun/bin. Nothing that

@@ -2,7 +2,7 @@
 
 [doctor]
 description = "READ-ONLY: does this machine realize what the dotfiles declare? Links, rendered settings, skills wiring, core and on-demand Brewfiles, pinned deps, PATH bins, git hooks, login shell, INV-6, MCP registrations, the smart-open ssh forward, the Edge managed policy, and the per-OS pieces — one PASS/FAIL/INFO/WARN/SKIP line each, with a repair on every FAIL. DOCTOR_ONLY=links,bins to narrow."
-run = 'bun scripts/doctor.ts'
+run = 'bun tools/repo/doctor.ts'
 
 ["doctor:clipboard"]
 hide = true
@@ -11,4 +11,4 @@ run = 'bun tools/smart-copy/src/doctor-clipboard.ts'
 
 ["doctor:remote"]
 description = "From the machine you sit at: is an ssh host usable as dotfiles promises? Key reach, the core CLIs on `ssh host cmd` (herdr --remote's bridge), an interactive login AND a herdr pane landing in zsh with the aliases, and the smart-open forward binding on attach — PASS/FAIL/WARN/SKIP with the fix. Usage: mise run doctor:remote -- <host>"
-run = 'bun ~/dotfiles/scripts/doctor-remote.ts'
+run = 'bun ~/dotfiles/tools/repo/doctor-remote.ts'

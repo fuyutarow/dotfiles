@@ -25,7 +25,7 @@ does **not** prove that it caused the omitted historical failure.
 
 ## Current-contract evidence
 
-- `scripts/up.ts:43` invokes `topgrade --disable containers ${skip}`; it
+- `tools/repo/up.ts:43` invokes `topgrade --disable containers ${skip}`; it
   delegates the selected updater behavior to Topgrade.
 - `config/topgrade/topgrade.toml:13-15` documents the Homebrew owner and adds `uv` to
   the native Topgrade disable list. It does not disable `brew_formula`.
@@ -61,7 +61,7 @@ selection overrides the configured disable and prints `uv self update`.
   `uv` step was supplied or located. The historical failure cause is unknown.
 - `tools/shared/src/up.ts` is absent: direct read returned
   `No such file or directory`, and locator-only `rr files '**/up.ts'` returned
-  only `./scripts/up.ts`. No source behavior is attributed to that absent path.
+  only `./tools/repo/up.ts`. No source behavior is attributed to that absent path.
 - No `uv self update`, `uv tool upgrade`, install, sync, live-config, or Git
   mutation was run. The promised source-config edit and the pre-patch and
   candidate-config dry-runs are the only changes/plan observations.

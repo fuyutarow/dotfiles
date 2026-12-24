@@ -30,13 +30,13 @@ as healthy zeros. "I could not see" and "I saw a problem" are different answers.
 
 ## The measured anchors
 
-Each threshold's measured anchor lives as a comment beside its constant in `scripts/wsl-audit.ts`
+Each threshold's measured anchor lives as a comment beside its constant in `tools/repo/wsl-audit.ts`
 (e.g. the CPU-sample spread, the PSI windows, the vhdx logical-vs-allocated gap). Read them there,
 not here — one source of truth, and it cannot drift from the code it governs.
 
 ## The audit that encodes all of this
 
-`mise run wsl:audit` (`scripts/wsl-audit.ts`) runs two independent legs — GUEST and HOST — local or
+`mise run wsl:audit` (`tools/repo/wsl-audit.ts`) runs two independent legs — GUEST and HOST — local or
 over an ssh alias. It applies every fix above — du for the vhdx, sampled CPU/PSI, AvailableMBytes, a
 junction-safe stat. Exit 0 clear / 1 threshold / 2 unreachable; `--json` for machine use. Thresholds are anchored to what the
 box actually did, never round numbers — the source comments carry each anchor. It is the runnable

@@ -25,7 +25,7 @@ clipboard_routing_tests() {
   printf '#!/bin/sh\nprintf "%%s" "$*" > "$CLIP_TEST_CAPTURE.args"\ncat > "$CLIP_TEST_CAPTURE"\nexit "${CLIP_TEST_EXIT:-0}"\n' > "$fixture/bin/smart-copy"
   # The Windows VS Code launcher records the WSL_INTEROP it was started with.
   printf '#!/bin/sh\nprintf "%%s" "${WSL_INTEROP-unset}" > "$CLIP_TEST_CAPTURE.interop"\n' > "$fixture/bin/code"
-  # A stand-in for `bun scripts/wsl-interop-session.ts`: records its first argument, then prints the
+  # A stand-in for `bun tools/repo/wsl-interop-session.ts`: records its first argument, then prints the
   # socket CLIP_TEST_HELPER names (a bound fixture socket), or fails like the helper does.
   printf '#!/bin/sh\nprintf "%%s" "$1" > "$CLIP_TEST_BUN_ARG"\ncase "$CLIP_TEST_HELPER" in\n  fail) echo "wsl-interop-session: no live /run/WSL/*_interop socket runs in the desktop session 1" >&2; exit 1 ;;\n  *) printf "%%s\\n" "$CLIP_TEST_HELPER" ;;\nesac\n' > "$fixture/bin/bun"
   printf '#!/bin/sh\nprintf "%%s" "clipboard 日本語"\n' > "$fixture/bin/bat"
@@ -79,7 +79,7 @@ clipboard_routing_tests() {
   want "c: a missing smart-copy says so" 'smart-copy is not on PATH; run mise run deps in the dotfiles checkout' "$out"
   want "c: a missing smart-copy fails the command" 'CLIP_STATUS=127' "$out"
 
-  # ── Windows desktop calls run in the owner's desktop session (scripts/wsl-interop-session.ts) ──
+  # ── Windows desktop calls run in the owner's desktop session (tools/repo/wsl-interop-session.ts) ──
   # The pane's inherited WSL_INTEROP is `$inherited` (nothing listens there). The helper stand-in names
   # `$desktop`. A Windows program must see `$desktop`; when the helper fails it keeps `$inherited`
   # and one stderr line says so; and no shell-wide WSL_INTEROP change ever happens.

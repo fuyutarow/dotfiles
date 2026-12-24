@@ -8,7 +8,7 @@
 //   FAIL  smart-copy exited nonzero, or the clipboard did not hold the token (fix says what to run).
 //   SKIP  no clipboard reader exists here, so nothing was copied: the clipboard is left untouched.
 // Readers: WSL — `powershell.exe Get-Clipboard` started through the desktop-session interop socket
-// (scripts/wsl-interop-session.ts, the same socket smart-copy fed clip.exe through); macOS — pbpaste.
+// (tools/repo/wsl-interop-session.ts, the same socket smart-copy fed clip.exe through); macOS — pbpaste.
 // A reader that needs a display (xclip, wl-paste) is not used: those hosts SKIP.
 import { ending } from "@dotfiles/shared/src/program.ts";
 import { randomUUID } from "node:crypto";

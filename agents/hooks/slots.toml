@@ -3,7 +3,7 @@
 # WHY. Codex keys hook trust by <hooks.json path>:<event>:<group>:<handler> and a rendered group
 # index is the hook's place in its event's array. A hook inserted above another shifts that
 # other's index, so Codex stops trusting it and silently skips it (incident 2026-11-08: the
-# repo-bash-deny gate). scripts/hook-registry.ts checks this file against hooks.toml:
+# repo-bash-deny gate). tools/repo/hook-registry.ts checks this file against hooks.toml:
 #   - a live hook's [[slot]] must match its event and position; positions never change;
 #   - a new hook needs a [[slot]] whose position is above every earlier one of its event;
 #   - a removed hook is marked retired = true, and only the last position of its event may go;

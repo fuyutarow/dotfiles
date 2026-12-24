@@ -1,5 +1,5 @@
 // bun test for src/desktop-interop.ts and its use by smart-open's this-machine opener.
-// Proposition: on WSL the opener child starts through the socket scripts/wsl-interop-session.ts
+// Proposition: on WSL the opener child starts through the socket tools/repo/wsl-interop-session.ts
 // chose — never the inherited WSL_INTEROP when a desktop-session socket is live — and when none
 // qualifies the child keeps the inherited value and stderr says so once.
 // A fake helper stands in for the Windows side; the opener records the WSL_INTEROP it was given.
@@ -68,13 +68,13 @@ describe("desktopInterop", () => {
     expect(r.isErr()).toBe(true);
   });
 
-  test("helperCommand: the override wins, the default is the repo's scripts/wsl-interop-session.ts", () => {
+  test("helperCommand: the override wins, the default is the repo's tools/repo/wsl-interop-session.ts", () => {
     expect(helperCommand({ SMART_OPEN_INTEROP_HELPER: "a b" })).toStrictEqual([
       "a",
       "b",
     ]);
     const dflt = helperCommand({});
-    expect(dflt[1]?.endsWith("/scripts/wsl-interop-session.ts")).toBe(true);
+    expect(dflt[1]?.endsWith("/tools/repo/wsl-interop-session.ts")).toBe(true);
     expect(helperCommand({ SMART_OPEN_INTEROP_HELPER: "" })).toStrictEqual(
       dflt,
     );

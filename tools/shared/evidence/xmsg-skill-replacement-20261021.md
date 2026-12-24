@@ -36,7 +36,7 @@ not claimed here. The original default-workspace source is untouched by this wor
 |---|---|---|
 | `bun tools/xmsg/src/xmsg.ts --version` | 0 | `xmsg 0.2.1` |
 | `bun tools/xmsg/src/xmsg.ts --help` | 0 | List/send grammar, timeout and outcome contract match the manual. |
-| `SKILLS_LINT_WORKTREE=1 bun scripts/lint-skills-floor.ts && SKILLS_LINT_WORKTREE=1 bun scripts/lint-skills-index.ts` | 0 | 57 skills, 49,348 name/description characters; index complete. 78 non-failing prose warnings across 41 skills. |
+| `SKILLS_LINT_WORKTREE=1 bun tools/repo/lint-skills-floor.ts && SKILLS_LINT_WORKTREE=1 bun tools/repo/lint-skills-index.ts` | 0 | 57 skills, 49,348 name/description characters; index complete. 78 non-failing prose warnings across 41 skills. |
 | `bun agents/skills/forging-skills/scripts/skill-check.ts agents/skills/driving-xmsg` | 0 | Structural floor passes; 11 long-sentence prose warnings. |
 | `printf '%s\n' '888405e65fd75c2d842abfb0ef371a0de28d0fcade4bb501a8fa0e5f854e9cd6  archives/skills/messaging-codex-sessions/SKILL.md' \| sha256sum -c -` | 0 | Archive matches the source hash captured before moving. |
 | `test -f archives/skills/messaging-codex-sessions/SKILL.md && test -f agents/skills/driving-xmsg/SKILL.md && test ! -e agents/skills/messaging-codex-sessions/SKILL.md` | 0 | Archive and successor exist; former active source does not. |

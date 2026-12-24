@@ -8,7 +8,7 @@
 # time still matches the plan, so a pid reused by a new live session is left alone.
 ["wsl:reap"]
 description = "Reap ORPHANED sshd on the Windows host: the per-connection `-R` process (sshd.exe on 9.x, sshd-session.exe on 10.x) under any sshd service with NO child and NO socket (a live session always has both). READ-ONLY plan by default; --execute stops them, pid+creation-time matched. CPU time is reported, never the criterion. --host is an ssh alias."
-run = 'bun ~/dotfiles/scripts/wsl-reap.ts'
+run = 'bun ~/dotfiles/tools/repo/wsl-reap.ts'
 
 # The ONE Windows-side file this repo owns, and the only one it cannot symlink: %USERPROFILE%\
 # .wslconfig is read by the Windows WSL service, which does not follow symlinks made inside WSL.
@@ -18,7 +18,7 @@ run = 'bun ~/dotfiles/scripts/wsl-reap.ts'
 # an over-committed memory=60GB on a 63.9 GB box measurably destabilised it on 2026-09-06.
 ["wsl:wslconfig"]
 description = "Deploy config/wsl/wslconfig.win to %USERPROFILE%\\.wslconfig (COPY — Windows cannot follow a WSL symlink). Idempotent, backs up drift, guards memory= against host RAM. Needs `wsl --shutdown` to take effect."
-run = 'bun ~/dotfiles/scripts/wsl-wslconfig.ts'
+run = 'bun ~/dotfiles/tools/repo/wsl-wslconfig.ts'
 
 ["wsl:drive-mount"]
 hide = true
@@ -51,28 +51,28 @@ run = "bun config/wsl/root-levers-doctor.ts"
 # starts sshd through the host and re-checks.
 ["wsl:wake"]
 description = "Start every managed WSL distro and leave each guest ssh-reachable — for when Windows rebooted to the logon screen or a distro idle-terminated. Tries the LAN alias then the tailnet alias, continues past failures, and prints one result line per distro. --status to only report; --host to pin one route."
-run = "bun scripts/wsl-wake.ts"
+run = "bun tools/repo/wsl-wake.ts"
 
 ["wsl:keepalive"]
 hide = true
 description = "Install or check S4U startup and logon keepalive tasks plus the host pressure recorder. --alias selects one; --pressure-only avoids WSL calls; --check verifies; --dry-run prints PowerShell."
-run = "bun scripts/wsl-keepalive.ts"
+run = "bun tools/repo/wsl-keepalive.ts"
 
-# Kept: knip derives scripts/wsl-host-pressure.ts as an entry file from this task body; without it the
+# Kept: knip derives tools/repo/wsl-host-pressure.ts as an entry file from this task body; without it the
 # script's exports read as unused (found while removing unreferenced tasks, 2026-11-20).
 ["wsl:pressure:log"]
 hide = true
 description = "Read the tail of the Windows-host WSL pressure recorder log over bounded SSH. --tail selects JSONL samples."
-run = "bun scripts/wsl-host-pressure.ts"
+run = "bun tools/repo/wsl-host-pressure.ts"
 
 ["wsl:distro"]
 description = "Create or adopt a named WSL distro and SSH alias reached by ProxyJump through the Windows host (--host r99 default, or r99-lan) over WSL localhost forwarding (HostName 127.0.0.1 + per-alias HostKeyAlias); no in-VM Tailscale and no other distro needed. --user names the guest login user (required unless the distro's /etc/wsl.conf already sets one). --dry-run prints the plan."
-run = 'bun ~/dotfiles/scripts/wsl-distro.ts'
+run = 'bun ~/dotfiles/tools/repo/wsl-distro.ts'
 
 ["wsl:repair"]
 hide = true
 description = "Add missing <alias>-code aliases and Tag smart-open to dotfiles-managed WSL blocks in ~/.ssh/config.local, and pin loopback blocks to HostName 127.0.0.1 (was localhost) with a per-alias HostKeyAlias. --check prints a diff without writing."
-run = "bun scripts/wsl-distro.ts repair-config"
+run = "bun tools/repo/wsl-distro.ts repair-config"
 
 # READ-ONLY resource evidence, both halves at once. It is the second half that carries the
 # signal: every r99 outage this repo debugged was INVISIBLE from inside the guest — C: at 1.08 MB
@@ -84,7 +84,7 @@ run = "bun scripts/wsl-distro.ts repair-config"
 # 2 could not measure — "I could not see" is never folded into "I saw a problem".
 ["wsl:audit"]
 description = "READ-ONLY resource evidence for the WSL2 guest AND the Windows host under it, in one shot, with a threshold verdict (CPU/PSI, memory, swap, guest disk, C:, vmmemWSL, spinning processes, service crashes, vhdx allocated-vs-apparent). Deletes nothing. --json for machine use; --guest/--host take ssh aliases or 'local'."
-run = 'bun ~/dotfiles/scripts/wsl-audit.ts'
+run = 'bun ~/dotfiles/tools/repo/wsl-audit.ts'
 
 # The Windows half of the tool declarations. Brewfiles are the source of truth for Homebrew tools on macOS and
 # WSL; the Windows host underneath had none — 113 winget-managed packages (2026-09-11) lived only
@@ -95,11 +95,11 @@ run = 'bun ~/dotfiles/scripts/wsl-audit.ts'
 # 113 here). The NVIDIA display driver is NOT in winget; CUDA is.
 ["wsl:winget:dump"]
 description = "Capture the Windows host's winget-managed packages into config/wsl/winget.win.json (winget export via interop, ids sorted for stable diffs). Review the diff, then commit."
-run = 'bun ~/dotfiles/scripts/wsl-winget.ts dump'
+run = 'bun ~/dotfiles/tools/repo/wsl-winget.ts dump'
 
 ["wsl:winget:restore"]
 description = "Install everything config/wsl/winget.win.json lists that is missing on the Windows host (winget import --no-upgrade --ignore-unavailable). --dry-run prints the command only."
-run = 'bun ~/dotfiles/scripts/wsl-winget.ts restore'
+run = 'bun ~/dotfiles/tools/repo/wsl-winget.ts restore'
 
 ["wsl:ccc-daemon"]
 hide = true
@@ -107,7 +107,7 @@ description = "Hand the ccc daemon to systemd with CPU/RAM caps (link:dots must 
 # Two-step by design, like cc:install-mcp: link:dots places the unit, this activates it.
 # Stop the incumbent first — a fresh daemon unlinks and rebinds the socket at startup, so
 # skipping this leaves the old uncapped process alive and orphaned from its socket.
-run = 'bun ~/dotfiles/scripts/wsl-ccc-daemon.ts'
+run = 'bun ~/dotfiles/tools/repo/wsl-ccc-daemon.ts'
 
 ["wsl:capacity:enable"]
 hide = true

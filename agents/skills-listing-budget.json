@@ -60,7 +60,7 @@
       "from": 63355,
       "to": 64026,
       "spentBy": "typesafe-ai",
-      "reason": "A new 671-character name+description entry (671 = 11-char name + 660-char description; exact match to the delta, so no pre-existing drift absorbed). Vendored via `mise run skills:add -- typesafe-ai/skills --skill typesafe-ai` at direct user request; not an authored skill, so no ownership-void battery applies — admission is a vendor decision, same category as the existing Cloudflare/Mintlify entries. The same fetch also silently installed an unrequested `find-skills` companion skill (see scripts/vendor-skill.ts header note 4, added this same commit); it was removed and its ledger entry scrubbed before this measurement, so it charges nothing here."
+      "reason": "A new 671-character name+description entry (671 = 11-char name + 660-char description; exact match to the delta, so no pre-existing drift absorbed). Vendored via `mise run skills:add -- typesafe-ai/skills --skill typesafe-ai` at direct user request; not an authored skill, so no ownership-void battery applies — admission is a vendor decision, same category as the existing Cloudflare/Mintlify entries. The same fetch also silently installed an unrequested `find-skills` companion skill (see tools/repo/vendor-skill.ts header note 4, added this same commit); it was removed and its ledger entry scrubbed before this measurement, so it charges nothing here."
     },
     {
       "date": "2026-09-21",

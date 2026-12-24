@@ -7,7 +7,7 @@ WorkingDirectory=%h/dotfiles
 # disk-reclaim lives in bun's global bin; cargo helpers in Linuxbrew.
 Environment=PATH=%h/.bun/bin:/home/linuxbrew/.linuxbrew/bin:%h/.cargo/bin:/usr/bin:/bin
 # The shim is deliberately used by this non-interactive service in the repo that declares bun.
-ExecStart=%h/.local/share/mise/shims/bun %h/dotfiles/scripts/guest-capacity-recover.ts
+ExecStart=%h/.local/share/mise/shims/bun %h/dotfiles/tools/repo/guest-capacity-recover.ts
 TimeoutStartSec=30min
 CPUQuota=100%
 MemoryHigh=256M

@@ -1,3 +1,3 @@
-// Compatibility type only. Task selection is declared in scripts/config-registry.ts; coredev
+// Compatibility type only. Task selection is declared in tools/repo/config-registry.ts; coredev
 // intentionally has no host profile, installer, or provider policy of its own.
 export type HostKind = "linux" | "wsl" | "mac";

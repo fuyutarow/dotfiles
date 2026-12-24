@@ -18,7 +18,7 @@ disk-reclaim free <size>                      take that much from the graveyard 
 disk-reclaim targets | receipts [--last N]
 ```
 
-Finished workspaces are collected by `agx ws gc` every night (`scripts/ws-gc-log.ts`), not here.
+Finished workspaces are collected by `agx ws gc` every night (`tools/repo/ws-gc-log.ts`), not here.
 
 ## What it never does
 

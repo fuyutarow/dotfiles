@@ -1,6 +1,6 @@
 // Codex remote control as a DECLARED state: agents/codex/app-server.toml owns the value; this
 // module reads it and compares it with the machine. No side effects — the converger
-// (codex-remote-control.ts) and the doctor (scripts/doctor.ts, codex-remote) both import it.
+// (codex-remote-control.ts) and the doctor (tools/repo/doctor.ts, codex-remote) both import it.
 //
 // The machine holds the state in two places, and both can drift independently:
 //   persisted  ~/.codex/app-server-daemon/settings.json `remoteControlEnabled` — what the managed

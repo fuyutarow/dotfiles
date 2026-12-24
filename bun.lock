@@ -146,14 +146,14 @@
     "config/wsl": {
       "name": "@dotfiles/wsl",
     },
-    "scripts": {
-      "name": "@dotfiles/scripts",
+    "tools/repo": {
+      "name": "@dotfiles/repo",
       "dependencies": {
         "cleye": "2.7.0",
         "consola": "3.4.2",
       },
     },
-    "scripts/fresh-machine": {
+    "tools/repo/fresh-machine": {
       "name": "@dotfiles/fresh-machine",
     },
     "standard-presets": {
@@ -405,7 +405,7 @@
 
     "@dotfiles/disk-reclaim": ["@dotfiles/disk-reclaim@workspace:tools/disk-reclaim"],
 
-    "@dotfiles/fresh-machine": ["@dotfiles/fresh-machine@workspace:scripts/fresh-machine"],
+    "@dotfiles/fresh-machine": ["@dotfiles/fresh-machine@workspace:tools/repo/fresh-machine"],
 
     "@dotfiles/herdr-btm": ["@dotfiles/herdr-btm@workspace:tools/herdr-btm"],
 
@@ -423,7 +423,7 @@
 
     "@dotfiles/repo-retrieve": ["@dotfiles/repo-retrieve@workspace:tools/repo-retrieve"],
 
-    "@dotfiles/scripts": ["@dotfiles/scripts@workspace:scripts"],
+    "@dotfiles/repo": ["@dotfiles/repo@workspace:tools/repo"],
 
     "@dotfiles/secrets-push": ["@dotfiles/secrets-push@workspace:tools/secrets-push"],
 

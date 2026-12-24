@@ -102,7 +102,7 @@ route is absent, that alias was never set up; `wsl:wake` still works via the tai
 
 ## wsl:wake encodes all of it
 
-`mise run wsl:wake` (`scripts/wsl-wake.ts`) does all of it. It tries the LAN route then the tailnet
+`mise run wsl:wake` (`tools/repo/wsl-wake.ts`) does all of it. It tries the LAN route then the tailnet
 route. It wakes a Stopped distro with the detached anchor. Then it verifies the guest and starts
 sshd through the host if the guest is silent. `--status` reports only; `--host` pins one route.
 

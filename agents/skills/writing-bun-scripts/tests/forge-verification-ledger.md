@@ -273,7 +273,7 @@ thin shims: `agents/claude/hooks/run.sh` (`hook-entry`) and `scripts/link-dots.s
 per the standing rule). `herdr-agent-state.sh` is the one `vendored` exemption (untouched, per
 instruction). The other **10** — 8 `tmux/scripts/*.sh` (40–155 lines each: `tmux-window-name.sh`'s
 multi-language project-detection cascade, 4 pane-layout scripts, a status-bar system monitor, a
-truecolor preset dumper, a step debugger) plus `scripts/check-tools.sh` (39-line loop over a tool
+truecolor preset dumper, a step debugger) plus `tools/repo/check-tools.sh` (39-line loop over a tool
 array) and `lazygit/ai-commit.sh` (65-line, `claude`-invoking, self-labeled "TEMPORARY DEBUG
 BUILD") — do **not** fit any of the four classes. Every one has the exact shape BG0's own LAW names
 as the signal a `.sh` "should have been `.ts`" (conditionals, loops, functions). They predate this
@@ -304,7 +304,7 @@ floor: FAIL=0 WARN=0 (files=1) — structure only; BG1-BG4 judgment is not cover
 exit=0
 ```
 
-Cross-file confirmation, same run: `scripts/check-tools.sh` (deliberately unmarked, see above) →
+Cross-file confirmation, same run: `tools/repo/check-tools.sh` (deliberately unmarked, see above) →
 FAIL=1; `scripts/link-dots.sh` and `agents/claude/hooks/run.sh` (both now marked) → FAIL=0 WARN=0;
 `agents/claude/hooks/herdr-agent-state.sh` (vendored, content-detected, file untouched) → FAIL=0
 WARN=1 ("vendored exemption"). Self-scan near-miss: the first draft's `checkShellFile` called

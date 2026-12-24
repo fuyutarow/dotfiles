@@ -238,7 +238,7 @@ export PATH
 # session: 4 were present on r99 and 2 of them were dead. Liveness cannot be tested without
 # spawning a process, which this file must never do, so it takes the NEWEST socket — the most
 # recently created session being the one most likely still alive. Tools that need certainty
-# retry across candidates themselves (scripts/wsl-audit.ts does, newest-first, up to 4).
+# retry across candidates themselves (tools/repo/wsl-audit.ts does, newest-first, up to 4).
 # Glob qualifiers: `=` keeps only real sockets, `om` orders by mtime newest-first, `N` makes an
 # empty match empty rather than an error.
 if [[ -z "${WSL_INTEROP:-}" ]] && [[ -d /run/WSL ]]; then
@@ -272,7 +272,7 @@ fi
 # (`ccc reset`/`ccc status` and repo-retrieve's watermark resolve the DB dir client-side); the
 # daemon needs the SAME value — lazily spawned (macOS) it inherits it from here, supervised
 # (WSL) config/cocoindex/ccc-daemon-launch.py derives it from the same file, and disk-reclaim's
-# ccc-index-db target reads it too. scripts/tests/ccc-db-location.test.ts fails if they diverge.
+# ccc-index-db target reads it too. tools/repo/tests/ccc-db-location.test.ts fails if they diverge.
 # A mismatch makes client and daemon open different DBs; `repo-retrieve index` refuses to
 # certify one it cannot see, and `mise run doctor` compares both.
 _zshenv_ccc_db_root=

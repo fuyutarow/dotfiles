@@ -1,6 +1,6 @@
 // The repo's one way into zod (zod first): import `z` and `jsonOf` from here, never from "zod".
 // Hooks included — they run before `bun install` and fail closed, so zod comes from the generated
-// bundle beside this file (scripts/vendor-deps.ts), not from node_modules. The types are the
+// bundle beside this file (tools/repo/vendor-deps.ts), not from node_modules. The types are the
 // pinned packages' own (vendor/deps.d.ts), so nothing here is asserted by hand.
 //
 // .oxlintrc.json enforces it: `from "zod"` is a restricted import, and JSON.parse is banned

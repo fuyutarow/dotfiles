@@ -42,7 +42,7 @@ RECONCILED_AT: 2026-10-13T15:53:00Z all five final foreground check results and 
 
 ## Validation
 
-- VERIFY: bun test tools/disk-reclaim; UV_CACHE_DIR=/tmp/reclaim-uv-cache bun test scripts/tests; bunx --bun tsgo --noEmit; bunx --bun oxlint --type-aware; MISE_STATE_DIR=/tmp/reclaim-mise-state MISE_CACHE_DIR=/tmp/reclaim-mise-cache mise run lint:bun
+- VERIFY: bun test tools/disk-reclaim; UV_CACHE_DIR=/tmp/reclaim-uv-cache bun test tools/repo/tests; bunx --bun tsgo --noEmit; bunx --bun oxlint --type-aware; MISE_STATE_DIR=/tmp/reclaim-mise-state MISE_CACHE_DIR=/tmp/reclaim-mise-cache mise run lint:bun
 - RESULT: pass — exits 0, 0, 0, 0, 0; reclaim 254 passed/2 skipped, scripts 651 passed/4 skipped; Bun floor has six existing warnings. Logs: /tmp/reclaim-final-gate-tests.log and /tmp/reclaim-final-gate-script-tests.log. Performance acceptance remains separate and unmet at the 60-second threshold.
 
 ## Drift and blockers

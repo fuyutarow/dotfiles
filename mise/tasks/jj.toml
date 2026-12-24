@@ -2,12 +2,12 @@
 
 [accept]
 description = "READ-ONLY acceptance view for the latest selected agx worker run; does not judge or land. Usage: mise run accept -- <ticket|run-id>"
-run = "bun scripts/agx-accept.ts"
+run = "bun tools/repo/agx-accept.ts"
 
 [changeset]
 description = "Generate a validated tool changeset"
 raw_args = true
-run = "bun scripts/changeset.ts"
+run = "bun tools/repo/changeset.ts"
 
 # Two receivers, two checks. `commit` records and moves nothing shared, so it checks nothing. `push` is the only way to alpha: it
 # checks the very tree that leaves, on the newest alpha@origin. Agents never run git here (.claude/settings.json).
@@ -40,4 +40,4 @@ run = [
 hide = true
 description = "Turn pending tool changesets into versions and changelogs, in the tree a push checks"
 # stdout is the title alone.
-run = "mise exec -- bun install --frozen-lockfile >&2 && bun scripts/release-tools.ts"
+run = "mise exec -- bun install --frozen-lockfile >&2 && bun tools/repo/release-tools.ts"

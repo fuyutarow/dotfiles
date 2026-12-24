@@ -161,7 +161,7 @@ async function fixture(
   const root = await mkdtemp(join(tmpdir(), "mise-tools-"));
   roots.push(root);
   await mkdir(join(root, "mise/tasks"), { recursive: true });
-  await mkdir(join(root, "scripts/tests"), { recursive: true });
+  await mkdir(join(root, "tools/repo/tests"), { recursive: true });
   await Bun.write(
     join(root, "mise.toml"),
     `min_version = "2026.10.7"

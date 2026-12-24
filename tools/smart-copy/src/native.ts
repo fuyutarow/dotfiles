@@ -9,7 +9,7 @@
 //
 // WSL. Windows clipboards are per Windows session. A pane that kept the WSL_INTEROP it inherited may
 // point at a dead socket or at session 0, and clip.exe then fills a clipboard nobody reads.
-// scripts/wsl-interop-session.ts (via tools/shared/src/desktop-interop.ts) names the live socket of the
+// tools/repo/wsl-interop-session.ts (via tools/shared/src/desktop-interop.ts) names the live socket of the
 // owner's desktop session; only clip.exe's environment gets it. When none qualifies the inherited
 // WSL_INTEROP stays and the status text says so.
 //

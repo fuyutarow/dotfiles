@@ -17,12 +17,12 @@ import {
   TEST_HOST_PATH,
   TEST_TMPDIR,
   testPathWithStub,
-} from "@dotfiles/scripts/tests/support/test-isolation.ts";
+} from "@dotfiles/repo/tests/support/test-isolation.ts";
 const dotfilesRoot = realpathSync(join(REPO_ROOT, "."));
 const AGX_CONFIG = join(dotfilesRoot, "agents/agx/agx.toml");
 const NO_USE_FOR_FIXTURE = join(
   dotfilesRoot,
-  "scripts/tests/fixtures/agx-roster-no-use-for.json",
+  "tools/repo/tests/fixtures/agx-roster-no-use-for.json",
 );
 import { runHook } from "#hooks/tests/helpers.ts";
 

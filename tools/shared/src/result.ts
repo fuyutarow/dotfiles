@@ -1,6 +1,6 @@
 // The repo's one way into Result: import from here, never from "better-result" or "neverthrow".
 // Hooks included — they run before `bun install` and fail closed, so better-result comes from the
-// generated bundle (scripts/vendor-deps.ts), exactly like zod in ./zod.ts. The types are the
+// generated bundle (tools/repo/vendor-deps.ts), exactly like zod in ./zod.ts. The types are the
 // pinned package's own (agents/hooks/vendor/deps.d.ts), so nothing here is asserted by hand.
 //
 // Re-export a further better-result name (TaggedError, Panic, matchError, ...) here when the first

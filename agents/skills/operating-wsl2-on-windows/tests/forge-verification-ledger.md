@@ -18,10 +18,10 @@ gets top prominence: it is the skill's reason to exist.
 
 ## F1 OPERATIONALITY — artifacts each rule names
 
-- The deny-list table → the runnable form is `mise run wsl:audit` (`scripts/wsl-audit.ts`), which
-  applies every fix and has unit tests (`scripts/tests/wsl-audit.test.ts`, mutation-checked).
+- The deny-list table → the runnable form is `mise run wsl:audit` (`tools/repo/wsl-audit.ts`), which
+  applies every fix and has unit tests (`tools/repo/tests/wsl-audit.test.ts`, mutation-checked).
 - The reclaim ladder → `disk-reclaim plan host` / `disk-reclaim plan vhdx` / `disk-reclaim plan clean builds system`; `disk-reclaim run <target> --yes` applies eligible actions except plan-only vhdx.
-- The recovery ladder → `mise run wsl:wake` (`scripts/wsl-wake.ts`), unit-tested host-selection.
+- The recovery ladder → `mise run wsl:wake` (`tools/repo/wsl-wake.ts`), unit-tested host-selection.
 Every rule changes a tool call or names a task; no line is narration-only.
 
 ## F2 PLACEMENT — the cut
@@ -84,7 +84,7 @@ Seam edit to the Recover table; both rows were observed on r99 the same day.
   probes stopped. Whether the orphans below held pre-auth slots is UNVERIFIED.
 - Orphans: 9 `sshd.exe -R` with no socket, no child and ~58,000 s CPU each, born within 9
   minutes while C: was full. The same shape appeared 2026-09-09 (7 processes, 3 days). The
-  reaper (`scripts/wsl-reap.ts`, task `wsl:reap`) selects structurally and is unit-tested; its
+  reaper (`tools/repo/wsl-reap.ts`, task `wsl:reap`) selects structurally and is unit-tested; its
   first draft was blind on OpenSSH 10.0 until `sshd-session.exe` was probed too.
 
 ## 2026-09-26 — postmortem: a restart that never finished booting

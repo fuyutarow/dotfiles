@@ -1,0 +1,14 @@
+{
+  "name": "@dotfiles/repo",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "cleye": "2.7.0",
+    "consola": "3.4.2"
+  },
+  "imports": {
+    "#doctor/*": "./doctor/*",
+    "#root/*": "./*",
+    "#tests/*": "./tests/*"
+  }
+}

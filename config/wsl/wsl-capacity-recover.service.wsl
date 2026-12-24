@@ -10,7 +10,7 @@ Environment=PATH=/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/opt/r
 # Reclaim tmpfs when either bytes or inodes reach 80% use.
 Environment=TMPFS_RECLAIM_PERCENT=80
 # The shim is deliberately used by this non-interactive service in the repo that declares bun.
-ExecStart=%h/.local/share/mise/shims/bun %h/dotfiles/scripts/wsl-capacity-recover.ts
+ExecStart=%h/.local/share/mise/shims/bun %h/dotfiles/tools/repo/wsl-capacity-recover.ts
 # HOLD is an expected capacity verdict; only FATAL (2) means the controller itself failed.
 SuccessExitStatus=1
 TimeoutStartSec=15min

@@ -129,7 +129,7 @@ are not behavioral results. Run judgments accept retained execution evidence, no
 consumer defect or draft. No evaluation worker ran in the source-edit workspace being integrated.
 
 `skill-check agents/skills/documenting-software`, `SKILLS_LINT_WORKTREE=1 bun
-scripts/lint-skills-floor.ts`, targeted `rumdl check --no-exclude` and `mise run gate:land` are the
+tools/repo/lint-skills-floor.ts`, targeted `rumdl check --no-exclude` and `mise run gate:land` are the
 package checks. Their results and independent source review follow below; these checks establish
 mechanical integrity, not the reader outcomes above.
 

@@ -1,6 +1,6 @@
 // The one verdict line `mise run doctor` and the tool probes print: PASS/FAIL/WARN/SKIP/INFO, a
 // name, a detail, optional sub-lines and a repairing command. Shared so a tool's probe
-// (tools/<name>/src) and scripts/doctor.ts print the same format without one importing the other.
+// (tools/<name>/src) and tools/repo/doctor.ts print the same format without one importing the other.
 
 export type Verdict = "PASS" | "FAIL" | "WARN" | "SKIP" | "INFO";
 export type Finding = {

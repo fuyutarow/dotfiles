@@ -17,7 +17,7 @@ run = 'bun test --parallel --timeout 60000 ${CHECK_REPORT:+--retry=1 --reporter=
 ["test:live"]
 hide = true
 description = "Tests against this machine's deployed state and its running index"
-run = "bun test ./scripts/tests/doctor-live.ts"
+run = "bun test ./tools/repo/tests/doctor-live.ts"
 
 # The one non-Bun test suite, and deliberately so: it exercises zsh functions whose behaviour is
 # defined by tty-ness, a zle precmd hook and raw DEC escapes, via a real pty from `zsh/zpty`.
@@ -25,7 +25,7 @@ run = "bun test ./scripts/tests/doctor-live.ts"
 ["test:zsh"]
 hide = true
 description = "Terminal-state hygiene regression tests (real pty via zsh/zpty; the timeout IS an assertion — one guarded regression is a hang)"
-run = "bun scripts/test-zsh.ts"
+run = "bun tools/repo/test-zsh.ts"
 
 # INV-6: no global tool rows; config/mise/dotfiles.toml disables agx and dx to block stale repo pins.
 # See config/zsh/zshenv. zsh again,
@@ -35,10 +35,10 @@ run = "bun scripts/test-zsh.ts"
 ["test:mise-scope"]
 hide = true
 description = "Toolchain-scope regression tests (INV-6): non-interactive shims only, zero global tool rows, agx and dx disabled in mise, no second login version manager"
-run = 'bun ~/dotfiles/scripts/test-mise-scope.ts'
+run = 'bun ~/dotfiles/tools/repo/test-mise-scope.ts'
 
 ["test:fresh"]
 hide = true
-description = "Build a bare Ubuntu through scripts/bootstrap-linux.sh from this checkout (docker, podman or wslc). Many minutes; run when the init path changes. Not part of test."
-run = "bun scripts/fresh-machine/build.ts"
+description = "Build a bare Ubuntu through tools/repo/bootstrap-linux.sh from this checkout (docker, podman or wslc). Many minutes; run when the init path changes. Not part of test."
+run = "bun tools/repo/fresh-machine/build.ts"
 

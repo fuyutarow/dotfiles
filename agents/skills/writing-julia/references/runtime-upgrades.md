@@ -40,7 +40,7 @@ Use isolated environments for new dependency resolution rather than silently rep
 | 1.13: changed string hashing and selected API behaviors | Check hash-dependent caches and affected API tests against the versioned NEWS. | Minor-version compatibility freezes all hash outputs and internal behavior. |
 | 1.13: Windows bracketed paste | Check the REPL/terminal behavior when paste is the actual task. | A REPL improvement changes numerical execution semantics. |
 | 1.13: `Pkg.test` inherits bounds mode | Keep the ordinary cache-reusing test lane and an explicit `--check-bounds=yes` safety lane. | Passing default tests establishes safety inside `@inbounds`. |
-| 1.13: `--trace-eval` and typed introspection arguments | Use top-level evaluation tracing for stalled scripts/tests, and `@which f(::T)` for method provenance without constructing the input. | Top-level tracing is a compilation profiler or a substitute for resource/cancellation bounds. |
+| 1.13: `--trace-eval` and typed introspection arguments | Use top-level evaluation tracing for stalled tools/repo/tests, and `@which f(::T)` for method provenance without constructing the input. | Top-level tracing is a compilation profiler or a substitute for resource/cancellation bounds. |
 | 1.13: `JULIA_CPU_TARGET=sysimage` | For portable images, consider the base sysimage's targets and test the real deployment CPUs. | The local native CPU or an `-O3` benchmark proves portability. |
 | 1.13: image objects skipped during full GC marking | Measure GC and allocation separately on representative retained heaps. | Published GC examples guarantee a workload-wide speedup. |
 | Juliaup GUI | Check the installed Juliaup distribution if a GUI is requested. | GUI availability is a Julia 1.13 language capability. |

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HooksConfigSchema } from "@dotfiles/scripts/hook-registry.ts";
+import { HooksConfigSchema } from "@dotfiles/repo/hook-registry.ts";
 import { decoded } from "#tests/decode.ts";
 import { jsonOf, z } from "#root/zod.ts";
 

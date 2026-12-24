@@ -110,7 +110,7 @@ link-clipboard-shims
 # Windows desktops and clipboards are per Windows session. A long-lived pane keeps the WSL_INTEROP it
 # inherited (config/zsh/zshenv picks the newest socket once); after that socket dies, or if it served session
 # 0, a Windows program started through it never reaches the owner's desktop — silently.
-# scripts/wsl-interop-session.ts names the live socket whose powershell.exe runs in explorer.exe's
+# tools/repo/wsl-interop-session.ts names the live socket whose powershell.exe runs in explorer.exe's
 # session (cached under $XDG_RUNTIME_DIR). `_wsl_desktop_run CMD ARGS…` runs ONE external command with
 # WSL_INTEROP set to it, for that command only: this shell's WSL_INTEROP is never changed. When no
 # socket qualifies, CMD still runs with the inherited value and one stderr line says so.
@@ -118,7 +118,7 @@ link-clipboard-shims
 # smart-open (tools/smart-open/src/desktop-interop.ts), `c`/`pp`/`pwdc` the `smart-copy` command (tools/smart-copy).
 _wsl_desktop_run() {
   emulate -L zsh
-  local helper=${DOTFILES:-$HOME/dotfiles}/scripts/wsl-interop-session.ts out last
+  local helper=${DOTFILES:-$HOME/dotfiles}/tools/repo/wsl-interop-session.ts out last
   local -i rc
   if (( $+commands[bun] )); then
     out=$(bun "$helper" 2>&1); rc=$?

@@ -20,12 +20,12 @@ run = "bun agents/reason-network/install.ts check"
 ["cc:install-mcp"]
 hide = true
 description = "Apply .mcp.json (single declarative source) to Claude Code (user scope) AND Codex. Idempotent. mac & WSL."
-run = 'bun ~/dotfiles/scripts/install-mcp.ts && bun ~/dotfiles/agents/codex/codex-config.ts'
+run = 'bun ~/dotfiles/tools/repo/install-mcp.ts && bun ~/dotfiles/agents/codex/codex-config.ts'
 
 ["agents:link"]
 hide = true
 description = "Link agent commands and Codex guidance into AI tool config directories"
-run = "bun scripts/link-agent-assets.ts"
+run = "bun tools/repo/link-agent-assets.ts"
 
 # Third-party skills are declared only in agents/skills.thirdparty.toml. The pinned skills CLI
 # writes into tool-owned global directories; scripts pass -g plus explicit --skill values and
@@ -35,15 +35,15 @@ run = "bun scripts/link-agent-assets.ts"
 ["skills:migrate"]
 hide = true
 description = "Copy global skill links that point into repositories into real tool-owned paths; preserves current Codex/Claude skills"
-run = "bun scripts/skills-migrate.ts"
+run = "bun tools/repo/skills-migrate.ts"
 
 ["skills:add"]
 description = "Install and declare third-party skills globally. Usage: mise run skills:add -- <owner/repo> --skill <name> [--skill <name>…] [--dry-run]"
-run = "bun scripts/vendor-skill.ts"
+run = "bun tools/repo/vendor-skill.ts"
 
 ["skills:sync"]
 description = "Install bare-name in-house skill copies into ~/.claude/skills and ~/.agents/skills, then reconcile declared third-party skills"
-run = "bun scripts/skills-sync.ts"
+run = "bun tools/repo/skills-sync.ts"
 
 ["codex:remote-control"]
 hide = true

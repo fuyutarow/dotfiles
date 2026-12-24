@@ -1,4 +1,4 @@
-# config/lazygit/config.yml — dotfiles-managed; symlinked per-OS by scripts/link-dots.ts
+# config/lazygit/config.yml — dotfiles-managed; symlinked per-OS by tools/repo/link-dots.ts
 #   mac: ~/Library/Application Support/lazygit/config.yml
 #   WSL: ~/.config/lazygit/config.yml   (lazygit honors XDG_CONFIG_HOME on both OSes)
 # Edit ~/dotfiles/config/lazygit/* then `mise run link:dots` — never edit the linked copy.

@@ -3,12 +3,12 @@
 [up]
 alias = "u"
 description = "Update this machine through topgrade. The packages this repository pins are up:deps"
-# scripts/up.ts: never a silent success, and never a sudo attempt where we have no sudo.
-run = "bun ~/dotfiles/scripts/up.ts"
+# tools/repo/up.ts: never a silent success, and never a sudo attempt where we have no sudo.
+run = "bun ~/dotfiles/tools/repo/up.ts"
 
 ["up:deps"]
 description = "Move every package this repository pins to its newest version, and the bundle hooks import from; then run check"
-run = ["bun update --latest --recursive", "bun scripts/vendor-deps.ts"]
+run = ["bun update --latest --recursive", "bun tools/repo/vendor-deps.ts"]
 
 # ── shell ────────────────────────────────────────────────────────────────────
 # The zsh alias in config/zsh/aliases.zsh is the primary `relogin`; this is its mise-side entrypoint.
@@ -63,7 +63,7 @@ run = 'brew bundle --file="${MISE_PROJECT_ROOT}/Brewfile.core"'
 ["core:doctor"]
 hide = true
 description = "Read-only core selection verification: core Brewfile commands, dependencies, bins, skills, MCP/Codex configuration, and the declared runtime; excludes on-demand tools and unrelated OS services."
-run = "DOCTOR_ONLY=brew,core-tools,deps,bins,skills,mcp,codex-config,codex-runtime bun scripts/doctor.ts"
+run = "DOCTOR_ONLY=brew,core-tools,deps,bins,skills,mcp,codex-config,codex-runtime bun tools/repo/doctor.ts"
 
 # `bun link` after the install: package.json's `bin` entries (agent-resource-run, disk-reclaim,
 # storage-headroom, statusline, serena-foreground, repo-retrieve) are this repo's PATH commands,
@@ -74,7 +74,7 @@ run = "DOCTOR_ONLY=brew,core-tools,deps,bins,skills,mcp,codex-config,codex-runti
 # legitimate. Idempotent: re-linking an already-linked package is a no-op.
 [deps]
 description = "Restore the repo's pinned Bun dependencies from bun.lock and `bun link` its bin commands into ~/.bun/bin (writing-bun-scripts BG3 graduation project; node_modules is gitignored). Required before running repo .ts scripts on a fresh clone."
-run = "bun install --frozen-lockfile && bun link && bun scripts/deps-prune.ts"
+run = "bun install --frozen-lockfile && bun link && bun tools/repo/deps-prune.ts"
 
 # AI coding-agent integration: Claude through its vendor's self-updating installer; Codex through
 # its standalone installer except on WSL, where Brewfile.core declares the Homebrew formula. Never use
@@ -89,12 +89,12 @@ run = "bun install --frozen-lockfile && bun link && bun scripts/deps-prune.ts"
 ["install:ai-clis"]
 hide = true
 description = "Install Claude Code and the standalone Codex CLI on macOS/Linux; on WSL deploy the explicit Windows Desktop codex.exe launcher while Brewfile.core supplies plain codex. Never bun/npm."
-run = "bun scripts/install-ai-clis.ts"
+run = "bun tools/repo/install-ai-clis.ts"
 
 ["tmux:plugins"]
 hide = true
 description = "Install tmux plugins via TPM (non-interactive; run after link-dots)"
-run = 'bun ~/dotfiles/scripts/tmux-plugins.ts'
+run = 'bun ~/dotfiles/tools/repo/tmux-plugins.ts'
 
 # Renamed from check:tools (2026-09-09): "check:" is the reserved CI-aggregate verb namespace
 # (mise run check = fmt:check + lint + test) and this task was never part of it — read-only,
@@ -103,15 +103,15 @@ run = 'bun ~/dotfiles/scripts/tmux-plugins.ts'
 ["tools:audit"]
 hide = true
 description = "Audit declared formula commands using the same tier lookup as tool:which and tool:get"
-run = 'bash ~/dotfiles/scripts/check-tools.sh'
+run = 'bash ~/dotfiles/tools/repo/check-tools.sh'
 
-# A throwaway Linux box (rented GPU container, fresh VM): run scripts/bootstrap-linux.sh as root
+# A throwaway Linux box (rented GPU container, fresh VM): run tools/repo/bootstrap-linux.sh as root
 # (it ends by calling this as the target user). Homebrew owns core; mise owns repo toolchains.
 ["linux:init"]
 description = "Every Linux box, WSL included: Brewfile.core via Homebrew, dotfile links, agent CLIs; on WSL also its user services, with root steps run via sudo -n or listed. Experiments stay per repo. --rented declares only a measured owner's disposable host."
-run = "bun ~/dotfiles/scripts/linux-init.ts"
+run = "bun ~/dotfiles/tools/repo/linux-init.ts"
 
 ["linux:migrate-brew"]
 hide = true
 description = "Migrate core to Homebrew at LAND_HOSTS' prefix; --dry-run prints plan. Verify new shell PATH before cleanup; defer links used by existing processes and never delete mise installs."
-run = "bun scripts/linux-init.ts --migrate-brew"
+run = "bun tools/repo/linux-init.ts --migrate-brew"

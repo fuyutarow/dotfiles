@@ -39,7 +39,7 @@ RECONCILED_AT: 2026-10-13T14:45:51Z final source, all five foreground checks, fo
 
 ## Validation
 
-- VERIFY: bun test tools/disk-reclaim; UV_CACHE_DIR=/tmp/reclaim-uv-cache bun test scripts/tests; bunx --bun tsgo --noEmit; bunx --bun oxlint --type-aware; MISE_STATE_DIR=/tmp/reclaim-mise-state MISE_CACHE_DIR=/tmp/reclaim-mise-cache mise run lint:bun
+- VERIFY: bun test tools/disk-reclaim; UV_CACHE_DIR=/tmp/reclaim-uv-cache bun test tools/repo/tests; bunx --bun tsgo --noEmit; bunx --bun oxlint --type-aware; MISE_STATE_DIR=/tmp/reclaim-mise-state MISE_CACHE_DIR=/tmp/reclaim-mise-cache mise run lint:bun
 - RESULT: pass — exits 0, 0, 0, 0, 0; reclaim 253 passed/2 skipped, scripts 651 passed/4 skipped; Bun floor has six existing warnings; narrow writable-cache regression red 1 then green 0; formatting passed.
 
 ## Drift and blockers

@@ -33,12 +33,12 @@ depends = [
 ["lint:no-project-names"]
 hide = true
 description = "Reject private deny-listed words in tracked file contents and paths; absent private list is unconfigured"
-run = "bun scripts/lint-no-project-names.ts"
+run = "bun tools/repo/lint-no-project-names.ts"
 
 ["lint:hook-slug"]
 hide = true
 description = "Require unique hook slugs, prefixed messages and explicit external ownership"
-run = "bun scripts/lint-hook-slug.ts"
+run = "bun tools/repo/lint-hook-slug.ts"
 
 ["lint:md"]
 hide = true
@@ -48,32 +48,32 @@ run = "rumdl check"
 ["lint:sh"]
 hide = true
 description = "ShellCheck static analysis on bash scripts (-x follow sources; file list reused from shfmt -f)"
-run = "bun scripts/lint-sh.ts"
+run = "bun tools/repo/lint-sh.ts"
 
 ["lint:zsh"]
 hide = true
 description = "zsh syntax gate: `zsh -n` parse-only on boot-critical zsh config (MUST use the zsh binary, never bash -n)"
-run = "bun scripts/lint-zsh.ts"
+run = "bun tools/repo/lint-zsh.ts"
 
 ["lint:skills-index"]
 hide = true
 description = "Require every in-house skill in the catalog and reject third-party provenance under agents/skills"
-run = "bun scripts/lint-skills-index.ts"
+run = "bun tools/repo/lint-skills-index.ts"
 
 ["lint:skills-tasks"]
 hide = true
 description = "Check mise task mentions in in-house skill manuals"
-run = "bun scripts/lint-skills-tasks.ts"
+run = "bun tools/repo/lint-skills-tasks.ts"
 
 ["lint:skills-wiring"]
 hide = true
 description = "Check in-house skill directories and names, retired plugin manifests, and third-party provenance in the repository"
-run = "bun scripts/skills-doctor.ts"
+run = "bun tools/repo/skills-doctor.ts"
 
 ["lint:skill-script-paths"]
 hide = true
 description = "Fail when templates or dotfiles scripts call a skill helper by its internal file path instead of PATH bin"
-run = "bun scripts/lint-skill-script-paths.ts"
+run = "bun tools/repo/lint-skill-script-paths.ts"
 
 # skill-check's floor (tools/skill-check; it began as forging-skills' floor), run over the WHOLE
 # collection. It existed since that skill was forged
@@ -85,67 +85,67 @@ run = "bun scripts/lint-skill-script-paths.ts"
 ["lint:skills-floor"]
 hide = true
 description = "Structural skill floor and listing budget over agents/skills"
-run = "bun scripts/lint-skills-floor.ts"
+run = "bun tools/repo/lint-skills-floor.ts"
 
 # Scope floor: a rule naming ONE repo belongs in that repo's .claude/, never in user
 # scope behind a cwd check. The check existed since that skill was forged but nothing ran it, so
 # three example-research-gated hooks sat here for weeks after their properly-scoped successors had already
 # landed in that repo — firing twice inside it and no-oping everywhere else.
 # Root is agents/claude, NOT the default ~/.claude: the RENDERED settings.json legitimately carries
-# the machine-specific autoMode overlay (see scripts/render-home.ts), and P3 is about
+# the machine-specific autoMode overlay (see tools/repo/render-home.ts), and P3 is about
 # what this repo SHARES, not what one machine ends up holding.
 ["lint:harness-scope"]
 hide = true
 description = "Fail when a user-scope config or hook in this repo hardcodes one repo's absolute path"
-run = "bun scripts/harness/scope-check.ts agents/claude && bun scripts/harness/scope-check.ts agents/codex"
+run = "bun tools/repo/harness/scope-check.ts agents/claude && bun tools/repo/harness/scope-check.ts agents/codex"
 
 ["lint:gates"]
 hide = true
 description = "Batched-diagnostics floor: every deny site in a PreToolUse gate declares FATAL / SINGLE-AXIS / BATCHED, and a BATCHED gate carries a test proving two violations return in one decision"
-run = "bun scripts/harness/gate-diagnostics-check.ts agents/claude/hooks && bun scripts/harness/gate-diagnostics-check.ts agents/hooks"
+run = "bun tools/repo/harness/gate-diagnostics-check.ts agents/claude/hooks && bun tools/repo/harness/gate-diagnostics-check.ts agents/hooks"
 
 # INV-8 (README → Design): data flows one way — declaration → render → deployed → runtime — and
 # every file has ONE writer. This gate fails when a hand-written declaration carries content a
 # renderer owns (a registry hook in a committed vendor file, a rendered roster in CLAUDE.md).
 ["lint:one-writer"]
 hide = true
-description = "INV-8 one writer per file: fail when a hand-written declaration carries content scripts/render-home.ts owns"
-run = "bun scripts/one-writer-check.ts"
+description = "INV-8 one writer per file: fail when a hand-written declaration carries content tools/repo/render-home.ts owns"
+run = "bun tools/repo/one-writer-check.ts"
 
 ["lint:reason-network-home"]
 hide = true
 description = "Reject reason-network state directory overrides in declarations"
-run = "bun scripts/lint-reason-network-home.ts"
+run = "bun tools/repo/lint-reason-network-home.ts"
 
 ["lint:config-map"]
 hide = true
-description = "Fail when a tracked config-shaped file is registered in no scripts/config-registry.ts row, or a row names a missing source"
-run = "bun scripts/config-map.ts --check"
+description = "Fail when a tracked config-shaped file is registered in no tools/repo/config-registry.ts row, or a row names a missing source"
+run = "bun tools/repo/config-map.ts --check"
 
 ["lint:package-bins"]
 hide = true
 description = "Fail when a command in a package.json bin does not exist, is not executable or has no shebang"
-run = "bun scripts/lint-package-bins.ts"
+run = "bun tools/repo/lint-package-bins.ts"
 
 ["lint:ignore"]
 hide = true
 description = "Fail when a tracked file is ignored or the global excludes source is undeclared"
-run = "bun scripts/lint-ignore.ts"
+run = "bun tools/repo/lint-ignore.ts"
 
 ["lint:live-refs"]
 hide = true
 description = "Fail when a deployed or declared agent command, repo link, or package bin points at a missing checkout file"
-run = "bun scripts/live-refs.ts"
+run = "bun tools/repo/live-refs.ts"
 
 ["vendor:deps:check"]
 hide = true
 description = "Fail when the committed zod bundle is not what the pinned packages build to (run vendor:deps and commit)"
-run = "bun scripts/vendor-deps.ts --check"
+run = "bun tools/repo/vendor-deps.ts --check"
 
 ["lint:bun"]
 hide = true
 description = "Enforce the writing-bun-scripts floor over every tracked production Bun CLI"
-run = "bun scripts/lint-bun.ts"
+run = "bun tools/repo/lint-bun.ts"
 
 # bun lint over the repo's own TS (config: .oxlintrc.json, plus the bun/* rules in bunfig.toml). Default correctness rules everywhere
 # tracked except agents/skills/** (vendored templates), plus the house syntax ban on EVERY
@@ -163,7 +163,7 @@ run = "bun scripts/lint-bun.ts"
 # ESLint's no-restricted-syntax with esquery selectors. This replaced the hand-rolled oxc-parser
 # walker scripts/lint-no-try-catch.ts (2026-09-12), whose reason to exist was "oxlint cannot
 # express this" — true of the native rules, false once jsPlugins landed.
-# NO OVERRIDES, NO OPT-OUT: an earlier draft scoped the try/catch ban to scripts/*.ts only (the
+# NO OVERRIDES, NO OPT-OUT: an earlier draft scoped the try/catch ban to the repository's own programs only (the
 # one place the graduation project, package.json, made neverthrow importable) and let
 # render-claude-settings.ts opt out IN-FILE via `/* oxlint-disable ... */`, since oxlint 1.82's
 # overrides.files has no working exclusion glob (a `!path` entry matches every OTHER file
@@ -195,7 +195,7 @@ run = "bun scripts/lint-bun.ts"
 ["lint:knip"]
 hide = true
 description = "Gate production Knip findings against the exception ledger"
-run = "bun scripts/knip-gate.ts"
+run = "bun tools/repo/knip-gate.ts"
 
 ["lint:ts"]
 hide = true
@@ -209,14 +209,14 @@ run = "bun lint --type-aware --deny-warnings --report-unused-disable-directives-
 ["lint:ts-no-disable"]
 hide = true
 description = "Fail on any oxlint-disable / eslint-disable comment in tracked TS (no lint exceptions)"
-run = "bun scripts/lint-ts-no-disable.ts"
+run = "bun tools/repo/lint-ts-no-disable.ts"
 
 ["lint:changesets"]
 hide = true
 description = "Validate every pending tool changeset with the shared schema"
-run = "bun scripts/lint-changesets.ts"
+run = "bun tools/repo/lint-changesets.ts"
 
 ["lint:bash"]
 hide = true
 description = "Reject added or grown shell scripts over 12 physical lines"
-run = "bun scripts/lint-no-new-bash.ts"
+run = "bun tools/repo/lint-no-new-bash.ts"

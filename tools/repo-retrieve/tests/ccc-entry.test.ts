@@ -11,7 +11,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { installCccEntry } from "@dotfiles/scripts/install-mcp.ts";
+import { installCccEntry } from "@dotfiles/repo/install-mcp.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
 const roots: string[] = [];
@@ -19,7 +19,7 @@ afterAll(async () => {
   for (const root of roots) await rm(root, { recursive: true, force: true });
 });
 const router = join(REPO_ROOT, "tools/repo-retrieve/src/repo-retrieve.ts");
-const installer = join(REPO_ROOT, "scripts/install-mcp.ts");
+const installer = join(REPO_ROOT, "tools/repo/install-mcp.ts");
 async function fixture() {
   const home = await mkdtemp(join(tmpdir(), "ccc-entry-"));
   roots.push(home);

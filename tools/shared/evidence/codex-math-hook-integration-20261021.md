@@ -9,10 +9,10 @@ not invoke a model turn, native vendor Stop event, renderer, or service.
 Results are recorded below after foreground execution.
 
 The consumer path is `agents/codex/hooks.json` Stop registration plus the
-`agents/hooks/hooks.toml` vendor identity, through `scripts/render-home.ts`
+`agents/hooks/hooks.toml` vendor identity, through `tools/repo/render-home.ts`
 to generated `~/.codex/hooks.json`. The adapter imports the real
 `./math-delimiters.ts`; both directories and render inputs already belong to
-`scripts/config-registry.ts`. The manifest identity does not wire an event;
+`tools/repo/config-registry.ts`. The manifest identity does not wire an event;
 the handwritten vendor Stop entry does. No central math `[[hook]]` is added.
 
 Source declarations, a rendered home configuration, and an actual session's
@@ -32,7 +32,7 @@ No fixture or test file is added to the repository.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadRegistry, HooksConfigSchema, wire } from "./scripts/hook-registry.ts";
+import { loadRegistry, HooksConfigSchema, wire } from "./tools/repo/hook-registry.ts";
 import { loadSlugs } from "./agents/hooks/slugs.ts";
 
 const isolated = mkdtempSync(join(tmpdir(), "codex-math-integration-"));
@@ -98,7 +98,7 @@ const command = "HOOK_SLUG=dotfiles:codex-math-delimiters bun ~/.codex/hooks/enf
 if (wired.Stop.flatMap(g => g.hooks).filter(h => h.command === command).length !== 1 ||
     registry.specs.some(s => s.script.includes("math-delimiters"))) throw new Error("invalid wiring");
 console.log("manifest: valid; one vendor identity; one wired math Stop; no central math entry");
-const ownership = Bun.spawnSync([process.execPath, "scripts/one-writer-check.ts"], {
+const ownership = Bun.spawnSync([process.execPath, "tools/repo/one-writer-check.ts"], {
   env, stdout:"pipe", stderr:"pipe", timeout:10000,
 });
 console.log(JSON.stringify({check:"one-writer",exit:ownership.exitCode,stdout:ownership.stdout.toString(),stderr:ownership.stderr.toString()}));
@@ -161,7 +161,7 @@ The exact diagnostic lines, each newline-terminated, were:
 
 Manifest validation reported:
 `manifest: valid; one vendor identity; one wired math Stop; no central math entry`.
-The actual `scripts/one-writer-check.ts` process, under the same isolated HOME,
+The actual `tools/repo/one-writer-check.ts` process, under the same isolated HOME,
 exited 0 with stdout `one writer: every checked file has exactly one` followed
 by a newline, and empty stderr. This checks source ownership and an isolated
 home; it makes no assertion about live home files.

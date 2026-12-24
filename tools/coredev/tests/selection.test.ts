@@ -62,7 +62,7 @@ async function fakeRemote(root: string): Promise<{
   const home = join(root, "remote-home");
   const log = join(root, "remote-mise.log");
   await mkdir(bin);
-  await mkdir(join(dotfiles, "scripts"), { recursive: true });
+  await mkdir(join(dotfiles, "tools/repo"), { recursive: true });
   await mkdir(home);
   await writeFile(
     join(home, ".profile"),
@@ -189,7 +189,7 @@ describe("coredev selection", () => {
     expect(calls).toStrictEqual([
       [
         "bun",
-        `${REPO_ROOT}/scripts/deployment-selection.ts`,
+        `${REPO_ROOT}/tools/repo/deployment-selection.ts`,
         "--kind",
         "wsl",
         "--phase",

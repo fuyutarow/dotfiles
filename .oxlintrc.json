@@ -25,11 +25,11 @@
     },
     {
       "name": "repo-path",
-      "specifier": "./scripts/lint/repo-path-plugin.ts"
+      "specifier": "./tools/repo/lint/repo-path-plugin.ts"
     },
     {
       "name": "one-failure",
-      "specifier": "./scripts/lint/one-failure-plugin.ts"
+      "specifier": "./tools/repo/lint/one-failure-plugin.ts"
     }
   ],
   "ignorePatterns": [
@@ -193,7 +193,7 @@
     {
       "files": [
         "agents/skills/**",
-        "scripts/vendor-deps.ts"
+        "tools/repo/vendor-deps.ts"
       ],
       "rules": {
         "dotfiles-js/no-restricted-syntax": [

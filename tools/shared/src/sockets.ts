@@ -1,5 +1,5 @@
 // What the smart-open client (smart-open.ts), the receiver (receive.ts) and the doctor
-// (scripts/doctor.ts, checkSmartOpen) must AGREE on, defined once so they cannot drift apart:
+// (tools/repo/doctor.ts, checkSmartOpen) must AGREE on, defined once so they cannot drift apart:
 // the two socket paths, the two timings that couple the client's patience to the receiver's
 // answer, and the one file operation the client performs on the remote socket.
 // config/ssh/config's `RemoteForward` spells the path pair in ssh's own token syntax (%r = the remote

@@ -31,8 +31,11 @@ await cp(
 );
 await cp(join(REPO_ROOT, ".oxlintrc.json"), join(scratch, ".oxlintrc.json"));
 // The repository's own lint rules, which .oxlintrc.json names.
-await mkdir(join(scratch, "scripts"));
-await symlink(join(REPO_ROOT, "scripts/lint"), join(scratch, "scripts/lint"));
+await mkdir(join(scratch, "tools/repo"), { recursive: true });
+await symlink(
+  join(REPO_ROOT, "tools/repo/lint"),
+  join(scratch, "tools/repo/lint"),
+);
 await mkdir(join(scratch, "node_modules"));
 await cp(
   join(REPO_ROOT, "node_modules/oxlint-plugin-eslint"),

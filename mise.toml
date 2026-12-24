@@ -3,8 +3,8 @@
 # mise-contract: waive place:standard-presets -- the source of the copies that other repositories hold
 # Mise configuration for dotfiles management — the ONLY task runner for this repo.
 # (justfile was retired; `j`/`jl` aliases remain for per-project justfiles elsewhere.)
-# Single sources of truth: symlinks -> scripts/link-dots.ts, tools -> Brewfiles,
-# tool check -> scripts/check-tools.sh. Tasks -> mise/tasks/<domain>.toml, included below.
+# Single sources of truth: symlinks -> tools/repo/link-dots.ts, tools -> Brewfiles,
+# tool check -> tools/repo/check-tools.sh. Tasks -> mise/tasks/<domain>.toml, included below.
 # 命名は wiring-mise-tasks 契約 (fmt/f fmt:check lint/l test/t up/u check/c)。この repo は
 # 言語プロジェクトでなく機械設定ゆえ setup は OS 別 init に分割:
 # mise-contract: waive setup -- OS-split into mac:init / linux:init (WSL is linux:init)

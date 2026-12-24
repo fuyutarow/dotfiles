@@ -9,18 +9,18 @@ their executable details.
 ## Topic ownership and configuration flow
 
 - Keep one tool per topic directory under `config/`. Adding or removing a tool touches its
-  directory and `scripts/config-registry.ts`; do not create cross-topic `common`/`mac`/`wsl` buckets.
-  The root directories are only `mise/`, `config/`, `agents/`, `tools/`, `scripts/`, `standard-presets/` and `archives/`.
+  directory and `tools/repo/config-registry.ts`; do not create cross-topic `common`/`mac`/`wsl` buckets.
+  The root directories are only `mise/`, `config/`, `agents/`, `tools/`, `standard-presets/` and `archives/`.
   A genuinely OS-specific topic may own a directory. Cross-OS variants belong inside their
   topic as `*.mac`, `*.wsl`, `*.win`, `mac.zsh` or `wsl.zsh`.
-- Register every configuration surface in `scripts/config-registry.ts`, including source,
+- Register every configuration surface in `tools/repo/config-registry.ts`, including source,
   deployment kind, consumer, single writer and verifier. `mise run config:map` displays this
   map; `mise run lint:config-map` checks coverage. Dotfile links belong in its `LINKS` table
-  and are realized by `scripts/link-dots.ts`.
+  and are realized by `tools/repo/link-dots.ts`.
 - Preserve declaration (repo) → render/deploy → home → runtime, with one writer per file.
   Edit the declaration, never the deployed generated file. Checks may compare runtime with
   declarations; runtime data must not become a second source of configuration.
-- `scripts/render-home.ts` owns composed home files, including Claude settings, Codex hooks,
+- `tools/repo/render-home.ts` owns composed home files, including Claude settings, Codex hooks,
   global Claude guidance and the Homebrew prefix. Keep generated hook entries and dispatch
   blocks out of hand-written vendor sources. After changing render inputs, use
   `mise run link:dots` within the authorized deployment scope; `mise run lint:one-writer`
@@ -34,6 +34,7 @@ their executable details.
   includes them and holds only tools and settings. Do not add a justfile. A task that a person does not type
   (a part, a hook body, a one-time setup step) is `hide = true`; it still runs by name.
 - Tool parts may import only their own `tools/<name>/` directory and `tools/shared/`.
+  `tools/repo/` holds the programs of this repository's own tasks; it has no version and may import the parts.
   For a tool release change, generate its changeset with
   `mise run changeset -- <tool> <patch|minor|major> "<entry>"`; do not hand-write a changeset
   or edit tool versions/changelogs in tickets. Landing applies pending release intent.

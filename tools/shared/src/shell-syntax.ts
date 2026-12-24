@@ -9,7 +9,7 @@
 // treats heredoc bodies as DATA — never as commands — unless the heredoc feeds a shell
 // (`bash <<EOF`, `eval`, `sh -c STR`), in which case that body is parsed as a nested script.
 //
-// CHOICE: a small hand-written parser, not a vendored one. The vendor bundle (scripts/vendor-deps.ts)
+// CHOICE: a small hand-written parser, not a vendored one. The vendor bundle (tools/repo/vendor-deps.ts)
 // carries zod and better-result only; a real shell parser (bash-parser, mvdan-sh) is hundreds of KB, a
 // new supply-chain pin, and returns an AST these gates would still have to flatten. The gates need
 // four things — words, command boundaries, heredoc-as-data, cwd — and nothing else, so the parser

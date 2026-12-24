@@ -141,7 +141,7 @@ Topic-first: one configured tool owns one directory under `config/`; OS variance
 │   ├── storage-headroom/ # storage decisions (decide) and read-only headroom CLI; hooks adapt the verdict
 │   ├── agent-cpu/   # agent and worker CPU samples for the Herdr display
 │   └── shared/      # code several tools import (Bash syntax parsing, hook path resolution, zod, attempt, narrow, jev-client, sockets, worker-env)
-├── scripts/     # plumbing — config-registry.ts, link-dots.ts, check-tools.sh, shared tool lookup;
+├── tools/repo/  # plumbing — config-registry.ts, link-dots.ts, check-tools.sh, shared tool lookup;
 │                #   lint/ (lint rules and data), fresh-machine/ (fresh-machine image build)
 ├── standard-presets/ # language presets applied to other repositories
 ├── archives/    # retired skills and specs, kept as reference
@@ -212,7 +212,7 @@ bin name has a classification.
 Each tool change records its release intent in a generated `tools/<name>/.changes/<slug>.md`
 file with a descriptive slug, never a version number. `lint:tool-changesets` rejects worker edits
 to tool versions and changelogs against the workspace fork point with alpha. Run `mise run changeset -- <tool> <patch|minor|major> "<entry>"`; do not hand-write the file. Tickets do not edit
-`package.json` versions or `CHANGELOG.md`. At land, `scripts/land.ts` applies the highest pending
+`package.json` versions or `CHANGELOG.md`. At land, `tools/repo/land-changesets.ts` applies the highest pending
 bump per tool, prepends all entries under one new SemVer heading, and removes the changeset files
 in the same commit. `push` validates it, writes the version and changelog, and publishes them as a commit of their own.
 Landing with no changesets leaves tool versions and changelogs alone.
@@ -237,12 +237,12 @@ The CLI and workspace contract are documented by the agx owner above.
 
 **Single sources of truth** — each fact has one home, so nothing drifts:
 
-- **Every configuration surface** → `scripts/config-registry.ts`: for each one its source, how it
+- **Every configuration surface** → `tools/repo/config-registry.ts`: for each one its source, how it
   reaches the machine (link, rendered, tool-owned, applied, in-place, machine-local), its consumer,
   its one writer and its verifier. `mise run config:map` prints it; `mise run lint:config-map` fails
   on a config file in no row. The deploy code reads the same tables.
-- **Symlinks** → the registry's `LINKS`, realized by `scripts/link-dots.ts` (OS-aware; a safe mode re-links on every `git pull` via `.githooks/post-merge`).
-- **Rendered `$HOME` files** → `scripts/render-home.ts` (called by link-dots; checked by `mise run doctor`). See invariant 8.
+- **Symlinks** → the registry's `LINKS`, realized by `tools/repo/link-dots.ts` (OS-aware; a safe mode re-links on every `git pull` via `.githooks/post-merge`).
+- **Rendered `$HOME` files** → `tools/repo/render-home.ts` (called by link-dots; checked by `mise run doctor`). See invariant 8.
 - **Tools** → `Brewfile.core` and `Brewfile.ondemand` (`Brewfile` is their install union) · **Tasks** → `mise/tasks/` · **Agent + MCP config** → `agents/` and `.mcp.json`.
 
 ## Design — the invariants
@@ -250,7 +250,7 @@ The CLI and workspace contract are documented by the agx owner above.
 The rules that keep the repo coherent. The maintained agent-facing project policy for
 Claude and Codex lives in [`AGENTS.md`](AGENTS.md).
 
-1. **Topic-first.** Adding or removing a tool touches exactly one directory plus `scripts/config-registry.ts`.
+1. **Topic-first.** Adding or removing a tool touches exactly one directory plus `tools/repo/config-registry.ts`.
    No `common` / `mac` / `wsl` bucket directories — OS variance goes _inside_ the tool's directory.
 2. **Single source of truth.** Each fact has one home (see _Architecture → Single sources of truth_):
    to change it you edit one file, never many.
@@ -280,7 +280,7 @@ Claude and Codex lives in [`AGENTS.md`](AGENTS.md).
    (brew, herdr, mise, jj, gh, the shell and its aliases, the search/VCS CLIs — `Brewfile.core` — Rust's cargo, and the agent CLIs Claude Code, Codex and Antigravity's agy)
    usable immediately, reachable with `herdr --remote`. **ONE installer: Homebrew**, through
    `brew bundle --file=Brewfile.core` on every OS. Linux defaults to `/home/linuxbrew/.linuxbrew`;
-   `scripts/config-registry.ts`'s `LAND_HOSTS` declares `~/.linuxbrew` for no-root hosts such as sol.
+   `tools/repo/config-registry.ts`'s `LAND_HOSTS` declares `~/.linuxbrew` for no-root hosts such as sol.
    Standard-prefix bottles are preferred; source builds are allowed, including herdr and
    non-standard-prefix dependencies. At a nonstandard Linux prefix, Bun uses its official
    `oven-sh/bun/bun` Homebrew tap release instead of compiling WebKit; Bundle supplies its bunx
@@ -296,7 +296,7 @@ Claude and Codex lives in [`AGENTS.md`](AGENTS.md).
    render (`mise run link:dots`) → deployed (`$HOME`, never edited) → runtime. Nothing flows
    back as data; the only way back is a check (`mise run doctor`, `link:dots --check`).
    - A deployed path is a **link** when it is one declaration verbatim, and **rendered** when it
-     is a function of several (`scripts/render-home.ts`: `~/.claude/settings.json` = base +
+     is a function of several (`tools/repo/render-home.ts`: `~/.claude/settings.json` = base +
      private overlay + `config/zsh/timezone` + the hook registry; `~/.codex/hooks.json`;
      `~/.claude/CLAUDE.md` = template + dispatch roster; `~/.config/dotfiles/brew-prefix` = host
      declaration + OS + HOME). A generator never writes INTO a
@@ -400,7 +400,7 @@ installations, including Julia experiment toolchains. Re-run migration later to 
 Doctor requires brew and checks core command paths against the host's declared prefix.
 
 `coredev deploy <approved-alias>` is target-owned: it connects to that approved SSH alias, reads
-the remote checkout's `scripts/deployment-selection.ts`, and runs the selected existing `mise`
+the remote checkout's `tools/repo/deployment-selection.ts`, and runs the selected existing `mise`
 tasks there. The remote checkout is `$DOTFILES` when that remote environment declares it, otherwise
 `$HOME/dotfiles`; a missing checkout or transport failure stops without a local fallback. Live
 remote support remains limited to an already-prepared host; `coredev` neither clones a checkout nor
@@ -409,7 +409,7 @@ registry, rather than inferred from the machine issuing the command.
 
 ```bash
 # as root on the box (one line; creates user fuyu, then runs `mise run linux:init` as that user)
-curl -fsSL https://raw.githubusercontent.com/fuyutarow/dotfiles/alpha/scripts/bootstrap-linux.sh | bash
+curl -fsSL https://raw.githubusercontent.com/fuyutarow/dotfiles/alpha/tools/repo/bootstrap-linux.sh | bash
 # from the Mac: a Host block in ~/.ssh/config.local (never this repo) — `Host <alias> <alias>-code`
 # plus `Tag smart-open`, so `o`/`oo` there open on the Mac — then
 herdr --remote <alias>
@@ -428,11 +428,11 @@ mise tasks            # list the tasks a person types; parts (fmt:ts, lint:*, te
 mise tasks --hidden   # list every task, parts included
 mise run fix          # bun lint --fix, then format
 mise run up           # update everything (topgrade)
-mise run link:dots    # (re)create symlinks   — scripts/link-dots.ts
-mise run tools:audit  # audit CLI toolbox     — scripts/check-tools.sh
+mise run link:dots    # (re)create symlinks   — tools/repo/link-dots.ts
+mise run tools:audit  # audit CLI toolbox     — tools/repo/check-tools.sh
 mise run tool:which tex-fmt # declaration tier and formula
 mise run tool:get tex-fmt  # install a declared formula on first need
-mise run doctor       # does this machine realize the repo? (read-only) — scripts/doctor.ts; reports ownerless ref locks in registered repos too
+mise run doctor       # does this machine realize the repo? (read-only) — tools/repo/doctor.ts; reports ownerless ref locks in registered repos too
 mise run install:tools  # install core + on-demand formulas and casks — Brewfile union
 mise run agents:link      # deploy commands + Codex guidance links
 mise run skills:sync       # install Claude plugin + Codex copies + declared vendors

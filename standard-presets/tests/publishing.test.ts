@@ -337,7 +337,7 @@ test.concurrent("a repository that holds only a copy commits, releases, is refus
 commit = "bun .publishing/publish.ts commit"
 push = "bun .publishing/publish.ts push"
 "push:check" = "shasum -a 256 --check --quiet .publishing/SHA256SUMS && ! grep -q broken a.txt"
-"push:release" = "bun ${join(REPO_ROOT, "scripts/release-tools.ts")}"
+"push:release" = "bun ${join(REPO_ROOT, "tools/repo/release-tools.ts")}"
 `;
   const origin = await remoteWith({
     "mise.toml": tasks,

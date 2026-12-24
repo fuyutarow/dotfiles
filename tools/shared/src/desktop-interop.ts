@@ -3,7 +3,7 @@
 // WHY. Windows desktops and clipboards are per Windows session. A shell that keeps the WSL_INTEROP it
 // inherited at start (a long-lived herdr pane) points at a socket that may be dead or serve session 0;
 // explorer.exe started through it opens nothing on the owner's desktop, silently. The choice of socket
-// is scripts/wsl-interop-session.ts's job (liveness + SessionId == explorer.exe's, cached); this file
+// is tools/repo/wsl-interop-session.ts's job (liveness + SessionId == explorer.exe's, cached); this file
 // only runs it and reads its stdout. It never touches process.env: the caller puts the socket in the
 // env of the single spawn that needs it.
 //
@@ -23,10 +23,10 @@ export class NoDesktopSocket extends TaggedError("NoDesktopSocket")<{
 const refuse = (message: string) =>
   Result.err(new NoDesktopSocket({ message }));
 
-/** The helper's own budget is 12 s (scripts/wsl-interop-session.ts BUDGET_MS); this is the outer cut. */
+/** The helper's own budget is 12 s (tools/repo/wsl-interop-session.ts BUDGET_MS); this is the outer cut. */
 export const HELPER_MS = 15_000;
 
-const REPO_HELPER = join(REPO_ROOT, "scripts/wsl-interop-session.ts");
+const REPO_HELPER = join(REPO_ROOT, "tools/repo/wsl-interop-session.ts");
 
 export type Interop = Result<string, NoDesktopSocket>;
 

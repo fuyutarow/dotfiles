@@ -14,7 +14,7 @@ run = "bun config/android/line-notifications.ts"
 
 ["mac:init"]
 description = "Initialize a Mac: Brewfile.core, then the declared deployment (coredev deploy local). On-demand formulas and casks come later through tool:get / install:tools."
-# No task list lives here. COREDEV_SELECTION (scripts/config-registry.ts) is the one list of
+# No task list lives here. COREDEV_SELECTION (tools/repo/config-registry.ts) is the one list of
 # deploy steps; a copy kept here went stale once already (linux-init.ts, 2026-11-20). These
 # two steps only make `coredev` runnable: brew supplies bun, deps links the bin.
 run = [
@@ -47,9 +47,9 @@ run = 'bash ~/dotfiles/config/iterm2/setup.sh'
 ["edge:policy"]
 hide = true
 description = "Deploy config/edge/policy.plist.mac as Microsoft Edge's managed policy (/Library/Managed Preferences, sudo): blocks the extension that hijacked the default search and pins the engine. --check compares only (no sudo). macOS only."
-run = 'bun ~/dotfiles/scripts/edge-policy.ts'
+run = 'bun ~/dotfiles/tools/repo/edge-policy.ts'
 
 ["mac:rosetta"]
 hide = true
 description = "Install Rosetta 2 on Apple Silicon (idempotent no-op on Intel or if already installed)"
-run = 'bun ~/dotfiles/scripts/mac-rosetta.ts'
+run = 'bun ~/dotfiles/tools/repo/mac-rosetta.ts'

@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RIP_GRAVEYARD_MAX_BYTES } from "#src/lib/graveyards.ts";
-import { expireGraveyard } from "@dotfiles/scripts/wsl-capacity-recover.ts";
+import { expireGraveyard } from "@dotfiles/repo/wsl-capacity-recover.ts";
 import { cliEnv } from "#tests/fixtures/cli-env.ts";
 import { inspectRipGraveyard, ripRecords } from "#src/lib/graveyards.ts";
 import { Plan } from "#src/model.ts";

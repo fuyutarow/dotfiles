@@ -237,3 +237,26 @@ test("roots lists what can be asked; shapes that are not there exit 1; former na
   expect((await rr("nonsense")).err).toContain("there is no command nonsense");
   expect((await rr("about", "x", "--limit", "many")).exit).toBe(2);
 });
+
+test("what the index leaves out is told, and a place it leaves out altogether is no absence", async () => {
+  const { at, rr } = await repository({ rows: [] });
+  await Bun.write(
+    join(at, ".cocoindex_code/settings.yml"),
+    "include_patterns: ['**/*.ts', '**/*.md']\nexclude_patterns: ['views', '**/skip-*.md']\n",
+  );
+  await Bun.write(join(at, "data/claims.jsonl"), "{}\n");
+  await Bun.write(join(at, "views/deep/a.md"), "x\n");
+  await Bun.write(join(at, "notes/skip-this.md"), "x\n");
+  await Bun.write(join(at, "notes/read.md"), "x\n");
+  const wordings = ["-q", "one", "-q", "two", "-q", "three"];
+  const nowhere = await rr("absent", ...wordings, "--path", "data");
+  expect(nowhere.exit).toBe(3);
+  expect(nowhere.err).toContain(
+    "NOT_INDEXED: not in the index, so not read: 1 of 1 files (.jsonl 1)",
+  );
+  const all = await rr("absent", ...wordings);
+  expect(all.err).toContain("not read: 3 of 6 files (.md 2, .jsonl 1)");
+  expect(all.err).toContain("route=absent");
+  const inside = await rr("about", "one", "--path", "src");
+  expect(inside.err).not.toContain("not in the index");
+});

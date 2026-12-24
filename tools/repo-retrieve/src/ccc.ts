@@ -375,3 +375,77 @@ export async function pathGlob(
     ? "**"
     : `${inside.replaceAll(/[*?[]/gu, (sign) => `[${sign}]`)}/**`;
 }
+
+const Settings = z.looseObject({
+  include_patterns: z.array(z.string()).nullish(),
+  exclude_patterns: z.array(z.string()).nullish(),
+});
+export type Scope = {
+  files: number;
+  /** Files that a search by meaning never reads, by ending, the most first. */
+  outside: { ending: string; count: number }[];
+};
+
+/** A path and the folders above it: an exclusion may name a folder, and then holds for everything below. */
+const above = (file: string): string[] =>
+  file.split("/").map((_, index, parts) => parts.slice(0, index + 1).join("/"));
+
+/** What of the files under `glob` (all without one) the settings leave out of the index. */
+export async function scopeOf(
+  project: string,
+  glob: string | undefined,
+): Promise<Result<Scope, Unanswered>> {
+  const path = join(project, SETTINGS);
+  const read = await Result.tryPromise({
+    try: async (): Promise<unknown> =>
+      Bun.YAML.parse(await Bun.file(path).text()),
+    catch: (cause) => unanswered(`${path}: ${errorMessage(cause)}`),
+  });
+  if (read.isErr()) return Result.err(read.error);
+  const settings = Settings.safeParse(read.value);
+  if (!settings.success)
+    return Result.err(unanswered(`${path}: ${settings.error.message}`));
+  const listed = await run(
+    ["rg", "--files", ...(glob === undefined ? [] : ["--glob", glob]), "."],
+    { cwd: project, timeoutMs: 30_000 },
+  );
+  // rg ends with 1 when no file fits.
+  if (
+    listed.isErr() &&
+    !(listed.error._tag === "ProgramFailed" && listed.error.exitCode === 1)
+  )
+    return Result.err(unanswered(listed.error.message));
+  const files = listed.isErr()
+    ? []
+    : listed.value.stdout
+        .trim()
+        .split("\n")
+        .filter((file) => file !== "")
+        .map((file) => file.replace(/^\.\//u, ""));
+  const included = settings.data.include_patterns?.map(
+    (pattern) => new Bun.Glob(pattern),
+  );
+  const excluded = (settings.data.exclude_patterns ?? []).map(
+    (pattern) => new Bun.Glob(pattern),
+  );
+  const counts = new Map<string, number>();
+  for (const file of files) {
+    const inside =
+      included?.some((pattern) => pattern.match(file)) !== false &&
+      !above(file).some((part) =>
+        excluded.some((pattern) => pattern.match(part)),
+      );
+    if (inside) continue;
+    const name = file.slice(file.lastIndexOf("/") + 1);
+    const ending = name.includes(".", 1)
+      ? name.slice(name.lastIndexOf("."))
+      : name;
+    counts.set(ending, (counts.get(ending) ?? 0) + 1);
+  }
+  return Result.ok({
+    files: files.length,
+    outside: [...counts]
+      .map(([ending, count]) => ({ ending, count }))
+      .toSorted((a, b) => b.count - a.count),
+  });
+}

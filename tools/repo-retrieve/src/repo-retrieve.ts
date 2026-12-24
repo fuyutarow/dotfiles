@@ -15,6 +15,7 @@ import {
   loadedProjects,
   pathGlob,
   projectOf,
+  scopeOf,
   searchMeaning,
   stillThere,
   Unanswered,
@@ -22,6 +23,7 @@ import {
   updateLater,
   type Age,
   type Row,
+  type Scope,
 } from "#src/ccc.ts";
 import pkg from "#root/package.json" with { type: "json" };
 
@@ -35,7 +37,7 @@ By words (rg; always the files as they are now):
 By meaning (ccc; English or Japanese; the first line says how old the index is):
   about '<meaning>'                  rr about 'retry with backoff' --lang rust --path src
   exists '<what it does>'            before writing a function: what is already there, to read and judge
-  absent -q .. -q .. -q ..           before writing "there is none": at least three wordings
+  absent -q .. -q .. -q ..           before writing "there is none": at least three wordings; says what it did not read
   shape '<code by example>'          rr shape 'foo(\\(ARGS*\\))' --lang python
 
 The index:
@@ -203,6 +205,16 @@ async function print(
     );
 }
 
+/** What the search did not read, in one line; "" when it read everything. */
+function unread({ files, outside }: Scope): string {
+  const count = outside.reduce((sum, part) => sum + part.count, 0);
+  if (count === 0) return "";
+  const kinds = outside
+    .slice(0, 5)
+    .map((part) => `${part.ending} ${part.count}`);
+  return `not in the index, so not read: ${count} of ${files} files (${kinds.join(", ")}); for them use rr text or rr regex`;
+}
+
 async function meaning(
   command: "about" | "exists" | "absent",
   folder: string,
@@ -246,6 +258,24 @@ async function meaning(
     offset: Number(values.offset ?? 0),
     timeoutMs: Number(values["timeout-ms"] ?? 60_000),
   };
+  // Asked for one place, or for an absence: what the index leaves out there belongs to the answer.
+  let left = "";
+  if (path !== undefined || command === "absent") {
+    const scope = await scopeOf(project, filter.path);
+    if (scope.isErr()) return Result.err(scope.error);
+    const { files, outside } = scope.value;
+    left = unread(scope.value);
+    if (
+      files > 0 &&
+      files === outside.reduce((sum, part) => sum + part.count, 0)
+    )
+      return Result.err(
+        new Unanswered({
+          message: `NOT_INDEXED: ${left}. What is indexed: .cocoindex_code/settings.yml of ${project}`,
+          exit: EXIT.noAnswer,
+        }),
+      );
+  }
   const found: Row[][] = [];
   for (const query of wanted) {
     const rows = await searchMeaning(project, query, filter);
@@ -270,6 +300,7 @@ async function meaning(
         wanted.length > 1 ? `\n=== ${wanted[n] ?? ""}\n` : "",
       );
   }
+  if (left !== "") process.stderr.write(`${left}\n`);
   if (total > 0) {
     if (values.json !== true)
       process.stdout.write(

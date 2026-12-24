@@ -485,6 +485,17 @@ async function check(
   return 0;
 }
 
+/** Longer than this, a push makes people wait for more than types, lint and format. */
+const PUSH_CHECK_SECONDS_EXPECTED = 60;
+
+/** What the checks of a push cost the person who waited, with the installation of dependencies. */
+export function waitedFor(seconds: number): string {
+  const took = `push:check took ${Math.round(seconds)} s`;
+  return seconds <= PUSH_CHECK_SECONDS_EXPECTED
+    ? took
+    : `${took}, more than ${PUSH_CHECK_SECONDS_EXPECTED} s: take the tests out of it and put them in the check before a release or a deploy`;
+}
+
 const USAGE = `usage:
   publish.ts commit (-m <message> | -F <file>) -- <path>...
   publish.ts push
@@ -552,9 +563,19 @@ async function main(argv: string[]): Promise<number> {
   if (paths.length > 0 || message !== undefined || file !== undefined)
     return usage("push takes no arguments");
   const root = (await jj(process.cwd(), ["root"])).trim();
-  const result = await push(root, declared);
+  let seconds = 0;
+  const result = await push(root, {
+    ...declared,
+    check: async (tree) => {
+      const started = performance.now();
+      const passed = await declared.check(tree);
+      seconds += (performance.now() - started) / 1000;
+      return passed;
+    },
+  });
   if (!result.ok) {
     process.stderr.write(`push: ${result.tag}: ${result.message}\n`);
+    if (seconds > 0) say(waitedFor(seconds));
     return 1;
   }
   say(
@@ -562,6 +583,7 @@ async function main(argv: string[]): Promise<number> {
       ? "nothing to push"
       : `alpha is ${result.value.slice(0, 12)}, after push:check`,
   );
+  if (seconds > 0) say(waitedFor(seconds));
   return 0;
 }
 

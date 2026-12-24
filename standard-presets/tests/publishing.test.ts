@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { commit, push as publish } from "#root/publishing/publish.ts";
+import {
+  commit,
+  push as publish,
+  waitedFor,
+} from "#root/publishing/publish.ts";
 
 // Each case builds a remote and real jj checkouts.
 setDefaultTimeout(60_000);
@@ -58,6 +62,14 @@ const release: Steps["release"] = async (tree) => {
   await Bun.write(join(tree, "version.txt"), "2\n");
   return { ok: true, value: "Release 2" };
 };
+
+test("a push says how long its checks took, and what to do when that is long", () => {
+  expect(waitedFor(14.4)).toBe("push:check took 14 s");
+  expect(waitedFor(60)).toBe("push:check took 60 s");
+  expect(waitedFor(300)).toStartWith(
+    "push:check took 300 s, more than 60 s: take the tests out",
+  );
+});
 
 test.concurrent("commit records the named files alone, both names of a rename, and moves no shared bookmark", async () => {
   const origin = await remoteWith({ "a.txt": "a\n", "b.txt": "b\n" });

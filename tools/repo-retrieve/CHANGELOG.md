@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.0 — 2026-12-24
+
+- rr is a thin door to rg and ccc: an index of any age answers and tells its age, updates are never refused, exists lists instead of judging
+
 ## 1.17.2 — 2026-12-24
 
 - When a rebuild is refused, about and absent answer from the complete older index, marked with its commit, date and changed files, and the refusal names the limit, the largest folders and the settings.yml exclude instead of blaming an arbitrary file.

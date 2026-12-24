@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.9 — 2026-12-24
+
+- A directory that cannot be read is reported with the cause.
+
 ## 1.2.8 — 2026-12-11
 
 - A leftover socket from a dropped ssh session is reported as information, not an error; other fallbacks are warnings

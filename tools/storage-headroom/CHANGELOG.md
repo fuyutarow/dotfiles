@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.14 — 2026-12-24
+
+- A drive that cannot be measured is reported instead of being skipped silently.
+
 ## 0.2.13 — 2026-12-11
 
 - duf is an allowed read-only command below the deny line, like df

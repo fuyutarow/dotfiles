@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 — 2026-12-24
+
+- A rollout or folder that cannot be read is named instead of being left out silently.
+
 ## 0.2.1 — 2026-11-25
 
 - Error handling uses better-result instead of neverthrow

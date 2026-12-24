@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.5 — 2026-12-24
+
+- A recovery verdict that cannot be read refuses admission instead of counting as missing; an unreadable decision record is reported.
+
 ## 1.15.4 — 2026-12-23
 
 - agent-resource-run: refusals are tagged errors; output is no longer cut by process.exit

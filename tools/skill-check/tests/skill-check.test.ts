@@ -61,6 +61,12 @@ function validSkillMd(name: string, extra = ""): string {
   );
 }
 
+const skill = (name: string, chars: number) =>
+  makeSkillDir(
+    name,
+    `---\nname: ${name}\ndescription: >-\n  ${"x".repeat(chars)}\n---\n\nBody text.\n`,
+  );
+
 describe("skill-check floor", () => {
   test("missing SKILL.md: FAIL + exit 1", async () => {
     const dir = await makeSkillDir("missing-skill-md");
@@ -148,18 +154,12 @@ describe("skill-check floor", () => {
     expect(code).toBe(0);
   });
 
-  test("description > 1500 chars: WARN with observed length (exit 0)", async () => {
-    const line = "x".repeat(1600);
-    const dir = await makeSkillDir(
-      "long-desc",
-      `---\nname: long-desc\ndescription: >-\n  ${line}\n---\n\nBody text.\n`,
-    );
+  test("a description the skill listing would cut fails", async () => {
+    expect((await runCheck(await skill("fits", 1536))).code).toBe(0);
+    const dir = await skill("too-long", 1537);
     const { out, code } = await runCheck(dir);
-    expect(out).toBe(
-      `WARN ${dir}: description 1600 chars > 1500 ` +
-        "(local review threshold; target-host limits may differ)\n",
-    );
-    expect(code).toBe(0);
+    expect(out).toContain(`${dir}: description 1537 chars > 1536`);
+    expect(code).toBe(1);
   });
 
   for (const quote of ['"', "'"]) {

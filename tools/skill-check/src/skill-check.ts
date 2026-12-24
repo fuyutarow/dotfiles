@@ -11,6 +11,9 @@ const cli = standardCli(cleyeCli, pkg, () => process.argv.slice(2));
 
 const BudgetSchema = z.object({ maxListingChars: z.unknown() });
 
+/** Claude Code cuts a longer description in its skill listing (measured 2026-12-24). */
+const DESCRIPTION_CHARS_MAX = 1536;
+
 let failures = 0;
 
 /**
@@ -284,10 +287,10 @@ async function checkDirectory(input: string): Promise<void> {
   }
   if (description === undefined) {
     fail(directory, "description: missing or empty");
-  } else if (Array.from(description).length > 1500) {
-    warn(
+  } else if (Array.from(description).length > DESCRIPTION_CHARS_MAX) {
+    fail(
       directory,
-      `description ${Array.from(description).length} chars > 1500 (local review threshold; target-host limits may differ)`,
+      `description ${Array.from(description).length} chars > ${DESCRIPTION_CHARS_MAX}: the skill listing cuts the rest, so no reader sees it`,
     );
   }
 

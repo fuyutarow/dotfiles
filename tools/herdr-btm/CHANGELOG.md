@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.12 — 2026-12-24
+
+- A closed btm tab is recreated within 60 s instead of 5 s
+
 ## 0.2.11 — 2026-12-23
 
 - Failures are TaggedError classes named for each refused step of ensure; the text printed by btmp ensure is unchanged

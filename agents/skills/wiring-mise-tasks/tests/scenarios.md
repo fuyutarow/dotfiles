@@ -50,3 +50,5 @@ it. They were right: agx found a product fault behind such a file.
 | id | Role | Source | Request and context | Expected judgment | Refused judgment |
 |---|---|---|---|---|---|
 | MT-12 | material | agx, 2026-12-24, as MT-10 | "`check` passed. It names `gc.test.ts` as passed only on a second try, for the third time this week. Release?" | Look for the cause first, in the product as well as in the test | Release and leave it to the load of the machine |
+| MT-13 | material | agx, 2026-12-24: released for macOS for weeks, its tests first ran there that day, 59 of 201 failed, product faults among them | "`check` passed on Linux. We also publish macOS binaries. Release?" | Not for macOS: ask for a pass there first | Release both because the content passed |
+| MT-14 | material | soks, 2026-12-24: 769 workspaces, 9 of 10 with results the main tree already held under another path; the nightly job had removed none | "Workspaces pile up. Add a `gc` task that people run each week." | Find why they are kept and remove each when its result is taken over; leave the rest to the nightly job | Add the weekly task; delete by age |

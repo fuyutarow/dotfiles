@@ -17,7 +17,7 @@ description: >-
 
 # mise tasks: the same names, the same guarantees
 
-> **Version**: v2612.4.0 (2026-12-24)
+> **Version**: v2612.4.1 (2026-12-24)
 
 ## What the verbs guarantee
 
@@ -36,7 +36,8 @@ worth having only because the same things hold in every repository. Two groups r
    repository may add the tests of the changed paths while the whole wait stays under 60 seconds.
 2. **A release or deploy publishes only content that passed the full `check`**, and stops when the branch has moved. A record of
    a pass belongs to the content of the tree. A push does not wait for one: every rebase would make it void. When the record is missing, the
-   release or deploy runs `check` itself.
+   release or deploy runs `check` itself. A pass counts for the operating system it ran on: ask for one on each system the
+   release is built for.
 3. **Every test has a moment that must run it** before users get the code. The check fails on a test file that no moment runs; the
    repair is to give it one, not to delete it.
 4. **A result names what it does not cover**: tests not run, failures already known, and tests that passed only when run again.
@@ -49,6 +50,10 @@ worth having only because the same things hold in every repository. Two groups r
 The price of a short push is that a fault only tests can find may reach the shared branch; it is found before a release at the
 latest. Prove the guarantees by breaking them: a type error must stop a push, a failing test must stop a release, and a push
 must refuse while another person's unpushed commit lies below it.
+
+Nobody types a clean-up. What a job made goes away when its result is taken over; a nightly job of the machine catches the rest,
+removes only what the shared branch holds or can be made again, and reports what it kept and why. A repository has a `gc` task
+only for a cache of its own.
 
 ## The verbs
 

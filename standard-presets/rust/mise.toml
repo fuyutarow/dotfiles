@@ -48,6 +48,10 @@ cargo upgrade --incompatible allow --dry-run
 [tasks.commit]
 run = "bun .publishing/publish.ts commit"
 
+[tasks.pull]
+description = "Fetch origin and rebase this checkout onto its shared branch"
+run = ["jj git fetch --remote origin", "jj rebase -b @ -d 'trunk()'"]
+
 [tasks.push]
 run = "bun .publishing/publish.ts push"
 

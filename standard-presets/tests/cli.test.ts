@@ -227,3 +227,42 @@ test("stale names the repositories with an old copy, once for the publisher, and
     exit: 0,
   });
 });
+
+/** A jj repository whose mise.toml has the given tasks; with the publisher when it has moved to the shared way of working. */
+async function tasked(
+  folder: string,
+  name: string,
+  tasks: string[],
+  moved: boolean,
+): Promise<string> {
+  const repo = join(folder, name);
+  await mkdir(join(repo, ".jj/repo/store"), { recursive: true });
+  await Bun.write(
+    join(repo, "mise.toml"),
+    `[tasks]\n${tasks.map((task) => `"${task}" = "true"\n`).join("")}`,
+  );
+  if (moved) await preset("apply", "publishing", "--to", repo);
+  return repo;
+}
+const REQUIRED = "fmt f fmt:check lint test up check commit push".split(" ");
+
+test("stale names a repository without a required task, and one that has not moved in other words", async () => {
+  const folder = await mkdtemp(join(scratch, "gaps-"));
+  await tasked(folder, "whole", [...REQUIRED, "pull"], true);
+  await tasked(folder, "gap", REQUIRED, true);
+  await tasked(folder, "before", ["build"], false);
+  await Bun.write(join(folder, "workspace/.jj/repo"), "../../gap/.jj/repo");
+  const { text, exit } = await preset("stale", "--to", folder);
+  expect(text.trim().split("\n").toSorted()).toStrictEqual([
+    "missing tasks: gap pull; mise run <name> fails there",
+    "not moved to the shared tasks yet: before",
+  ]);
+  expect(exit).toBe(0);
+});
+
+test("whoever installs the publisher is told which tasks are still to be written", async () => {
+  const folder = await mkdtemp(join(scratch, "install-"));
+  const repo = await tasked(folder, "new", REQUIRED, false);
+  const { text } = await preset("apply", "publishing", "--to", repo);
+  expect(text).toContain("tasks still missing here: pull\n");
+});

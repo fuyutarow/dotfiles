@@ -2,6 +2,7 @@
 // Consumer: a person or an agent setting up or updating a repository; `stale` runs after every pull here (tools/repo/post-merge.ts).
 // Exit: 0 done or equal; 1 differs; 2 usage. `stale` tells and exits 0: whether to take a change is the repository's decision.
 import {
+  exists,
   fileFailure,
   type FileUnusable,
   isLink,
@@ -11,10 +12,16 @@ import { mkdir, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { cli } from "cleye";
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { discoverPresets, type Preset } from "#src/manifests.ts";
+
+const CONTRACT = join(
+  REPO_ROOT,
+  "agents/skills/wiring-mise-tasks/scripts/mise-contract.ts",
+);
 
 /** The command names no preset, or no directory to act on. */
 class RequestRefused extends TaggedError("RequestRefused")<{
@@ -200,18 +207,64 @@ async function isStale(
   return owned.some(({ content }, index) => now[index] !== content);
 }
 
+/** The tasks that the contract requires and this repository lacks, as mise-contract says it; undefined when it could not be asked. */
+async function missingTasks(repository: string): Promise<string[] | undefined> {
+  const asked = await ending([process.execPath, CONTRACT, repository], {
+    cwd: repository,
+    timeoutMs: 30_000,
+  });
+  // 0: nothing is missing; 1: the lines say what is; else mise could not list the tasks.
+  if (asked.code !== 0 && asked.code !== 1) return undefined;
+  return [...asked.stdout.matchAll(/^FAIL {2}(\S+) — unresolved/gmu)].map(
+    ([, name = ""]) => name,
+  );
+}
+
+async function tellMissing(repository: string): Promise<void> {
+  const missing = await missingTasks(repository);
+  if (missing === undefined)
+    say(
+      "the tasks could not be listed (mise trust?): run mise-contract here when they can",
+    );
+  else if (missing.length > 0)
+    say(`tasks still missing here: ${missing.join(" ")}`);
+}
+
+/** One line for each jj repository directly below `folder` that lacks required tasks. Only told: what it adds is its owner's to say. */
+async function gaps(folder: string, names: readonly string[]): Promise<void> {
+  const told = await Promise.all(
+    names.map(async (name) => {
+      const repository = join(folder, name);
+      // A workspace of a repository has a file there, which names the repository.
+      if (!(await exists(join(repository, ".jj/repo/store")))) return [];
+      const missing = await missingTasks(repository);
+      if (missing === undefined)
+        return [`tasks unknown: ${name}; run mise-contract ${repository}`];
+      if (missing.length === 0) return [];
+      // Without the publisher the repository has not taken the shared way of working yet.
+      return (await exists(join(repository, ".publishing/publish.ts")))
+        ? [
+            `missing tasks: ${name} ${missing.join(" ")}; mise run <name> fails there`,
+          ]
+        : [`not moved to the shared tasks yet: ${name}`];
+    }),
+  );
+  for (const line of told.flat()) say(line);
+}
+
 /** One line for each repository directly below `folder` whose copy of a preset is not the present one. */
 async function stale(folder: string, presets: Preset[]): Promise<void> {
   const entries = await readdir(folder, { withFileTypes: true });
-  const pairs = entries
+  const names = entries
     .filter((entry) => entry.isDirectory())
-    .flatMap(({ name }) =>
-      [...checkedPresets(presets)].map(([sums, preset]) => ({
-        name,
-        sums,
-        preset,
-      })),
-    );
+    .map(({ name }) => name);
+  const pairs = names.flatMap((name) =>
+    [...checkedPresets(presets)].map(([sums, preset]) => ({
+      name,
+      sums,
+      preset,
+    })),
+  );
   for (const { name, sums, preset } of pairs) {
     const repository = join(folder, name);
     if (await isStale(repository, sums, preset))
@@ -219,6 +272,7 @@ async function stale(folder: string, presets: Preset[]): Promise<void> {
         `stale copy: ${name} ${preset.name}; tell its owner: mise run preset -- diff ${preset.name} --to ${repository}`,
       );
   }
+  await gaps(folder, names);
 }
 
 async function run(
@@ -272,7 +326,12 @@ async function run(
     const again =
       preset.checksums !== undefined &&
       (await current(join(target, preset.checksums))) !== undefined;
-    return (await apply(target, files, again)).map(() => 0);
+    const applied = await apply(target, files, again);
+    if (applied.isErr()) return Result.err(applied.error);
+    // Whoever installs the publisher learns at once which of the tasks beside it are still to be written.
+    if (preset.checksums?.startsWith(".publishing/") === true)
+      await tellMissing(target);
+    return Result.ok(0);
   }
   if (await differs(target, files)) return Result.ok(1);
   say(`${to} has the current ${preset.name} preset`);
@@ -285,7 +344,7 @@ const parsed = cli({
   parameters: ["<action>", "[preset]"],
   help: {
     description:
-      "list the presets; apply one to a repository (its own files are kept); diff a repository's copy, exit 1 when it differs; stale names the repositories below ~/Workspace (or --to) with an old copy.",
+      "list the presets; apply one to a repository (its own files are kept); diff a repository's copy, exit 1 when it differs; stale names the repositories below ~/Workspace (or --to) with an old copy, or without a task that the contract requires.",
   },
   flags: { to: { type: String, description: "The repository" } },
 });

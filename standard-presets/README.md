@@ -30,6 +30,7 @@ mise. `apply` writes `.publishing/publish.ts` and `.publishing/SHA256SUMS`; the 
 [tasks]
 commit = "bun .publishing/publish.ts commit"
 push = "bun .publishing/publish.ts push"
+pull = ["jj git fetch --remote origin", "jj rebase -b @ -d 'trunk()'"]
 check = "bun .publishing/publish.ts check"
 "push:check" = ["bun install --frozen-lockfile", { tasks = ["fmt:check", "lint"] }]   # seconds; the checkout is new
 "check:parts" = { depends = ["fmt:check", "lint", "test"] }
@@ -52,7 +53,7 @@ mise run preset -- apply rust --to <empty directory>    # or julia, python
 cd <that directory> && jj git init --colocate && mise trust && mise run setup   # rust has no setup
 ```
 
-Each gives `mise.toml` with `fmt`, `lint`, `test`, `up`, `commit`, `push` and `check`, and the files those tasks read.
+Each gives `mise.toml` with `fmt`, `lint`, `test`, `up`, `commit`, `pull`, `push` and `check`, and the files those tasks read.
 All of them belong to the repository after the first `apply`, except `.publishing/publish.ts`.
 `push` also needs a remote named `origin` with an `alpha` bookmark.
 

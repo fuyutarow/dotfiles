@@ -1,3 +1,6 @@
+# mise-contract: waive place:config -- each lies beside the settings it applies (AGENTS.md: one directory per tool)
+# mise-contract: waive place:agents -- each lies beside the agent settings or the skill it serves
+# mise-contract: waive place:standard-presets -- the source of the copies that other repositories hold
 # Mise configuration for dotfiles management — the ONLY task runner for this repo.
 # (justfile was retired; `j`/`jl` aliases remain for per-project justfiles elsewhere.)
 # Single sources of truth: symlinks -> scripts/link-dots.ts, tools -> Brewfiles,

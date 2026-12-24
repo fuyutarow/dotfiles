@@ -224,4 +224,4 @@ trivia, and the result was a task graph resting on whatever each machine happene
 
 The second is `writing-bun-scripts`' NO-NEW-BASH at the mise boundary. That skill owns the rule
 (bash only as a thin shim); this owns where the boundary falls in `mise.toml`. Once a runtime is
-declared under the first rule, moving a body to `scripts/*.ts` costs nothing — mise provisions it.
+declared under the first rule, moving a body to a file under `tools/` costs nothing — mise provisions it.

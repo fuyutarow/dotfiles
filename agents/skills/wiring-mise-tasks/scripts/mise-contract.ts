@@ -217,6 +217,75 @@ function commandText(body: string): string {
     .replaceAll(/\b(?:echo|printf)\b[^\n;]*/gu, " ");
 }
 
+/** Copies that every repository holds alike; where they lie is not its choice. */
+const SHARED_COPIES = new Set([".publishing", ".oxlint", ".preset"]);
+/** Until this day a script outside tools/ is only reported. */
+const PLACE_REFUSED_FROM = "2027-01-07";
+
+/** The repository's own scripts that task bodies run, outside tools/, by top folder ("." for the root). */
+async function misplacedScripts(
+  root: string,
+  bodies: readonly { body: string }[],
+): Promise<Map<string, string[]>> {
+  const named = new Set(
+    bodies.flatMap(({ body }) =>
+      [
+        ...commandText(body)
+          .replaceAll(
+            /\$\{?(?:MISE_PROJECT_ROOT|MISE_CONFIG_ROOT)\}?\/|\{\{\s*config_root\s*\}\}\//gu,
+            "",
+          )
+          .matchAll(
+            /(?<![\w/.~$}*-])(?:\.\/)?([\w.@-]+(?:\/[\w.@-]+)*\.(?:[cm]?[jt]s|py|sh|zsh|jl))(?![\w/*])/gu,
+          ),
+      ].map((match) => match[1] ?? ""),
+    ),
+  );
+  const outside = new Map<string, string[]>();
+  for (const path of [...named].toSorted()) {
+    const top = path.includes("/") ? path.slice(0, path.indexOf("/")) : ".";
+    if (top === "tools" || SHARED_COPIES.has(top)) continue;
+    // A test is an argument of its runner, and a package is not of this repository.
+    if (/(?:^|\/)(?:tests?|node_modules)\/|\.(?:test|spec|e2e)\./u.test(path))
+      continue;
+    if (!(await exists(join(root, path)))) continue;
+    outside.set(top, [...(outside.get(top) ?? []), path]);
+  }
+  return outside;
+}
+
+/** Reports each folder once; `waive place:<folder> -- <reason>` gives one reason for all of it. Returns the warnings. */
+async function reportPlaces(
+  root: string,
+  bodies: readonly { body: string }[],
+  waived: ReadonlySet<string>,
+): Promise<number> {
+  const outside = await misplacedScripts(root, bodies);
+  let warnings = 0;
+  for (const [top, paths] of outside) {
+    if (waived.has(`place:${top}`)) {
+      process.stdout.write(`WAIVE place:${top} (${paths.length} script(s))\n`);
+      continue;
+    }
+    process.stdout.write(
+      `WARN  place:${top} — ${paths.length} script(s) that tasks run lie outside tools/ (${paths.slice(0, 3).join(" ")}${paths.length > 3 ? " …" : ""}); refused from ${PLACE_REFUSED_FROM}: move them to tools/, or write in mise.toml '# mise-contract: waive place:${top} -- <reason>'\n`,
+    );
+    warnings += 1;
+  }
+  for (const token of waived) {
+    if (
+      !token.startsWith("place:") ||
+      outside.has(token.slice("place:".length))
+    )
+      continue;
+    process.stdout.write(
+      `WARN  waiver '${token}' covers no script — remove it\n`,
+    );
+    warnings += 1;
+  }
+  return warnings;
+}
+
 /**
  * Shell control flow at command position, after comments and quoted spans are removed.
  *
@@ -1153,7 +1222,10 @@ async function check(
     warnings += 1;
   }
   for (const token of waiver.active) {
-    if (![...hard, ...soft, ...jj].includes(token)) {
+    if (
+      !token.startsWith("place:") &&
+      ![...hard, ...soft, ...jj].includes(token)
+    ) {
       process.stdout.write(
         `WARN  waiver names unknown token '${token}' — inert (not in the contract)\n`,
       );
@@ -1198,6 +1270,7 @@ async function check(
       );
     }
     const [bodyFailures, bodyWarnings] = checkBodies(source, bodies);
+    warnings += await reportPlaces(root, bodies, waiver.active);
     if (policy !== undefined) failures += await reportAuthority(root, policy);
     failures += bodyFailures;
     warnings += bodyWarnings;

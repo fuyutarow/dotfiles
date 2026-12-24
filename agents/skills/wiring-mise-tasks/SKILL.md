@@ -17,7 +17,7 @@ description: >-
 
 # mise tasks: the same names, the same guarantees
 
-> **Version**: v2612.4.2 (2026-12-24)
+> **Version**: v2612.4.3 (2026-12-24)
 
 ## What the verbs guarantee
 
@@ -89,6 +89,9 @@ A worker's result leaves from its own workspace by the same `commit` and `push`,
 7. A new check becomes part of `check` in the same edit.
 
 ## What mise needs
+
+A script of this repository that a task runs lies in `tools/`. Where another place is right, `mise.toml` gives one reason for the
+folder: `# mise-contract: waive place:config -- beside the settings they apply`. The shared copy `.publishing/` is no such script.
 
 - Type `mise run fmt`, never `mise fmt`: mise has built-ins of the same names.
 - Pin in `[tools]` every runtime that a task calls.

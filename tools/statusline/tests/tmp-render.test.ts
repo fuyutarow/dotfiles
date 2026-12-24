@@ -1,6 +1,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupTempDirs, tempHome } from "#tests/helpers.ts";
 import { ESC } from "#src/ansi.ts";
@@ -70,10 +70,6 @@ test.each([
       .split("\n")
       .find((line) => line.includes("Sys:"));
     expect(row).toContain(`${ESC}[${color}m${value}`);
-    const snapshot = readFileSync(
-      join(home, ".cache/claude/statusline-sys.json"),
-      "utf8",
-    );
     const unavailable = mode === "missing" || mode === "hung";
     const why = mode === "missing" ? "ENOENT" : "statfs timeout 150ms";
     expect(
@@ -81,13 +77,8 @@ test.each([
         ? row?.replaceAll(new RegExp(`${ESC}\\[[0-9;]*m`, "gu"), "")
         : "",
     ).toContain(unavailable ? `tmp n/a (${why})` : "");
-    expect(unavailable ? snapshot : "").toContain(
-      unavailable ? `tmp n/a (${why})` : "",
-    );
     expect(unavailable ? "" : row).toContain(unavailable ? "" : "tmp ");
-    expect(unavailable ? "" : snapshot).toContain(
-      unavailable ? "" : `inodes ${value} free`,
-    );
+    expect(unavailable ? "" : row).toContain(unavailable ? "" : value);
   },
   SLOW,
 );

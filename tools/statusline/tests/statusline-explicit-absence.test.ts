@@ -24,14 +24,13 @@ import { Result } from "@dotfiles/shared/src/result.ts";
 import { stale } from "#src/errors.ts";
 import { gpuSamplingSupported } from "#src/host-load.ts";
 import { sysSegment } from "#src/host-display.ts";
-import { jsonText, z } from "#src/zod.ts";
+import { jsonText } from "#src/zod.ts";
 import {
   cleanupTempDirs,
   isolatedStatuslineEnv,
   tempDir,
   tempHome,
 } from "#tests/helpers.ts";
-import { decodedJson } from "#tests/decode.ts";
 import { repositoryRoot } from "#src/owner-state.ts";
 import { fileFailure } from "@dotfiles/shared/src/files.ts";
 
@@ -189,17 +188,6 @@ function seedCache(home: string, file: string, cache: unknown): void {
   mkdirSync(join(home, ".cache", "claude"), { recursive: true });
   writeFileSync(join(home, ".cache", "claude", file), JSON.stringify(cache));
 }
-// Read back a cache file the statusline wrote, parsed by a schema (never an annotation): a file
-// of the wrong shape fails the test with zod's message instead of a confusing `undefined`.
-function readCache<S extends z.ZodType>(
-  home: string,
-  file: string,
-  schema: S,
-): z.output<S> {
-  const raw = readFileSync(join(home, ".cache", "claude", file), "utf8");
-  return decodedJson(schema, raw);
-}
-
 function writeClaudeJson(home: string, body: string): void {
   writeFileSync(join(home, ".claude.json"), body);
 }
@@ -213,8 +201,6 @@ function cacheFileState(path: string): "missing" | "valid" | "torn" {
     return read.error._tag === "FileAbsent" ? "missing" : "torn";
   return jsonText.safeParse(read.value).success ? "valid" : "torn";
 }
-const SysCacheSchema = z.object({ line: z.string() });
-
 describe("statusline Sys row: VRAM", () => {
   test("capability gate keeps missing Linux samples explicit", () => {
     expect(gpuSamplingSupported("darwin", false)).toBe(false);
@@ -370,14 +356,6 @@ describe("statusline Sys row: every reading is present", () => {
       );
     },
   );
-
-  test("the snapshot the log hook reads carries the n/a too", () => {
-    const { home, text } = render({ bin: binWith({}) });
-    const cached = readCache(home, "statusline-sys.json", SysCacheSchema);
-    // The cached line carries the same unavailable reading as the rendered Sys row.
-    expect(cached.line).toBe(sysRow(text));
-    expect(cached.line).toContain(IS_MAC ? "RAM n/a (no vm_stat)" : "GPU n/a");
-  });
 });
 
 describe("statusline other rows", () => {

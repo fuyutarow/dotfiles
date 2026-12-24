@@ -9,7 +9,7 @@ executable lookup does not consult zsh aliases.
 ## Automatic presence
 
 `config/herdr/config.toml` adds a **new server-side command timer**, immediately at
-startup and every 5 seconds, calling `"$HOME/.bun/bin/btmp" ensure`. Successful
+startup and every 60 seconds, calling `"$HOME/.bun/bin/btmp" ensure`. Successful
 ensure emits no output, so it adds no visible tab-bar status text.
 Herdr documents immediate execution, periodic execution, non-overlap, and socket
 context in [UI and sidebar](https://herdr.dev/docs/configuration/#ui-and-sidebar).

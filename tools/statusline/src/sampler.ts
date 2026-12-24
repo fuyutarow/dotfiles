@@ -51,11 +51,6 @@ import { agxStatusKey } from "#src/agx-snapshot.ts";
 import { collectAgxStatus } from "#src/agx-collector.ts";
 import { renderField } from "#src/field-state.ts";
 import { version } from "#root/package.json";
-import { readFleetSession } from "@dotfiles/shared/src/fleet-session.ts";
-import { snapshotWithFleetFacts } from "#src/snapshot-rate.ts";
-
-const plain = (value: string) =>
-  value.replaceAll(new RegExp(`${ESC}\\[[0-9;]*m`, "gu"), "");
 
 function presentationSessions(
   frames: Array<{ session: AgentSession; frame: Dataframe }>,
@@ -76,46 +71,6 @@ function presentationSessions(
     rows.push(row);
   }
   return rows;
-}
-
-/** The transcript hook consumes these owner-written presentation snapshots. */
-export async function publishSnapshots(
-  payloads: SessionStatus[] = [],
-  sampledFrames?: Dataframe[],
-): Promise<void> {
-  const frames =
-    sampledFrames ??
-    (await Promise.all(
-      (payloads.length === 0 ? [{ cwd: process.cwd() }] : payloads).map(
-        (payload) => buildDataframe(payload),
-      ),
-    ));
-  const frame = frames[0];
-  if (frame === undefined) return;
-  const sys = render(frame, { layout: "snapshot" }).split("\n")[2] ?? "";
-  const at = Temporal.Now.instant().epochMilliseconds;
-  const root =
-    process.env["STATUSLINE_CACHE_ROOT"] ??
-    join(process.env["HOME"] ?? "", ".cache/claude");
-  await writeCacheAsync(join(root, "statusline-sys.json"), {
-    at,
-    line: plain(sys),
-    ansi: sys,
-  });
-  for (const df of frames) {
-    await writeUsageSnapshotAsync(df, Math.floor(at / 1000));
-    if (df.sid === undefined) continue;
-    const sid = df.sid.replaceAll(/[^A-Za-z0-9_-]/gu, "_");
-    const fleet = await readFleetSession(df.sid);
-    const snapshot = snapshotWithFleetFacts(df, fleet);
-    const rows = render(snapshot, { layout: "snapshot" })
-      .split("\n")
-      .slice(0, 2);
-    await writeCacheAsync(join(root, "statusline-session", `${sid}.json`), {
-      at,
-      rows: rows.map((ansi) => ({ line: plain(ansi), ansi })),
-    });
-  }
 }
 
 // Old presentation caches are retired. Cleanup is owned by this sampler, never a render.
@@ -416,13 +371,8 @@ export async function sample(
       rows,
     };
     await writePresentation(view);
-    // Reuse the exact session frames rendered above; do not reconstruct a poorer wire payload.
-    await publishSnapshots(
-      payloads,
-      payloads === undefined && snapshotFrames.length > 0
-        ? snapshotFrames
-        : undefined,
-    );
+    for (const frame of snapshotFrames)
+      await writeUsageSnapshotAsync(frame, Math.floor(view.at / 1000));
     await cleanRetiredCaches();
     await cleanSamplerLeftovers(dirname(path));
   }

@@ -224,10 +224,10 @@ its atomic state file. `mise run doctor` checks timer activity and the service's
 result. See [GPU sampler operations](tools/shared/GPU-SAMPLER.md) for freshness and recovery.
 
 `statusline-sampler.timer` refreshes statusline CPU, memory, storage, jobs, rates,
-session discovery and repository state five seconds after each completed sample.
-On macOS, `mise run link:dots` loads a fixed-rate five-second launchd agent (which does not overlap its own runs), and `mise run doctor` checks its last exit.
+session discovery and repository state 20 seconds after each completed sample.
+On macOS, `mise run link:dots` loads a fixed-rate 20-second launchd agent (which does not overlap its own runs), and `mise run doctor` checks its last exit.
 Rendering only reads files and the selected session PIDs under `/proc`.
-`agx-doctor.path` refreshes dotfiles diagnostics when agx observations change. `mise run link:dots`
+`agx-doctor.timer` refreshes dotfiles diagnostics 60 seconds after each completed run. `mise run link:dots`
 enables the local systemd consumers, and `mise run doctor` checks their activity and latest results.
 
 On Linux, `mise run link:dots` links and enables `ws-gc.timer`, a dotfiles-owned consumer of the

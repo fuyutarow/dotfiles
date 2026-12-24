@@ -31,13 +31,8 @@ depends = ["fmt:check", "lint", "test"]
 # ── git hooks ────────────────────────────────────────────────────────────────────────────────
 # 規律: .githooks/<event> は `mise run hook:<event>` を呼ぶだけの薄い殻。git の各 hook で
 # 何が走るかは、この mise.toml だけ見れば分かる(一元管理)。
-# pre-push は、人が lazygit から push するときに push:check を通す。commit は検査しない(誰にも渡らない)。event の hook(post-commit / post-merge)は対応する verb が無いので run を持つ。
+# pre-push は、人が lazygit から push するときに push:check を通す。commit は検査しない(誰にも渡らない)。event の hook(post-merge)は対応する verb が無いので run を持つ。
 # 配線は tracked な core.hooksPath = .githooks(`git config core.hooksPath .githooks`)。
-["hook:post-commit"]
-hide = true
-description = "git post-commit body: warm the cocoindex index incrementally (`ccc index`) so search never pays the update latency. No-op when ccc is absent, when the repo has no .cocoindex_code/, or when the daemon is already [indexing]. Called detached by .githooks/post-commit."
-run = 'bun ~/dotfiles/scripts/hook-post-commit.ts'
-
 ["hook:post-merge"]
 hide = true
 description = "After pull/merge: restore dependencies, relink dotfiles, converge Codex config and relink skills. Each step reports elapsed time and fails on a named timeout; total step budget 50 s. Called by .githooks/post-merge."

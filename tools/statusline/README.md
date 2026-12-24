@@ -69,9 +69,6 @@ Unavailable fields use the shared `Unavailable` type, with a required reason. It
 renderer emits `n/a (<why>)`; the ANSI layer styles that text. Snapshot caches containing
 legacy bare `n/a` are rejected until the sampler replaces them.
 
-The sampler publishes Ctx, Rate, and Sys rows through `render(..., { layout: "snapshot" })`,
-using the same session frames as the statusline presentation.
-
 The 2026-10-18 09:17 JST report exposed two causes. Claude's statusline stdin supplies
 `context_window.used_percentage` and `rate_limits`; transcript reconstruction supplies usage
 token counts but neither of those fields. The snapshot publisher reconstructed that poorer
@@ -107,7 +104,7 @@ dispatch rows still render with `no agent session in <cwd>`. `--watch [SECONDS]`
 sessions in place (default five seconds); `--interval N` remains an equivalent interval option
 (1–3600 seconds). Non-empty piped payloads
 use the same location/session/shared layout.
-On Linux, `statusline-sampler.timer` owns collection and refreshes five seconds after
+On Linux, `statusline-sampler.timer` owns collection and refreshes 20 seconds after
 each completed sample. It publishes `~/.local/state/statusline/owner.json`
 with separate observation timestamps. Host status deliberately ignores project-local
 `XDG_STATE_HOME` overrides; explicit `STATUSLINE_OWNER_STATE` redirects isolated probes. A failed

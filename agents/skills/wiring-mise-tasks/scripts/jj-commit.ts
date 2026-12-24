@@ -6,7 +6,7 @@
 //      and PRECOMMIT_BASE (@- commit ID) to `mise run hook:pre-commit`,
 //   3. `jj commit`s exactly those paths (literal root filesets), sets the bookmark to @- explicitly,
 //   4. prints receipts, optionally pushes the named bookmark (rebasing and retrying push races),
-//      and runs .githooks/post-commit.
+//      and stops there.
 //
 //   mise run commit -- -m "<message>" [--records] [--push] [-- <path>...]
 //   mise run commit -- -F <message-file> ...
@@ -19,7 +19,6 @@
 // --bookmark / BOOKMARK env, default alpha outside agx workspaces.
 // Exit: 0 committed · 1 the gate refused (nothing committed) · 2 usage or empty selection.
 import { exists } from "@dotfiles/shared/src/files.ts";
-import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { $ } from "bun";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -402,7 +401,3 @@ async function pushWithRetry(): Promise<void> {
   await $`jj bookmark list ${bookmark} --all-remotes`;
 }
 if (push) await pushWithRetry();
-
-// post-commit: warm the search index (fail-open, same as .githooks/post-commit)
-const postCommitHook = join(REPO_ROOT, ".githooks/post-commit");
-if (await exists(postCommitHook)) await $`${postCommitHook}`.nothrow();

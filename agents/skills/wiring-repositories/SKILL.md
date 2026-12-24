@@ -133,8 +133,8 @@ command. So the gate and the post-merge step need an entrypoint jj cannot skip.
 The task body, helper behavior and copy-out example belong to
 [`wiring-mise-tasks`' repository preset reference](../wiring-mise-tasks/references/repository-presets.md#jj-first-setup).
 
-Keep `.githooks/` + `core.hooksPath` in a jj repo. `commit` reuses `hook:pre-commit` and the
-`post-commit` shim. A human's git command still runs them. S2 rows 2–3 still apply.
+Keep `.githooks/` + `core.hooksPath` in a jj repo. `commit` reuses `hook:pre-commit`. A human's
+git command still runs it. S2 rows 2–3 still apply.
 
 ## S1 — the layer table
 

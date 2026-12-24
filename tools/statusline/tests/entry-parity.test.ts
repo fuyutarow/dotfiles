@@ -28,15 +28,6 @@ const GOLDEN = join(import.meta.dir, "golden");
 setDefaultTimeout(30000);
 // One-shot regeneration: GOLDEN_FROM=<entry.ts> bun test ... rewrites golden/ from that entry.
 const GOLDEN_FROM = process.env["GOLDEN_FROM"];
-// JSON escapes ANSI; inspect decoded presentation strings at the cache boundary.
-function presentationStrings(value: unknown): string[] {
-  if (typeof value === "string") return [value];
-  if (Array.isArray(value))
-    return value.flatMap((entry) => presentationStrings(entry));
-  if (typeof value === "object" && value !== null)
-    return Object.values(value).flatMap((entry) => presentationStrings(entry));
-  return [];
-}
 const NEW = join(REPO_ROOT, "tools/statusline/src/statusline.ts");
 const PRELOAD = join(import.meta.dir, "parity-preload.ts");
 const NOW = Temporal.Instant.from("2026-10-08T12:34:00Z").epochMilliseconds;
@@ -512,26 +503,9 @@ exec "${process.execPath}" -e '${AGX_FIXTURE_RUNNER}'`,
       });
       expect(r.exitCode, r.stderr.toString()).toBe(0);
       expect(r.stderr.toString()).toBe("");
-      const snapshots =
-        input.startsWith("{") && !input.includes('"bad"')
-          ? readFileSync(join(cache, "statusline-sys.json"), "utf8")
-          : undefined;
-      const sessionSnapshot = input.includes("parity-session")
-        ? readFileSync(
-            join(cache, "statusline-session", "parity-session.json"),
-            "utf8",
-          )
-        : undefined;
       const stdout = r.stdout.toString();
       expect(hasBareUnavailable(stdout)).toBe(false);
-      const cacheStrings = [snapshots, sessionSnapshot].flatMap((snapshot) =>
-        snapshot === undefined
-          ? []
-          : presentationStrings(decodedJson(z.json(), snapshot)),
-      );
-      for (const text of cacheStrings)
-        expect(hasBareUnavailable(text)).toBe(false);
-      return { stdout, snapshots, sessionSnapshot };
+      return { stdout };
     };
     const golden = join(GOLDEN, `${name}.json`);
     if (GOLDEN_FROM !== undefined) {

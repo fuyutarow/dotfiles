@@ -121,7 +121,7 @@ export function render(
   options: {
     codex?: boolean;
     collect?: FieldDisplay;
-    layout?: "location" | "session" | "shared" | "block" | "snapshot";
+    layout?: "location" | "session" | "shared" | "block";
     source?: "transcript" | "stdin";
     /** Prepared views add their source status when they are read, not when written. */
     includeRunSource?: boolean;
@@ -339,9 +339,6 @@ export function render(
   const wrap = (output: string) =>
     columns === undefined ? output : wrapThroughSys(output, columns);
   if (options.layout !== undefined) {
-    // Transcript snapshots select rows from this render, with the same field resolver and ages.
-    if (options.layout === "snapshot")
-      return [ctxSegment(df, field), rateLine, sysLine].join("\n");
     const location = rows.prompt.kind === "fresh" ? rows.prompt.value : "";
     const provenance = `${codex ? "Codex" : "Claude"} (${options.source ?? (codex ? "transcript" : "stdin")})`;
     const session = [provenance, agentLine, identityLine]

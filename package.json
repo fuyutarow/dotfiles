@@ -52,7 +52,7 @@
   "devDependencies": {
     "@types/bun": "1.5.0",
     "yaml": "2.9.1",
-    "knip": "6.57.0",
+    "knip": "6.58.0",
     "oxlint-plugin-eslint": "1.99.0"
   },
   "workspaces": [

@@ -1,0 +1,64 @@
+# Rules of other repositories' own plugins, single no-restricted-* entries and whole plugins that the shared level does not take, each with
+# its reason. A ready-made rule that is not taken is "off" in house.oxlintrc.json. Not copied into other repositories.
+# `lint-level --unaccounted <here>/house.oxlintrc.json <reference file> <file>` lists what neither file answers for.
+
+[[declined]]
+rules = [
+  "jsx-a11y/*",
+  "react/*",
+  # TanStack Query
+  "exhaustive-deps",
+  "infinite-query-property-order",
+  "mutation-property-order",
+  "no-rest-destructuring",
+  "no-unstable-deps",
+  "no-void-query-fn",
+  "prefer-query-options",
+  "stable-query-client",
+]
+reason = "Only for a repository with pages, and coralbase is the only one. A level for pages is made when a second one appears."
+
+[[declined]]
+rules = ["spawn-needs-timeout"]
+reason = "In a test the time limit of Bun 1.5.0 ends the child, started with spawn or spawnSync (tried 2026-12-25). Outside tests an interactive or long-lived child has no limit to state."
+
+[[declined]]
+rules = ["no-network-name-branch", "no-failure-reason-on-page"]
+reason = "They name coralbase's networks and its page."
+
+[[declined]]
+refusals = [
+  '''no-restricted-properties {"property":"unwrap"}''',
+  '''no-restricted-properties {"property":"unwrapErr"}''',
+  '''no-restricted-imports {"regex":"^\\.{1,2}/"}''',
+  '''no-restricted-syntax {"selector":"TSImportType[source.value=/^\\.{1,2}\\//]"}''',
+]
+reason = "The shared level has the same refusals as rules with a name: house/no-unwrap and house/no-relative-import."
+
+[[declined]]
+refusals = [
+  '''no-restricted-syntax {"selector":":function > Identifier.params[name=/^(?!(?:maxEpoch|minEpoch|maxTimestamp|minTimestamp|maxItems|minItems|maxLength|minLength|minContains|maxContains|maxWidth|minWidth|maxHeight|minHeight|maxValidatorCount|minValidatorJoiningStake)$)(?:(?:MAX|MIN)_|(?:max|min|Max|Min)[A-Z])/]"}''',
+  '''no-restricted-syntax {"selector":":matches(TSPropertySignature, TSMethodSignature, PropertyDefinition, MethodDefinition) > Identifier.key[name=/^(?!(?:maxEpoch|minEpoch|maxTimestamp|minTimestamp|maxItems|minItems|maxLength|minLength|minContains|maxContains|maxWidth|minWidth|maxHeight|minHeight|maxValidatorCount|minValidatorJoiningStake)$)(?:(?:MAX|MIN)_|(?:max|min|Max|Min)[A-Z])/]"}''',
+  '''no-restricted-syntax {"selector":":matches(VariableDeclarator, FunctionDeclaration, TSTypeAliasDeclaration, TSInterfaceDeclaration, TSEnumMember) > Identifier.id[name=/^(?!(?:maxEpoch|minEpoch|maxTimestamp|minTimestamp|maxItems|minItems|maxLength|minLength|minContains|maxContains|maxWidth|minWidth|maxHeight|minHeight|maxValidatorCount|minValidatorJoiningStake)$)(?:(?:MAX|MIN)_|(?:max|min|Max|Min)[A-Z])/]"}''',
+  '''no-restricted-syntax {"selector":"AssignmentPattern > Identifier.left[name=/^(?!(?:maxEpoch|minEpoch|maxTimestamp|minTimestamp|maxItems|minItems|maxLength|minLength|minContains|maxContains|maxWidth|minWidth|maxHeight|minHeight|maxValidatorCount|minValidatorJoiningStake)$)(?:(?:MAX|MIN)_|(?:max|min|Max|Min)[A-Z])/]"}''',
+  '''no-restricted-syntax {"selector":"ObjectPattern > Property > Identifier.value[name=/^(?!(?:maxEpoch|minEpoch|maxTimestamp|minTimestamp|maxItems|minItems|maxLength|minLength|minContains|maxContains|maxWidth|minWidth|maxHeight|minHeight|maxValidatorCount|minValidatorJoiningStake)$)(?:(?:MAX|MIN)_|(?:max|min|Max|Min)[A-Z])/]"}''',
+]
+reason = "The order of the words in a name (bytes_max, not max_bytes) is a preference; it prevents no failure."
+
+[[declined]]
+refusals = [
+  '''no-restricted-globals "Bun"''',
+  '''no-restricted-globals "process"''',
+  '''no-restricted-imports "bun"''',
+  '''no-restricted-imports "bun:**"''',
+  '''no-restricted-imports "node:**"''',
+  '''no-restricted-imports {"group":["@coralbase/db","@coralbase/db/**","!@coralbase/db/testing/**"]}''',
+  '''no-restricted-imports {"group":["@coralbase/db","@coralbase/db/**"]}''',
+  '''no-restricted-imports {"group":["@coralbase/heritage-react/**"]}''',
+  '''no-restricted-imports {"group":["@coralbase/heritage-sdk/**","!@coralbase/heritage-sdk/node"]}''',
+  '''no-restricted-imports {"group":["@coralbase/heritage-sdk/**"]}''',
+  '''no-restricted-imports {"group":["@mysten/seal","@mysten/seal/**","@mysten/bcs","@mysten/bcs/**","@bufbuild/protobuf","@bufbuild/protobuf/**","@noble/hashes","@noble/hashes/**"]}''',
+  '''no-restricted-syntax {"selector":"BinaryExpression[operator='instanceof'][right.name=/^(InvalidInput|Denied|Conflict|Corrupt|Unavailable|ChainRejected|OutcomeUnknown)$/]"}''',
+  '''no-restricted-syntax {"selector":"CallExpression[callee.object.name='JSON'][callee.property.name='stringify'] Identifier[name=/(?:[Ff]ailure|[Rr]efusal|[Ee]rror)$|^FailedTransaction$/]:not(Property > Identifier.key):not(CallExpression[callee.name='encodeFailure'] *)"}''',
+]
+reason = "The packages, classes and functions of coralbase, and what its browser code must not reach."

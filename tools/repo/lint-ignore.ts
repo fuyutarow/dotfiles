@@ -1,12 +1,16 @@
 // IGNORE-DECLARED: declared ignore sources, no ignored tracked files, and no fresh-clone leftovers.
 import { ending } from "@dotfiles/shared/src/program.ts";
-import { isLink } from "@dotfiles/shared/src/files.ts";
+import {
+  exists,
+  isLink,
+  type FileUnusable,
+} from "@dotfiles/shared/src/files.ts";
+import { Result } from "@dotfiles/shared/src/result.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { LINKS } from "#root/config-registry.ts";
-import { exists } from "@dotfiles/shared/src/files.ts";
 
 export const ROOT = REPO_ROOT;
 
@@ -151,14 +155,18 @@ async function trackedIgnoreFindingsInProbe(
     .map((path) => `tracked path is ignored: ${path}`);
 }
 
-async function hasSymlinkParent(root: string, path: string): Promise<boolean> {
+async function hasSymlinkParent(
+  root: string,
+  path: string,
+): Promise<Result<boolean, FileUnusable>> {
   let parent = dirname(path);
   while (parent !== ".") {
     // A parent that cannot be looked at ends the check: the copy would be made through it.
-    if ((await isLink(join(root, parent))).unwrap()) return true;
+    const linked = await isLink(join(root, parent));
+    if (linked.isErr() || linked.value) return linked;
     parent = dirname(parent);
   }
-  return false;
+  return Result.ok(false);
 }
 
 /** Copy each physical source once; preserve relative compatibility links inside the clone. */
@@ -166,11 +174,13 @@ export async function copyCloneSources(
   root: string,
   clone: string,
   paths: string[],
-): Promise<void> {
+): Promise<Result<void, FileUnusable>> {
   const sources: string[] = [];
   for (const path of new Set(paths)) {
     if (path === ".git" || path === ".jj") continue;
-    if (!(await hasSymlinkParent(root, path))) sources.push(path);
+    const linked = await hasSymlinkParent(root, path);
+    if (linked.isErr()) return Result.err(linked.error);
+    if (!linked.value) sources.push(path);
   }
   for (const path of sources) {
     const destination = join(clone, path);
@@ -181,6 +191,7 @@ export async function copyCloneSources(
       verbatimSymlinks: true,
     });
   }
+  return Result.ok(undefined);
 }
 
 async function ignoreRuleFindings(
@@ -229,7 +240,11 @@ export async function freshCloneGateFindings(root = ROOT): Promise<string[]> {
     await rm(miseState, { recursive: true, force: true });
   });
   return await Promise.try(async () => {
-    await copyCloneSources(root, clone, [...tracked.paths, ...visible.paths]);
+    const copied = await copyCloneSources(root, clone, [
+      ...tracked.paths,
+      ...visible.paths,
+    ]);
+    if (copied.isErr()) return [copied.error.message];
     // A tracked link or source path must never carry checkout metadata into the clone.
     await rm(join(clone, ".git"), { recursive: true, force: true });
     await rm(join(clone, ".jj"), { recursive: true, force: true });

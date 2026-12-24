@@ -154,7 +154,7 @@ for (const { row, which, file, index } of proofCases) {
       z.literal("error"),
       z.object({ name: z.literal("Date"), message: z.string() }),
     ])
-    .safeParse(configs[0]?.rules["house/no-restricted-globals"]);
+    .safeParse(configs[0]?.rules["eslint-js/no-restricted-globals"]);
   if (!dateRule.success) expect.unreachable("missing Date restriction");
   const entry = Entry.safeParse(
     row.entry === -1

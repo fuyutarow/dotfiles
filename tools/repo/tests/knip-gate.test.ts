@@ -12,7 +12,12 @@ test("binary allowances follow declared packages and installer commands", () => 
   const installer =
     'const cccBin = values.cccBin ?? "ccc";\n["tool", "install", "--upgrade", "cocoindex-code[full]"]';
   const derive = (sources: string[], install = installer) =>
-    declaredBinaries(sources, mapping, '[tools]\nrunner = "1"', install);
+    declaredBinaries(
+      sources,
+      mapping,
+      '[tools]\nrunner = "1"',
+      install,
+    ).unwrap();
   const result = derive(brew);
   for (const name of [
     "example-cli",
@@ -30,7 +35,7 @@ test("binary allowances follow declared packages and installer commands", () => 
 });
 
 test("production roots follow the repository's entry declarations", async () => {
-  const entries = await roots(REPO_ROOT);
+  const entries = (await roots(REPO_ROOT)).unwrap();
   for (const entry of [
     "tools/baseline/src/baseline.ts", // package bin
     "tools/repo/linux-init.ts", // mise task

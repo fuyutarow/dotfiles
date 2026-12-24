@@ -113,14 +113,13 @@ const osBinaries = [
   "lsattr", // Linux (lsattr: e2fsprogs)
 ];
 
-// Called as a plain list by the tests: a malformed mise.toml is a broken declaration, and
-// `unwrap` makes it fail the run loudly rather than return a partial list.
+// A mise.toml that cannot be read is a failure, not a shorter list.
 export function declaredBinaries(
   brewfiles: string[],
   commandMap: string,
   miseText: string,
   installer: string,
-): string[] {
+): Result<string[], KnipGateFatal> {
   const packages = new Set<string>();
   const declarations = brewfiles.flatMap((source) =>
     Array.from(source.matchAll(/^\s*(?:brew|cask)\s+["']([^"']+)["']/gmu)),
@@ -143,8 +142,9 @@ export function declaredBinaries(
   const mise = readSchema(
     z.object({ tools: z.record(z.string(), z.unknown()) }).loose(),
     Bun.TOML.parse(miseText),
-  ).unwrap();
-  for (const name of Object.keys(mise.tools))
+  );
+  if (mise.isErr()) return Result.err(mise.error);
+  for (const name of Object.keys(mise.value.tools))
     binaries.add(name.split("/").at(-1) ?? name);
   // install-mcp.ts declares both the uv package and its configurable command.
   if (
@@ -157,10 +157,10 @@ export function declaredBinaries(
     )?.[1];
     if (command !== undefined) binaries.add(command);
   }
-  return [...binaries].toSorted();
+  return Result.ok([...binaries].toSorted());
 }
 
-export async function rootsResult(
+export async function roots(
   root: string,
 ): Promise<Result<string[], KnipGateFatal>> {
   const paths = new Set<string>();
@@ -338,11 +338,6 @@ export async function rootsResult(
   return Result.ok([...paths].toSorted());
 }
 
-// The tests call this as a plain list; a declaration that cannot be read fails loudly through `unwrap`.
-export async function roots(root: string): Promise<string[]> {
-  return (await rootsResult(root)).unwrap();
-}
-
 // The gate's one exit for a failure: the message on stderr, exit code 1.
 function failed(message: string): number {
   process.stderr.write(`FATAL knip gate: ${message}\n`);
@@ -368,7 +363,7 @@ async function main(): Promise<number> {
     return failed("missing workspace configuration");
   const taskFiles = await miseTaskFiles(REPO_ROOT);
   if (taskFiles.isErr()) return failed(taskFiles.error.message);
-  config.ignoreBinaries = declaredBinaries(
+  const binaries = declaredBinaries(
     await Promise.all(
       ["Brewfile.core", "Brewfile.ondemand"].map((path) =>
         Bun.file(join(REPO_ROOT, path)).text(),
@@ -382,6 +377,8 @@ async function main(): Promise<number> {
     ).join("\n"),
     await Bun.file(join(REPO_ROOT, "tools/repo/install-mcp.ts")).text(),
   );
+  if (binaries.isErr()) return failed(binaries.error.message);
+  config.ignoreBinaries = binaries.value;
   const parsedManifest = readSchema(
     z.object({ workspaces: z.array(z.string()) }),
     Bun.JSONC.parse(await Bun.file(join(REPO_ROOT, "package.json")).text()),
@@ -395,7 +392,7 @@ async function main(): Promise<number> {
     }))
       workspaces.add(dirname(path));
   }
-  const declared = await rootsResult(REPO_ROOT);
+  const declared = await roots(REPO_ROOT);
   if (declared.isErr()) return failed(declared.error.message);
   const entries = declared.value;
   rootConfig.entry = entries

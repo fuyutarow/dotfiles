@@ -351,7 +351,7 @@ async function checkHookRegistry(
   return Result.ok(undefined);
 }
 
-async function findingsResult(
+export async function findings(
   roots: Roots,
 ): Promise<Result<string[], LiveRefsFatal>> {
   const out: string[] = [];
@@ -421,10 +421,6 @@ async function findingsResult(
   return Result.ok(out);
 }
 
-export async function findings(roots: Roots): Promise<string[]> {
-  return (await findingsResult(roots)).unwrap();
-}
-
 function systemOs(): Os | undefined {
   if (process.platform === "darwin") return "mac";
   if (process.platform !== "linux") return undefined;
@@ -451,7 +447,7 @@ async function main(): Promise<void> {
     process.exitCode = 2;
     return;
   }
-  const result = await findingsResult({ home, repo, os });
+  const result = await findings({ home, repo, os });
   if (result.isErr()) {
     process.stderr.write(`FATAL: ${result.error.message}\n`);
     process.exitCode = 2;

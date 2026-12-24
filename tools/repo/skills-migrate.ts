@@ -187,10 +187,13 @@ async function migrateThirdPartyLinks(
   for (const name of entries.value.toSorted()) {
     if (thirdParty.has(name)) continue;
     const path = join(root, name);
-    if (
-      (await isLink(path)).unwrap() &&
-      (await resolvesIntoRepository(path, dotfiles))
-    )
+    const linked = await isLink(path);
+    if (linked.isErr()) {
+      fail(`cannot look at ${path}: ${linked.error.message}`);
+      process.exitCode = 1;
+      continue;
+    }
+    if (linked.value && (await resolvesIntoRepository(path, dotfiles)))
       print(`left in-house link: ${path}`);
   }
   return changed;

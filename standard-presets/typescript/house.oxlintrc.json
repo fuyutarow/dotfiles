@@ -118,6 +118,16 @@
         "object": "Bun",
         "property": "env",
         "message": "Read process.env: one name for the environment."
+      },
+      {
+        "object": "Bun",
+        "property": "stdout",
+        "message": "Bun.write to Bun.stdout writes from the start of a redirected file, over the lines before it: use process.stdout.write."
+      },
+      {
+        "object": "Bun",
+        "property": "stderr",
+        "message": "Bun.write to Bun.stderr writes from the start of a redirected file, over the lines before it: use process.stderr.write."
       }
     ],
     "bun/axios-no-unbounded-requests": "error",
@@ -143,7 +153,43 @@
     "eslint/prefer-object-has-own": "error",
     "unicorn/prefer-node-protocol": "error",
     "typescript/prefer-find": "error",
-    "house/no-restricted-globals": [
+    // The house's own rules (house-plugin.js). A repository with findings turns one off with the number left, and works it down.
+    "house/no-untagged-failure": "error",
+    "house/no-zod-custom": "error",
+    "house/no-computed-import": "error",
+    "house/no-test-module-import": "error",
+    "house/no-expect-helper-without-assertion": "error",
+    "house/no-unwrap": "error",
+    "house/no-relative-import": "error",
+    // Text that runs as code; a prompt that blocks a process nobody watches; an enum that disappears from the output.
+    "eslint/no-script-url": "error",
+    "eslint/no-alert": "error",
+    "oxc/no-const-enum": "error",
+    // Looked at on 2026-12-25 and left off. A repository to which the reason does not apply turns the rule on for itself.
+    // Guards the start of a Cloudflare Worker.
+    "node/no-top-level-await": "off",
+    // Guards a server's settings module; a command and a hook read the environment they are started with.
+    "node/no-process-env": "off",
+    // Prevents a throw before the promise exists; throw itself is banned here.
+    "typescript/promise-function-async": "off",
+    // Reports an entry file whose job is to load the rest at start.
+    "bun/no-eager-dynamic-import": "off",
+    // Reports shell text (`${HOME}`) that must reach the shell unexpanded.
+    "eslint/no-template-curly-in-string": "off",
+    // Reports reads of a tuple by its index where the repository has no enum.
+    "typescript/no-unsafe-enum-assignment": "off",
+    // Reports every "/tmp" in a string: 79 in dotfiles, nearly all of them data under test or paths compared with it.
+    "bun/no-literal-temp-dir": "off",
+    // Helps a bundler follow a path; these programs are run as files.
+    "bun/prefer-url-for-sibling-files": "off",
+    // The format check does it, with the same formatter.
+    "bun/format": "off",
+    // Only for a repository with pages.
+    "unicorn/no-document-cookie": "off",
+    "unicorn/prefer-dom-node-text-content": "off",
+    "unicorn/prefer-keyboard-event-key": "off",
+    // ESLint's own, since it is aware of scope: a parameter named Date is not the global.
+    "eslint-js/no-restricted-globals": [
       "error",
       {
         "name": "Date",
@@ -292,7 +338,18 @@
       {
         "selector": "CallExpression[callee.property.name='json'][arguments.length=0]:not([callee.object.name='z'])",
         "message": "`.json()` returns `any` (zod first): read `.text()` and decode it with `jsonOf(Schema).safeParse(text)` (the repo's zod module: dotfiles agents/hooks/zod.ts, elsewhere standard-presets/typescript/zod.ts), so the body is validated where it enters."
+      },
+      {
+        "selector": "CallExpression[callee.object.name='z'][callee.property.name='any']",
+        "message": "z.any() switches the type check off: use z.unknown(), or a precise schema."
       }
     ]
-  }
+  },
+  "overrides": [
+    {
+      // A test that unwraps a failure fails, with the failure in its report.
+      "files": ["**/*.test.ts", "**/*.test.tsx", "**/*.e2e.ts", "**/tests/**"],
+      "rules": { "house/no-unwrap": "off" }
+    }
+  ]
 }

@@ -18,7 +18,7 @@ description: >-
 
 # Configuring TypeScript projects
 
-> **Version**: v2612.4.0 (2026-12-24)
+> **Version**: v2612.5.0 (2026-12-25)
 
 **Every difference between a repository's checks and the shared level is written in that repository, with a reason.**
 The linter, its file format and the kind of project may change; this does not. It applies `base-usecase-grounding`
@@ -51,9 +51,11 @@ Facts of Bun 1.5.0 (tried on 2026-12-23), to check again after an upgrade:
 mise exec bun@1.5.0 -- lint-level <reference repo>/src/a.ts <this repo>/src/b.ts
 ```
 
-Repeat it for a test file and for each group of `overrides`. Two things are not compared, and the result names
-them: options (read `no-restricted-syntax` and `no-restricted-imports` by eye) and the rules of own plugins, which Bun 1.5.0
-leaves out of `--print-config` (read them in the config files). Then break the gates this change touched and see them refuse.
+Repeat it for a test file and for each group of `overrides`. It names missing rules, own rules, single `no-restricted-*` entries and
+options that differ, and exits 1 for any. Two own rules of one name are not checked to judge alike. To find what the shared level
+itself lacks, run it from dotfiles with `--unaccounted standard-presets/typescript/house.oxlintrc.json` against a repository that has
+more: it takes all overrides of that repository and lists what the shared file neither has nor declines. Take each, or write why not,
+there or in `declined.toml` beside it. Then break the gates this change touched and see them refuse.
 
 ## Decide
 

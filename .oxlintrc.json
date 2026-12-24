@@ -52,18 +52,8 @@
     "import/no-unassigned-import": "off",
     // 18 hits, all then(onDone, onFailed) used for its effect; nothing reads the value.
     "promise/always-return": "off",
-    // 542 hits. Guards a Cloudflare Worker's startup limit; nothing here is a Worker.
-    "node/no-top-level-await": "off",
-    // 1079 hits. Hooks and CLIs read the environment they are started with; there is no server config module to guard.
-    "node/no-process-env": "off",
-    // 1409 hits. Prevents a throw before the promise exists; throw itself is banned here.
-    "typescript/promise-function-async": "off",
-    // 4 hits, all entry shims whose job is to load the rest at start.
-    "bun/no-eager-dynamic-import": "off",
-    // 45 hits, all shell text (`${HOME}`) that must reach the shell unexpanded.
-    "eslint/no-template-curly-in-string": "off",
-    // 54 hits, all reads of Cleye's positional tuple `argv._[n]`; there is no enum in this repo.
-    "typescript/no-unsafe-enum-assignment": "off",
+    // one-failure/no-untagged-failure judges more strictly: it also refuses an object literal, and reads the classes of the tree.
+    "house/no-untagged-failure": "off",
     "dotfiles-js/no-restricted-syntax": [
       "error",
       {
@@ -97,19 +87,9 @@
         "message": "Ask isWslDistro() (tools/shared/src/wsl.ts) whether this is WSL: a kernel-name substring also matches a container running on the WSL kernel."
       }
     ],
-    // A module names its target by owner, never by walking the tree: `#<top>/…` inside its own
-    // package (package.json "imports"), `@dotfiles/<name>/…` across packages. A `../` path breaks
-    // silently when either file moves and hides which package a file depends on.
+    // house/no-relative-import refuses a relative import; these refuse the same climb in a path built by hand.
     "no-relative/no-restricted-syntax": [
       "error",
-      {
-        "selector": ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression)[source.value=/^\\.{1,2}\\//]",
-        "message": "Relative import: inside this package use its `#<top>/…` alias (package.json \"imports\"); from another package use `@dotfiles/<name>/…` and declare it `workspace:*` in this package's dependencies."
-      },
-      {
-        "selector": "TSImportType[source.value=/^\\.{1,2}\\//]",
-        "message": "Relative import() type: use the `#<top>/…` alias or `@dotfiles/<name>/…`, like a value import."
-      },
       {
         "selector": "CallExpression:matches([callee.name=/^(join|resolve)$/], [callee.property.name=/^(join|resolve)$/]) > Literal.arguments[value=/(^|\\/)\\.\\.(\\/|$)/]",
         "message": "A path that climbs breaks silently when a file moves: write join(REPO_ROOT, \"tools/…\") with REPO_ROOT from `@dotfiles/shared/src/repo-root.ts`; inside a skill, import.meta.resolve(\"#scripts/…\"); for the parent of a runtime path, dirname(path)."
@@ -121,6 +101,16 @@
     ]
   },
   "overrides": [
+    {
+      // The plugin under test exports a function that carries properties, which no zod schema describes.
+      "files": ["config/obsidian/doc-view.test.ts"],
+      "rules": { "house/no-zod-custom": "off" }
+    },
+    {
+      // It feeds the opener a javascript: address, and expects a refusal.
+      "files": ["tools/smart-open/tests/smart-open.test.ts"],
+      "rules": { "eslint/no-script-url": "off" }
+    },
     {
       // A tool's parts stay within the tool and tools/shared, so a tool can be moved, released or deleted alone.
       "files": ["tools/*/src/**"],
@@ -152,6 +142,7 @@
       // The one file that climbs: every other path starts from its REPO_ROOT.
       "files": ["tools/shared/src/repo-root.ts"],
       "rules": {
+        "house/no-relative-import": "off",
         "no-relative/no-restricted-syntax": "off"
       }
     },
@@ -174,6 +165,7 @@
       // dotfiles package or alias exists; its files reach their siblings by relative path.
       "files": ["standard-presets/typescript/**"],
       "rules": {
+        "house/no-relative-import": "off",
         "no-relative/no-restricted-syntax": "off"
       }
     },

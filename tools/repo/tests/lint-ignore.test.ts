@@ -81,12 +81,13 @@ test("clone copying preserves relative compatibility links and omits their enume
   const root = temporary();
   const clone = temporary();
   compatibilityFixture(root);
-  await copyCloneSources(root, clone, [
+  const copied = await copyCloneSources(root, clone, [
     "consumer-repo",
     "consumer-repo/package.json",
     "presets/typescript/package.json",
     "file-link",
   ]);
+  expect(copied.isOk()).toBe(true);
   expect(lstatSync(join(clone, "consumer-repo")).isSymbolicLink()).toBe(true);
   expect(readlinkSync(join(clone, "consumer-repo"))).toBe("presets/typescript");
   expect(readlinkSync(join(clone, "file-link"))).toBe(

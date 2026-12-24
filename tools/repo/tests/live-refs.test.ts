@@ -122,7 +122,9 @@ async function fixture(): Promise<{ home: string; repo: string }> {
 describe("live repo references", () => {
   test("passes when links, deployed and declared commands, hook registry, and bin targets exist", async () => {
     const { home, repo } = await fixture();
-    expect(await findings({ home, repo, os: "linux" })).toStrictEqual([]);
+    expect(
+      (await findings({ home, repo, os: "linux" })).unwrap(),
+    ).toStrictEqual([]);
   });
 
   test("reports a removed command target with its surface, dangling path, and repair", async () => {
@@ -136,7 +138,7 @@ describe("live repo references", () => {
       }),
     );
 
-    const result = await findings({ home, repo, os: "linux" });
+    const result = (await findings({ home, repo, os: "linux" })).unwrap();
     expect(result).toHaveLength(1);
     expect(result[0]).toContain("deployed ~/.claude/settings.json");
     expect(result[0]).toContain(script);
@@ -191,7 +193,7 @@ describe("live repo references", () => {
       }),
     );
 
-    const result = await findings({ home, repo, os: "linux" });
+    const result = (await findings({ home, repo, os: "linux" })).unwrap();
     expect(
       result.some((line) => line.includes("package.json bin missing")),
     ).toBe(true);
@@ -249,7 +251,7 @@ test("a deployed surface that cannot be read does not pass", async () => {
   const surface = join(home, ".codex/hooks.json");
   await rm(surface, { recursive: true, force: true });
   await mkdir(surface);
-  expect((await findings({ home, repo, os: "linux" })).join("\n")).toContain(
-    `FAIL ${surface} → cannot read`,
-  );
+  expect(
+    (await findings({ home, repo, os: "linux" })).unwrap().join("\n"),
+  ).toContain(`FAIL ${surface} → cannot read`);
 });

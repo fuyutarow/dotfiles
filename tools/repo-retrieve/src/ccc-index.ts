@@ -39,6 +39,7 @@ import { resolveDbDir, MANIFEST_BASENAME } from "#src/ccc-db-dir.ts";
 import {
   latestAutoReindexReceipt,
   receiptFailure,
+  receiptRefusal,
 } from "#src/auto-reindex-receipt.ts";
 import { parseDaemonStatus } from "#src/ccc-daemon-status.ts";
 import { cccBackend } from "#src/ccc-entry.ts";
@@ -428,6 +429,23 @@ export async function lastReindexFailure(
   const head = await gitHead(project);
   if (head.isErr()) return undefined;
   return receiptFailure(
+    await latestAutoReindexReceipt(directory.value),
+    head.value,
+  );
+}
+
+/**
+ * The admission refusal of the newest auto reindex at the current HEAD, or undefined when that
+ * reindex did not refuse there (see receiptRefusal).
+ */
+async function lastReindexRefusal(
+  project: string,
+): Promise<string | undefined> {
+  const directory = await resolveDbDir(project);
+  if (directory.isErr()) return undefined;
+  const head = await gitHead(project);
+  if (head.isErr()) return undefined;
+  return receiptRefusal(
     await latestAutoReindexReceipt(directory.value),
     head.value,
   );
@@ -918,22 +936,18 @@ type Freshness =
   | { status: "stale"; message: string; servable?: LaggingIndex };
 
 /**
- * A real index a few commits behind HEAD. Refusing it made semantic search unusable after every
- * commit until a reindex finished (soks, 2026-12-04: NO_INDEX for 18+ minutes at gap=1). It is
- * served instead, labelled status=lagging with the commit it was built at and the in-scope paths
- * changed since, which a lexical route covers; a larger gap is still refused.
+ * A real index behind HEAD, served as status=lagging with the commit it was built at, every path
+ * changed since (`changed`) and the in-scope subset of them (`inScope`). It is served at any distance:
+ * an old answer that says its age is of use, and no answer is of none. `refusal` says why the rebuild
+ * at HEAD is not catching up, when the plan refused it.
  */
 export type LaggingIndex = {
   watermark: Watermark;
   behind: number;
+  changed: string[];
   inScope: string[];
+  refusal: string | undefined;
 };
-
-/** The most commits an index may trail HEAD and still answer (REPO_RETRIEVE_LAG_SERVE_COMMITS). */
-export function lagServeLimit(): number {
-  const raw = Number(process.env["REPO_RETRIEVE_LAG_SERVE_COMMITS"] ?? 50);
-  return Number.isInteger(raw) && raw >= 0 ? raw : 50;
-}
 
 // Deliberately NOT self-healing: an earlier design considered treating "the index DB's mtime is
 // newer than the watermark" as proof of an out-of-band `ccc index`, and auto-adopting current
@@ -1056,12 +1070,15 @@ export async function checkIndexFreshness(
   } else if (watermark.value.head !== currentHead) {
     // Refuse this semantic request immediately. The caller starts one rate-limited detached
     // `index --detach` request while keeping NO_INDEX as the observable result.
+    const refusal = await lastReindexRefusal(project);
     const servable =
-      drift !== null && distance !== null && distance <= lagServeLimit()
+      drift !== null && distance !== null
         ? {
             watermark: watermark.value,
             behind: distance,
+            changed: changedPaths,
             inScope: drift.inScope,
+            refusal,
           }
         : undefined;
     return Result.ok({

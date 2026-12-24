@@ -142,6 +142,31 @@ function watermarkFilePath(dir: string): string {
   return join(dir, ".cocoindex_code", "INDEXED_AT");
 }
 
+// A receipt the supervisor writes for a reindex at `head` that exited `exitCode`.
+function writeReindexReceipt(
+  dir: string,
+  head: string,
+  exitCode: number,
+  refusal: string,
+): void {
+  writeFileSync(
+    join(
+      dir,
+      ".cocoindex_code",
+      `AUTO_REINDEX_RECEIPT-${crypto.randomUUID()}.json`,
+    ),
+    JSON.stringify({
+      startedAt: "2026-12-19T20:50:00Z",
+      pid: 1,
+      requestedHead: head,
+      endedAt: "2026-12-19T20:51:00Z",
+      exitCode,
+      stderrTail: `${refusal}\n`,
+      refusal,
+    }),
+  );
+}
+
 function writeWatermarkFile(
   dir: string,
   value: {
@@ -2263,13 +2288,10 @@ describe("repo-retrieve route contract", () => {
     }
   });
 
-  test("all semantic routes refuse in-scope drift with gap and reindex state", () => {
+  test("every search by meaning answers from an index behind HEAD and says how old it is", () => {
     const routes = [
       ["about", "x"],
       ["absent", "-q", "x", "-q", "y", "-q", "z"],
-      ["shape", "x"],
-      ["exists", "x"],
-      ["definition", "x"],
     ];
     const { dir } = registerFreshGitProject();
     writeFileSync(join(dir, "later.md"), "later\n");
@@ -2283,22 +2305,15 @@ describe("repo-retrieve route contract", () => {
     for (const route of routes) {
       const result = run(dir, route, {
         FAKE_SCOPE_RESULT: '["later.md"]',
-        REPO_RETRIEVE_LAG_SERVE_COMMITS: "0",
       });
-      expect(result.code, `${route.join(" ")}: ${result.stderr}`).toBe(3);
-      expect(result.stderr).toContain("RESULT: NO_INDEX");
-      expect(result.stderr).toContain("gap=2 commits");
-      expect(result.stderr).toContain("reindex");
-      expect(result.stdout).not.toContain("RESULT: PASS");
-      expect(result.log).not.toContain("ccc search");
-      expect(result.log).not.toContain("ccc grep");
+      expect(result.code, `${route.join(" ")}: ${result.stderr}`).toBe(0);
+      expect(result.stdout + result.stderr).toContain(
+        "INDEX: lagging 2 commit",
+      );
     }
   });
 
-  // cc493260a: an index a few commits behind HEAD answers at once, naming the lag and the changed
-  // paths, and requests the reindex in the background. Past REPO_RETRIEVE_LAG_SERVE_COMMITS the
-  // stale index is caught up or refused, as the tests around this one pin with a limit of 0.
-  test("an index within the lag limit answers now, naming the lag and the changed paths", () => {
+  test("an index behind HEAD answers now, naming the lag and the changed paths", () => {
     const { dir } = registerFreshGitProject();
     writeFileSync(join(dir, "later.md"), "later\n");
     gitCmd(dir, ["add", "later.md"]);
@@ -2312,64 +2327,57 @@ describe("repo-retrieve route contract", () => {
     expect(result.log).toContain("ccc search");
   });
 
-  test("a stale request reports a newly requested reindex", () => {
+  // The plan refused the rebuild at HEAD, so the complete older index answers at any gap: marked
+  // with its commit, its date and the changed files; a changed row says so.
+  test("a refused rebuild serves the complete index of an older commit, marked with its age", () => {
     const { dir } = registerFreshGitProject();
     writeFileSync(join(dir, "later.md"), "later\n");
     gitCmd(dir, ["add", "later.md"]);
     gitCmd(dir, ["commit", "-q", "-m", "later"]);
+    const head = gitCmd(dir, ["rev-parse", "HEAD"]).trim();
+    writeReindexReceipt(
+      dir,
+      head,
+      4,
+      "PLAN REFUSED: aggregate candidate bytes 110887716 exceed the 40000000 limit by 70887716",
+    );
     const result = run(dir, ["about", "x"], {
       FAKE_SCOPE_RESULT: '["later.md"]',
-      REPO_RETRIEVE_LAG_SERVE_COMMITS: "0",
+      FAKE_CCC_RESULT_FILE: "later.md",
     });
-    expect(result.code).toBe(3);
-    expect(result.stderr).toContain("gap=1 commits");
-    expect(result.stderr).toContain("reindex is running (pid");
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain("status=lagging");
+    expect(result.stdout).toContain("indexedAt=");
+    expect(result.stdout).toContain("changed_files=1");
+    expect(result.stdout).toContain("later.md");
+    expect(result.stdout).toContain("[changed since HEAD=");
+    expect(result.stderr).toContain("is refused and cannot catch up");
+    expect(result.stderr).toContain("PLAN REFUSED: aggregate candidate bytes");
+    expect(result.log).not.toContain("ccc index");
   });
 
-  test("a stale index is caught up: the search waits for the reindex and answers fresh", () => {
+  // An empty answer from an index behind HEAD is not an absence: absent exits UNVERIFIED.
+  test("absent cannot call an empty answer from an index behind HEAD an absence", () => {
     const { dir } = registerFreshGitProject();
     writeFileSync(join(dir, "later.md"), "later\n");
     gitCmd(dir, ["add", "later.md"]);
     gitCmd(dir, ["commit", "-q", "-m", "later"]);
-    const result = run(
+    const head = gitCmd(dir, ["rev-parse", "HEAD"]).trim();
+    writeReindexReceipt(
       dir,
-      ["about", "x"],
-      {
-        FAKE_SCOPE_RESULT: '["later.md"]',
-        REPO_RETRIEVE_CATCH_UP_MS: "20000",
-        REPO_RETRIEVE_LAG_SERVE_COMMITS: "0",
-      },
-      30_000,
+      head,
+      4,
+      "PLAN REFUSED: aggregate candidate bytes 5 > 4",
     );
-    expect(result.stderr).toContain("waiting up to 20 s for the reindex");
-    expect(result).toMatchObject({ code: 0 });
-    expect(result.stdout).toContain("status=fresh");
+    const result = run(dir, ["absent", "-q", "x", "-q", "y", "-q", "z"], {
+      FAKE_SCOPE_RESULT: '["later.md"]',
+      FAKE_SEARCH_EMPTY: "1",
+    });
+    expect(result.code, result.stderr).toBe(3);
+    expect(result.stderr).toContain("RESULT: UNVERIFIED route=battery");
+    expect(result.stderr).not.toContain("RESULT: NO_MATCH");
+    expect(result.stdout).not.toContain("RESULT: PASS");
   });
-
-  // 2026-11-25 (research-record-v3): a call that waited past 9 s for the reindex then gave the
-  // daemon status read the remainder of a 9 s process-uptime budget -- 1 ms -- and died FATAL.
-  // The search budget counts the call's own work, not the time it spent waiting.
-  test("a catch-up that waits longer than the search budget still searches", () => {
-    const { dir } = registerFreshGitProject();
-    writeFileSync(join(dir, "later.md"), "later\n");
-    gitCmd(dir, ["add", "later.md"]);
-    gitCmd(dir, ["commit", "-q", "-m", "later"]);
-    const result = run(
-      dir,
-      ["about", "x"],
-      {
-        FAKE_SCOPE_RESULT: '["later.md"]',
-        FAKE_CCC_INDEX_SECONDS: "11",
-        REPO_RETRIEVE_CATCH_UP_MS: "40000",
-        REPO_RETRIEVE_LAG_SERVE_COMMITS: "0",
-      },
-      60_000,
-    );
-    expect(result.stderr).not.toContain("timed out after 1ms");
-    expect(result.stderr).not.toContain("could not read ccc daemon status");
-    expect(result).toMatchObject({ code: 0 });
-    expect(result.stdout).toContain("status=fresh");
-  }, 70_000);
 
   test("a HEAD drift that changes no path is not staleness: served, with a NOTE", () => {
     const { dir } = registerGitProject();

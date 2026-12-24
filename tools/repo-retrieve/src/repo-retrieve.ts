@@ -31,7 +31,8 @@
 // the same watermark freshness check as semantic search and definition retrieval.
 //
 // Exit: 0 success, 1 no rg/ccc-search matches or Cleye ordinary-unknown refusal, 2 other
-// usage/environment failure, 3 stale/missing/corrupt/unrecorded index watermark (NO_INDEX), 75 ccc
+// usage/environment failure, 3 stale/missing/corrupt/unrecorded index watermark (NO_INDEX) and an
+// absent answer from an index behind HEAD (UNVERIFIED), 75 ccc
 // index still building (daemon reports [indexing]; wait and retry), 124 index progress stalled.
 // Children receive argv directly; no query or path is evaluated by a shell.
 //
@@ -705,20 +706,54 @@ async function mapBackingResultPaths(
 function lagging(index: LaggingIndex): {
   status: "lagging";
   watermark: Watermark;
-  reindexPid?: number;
+  changed: ReadonlySet<string>;
 } {
   const shown = index.inScope.slice(0, 20);
   const more = index.inScope.length > shown.length ? ", …" : "";
-  const changed =
+  const inScope =
     index.inScope.length === 0
-      ? "No indexed path changed since.\n"
-      : `${index.inScope.length} indexed path(s) changed since; check them lexically (rr text / rr regex): ` +
-        `${shown.join(", ")}${more}\n`;
+      ? "none of them in the index scope"
+      : `${index.inScope.length} in the index scope, check them lexically (rr text / rr regex): ` +
+        `${shown.join(", ")}${more}`;
+  const catchingUp =
+    index.refusal === undefined
+      ? "a reindex is catching up in the background"
+      : `the rebuild at the current HEAD is refused and cannot catch up: ${index.refusal}`;
   process.stderr.write(
-    `INDEX: lagging ${index.behind} commit(s) behind HEAD (built at ${headLabel(index.watermark.head)}); ` +
-      `results reflect that commit and a reindex is catching up in the background. ${changed}`,
+    `INDEX: lagging ${index.behind} commit(s) behind HEAD; results reflect the index built at ` +
+      `HEAD=${headLabel(index.watermark.head)} (indexedAt=${index.watermark.indexedAt}); ` +
+      `${catchingUp}. ${index.changed.length} file(s) changed since, ${inScope}\n`,
   );
-  return { status: "lagging", watermark: index.watermark };
+  return {
+    status: "lagging",
+    watermark: index.watermark,
+    changed: new Set(index.changed),
+  };
+}
+
+/**
+ * Marks each result row (`File: <path>:…`) whose file changed since the index's commit. `changed`
+ * holds project-relative paths; a row may quote the absolute path under `project`.
+ */
+function markChangedRows(
+  text: string,
+  changed: ReadonlySet<string>,
+  head: string | null,
+  project: string,
+): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const quoted = /^File: ([^\s:]+)/u.exec(line)?.[1];
+      const path =
+        quoted?.startsWith(`${project}/`) === true
+          ? quoted.slice(project.length + 1)
+          : quoted;
+      return path !== undefined && changed.has(path)
+        ? `${line}  [changed since HEAD=${headLabel(head)}]`
+        : line;
+    })
+    .join("\n");
 }
 
 async function daemonAvailability(project: string): Promise<string> {
@@ -785,8 +820,8 @@ async function writeNoIndexDiagnostic(
     freshnessMessage +
       `Cause: no current certified ccc index is recorded for this repo; ${daemon}.\n` +
       (failure !== undefined
-        ? `Repair: the repository owner removes the refused cause (the plan in 'rr index --status' ` +
-          `names the file and the .cocoindex_code/settings.yml exclude), then 'repo-retrieve index'.\n`
+        ? `Repair: the repository owner removes the refused cause (the refusal above names the limit ` +
+          `and the largest folders; exclude folders in .cocoindex_code/settings.yml), then 'repo-retrieve index'.\n`
         : "") +
       (failure === undefined && reindex.isErr()
         ? `Repair: from this project root run 'rr index --init' if it is not registered, then ` +
@@ -1011,6 +1046,7 @@ async function runCccSearch(
     status: "fresh" | "lagging";
     watermark: Watermark;
     reindexPid?: number | undefined;
+    changed?: ReadonlySet<string> | undefined;
   };
   if (observed.status === "fresh") freshness = observed;
   else if (observed.servable === undefined) {
@@ -1045,7 +1081,20 @@ async function runCccSearch(
   const confidence =
     `status=${freshness.status} ` +
     `confidence=verified(index) indexedAt=${freshness.watermark.indexedAt} ` +
-    `head=${headLabel(freshness.watermark.head)} cite=${citationToken(freshness.watermark)}`;
+    `head=${headLabel(freshness.watermark.head)} cite=${citationToken(freshness.watermark)}` +
+    (freshness.changed === undefined
+      ? ""
+      : ` changed_files=${freshness.changed.size}`);
+  // Rows of an index behind HEAD say which of their files changed since it was built.
+  const rows = (text: string) =>
+    freshness.changed === undefined
+      ? text
+      : markChangedRows(
+          text,
+          freshness.changed,
+          freshness.watermark.head,
+          project,
+        );
 
   const ccc = requireExecutable("ccc");
   if (ccc.isErr()) return Result.err(ccc.error);
@@ -1107,6 +1156,18 @@ async function runCccSearch(
     path === undefined ? undefined : await cccSearchPath(project, path);
   let matchedQueries = 0;
   const conclude = (): Result<number, RrFailure> => {
+    if (
+      matchedQueries === 0 &&
+      route === "battery" &&
+      freshness.status === "lagging"
+    ) {
+      // An empty answer from an index behind HEAD cannot show that something is absent.
+      process.stderr.write(
+        `RESULT: UNVERIFIED route=${route} engine=ccc queries=${queries.length}; no match in the ` +
+          `index behind HEAD, which cannot establish absence; ${confidence}\n`,
+      );
+      return Result.ok(3);
+    }
     if (matchedQueries === 0) {
       process.stderr.write(
         `RESULT: NO_MATCH route=${route} engine=ccc queries=${queries.length}; ` +
@@ -1160,7 +1221,7 @@ async function runCccSearch(
     if (outcome.kind === "failed") return Result.ok(outcome.exitCode);
     if (outcome.kind === "error")
       return Result.err(new SearchFailed({ message: outcome.message }));
-    if (outcome.text !== "") process.stdout.write(outcome.text);
+    if (outcome.text !== "") process.stdout.write(rows(outcome.text));
     if (outcome.count > 0) matchedQueries += 1;
     return conclude();
   }
@@ -1201,7 +1262,7 @@ async function runCccSearch(
       project,
       resolution.workspace,
     );
-    if (mappedOutput !== "") process.stdout.write(mappedOutput);
+    if (mappedOutput !== "") process.stdout.write(rows(mappedOutput));
     if (result.timedOut) {
       return classifyTimedOutSearch(
         ccc.value,

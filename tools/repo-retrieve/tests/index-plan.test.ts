@@ -378,6 +378,14 @@ describe.skipIf(ccc === null)(
       expect(report).toContain("checkpoint.ts: binary/blob content");
       expect(report).toContain("invalid.md: binary/blob content");
       expect(report).toContain("exclusions are inadequate");
+      // The aggregate refusal names its limit, the excess, the largest folders and the owner's act.
+      expect(report).toMatch(
+        /PLAN REFUSED: aggregate candidate bytes \d+ exceed the 40000000 limit by \d+ \(budget\.max_est_chunks × 800\)/u,
+      );
+      expect(report).toContain("largest folders: runs (");
+      expect(report).toContain(
+        "the repository owner excludes folders in .cocoindex_code/settings.yml",
+      );
       // The walker visits root files first, then runs; the data dump is before
       // the huge files, so its bounded content classification is also exercised.
       expect(report).toContain("runs/dump.json: dump/data candidate");
@@ -835,7 +843,7 @@ test("content byte boundaries include equality and enforce aggregate bytes indep
       "\n",
     ),
   ).toContain(
-    "aggregate candidate bytes 40000001 > 40000000 (budget.max_est_chunks × 800)",
+    "aggregate candidate bytes 40000001 exceed the 40000000 limit by 1 (budget.max_est_chunks × 800)",
   );
   const rows = Array.from({ length: 125 }, (_, i) => ({
     ...data,
@@ -878,7 +886,7 @@ test("aggregate byte limits follow the effective project budget", () => {
     kind: "text" as const,
   }));
   expect(summarize(sources, budget).violations.join("\n")).toContain(
-    "aggregate candidate bytes 161000000 > 160000000 (budget.max_est_chunks × 800)",
+    "aggregate candidate bytes 161000000 exceed the 160000000 limit by 1000000 (budget.max_est_chunks × 800)",
   );
 
   const rows = Array.from({ length: 733 }, (_, i) => ({

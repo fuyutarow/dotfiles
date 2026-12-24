@@ -295,6 +295,14 @@ export function summarize(
       : "budget.max_total_bytes";
   const inadequate =
     "effective candidate remains included; .gitignore/exclude_patterns or max_file_size in .cocoindex_code/settings.yml must exclude it";
+  // The aggregate cause leads: the per-file violations below are additional, and a refusal line
+  // quotes its first violation as the reason.
+  if (bytes > aggregateLimits.max_total_bytes)
+    violations.push(
+      `aggregate candidate bytes ${bytes} exceed the ${aggregateLimits.max_total_bytes} limit by ` +
+        `${bytes - aggregateLimits.max_total_bytes} (${byteSource}); largest folders: ` +
+        `${largestFolders(files)}; the repository owner excludes folders in .cocoindex_code/settings.yml`,
+    );
   for (const file of files) {
     const allowance = Object.hasOwn(
       budget.file_byte_allowances ?? {},
@@ -319,18 +327,6 @@ export function summarize(
         `${file.path}: dump/data candidate ${file.bytes} bytes > data-file limit ${allowance ?? CONTENT_LIMITS.max_data_file_bytes}; indexed; exclude it in .cocoindex_code/settings.yml if it is not worth retrieving`,
       );
   }
-  if (bytes > aggregateLimits.max_total_bytes)
-    violations.push(
-      `aggregate candidate bytes ${bytes} > ${aggregateLimits.max_total_bytes} (${byteSource}); exclusions are inadequate; largest paths: ${files
-        .toSorted((a, b) =>
-          a.bytes === b.bytes
-            ? a.path.localeCompare(b.path)
-            : b.bytes - a.bytes,
-        )
-        .slice(0, 5)
-        .map((file) => file.path)
-        .join(", ")}`,
-    );
   if (dataBytes > aggregateLimits.max_data_bytes)
     violations.push(
       `aggregate data bytes ${dataBytes} > ${aggregateLimits.max_data_bytes} (${byteSource} × budget.max_data_share); exclusions are inadequate; exclude dump/data candidates`,
@@ -358,6 +354,20 @@ export function summarize(
     extensions,
     contributors,
   };
+}
+
+/** The three folders holding the most candidate bytes, largest first, with their byte totals. */
+function largestFolders(files: readonly { path: string; bytes: number }[]) {
+  const totals = new Map<string, number>();
+  for (const file of files) {
+    const folder = posix.dirname(file.path);
+    totals.set(folder, (totals.get(folder) ?? 0) + file.bytes);
+  }
+  return [...totals]
+    .toSorted(([a, x], [b, y]) => (x === y ? a.localeCompare(b) : y - x))
+    .slice(0, 3)
+    .map(([folder, total]) => `${folder} (${total} bytes)`)
+    .join(", ");
 }
 
 // Keys an older rr.toml may still carry: build time is not a bound, so they are ignored, not refused.

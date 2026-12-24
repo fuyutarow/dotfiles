@@ -83,8 +83,9 @@ closes the pipe.
 
 ## NO_INDEX and lexical NO_MATCH
 
-`about`, `absent`, and `exists` refuse to answer when the selected repo has no fresh certified ccc
-index. They exit 3 and write a NO_INDEX diagnostic to stderr with daemon status, the recovery
+`about`, `absent`, and `exists` refuse to answer when the selected repo has no certified ccc index
+they may serve (see "Search while another project indexes" for the one lagging case). They exit 3
+and write a NO_INDEX diagnostic to stderr with daemon status, the recovery
 command, and the lexical routes that remain available. `--json` adds a stdout object with
 `status: "NO_INDEX"` and `verdict: "UNVERIFIED"`; it never reports an unverified answer as PASS.
 For first registration, follow [Bringing a new root into retrieval](#bringing-a-new-root-into-retrieval).
@@ -340,7 +341,13 @@ mise run bench:definitions -- --cases ~/.local/share/repo-retrieve/bench/<name>.
 ## Search while another project indexes
 
 Semantic search and shape routes refuse an index with in-scope changes since its watermark
-with NO_INDEX (exit 3), reporting the commit gap and auto-reindex request state.
+with NO_INDEX (exit 3), reporting the commit gap and auto-reindex request state. The exception is
+a rebuild at the current HEAD that the plan refused before `ccc index` wrote anything: then the
+complete older index answers at any gap, as `status=lagging` with its commit, `indexedAt`,
+`changed_files=<n>`, and a `[changed since HEAD=…]` mark on each row whose file changed. The
+refusal line names the limit and the largest folders; the owner excludes folders in
+`.cocoindex_code/settings.yml`. `absent` exits 3 (UNVERIFIED) on an empty answer from such an
+index, because an index behind HEAD cannot establish absence.
 An unchanged index, including one with only out-of-scope drift, is fresh.
 
 Semantic searches retain their configured child timeout while another project indexes.

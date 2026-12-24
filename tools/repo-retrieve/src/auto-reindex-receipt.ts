@@ -14,6 +14,9 @@ export const ReceiptSchema = z.object({
   endedAt: z.string(),
   exitCode: z.number(),
   stderrTail: z.string(),
+  // The admission refusal line, read from the whole stream: stderrTail keeps only its last 16 KB,
+  // which cut the refusal off in practice. Absent on receipts written before this field existed.
+  refusal: z.string().optional(),
 });
 
 function isReceiptName(name: string) {
@@ -74,29 +77,67 @@ export async function latestAutoReindexReceipt(directory: string) {
 }
 
 /** Longest refusal line a search diagnostic quotes from a failed receipt. */
-const FAILURE_LINE_CHARS = 300;
+const FAILURE_LINE_CHARS = 600;
+
+const REFUSAL_LINE =
+  /PLAN REFUSED|REFUSED|FATAL|ERROR|aggregate (?:candidate|data) bytes|est_chunks \d+ >/u;
+
+/** The part of a stderr line from its admission refusal onward, or undefined when it has none. */
+export function refusalIn(line: string): string | undefined {
+  const at = line.search(REFUSAL_LINE);
+  return at === -1 ? undefined : line.slice(at);
+}
+
+/** The refusal a receipt carries: the one the supervisor read, else the one left in its tail. */
+function refusalOf(
+  receipt: z.output<typeof ReceiptSchema>,
+): string | undefined {
+  return (
+    receipt.refusal ??
+    receipt.stderrTail
+      .split("\n")
+      .map((line) => refusalIn(line.trim()))
+      .find((line) => line !== undefined)
+  );
+}
+
+function failedAt(
+  receipt: z.output<typeof ReceiptSchema>,
+  head: string | null,
+): boolean {
+  return (
+    receipt.exitCode !== 0 && head !== null && receipt.requestedHead === head
+  );
+}
+
+/**
+ * The admission refusal of the newest auto reindex at `head`, or undefined when that reindex did
+ * not refuse there. A refusal is the plan rejecting the candidates before `ccc index` writes
+ * anything, so the index it left is still whole.
+ */
+export function receiptRefusal(
+  receipt: z.output<typeof ReceiptSchema> | undefined,
+  head: string | null,
+): string | undefined {
+  if (receipt === undefined || !failedAt(receipt, head)) return undefined;
+  return refusalOf(receipt);
+}
 
 /**
  * Why the newest auto reindex at `head` failed, as one line, or undefined when it did not fail
- * there. The admission refusal line (PLAN REFUSED, FATAL, …) is preferred over the last line,
- * because the plan prints its informational tail after the refusal.
+ * there. The admission refusal (PLAN REFUSED, …) is the reason; the last stderr line is only the
+ * fallback for a failure that refused nothing.
  */
 export function receiptFailure(
   receipt: z.output<typeof ReceiptSchema> | undefined,
   head: string | null,
 ): string | undefined {
-  if (receipt === undefined || receipt.exitCode === 0) return undefined;
-  if (head === null || receipt.requestedHead !== head) return undefined;
+  if (receipt === undefined || !failedAt(receipt, head)) return undefined;
   const lines = receipt.stderrTail
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
-  const reason =
-    lines.find((line) =>
-      /^(?:PLAN REFUSED|REFUSED|FATAL|ERROR)\b/u.test(line),
-    ) ??
-    lines.at(-1) ??
-    "no stderr";
+  const reason = refusalOf(receipt) ?? lines.at(-1) ?? "no stderr";
   return `exit ${receipt.exitCode}: ${reason.slice(0, FAILURE_LINE_CHARS)}`;
 }
 
@@ -108,6 +149,7 @@ export async function superviseAutoReindex(
   const startedAt = Temporal.Now.instant().toString();
   const head = await gitHead(process.cwd());
   let stderrTail = head.isErr() ? `${head.error.message}\n` : "";
+  const captured: { refusal?: string | undefined } = {};
   const exitCode = await Promise.try(async () => {
     // bounded: the index command enforces its own progress and admission limits.
     const child = Bun.spawn(command, {
@@ -118,11 +160,17 @@ export async function superviseAutoReindex(
     });
     const drain = (async () => {
       const decoder = new TextDecoder();
+      let pending = "";
+      const feed = (text: string) => {
+        stderrTail = (stderrTail + text).slice(-16_384);
+        const lines = (pending + text).split("\n");
+        pending = lines.pop() ?? "";
+        for (const line of lines) captured.refusal ??= refusalIn(line);
+      };
       for await (const chunk of child.stderr)
-        stderrTail = (
-          stderrTail + decoder.decode(chunk, { stream: true })
-        ).slice(-16_384);
-      stderrTail = (stderrTail + decoder.decode()).slice(-16_384);
+        feed(decoder.decode(chunk, { stream: true }));
+      feed(decoder.decode());
+      captured.refusal ??= refusalIn(pending);
     })();
     const [code] = await Promise.all([child.exited, drain]);
     return code;
@@ -137,6 +185,7 @@ export async function superviseAutoReindex(
     endedAt: Temporal.Now.instant().toString(),
     exitCode,
     stderrTail,
+    refusal: captured.refusal,
   };
   const path = join(directory, `${prefix}${crypto.randomUUID()}.json`);
   const temporary = `${path}.tmp`;

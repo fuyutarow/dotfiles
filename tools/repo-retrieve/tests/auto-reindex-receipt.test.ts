@@ -94,6 +94,30 @@ test("auto-reindex supervisor retains each outcome and status displays the last"
   expect(stdout).toContain('auto_reindex_stderr="fixture-0"');
 });
 
+test("the supervisor keeps the refusal line even when the stderr tail has cut it off", async () => {
+  const dbDir = await mkdtemp(join(tmpdir(), "rr-refusal-"));
+  const noise = "x".repeat(200);
+  const script = `process.stderr.write("PLAN REFUSED: aggregate candidate bytes 5 > 4\\n"); for (let i = 0; i < 200; i++) process.stderr.write(${JSON.stringify(noise)} + "\\n"); process.exit(4);`;
+  const exit = await superviseAutoReindex(dbDir, [
+    process.execPath,
+    "-e",
+    script,
+  ]);
+  expect(exit).toBe(4);
+  const names = (await readdir(dbDir)).filter((name) =>
+    name.startsWith("AUTO_REINDEX_RECEIPT-"),
+  );
+  expect(names.length).toBe(1);
+  const [name] = names;
+  if (name === undefined) return;
+  const receipt = decodedJson(
+    ReceiptSchema,
+    await readFile(join(dbDir, name), "utf8"),
+  );
+  expect(receipt.stderrTail).not.toContain("PLAN REFUSED");
+  expect(receipt.refusal).toBe("PLAN REFUSED: aggregate candidate bytes 5 > 4");
+});
+
 test("real auto-reindex launch is nonblocking, records failure, and remains rate limited", async () => {
   const root = await mkdtemp(join(tmpdir(), "rr-auto-launch-"));
   const db = join(root, ".cocoindex_code");

@@ -29,6 +29,7 @@
 //
 // BOUNDS. Each probe is cut at PROBE_MS, the whole selection at BUDGET_MS, both well under Claude
 // Code's 20 s image check. A candidate that times out is skipped, not retried.
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import {
   mkdir,
   readdir,
@@ -46,6 +47,13 @@ import {
   TaggedError,
 } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
+
+/** No interop socket qualifies. */
+export class NoSocketChosen extends TaggedError("NoSocketChosen")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) => Result.err(new NoSocketChosen({ message }));
 
 export const WSL_DIR = "/run/WSL";
 export const PROBE_MS = 4_000;
@@ -74,10 +82,7 @@ export type Deps = {
   budgetMs?: number;
 };
 
-/** A chosen socket, or why none qualifies — a value, because this repo bans `throw`. */
-export type Selection =
-  | { ok: true; socket: string }
-  | { ok: false; reason: string };
+export type Selection = Result<string, NoSocketChosen>;
 
 /** Resolve `work`, or null once `ms` has passed — the bound holds even if `work` never settles. */
 function within<T>(work: Promise<T>, ms: number): Promise<T | null> {
@@ -98,7 +103,7 @@ function within<T>(work: Promise<T>, ms: number): Promise<T | null> {
   });
 }
 
-type Target = { ok: true; session: number } | { ok: false; reason: string };
+type Target = Result<number, NoSocketChosen>;
 
 /** The session to serve: the only explorer.exe session, or with several the active console one. */
 async function targetSession(
@@ -110,20 +115,18 @@ async function targetSession(
   const sessions = [...new Set(explorer)];
   const only = sessions[0];
   if (only === undefined) {
-    return {
-      ok: false,
-      reason: "explorer.exe is not running: no interactive desktop session",
-    };
+    return refuse(
+      "explorer.exe is not running: no interactive desktop session",
+    );
   }
-  if (sessions.length === 1) return { ok: true, session: only };
+  if (sessions.length === 1) return Result.ok(only);
   const active = await within(deps.consoleSession(socket, ms), ms);
   if (active === null) {
-    return {
-      ok: false,
-      reason: `explorer.exe runs in sessions ${sessions.join(",")} and the active console session is unknown`,
-    };
+    return refuse(
+      `explorer.exe runs in sessions ${sessions.join(",")} and the active console session is unknown`,
+    );
   }
-  return { ok: true, session: active };
+  return Result.ok(active);
 }
 
 export async function selectSocket(deps: Deps): Promise<Selection> {
@@ -139,7 +142,7 @@ export async function selectSocket(deps: Deps): Promise<Selection> {
     candidates.includes(cached) &&
     (await within(deps.alive(cached), ALIVE_MS)) === true
   ) {
-    return { ok: true, socket: cached };
+    return Result.ok(cached);
   }
 
   let target: number | null = null;
@@ -169,31 +172,30 @@ export async function selectSocket(deps: Deps): Promise<Selection> {
             socket,
             Math.min(probeMs, left()),
           )
-        : { ok: true as const, session: target };
-    if (!wanted.ok) return wanted;
-    target = wanted.session;
+        : Result.ok(target);
+    if (wanted.isErr()) return wanted;
+    target = wanted.value;
     if (probed.session === target) {
-      await deps.writeCache(socket).catch(() => null);
-      return { ok: true, socket };
+      await peek(deps.writeCache(socket), null);
+      return Result.ok(socket);
     }
     notes.push(`${socket}: session ${probed.session}, want ${target}`);
   }
-  return {
-    ok: false,
-    reason: `no live ${WSL_DIR}/*_interop socket runs in the desktop session${target === null ? "" : ` ${target}`}: ${notes.length === 0 ? "no sockets" : notes.join("; ")}`,
-  };
+  return refuse(
+    `no live ${WSL_DIR}/*_interop socket runs in the desktop session${target === null ? "" : ` ${target}`}: ${notes.length === 0 ? "no sockets" : notes.join("; ")}`,
+  );
 }
 
 // ── real dependencies ────────────────────────────────────────────────────────────────────────
 
 export async function listSockets(dir = WSL_DIR): Promise<string[]> {
-  const names = (await readdir(dir).catch(() => [])).filter((n) =>
+  const names = (await peek(readdir(dir), [])).filter((n) =>
     n.endsWith("_interop"),
   );
   const found: { path: string; mtime: number }[] = [];
   for (const name of names) {
     const path = join(dir, name);
-    const info = await lstat(path).catch(() => null);
+    const info = await peek(lstat(path), null);
     if (info?.isSocket() === true) found.push({ path, mtime: info.mtimeMs });
   }
   return found.toSorted((a, b) => b.mtime - a.mtime).map((f) => f.path);
@@ -262,7 +264,7 @@ export async function probe(
   socket: string,
   ms: number,
 ): Promise<Probed | null> {
-  const out = await powershell(socket, PROBE_SCRIPT, ms).catch(() => null);
+  const out = await peek(powershell(socket, PROBE_SCRIPT, ms), null);
   return out === null ? null : parseProbe(out);
 }
 
@@ -270,7 +272,7 @@ export async function consoleSession(
   socket: string,
   ms: number,
 ): Promise<number | null> {
-  const out = await powershell(socket, CONSOLE_SCRIPT, ms).catch(() => null);
+  const out = await peek(powershell(socket, CONSOLE_SCRIPT, ms), null);
   const n = out === null ? Number.NaN : Number(out.trim());
   return Number.isInteger(n) && n >= 0 && n < 0xffff_fff0 ? n : null;
 }
@@ -289,7 +291,7 @@ export function fileCache(
   const path = join(runtimeDir, CACHE_FILE);
   return {
     readCache: async () => {
-      const text = await readFile(path, "utf8").catch(() => null);
+      const text = await peek(readFile(path, "utf8"), null);
       const parsed = text === null ? null : Cache.safeParse(text);
       return parsed?.success === true ? parsed.data.socket : null;
     },
@@ -336,12 +338,12 @@ async function main(): Promise<number> {
   });
   const outcome: Selection = result.isOk()
     ? result.value
-    : { ok: false, reason: result.error.message };
-  if (!outcome.ok) {
-    process.stderr.write(`wsl-interop-session: ${outcome.reason}\n`);
+    : refuse(result.error.message);
+  if (outcome.isErr()) {
+    process.stderr.write(`wsl-interop-session: ${outcome.error.message}\n`);
     return 1;
   }
-  process.stdout.write(`${outcome.socket}\n`);
+  process.stdout.write(`${outcome.value}\n`);
   return 0;
 }
 

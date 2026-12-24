@@ -13,7 +13,16 @@ import {
   hostKind,
   type HostKind,
 } from "@dotfiles/codex/runtime.ts";
-import { errorMessage } from "@dotfiles/shared/src/result.ts";
+import { entry } from "@dotfiles/shared/src/entry.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+
+/** No installer was chosen, so none ran. */
+class InstallersUnchosen extends TaggedError("InstallersUnchosen")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) =>
+  Result.err(new InstallersUnchosen({ message }));
 
 type Installer = { label: string; command: string; args: string[] };
 
@@ -64,7 +73,7 @@ async function runInstaller(installer: Installer): Promise<number> {
   return code;
 }
 
-async function main(): Promise<number | Error> {
+async function main(): Promise<Result<number, InstallersUnchosen>> {
   const parsed = cli({
     name: "install-ai-clis.ts",
     strictFlags: true,
@@ -77,9 +86,9 @@ async function main(): Promise<number | Error> {
     },
   });
   if (parsed._.length > 0)
-    return new Error("This command does not take positional arguments");
+    return refuse("This command does not take positional arguments");
   if (parsed.flags.dotfiles === "")
-    return new Error("--dotfiles requires a value");
+    return refuse("--dotfiles requires a value");
 
   const dotfiles =
     parsed.flags.dotfiles ??
@@ -87,12 +96,10 @@ async function main(): Promise<number | Error> {
     join(homedir(), "dotfiles");
   const provider = await declaredProvider(dotfiles, hostKind());
   if (provider.isErr())
-    return new Error(
-      `invalid runtime declaration: Error: ${provider.error.message}`,
-    );
+    return refuse(`invalid runtime declaration: ${provider.error.message}`);
   const kind = hostKind();
   if (kind === "wsl" && provider.value !== "standalone")
-    return new Error(
+    return refuse(
       `WSL requires the standalone plain Codex provider, got ${provider.value}`,
     );
   const installers = installPlan(dotfiles, kind);
@@ -104,19 +111,9 @@ async function main(): Promise<number | Error> {
       continue;
     }
     print(`installing: ${installer.label}`);
-    if ((await runInstaller(installer)) !== 0) return 1;
+    if ((await runInstaller(installer)) !== 0) return Result.ok(1);
   }
-  return 0;
+  return Result.ok(0);
 }
 
-if (import.meta.main) {
-  const result = await main().catch((error: unknown) =>
-    error instanceof Error ? error : new Error(errorMessage(error)),
-  );
-  if (result instanceof Error) {
-    process.stderr.write(`FATAL: ${result.message}\n`);
-    process.exitCode = 2;
-  } else {
-    process.exitCode = result;
-  }
-}
+if (import.meta.main) await entry(main);

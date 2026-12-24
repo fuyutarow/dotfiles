@@ -1,3 +1,4 @@
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile, statfs } from "node:fs/promises";
 import { join } from "node:path";
@@ -47,7 +48,7 @@ export const IS_WSL =
   process.env["WSL_INTEROP"] !== undefined;
 async function isWslAsync(): Promise<boolean> {
   if (IS_WSL) return true;
-  const version = await readFile("/proc/version", "utf8").catch(() => "");
+  const version = await peek(readFile("/proc/version", "utf8"), "");
   return /microsoft/iu.test(version);
 }
 export function diskLabel(path: string, isWsl = IS_WSL): string {

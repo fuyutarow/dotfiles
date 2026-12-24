@@ -1,3 +1,4 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { cli } from "cleye";
 import { readFile } from "node:fs/promises";
@@ -212,26 +213,16 @@ await main();
 // Drain both pipes while waiting for the bounded subprocess.
 async function runProcess(
   argv: string[],
-  options: {
-    cwd?: string;
-    env?: NodeJS.ProcessEnv;
-    timeout?: number;
-    stdin?: "ignore";
-    stdout?: "pipe";
-    stderr?: "pipe";
-  } = {},
+  options: { cwd?: string; env?: NodeJS.ProcessEnv; timeout?: number } = {},
 ) {
-  const child = Bun.spawn(argv, {
-    ...options,
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: options.timeout ?? 120_000,
+  const { timeout = 120_000, ...rest } = options;
+  const { stdout, stderr, code } = await ending(argv, {
+    ...rest,
+    timeoutMs: timeout,
   });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).arrayBuffer(),
-    new Response(child.stderr).arrayBuffer(),
-    child.exited,
-  ]);
-  return { stdout: Buffer.from(stdout), stderr: Buffer.from(stderr), exitCode };
+  return {
+    stdout: Buffer.from(stdout),
+    stderr: Buffer.from(stderr),
+    exitCode: code,
+  };
 }

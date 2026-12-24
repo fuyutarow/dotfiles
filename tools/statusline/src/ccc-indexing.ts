@@ -1,3 +1,4 @@
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import {
   CCC_PROBE_TTL_MS,
   CccIndexSchema,
@@ -82,10 +83,13 @@ async function daemonPid(options: Options): Promise<number | null> {
   )
     return null;
   for (const candidate of state.processes.slice(0, 256)) {
-    const cmdline = await readFile(
-      `${options.procRoot ?? "/proc"}/${candidate.pid}/cmdline`,
-      "utf8",
-    ).catch(() => "");
+    const cmdline = await peek(
+      readFile(
+        `${options.procRoot ?? "/proc"}/${candidate.pid}/cmdline`,
+        "utf8",
+      ),
+      "",
+    );
     if (
       /\bccc run-daemon\b|\bccc-daemon-launch\.py(?:\s|$)/u.test(
         cmdline.replaceAll("\0", " "),

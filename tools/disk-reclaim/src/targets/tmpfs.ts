@@ -1,6 +1,5 @@
 import {
   accessSync,
-  existsSync,
   lstatSync,
   readFileSync,
   readdirSync,
@@ -8,7 +7,7 @@ import {
 } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { Result } from "@dotfiles/shared/src/result.ts";
-import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { fileFailure, existsNow } from "@dotfiles/shared/src/files.ts";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { removeTree } from "#src/lib/remove-tree.ts";
@@ -173,7 +172,7 @@ function usage(
 function isDiskBacked(path: string): boolean {
   let current = resolve(path);
   for (;;) {
-    if (existsSync(current)) break;
+    if (existsNow(current)) break;
     const parent = dirname(current);
     if (parent === current) return false;
     current = parent;

@@ -2,20 +2,13 @@
 // Sole nvidia-smi owner. Run this foreground entrypoint under the host's supervisor.
 // Recover a crashed owner only after /proc proves both owner and driver absent.
 // Retired owner directories prevent delayed reclaimers from moving a successor lock.
+import { discard, peek } from "#src/peek.ts";
 import { Result, TaggedError, errorMessage } from "#src/result.ts";
 import { z, jsonOf } from "#src/zod.ts";
 import { cli } from "cleye";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import {
-  access,
-  mkdir,
-  readdir,
-  readFile,
-  rename,
-  unlink,
-  rm,
-} from "node:fs/promises";
+import { access, mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { plainHelp, printVersion } from "#src/cli.ts";
 import {
@@ -39,7 +32,7 @@ import {
   type DxgEpisodeOptions,
   type DxgEpisodeIo,
 } from "#src/gpu-dxg-episodes.ts";
-import { fileFailure, entryExists } from "#src/files.ts";
+import { fileFailure, entryExists, exists } from "#src/files.ts";
 import { run } from "#src/program.ts";
 
 class SampleNotRecorded extends TaggedError("SampleNotRecorded")<{
@@ -116,7 +109,8 @@ export async function hostHasNvidiaSmi(procRoot = "/proc"): Promise<boolean> {
           try: async () => {
             const [comm, cmdline] = await Promise.all([
               readFile(join(procRoot, pid, "comm"), "utf8"),
-              readFile(join(procRoot, pid, "cmdline"), "utf8").catch(() => ""),
+              // The command name alone decides when the arguments are closed to us.
+              peek(readFile(join(procRoot, pid, "cmdline"), "utf8"), ""),
             ]);
             const argv = cmdline.split("\0");
             return (
@@ -143,10 +137,11 @@ async function executable(
       .map((p) => join(p, "nvidia-smi")),
     ...fallbacks,
   ]) {
+    // Tried in turn: a candidate that cannot be run is passed over for the next one.
     if (
-      await access(candidate, constants.X_OK).then(
-        () => true,
-        () => false,
+      await peek(
+        access(candidate, constants.X_OK).then(() => true),
+        false,
       )
     )
       return candidate;
@@ -174,7 +169,7 @@ async function writeState(path: string, state: GpuState): Promise<void> {
     output = JSON.stringify({ ...state, processIdentity: undefined });
   const temp = `${path}.${randomUUID()}.tmp`;
   await using _temp = {
-    [Symbol.asyncDispose]: () => unlink(temp).catch(() => {}),
+    [Symbol.asyncDispose]: () => discard(temp),
   };
   await Bun.write(temp, `${output}\n`, { mode: 0o600 });
   await rename(temp, path);
@@ -208,6 +203,12 @@ async function ownerPidGone(pid: number): Promise<boolean> {
   });
   return result.isErr() && result.error._tag === "FileAbsent";
 }
+// Whoever cannot move the lock into place, or tell its owner, does not get it; the next minute's run tries again.
+const move = (from: string, to: string) =>
+  peek(
+    rename(from, to).then(() => true),
+    false,
+  );
 async function acquireOwner(
   lock: string,
   procRoot?: string,
@@ -224,19 +225,9 @@ async function acquireOwner(
     JSON.stringify({ pid: process.pid, token }),
     { mode: 0o600 },
   );
-  const take = () =>
-    rename(candidate, lock).then(
-      () => true,
-      () => false,
-    );
-  const exists = await access(lock).then(
-    () => true,
-    () => false,
-  );
-  if (exists || !(await take())) {
-    const text = await Bun.file(join(lock, "owner.json"))
-      .text()
-      .catch(() => "");
+  const take = () => move(candidate, lock);
+  if ((await exists(lock)) || !(await take())) {
+    const text = await peek(Bun.file(join(lock, "owner.json")).text(), "");
     const owner = jsonOf(OwnerSchema).safeParse(text);
     if (!owner.success || !(await ownerPidGone(owner.data.pid)))
       return undefined;
@@ -244,11 +235,7 @@ async function acquireOwner(
     // All reclaimers of this owner use ONE nonempty destination. Keep it: a delayed
     // reclaimer must fail even if a successor has already acquired the live path.
     const retired = `${lock}.dead-${owner.data.token}`;
-    const moved = await rename(lock, retired).then(
-      () => true,
-      () => false,
-    );
-    if (!moved || !(await take())) return undefined;
+    if (!(await move(lock, retired)) || !(await take())) return undefined;
   }
   return async () => {
     // Move our directory off the live path before deleting its owner record.
@@ -609,6 +596,14 @@ export async function runGpuSampler(
         why: undefined,
       };
       await writeState(path, pending);
+      // The sample is kept when the log beside it cannot be written; the journal says why.
+      const episodes = (seenAt: number, probed: boolean) =>
+        recordDxgEpisodes(dxgOptions(options, path), seenAt, probed).then(
+          () => {},
+          (cause: unknown) => {
+            process.stderr.write(`dxg episodes: ${errorMessage(cause)}\n`);
+          },
+        );
       const signal = AbortSignal.timeout(options.timeoutMs ?? 20_000);
       const child = Bun.spawn([binary, "-q", "-x"], {
         stdout: "pipe",
@@ -631,16 +626,13 @@ export async function runGpuSampler(
         .then(([output, exit]) =>
           exit === 0 && output !== undefined ? parseGpuXml(output) : undefined,
         )
+        // An answer that cannot be read counts as a missed probe, like one that came too late.
         .catch(() => {});
       // Do not await exited after the deadline: an unkillable D-state process may never exit.
       const snapshot = await Promise.race([completed, timedOut]);
       if (snapshot === undefined || signal.aborted) {
         const failedAt = clock();
-        await recordDxgEpisodes(
-          dxgOptions(options, path),
-          failedAt,
-          false,
-        ).catch(() => {});
+        await episodes(failedAt, false);
         const consecutiveProbeMisses = (base.consecutiveProbeMisses ?? 0) + 1;
         const stallMisses = options.stallMisses ?? 2;
         const stalled = consecutiveProbeMisses >= stallMisses;
@@ -660,9 +652,7 @@ export async function runGpuSampler(
       const at = clock();
       const first = snapshot.devices[0];
       if (first === undefined) {
-        await recordDxgEpisodes(dxgOptions(options, path), at, false).catch(
-          () => {},
-        );
+        await episodes(at, false);
         const consecutiveProbeMisses = (base.consecutiveProbeMisses ?? 0) + 1;
         const stalled = consecutiveProbeMisses >= (options.stallMisses ?? 2);
         await writeState(path, {
@@ -685,9 +675,7 @@ export async function runGpuSampler(
         memUsedGiB: first.usedMiB / 1024,
         memTotalGiB: first.totalMiB / 1024,
       };
-      await recordDxgEpisodes(dxgOptions(options, path), at, true).catch(
-        () => {},
-      );
+      await episodes(at, true);
       const processIdentity = await collectGpuProcessIdentity(
         snapshot.processes,
         at,

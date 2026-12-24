@@ -1,3 +1,4 @@
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import {
   errorMessage,
   Result,
@@ -144,9 +145,12 @@ async function pageSocket(): Promise<Result<string, ObsidianTimedOut>> {
   });
   if (port.isErr()) return Result.err(port.error);
   return waitFor("an Obsidian window", async () => {
-    const res = await fetch(`http://127.0.0.1:${port.value}/json/list`, {
-      signal: AbortSignal.timeout(2_000),
-    }).catch(() => null);
+    const res = await peek(
+      fetch(`http://127.0.0.1:${port.value}/json/list`, {
+        signal: AbortSignal.timeout(2_000),
+      }),
+      null,
+    );
     if (res === null || !res.ok) return null;
     const pages = jsonOf(z.array(z.unknown())).safeParse(await res.text());
     if (!pages.success) return null;

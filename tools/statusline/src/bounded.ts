@@ -1,9 +1,15 @@
 // Bounded subprocess calls and atomic cache files, shared by the statusline and host-load.ts.
 // Split out of the former Claude statusline (2026-10-06); the render budget below starts when this module
 // is first loaded, which is process start for both consumers — the same moment as before.
-import { mkdir, rename, unlink } from "node:fs/promises";
+import { run } from "@dotfiles/shared/src/program.ts";
+import { discard, peek } from "@dotfiles/shared/src/peek.ts";
+import { mkdir, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import {
+  matchError,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "#src/zod.ts";
 
 export const recoverInvalid = <T extends z.ZodType>(schema: T) =>
@@ -23,9 +29,7 @@ export async function readJsonAsync<S extends z.ZodType>(
   resolveCache = true,
 ): Promise<z.output<S> | undefined> {
   const file = resolveCache ? cachePath(path) : path;
-  const text = await Bun.file(file)
-    .text()
-    .catch(() => null);
+  const text = await peek(Bun.file(file).text(), null);
   if (text === null) return undefined;
   const checked = jsonOf(schema).safeParse(text);
   return checked.success ? checked.data : undefined;
@@ -47,24 +51,6 @@ export function execError(e: unknown): z.output<typeof ExecErrorSchema> {
   const parsed = ExecErrorSchema.safeParse(e);
   return parsed.success ? parsed.data : {};
 }
-// Why a bounded subprocess call failed, in the few words that tell a human what to fix: the tool
-// is not installed, it hit its bound, it ran and exited non-zero, or a signal killed it.
-export function failWhy(
-  e: unknown,
-  tool: string,
-  timeoutMs: number = ENRICHMENT_TIMEOUT_MS,
-): string {
-  const x = execError(e);
-  if (x.code === "ENOENT") return `no ${tool}`;
-  if (x.code === "ETIMEDOUT") return `${tool} timeout ${timeoutMs}ms`;
-  if (typeof x.status === "number") return `${tool} exit ${x.status}`;
-  // Killed by a signal (an OOM kill under load has status null): name it.
-  if (x.signal !== undefined && x.signal !== "")
-    return `${tool} killed by ${x.signal}`;
-  if (x.code !== undefined && x.code !== "") return `${tool} ${x.code}`;
-  return `${tool} failed`;
-}
-
 // RENDER BUDGET (Tiger: bound the whole, not only each part). Every child below has its own
 // bound (2 s, claude agents 3 s), but they run one after another: ps + git + nvidia-smi +
 // claude agents hanging together is 9 s, longer than the 5 s statusLine.refreshInterval, so
@@ -83,7 +69,7 @@ export function resetRenderBudget(): void {
 }
 /** A bounded child that gave no usable output: it never started, hit its bound, or exited non-zero. */
 export class ChildFailed extends TaggedError("ChildFailed")<{
-  why: string; // the n/a reason, from failWhy; the same text as message
+  why: string; // the n/a reason, in the few words that tell a human what to fix; the same text as message
   message: string;
   stderr: string; // trimmed; "" when the child printed none or never started
   ran: boolean; // false: never started (budget spent) — says nothing about the tool, so never cache it
@@ -97,71 +83,35 @@ export async function execAsyncWithin(
   boundMs: number,
   env?: NodeJS.ProcessEnv,
 ): Promise<Result<string, ChildFailed>> {
-  const timeout = AbortSignal.timeout(boundMs);
-  const started = Result.try({
-    try: () =>
-      Bun.spawn({
-        cmd: [file, ...args],
-        ...(env !== undefined ? { env } : {}),
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-        signal: timeout,
-      }),
-    catch: (cause: unknown) => {
-      const why = failWhy(cause, tool, boundMs);
-      return new ChildFailed({ why, message: why, stderr: "", ran: true });
-    },
+  const ended = await run([file, ...args], {
+    timeoutMs: boundMs,
+    ...(env === undefined ? {} : { env }),
   });
-  if (started.isErr()) return Result.err(started.error);
-  const child = started.value;
-  const completed = Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]).then(([stdout, stderr, status]) => ({
-    kind: "complete" as const,
-    stdout,
-    stderr,
-    status,
-  }));
-  let onAbort: (() => void) | undefined;
-  const deadline = new Promise<{ kind: "timeout" }>((resolve) => {
-    onAbort = () => {
-      resolve({ kind: "timeout" });
-    };
-    timeout.addEventListener("abort", onAbort, { once: true });
+  if (ended.isOk()) return Result.ok(ended.value.stdout);
+  const failure = ended.error;
+  const printed =
+    failure._tag === "ProgramFailed" || failure._tag === "ProgramTimedOut"
+      ? failure
+      : undefined;
+  const why = matchError(failure, {
+    FileAbsent: ({ message }) => message,
+    ProgramAbsent: () => `no ${tool}`,
+    ProgramTimedOut: () => `${tool} timeout ${boundMs}ms`,
+    // Killed by a signal (an OOM kill under load): name it.
+    ProgramFailed: ({ exitCode, signal }) =>
+      signal === null
+        ? `${tool} exit ${exitCode}`
+        : `${tool} killed by ${signal}`,
   });
-  const outcome = await Promise.race([completed, deadline]);
-  if (onAbort !== undefined) timeout.removeEventListener("abort", onAbort);
-  if (outcome.kind === "timeout") {
-    child.kill("SIGKILL");
-    const why = `${tool} timeout ${boundMs}ms`;
-    return Result.err(
-      new ChildFailed({ why, message: why, stderr: "", ran: true }),
-    );
-  }
-  const { stdout, stderr, status } = outcome;
-  const trimmed = stderr.trim();
-  if (timeout.aborted) {
-    const why = `${tool} timeout ${boundMs}ms`;
-    return Result.err(
-      new ChildFailed({ why, message: why, stderr: trimmed, ran: true }),
-    );
-  }
-  if (status !== 0) {
-    const why = `${tool} exit ${status}`;
-    return Result.err(
-      new ChildFailed({
-        why,
-        message: why,
-        stderr: trimmed,
-        ran: true,
-        stdout,
-      }),
-    );
-  }
-  return Result.ok(stdout);
+  return Result.err(
+    new ChildFailed({
+      why,
+      message: why,
+      stderr: printed?.stderr.trim() ?? "",
+      ran: true,
+      ...(printed === undefined ? {} : { stdout: printed.stdout }),
+    }),
+  );
 }
 /** Apply a child bound and the remaining whole-render budget. */
 export function execAsyncRenderBounded(
@@ -216,7 +166,7 @@ export async function writeCacheAsync(
     .then(() => Bun.write(tmp, JSON.stringify(value)))
     .then(() => rename(tmp, target))
     .catch(async () => {
-      await unlink(tmp).catch(() => null);
+      await discard(tmp);
     });
 }
 // A timestamp is "within" a window only if it is not in the future: a clock stepped backwards

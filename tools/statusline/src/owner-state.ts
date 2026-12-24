@@ -1,4 +1,5 @@
 // The sampler is the only writer. A render reads one small snapshot, never refreshes it.
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { dirname, join, resolve } from "node:path";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { Result } from "@dotfiles/shared/src/result.ts";
@@ -181,7 +182,7 @@ export async function readOwnerState(
 ): Promise<OwnerState | undefined> {
   const path = ownerStatePath(env);
   for (const candidate of [path, `${path}.last-good`]) {
-    const text = await readFile(candidate, "utf8").catch(() => null);
+    const text = await peek(readFile(candidate, "utf8"), null);
     const parsed =
       text === null ? undefined : jsonOf(OwnerStateSchema).safeParse(text);
     if (parsed?.success !== true) continue;
@@ -244,14 +245,14 @@ export async function readRenderSessions(
 
 /** Resolve repository membership with metadata reads only, including jj workspaces. */
 export async function repositoryRoot(cwd: string): Promise<string | undefined> {
-  let path = await realpath(cwd).catch(() => resolve(cwd));
+  let path = await peek(realpath(cwd), resolve(cwd));
   for (;;) {
-    const jj = await stat(join(path, ".jj")).catch(() => null);
-    const git = await stat(join(path, ".git")).catch(() => null);
+    const jj = await peek(stat(join(path, ".jj")), null);
+    const git = await peek(stat(join(path, ".git")), null);
     const validGit =
       git?.isFile() === true ||
       (git?.isDirectory() === true &&
-        (await stat(join(path, ".git", "HEAD")).catch(() => null))?.isFile() ===
+        (await peek(stat(join(path, ".git", "HEAD")), null))?.isFile() ===
           true);
     if (jj !== null || validGit) return path;
     const parent = dirname(path);

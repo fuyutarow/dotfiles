@@ -35,10 +35,7 @@ describe("desktopInterop", () => {
   test("a helper that prints a socket and exits 0 yields it", async () => {
     const dir = await scratch();
     const helper = await script(join(dir, "ok.sh"), `echo ${DESKTOP}`);
-    expect(await desktopInterop([helper])).toStrictEqual({
-      ok: true,
-      socket: DESKTOP,
-    });
+    expect((await desktopInterop([helper])).unwrap()).toBe(DESKTOP);
   });
 
   test("a failing helper yields its stderr line without the program prefix", async () => {
@@ -47,9 +44,8 @@ describe("desktopInterop", () => {
       join(dir, "fail.sh"),
       "echo 'wsl-interop-session: no live socket' >&2; exit 1",
     );
-    expect(await desktopInterop([helper])).toStrictEqual({
-      ok: false,
-      reason: "no live socket",
+    expect(await desktopInterop([helper])).toMatchObject({
+      error: { message: "no live socket" },
     });
   });
 
@@ -57,19 +53,19 @@ describe("desktopInterop", () => {
     const dir = await scratch();
     const helper = await script(join(dir, "empty.sh"), "exit 0");
     const r = await desktopInterop([helper]);
-    expect(r.ok).toBe(false);
+    expect(r.isErr()).toBe(true);
   });
 
   test("a helper that cannot be spawned is a failure value", async () => {
     const r = await desktopInterop(["/nonexistent/helper"]);
-    expect(r.ok).toBe(false);
+    expect(r.isErr()).toBe(true);
   });
 
   test("a helper that outlives the bound is stopped and reported", async () => {
     const dir = await scratch();
     const helper = await script(join(dir, "slow.sh"), "exec sleep 30");
     const r = await desktopInterop([helper], 200);
-    expect(r.ok).toBe(false);
+    expect(r.isErr()).toBe(true);
   });
 
   test("helperCommand: the override wins, the default is the repo's scripts/wsl-interop-session.ts", () => {

@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import {
   AGX_WORKER_ENV,
@@ -248,12 +247,6 @@ test("malformed config fails closed", () => {
   const path = join(fixture(), "bad.toml");
   writeFileSync(path, "graveyard_min_age_hours = 'bad'");
   expect(loadConfig(path).config).toBeNull();
-  expect(
-    Result.try({
-      try: () => loadConfig(path),
-      catch: (e: unknown) => e,
-    }).isOk(),
-  ).toBe(true);
 });
 
 test("concurrent plan and run refuse a held scan and a killed holder releases it", async () => {

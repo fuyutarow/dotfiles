@@ -17,11 +17,11 @@ class ReplyLanguageUnread extends TaggedError("ReplyLanguageUnread")<{
 }> {}
 
 /** The language each vendor's replies must be in, from the one policy declaration
- * (reply-language.toml). An unreadable or incomplete policy is an Error: the adapter turns the
+ * (reply-language.toml). An unreadable or incomplete policy is a refusal: the adapter turns the
  * language rule off and keeps the others. */
 export async function requiredReplyLanguage(
   vendor: "claude" | "codex",
-): Promise<string | Error> {
+): Promise<Result<string, ReplyLanguageUnread>> {
   const read = await Result.tryPromise({
     try: async () =>
       Bun.TOML.parse(
@@ -29,11 +29,16 @@ export async function requiredReplyLanguage(
       ),
     catch: (cause) => new ReplyLanguageUnread({ message: errorMessage(cause) }),
   });
-  if (read.isErr()) return new Error(read.error.message);
-  return (
-    strAt(read.value, vendor, "language") ??
-    new Error(`missing ${vendor}.language in reply-language.toml`)
-  );
+  return read.andThen((policy) => {
+    const language = strAt(policy, vendor, "language");
+    return language === undefined
+      ? Result.err(
+          new ReplyLanguageUnread({
+            message: `missing ${vendor}.language in reply-language.toml`,
+          }),
+        )
+      : Result.ok(language);
+  });
 }
 
 export const JAPANESE_REPLY_BLOCK_REASON =

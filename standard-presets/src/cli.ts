@@ -1,7 +1,12 @@
 // `mise run preset`: put a language's shared configuration into a repository, or show how its copy differs.
 // Consumer: a person or an agent setting up or updating a repository. Exit: 0 done or equal; 1 differs; 2 usage.
+import {
+  fileFailure,
+  type FileUnusable,
+  isLink,
+} from "@dotfiles/shared/src/files.ts";
 import { createHash } from "node:crypto";
-import { lstat, mkdir } from "node:fs/promises";
+import { mkdir, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { cli } from "cleye";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
@@ -75,14 +80,15 @@ const current = async (path: string): Promise<string | undefined> =>
 async function linkOnTheWay(
   target: string,
   path: string,
-): Promise<string | undefined> {
+): Promise<Result<string | undefined, FileUnusable>> {
   let at = target;
   for (const part of ["", ...path.split("/")]) {
     at = join(at, part);
-    const entry = await lstat(at).catch(() => null);
-    if (entry?.isSymbolicLink() === true) return at;
+    const linked = await isLink(at);
+    if (linked.isErr()) return Result.err(linked.error);
+    if (linked.value) return Result.ok(at);
   }
-  return undefined;
+  return Result.ok(undefined);
 }
 
 /** The folder of a preset's own files, when the repository's formatter would rewrite them. */
@@ -106,9 +112,11 @@ async function apply(
   target: string,
   files: Copy[],
   again: boolean,
-): Promise<Result<void, DestinationIsLink>> {
+): Promise<Result<void, DestinationIsLink | FileUnusable>> {
   for (const { path } of files) {
-    const link = await linkOnTheWay(target, path);
+    const looked = await linkOnTheWay(target, path);
+    if (looked.isErr()) return Result.err(looked.error);
+    const link = looked.value;
     if (link !== undefined)
       return Result.err(
         new DestinationIsLink({
@@ -167,7 +175,7 @@ async function run(
   action: string,
   name: string | undefined,
   to: string | undefined,
-): Promise<Result<number, RequestRefused | DestinationIsLink>> {
+): Promise<Result<number, RequestRefused | DestinationIsLink | FileUnusable>> {
   const refused = (message: string) =>
     Result.err(new RequestRefused({ message }));
   const catalog = await discoverPresets(join(REPO_ROOT, "standard-presets"));
@@ -184,9 +192,14 @@ async function run(
     return refused(`unknown preset ${name ?? "(none)"}: see list`);
   if (to === undefined) return refused(`${action} needs --to <directory>`);
   const target = resolve(to);
-  const directory = await lstat(target).catch(() => null);
-  if (directory?.isDirectory() !== true)
-    return refused(`no directory at ${target}`);
+  const directory = await Result.tryPromise({
+    try: () => stat(target),
+    catch: fileFailure(target),
+  });
+  if (!directory.isOk() || !directory.value.isDirectory())
+    return refused(
+      `no directory at ${target}${directory.isErr() ? `: ${directory.error.message}` : ""}`,
+    );
   const files = await copies(preset);
   if (action === "apply") {
     const unprotected = await formattedFolder(target, preset);

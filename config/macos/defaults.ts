@@ -1,6 +1,7 @@
+import { exists } from "@dotfiles/shared/src/files.ts";
 import { $ } from "bun";
 import { cli } from "cleye";
-import { access, mkdir } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 
 type Value =
   | ["-bool", boolean]
@@ -126,10 +127,7 @@ async function main(): Promise<void> {
     await $`defaults write ${s.domain} ${s.key} ${type} ${String(v)}`;
   }
 
-  const maccyInstalled = await access("/Applications/Maccy.app").then(
-    () => true,
-    () => false,
-  );
+  const maccyInstalled = await exists("/Applications/Maccy.app");
   if (maccyInstalled) {
     await $`killall Maccy`.quiet().nothrow();
     await $`open -a Maccy`;

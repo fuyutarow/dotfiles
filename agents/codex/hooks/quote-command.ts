@@ -1,6 +1,7 @@
 // Codex legacy prompt executor for /prompts:quote. Codex has no UserPromptExpansion event, so
 // the prompt uses a normal inference turn to run this script. It emits status only; it never
 // sends quoted answer text back into the model context.
+import { ending } from "@dotfiles/shared/src/program.ts";
 import {
   errorMessage,
   Result,
@@ -214,33 +215,13 @@ async function runCommand(
   args: string[],
   options: { input?: string; env?: Record<string, string>; timeout: number },
 ): Promise<{ exitCode: number; stderr: string }> {
-  const child = Bun.spawn([command, ...args], {
-    stdin: options.input === undefined ? "ignore" : "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-    env: { ...process.env, ...options.env },
-    timeout: options.timeout,
-    killSignal: "SIGTERM",
+  const { input, env, timeout } = options;
+  const { code, stderr } = await ending([command, ...args], {
+    timeoutMs: timeout,
+    env: { ...process.env, ...env },
+    ...(input === undefined ? {} : { stdin: input }),
   });
-  const stdout = new Response(child.stdout).text();
-  const stderr = new Response(child.stderr).text();
-  const inputSink = child.stdin;
-  const inputUnavailable = inputSink === undefined;
-  if (options.input !== undefined && inputUnavailable) child.kill();
-  if (options.input !== undefined && !inputUnavailable) {
-    await inputSink.write(options.input);
-    await inputSink.end();
-  }
-  const [, errorText, exitCode] = await Promise.all([
-    stdout,
-    stderr,
-    child.exited,
-  ]);
-  const inputFailure = options.input !== undefined && inputUnavailable;
-  return {
-    exitCode,
-    stderr: inputFailure ? "child stdin pipe is unavailable" : errorText,
-  };
+  return { exitCode: code, stderr };
 }
 
 // ONE route: the `smart-copy` command (tools/smart-copy) feeds the terminal and this machine's native
@@ -322,6 +303,7 @@ class QuoteUnfinished extends TaggedError("QuoteUnfinished")<{
   message: string;
 }> {}
 
+// Not `entry`: Codex shows this line to the person who typed /quote.
 const result = await Result.tryPromise({
   try: main,
   catch: (cause) => new QuoteUnfinished({ message: errorMessage(cause) }),

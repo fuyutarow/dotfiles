@@ -1,6 +1,6 @@
+import { exists } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { $ } from "bun";
-import { access } from "node:fs/promises";
 import { consola } from "consola";
 
 // zsh syntax gate: `zsh -n` parse-only on boot-critical zsh config (MUST use the zsh binary,
@@ -22,13 +22,7 @@ for await (const fragment of new Bun.Glob("tools/*/*.zsh").scan({
 
 let rc = 0;
 for (const f of files) {
-  if (
-    !(await access(f).then(
-      () => true,
-      () => false,
-    ))
-  )
-    continue;
+  if (!(await exists(f))) continue;
   const res = await $`zsh -n ${f}`.nothrow();
   if (res.exitCode === 0) {
     consola.success(`✅ ${f}`);

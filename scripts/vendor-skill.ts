@@ -7,6 +7,7 @@
 // `-g`, run the child from a throwaway cwd, refuse repo-owned names/targets, and remove only new
 // lock entries that were not requested.
 
+import { entry as runToExit } from "@dotfiles/shared/src/entry.ts";
 import { entryExists, fileFailure } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile, writeFile } from "node:fs/promises";
@@ -273,15 +274,4 @@ async function main(): Promise<void> {
   for (const name of names) print(`installed: ${source} ${name}`);
 }
 
-if (import.meta.main) {
-  const result = await Promise.try(main).then(
-    () => ({ ok: true as const }),
-    (error: unknown) => ({ ok: false as const, error }),
-  );
-  if (!result.ok) {
-    fail(
-      `FATAL: ${result.error instanceof Error ? result.error.message : String(result.error)}`,
-    );
-    process.exitCode = 1;
-  }
-}
+if (import.meta.main) await runToExit(main);

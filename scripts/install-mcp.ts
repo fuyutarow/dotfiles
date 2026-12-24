@@ -46,6 +46,7 @@
 //        1 for Cleye's native ordinary-unknown-flag refusal, or for a genuinely unexpected
 //        internal error with no shell analogue (FATAL on stderr only for the latter).
 
+import { discard } from "@dotfiles/shared/src/peek.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   readFile,
@@ -54,7 +55,6 @@ import {
   symlink,
   rename,
   chmod,
-  unlink,
 } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -85,10 +85,7 @@ export async function installCccEntry(
   await chmod(entryTemp, 0o755);
   // Replace the uv symlink itself, never write through it into the vendor package.
   await rename(entryTemp, join(bin, "ccc"));
-  await Promise.all([
-    unlink(backendTemp).catch(() => {}),
-    unlink(entryTemp).catch(() => {}),
-  ]);
+  await Promise.all([discard(backendTemp), discard(entryTemp)]);
 }
 
 class UsageError extends Error {}

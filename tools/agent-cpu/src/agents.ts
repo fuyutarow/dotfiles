@@ -1,3 +1,5 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { readdir, readFile, readlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { z, jsonOf } from "@dotfiles/shared/src/zod.ts";
@@ -79,7 +81,7 @@ export type Options = {
 
 export const read = (path: string) => readFile(path, "utf8");
 
-export const optional = (path: string) => read(path).catch(() => "");
+export const optional = (path: string) => peek(read(path), "");
 
 export function vendorOf(args: string[]): Vendor | undefined {
   // Claude Code's background sessions rewrite argv[0] to "claude bg-spare": judge its first word.
@@ -97,30 +99,25 @@ export function vendorOf(args: string[]): Vendor | undefined {
 }
 
 export async function nvidia(options: Options, query: "compute" | "host") {
-  return Promise.try(async () => {
-    const args =
-      query === "compute"
-        ? [
-            "--query-compute-apps=pid,used_memory",
-            "--format=csv,noheader,nounits",
-          ]
-        : [
-            "--query-gpu=memory.used,memory.total",
-            "--format=csv,noheader,nounits",
-          ];
-    const child = Bun.spawn({
-      cmd: [options.nvidia, ...args],
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: options.nvidiaTimeout,
-    });
-    const [out, , code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    return code === 0 ? out : null;
-  }).catch(() => null);
+  return peek(
+    Promise.try(async () => {
+      const args =
+        query === "compute"
+          ? [
+              "--query-compute-apps=pid,used_memory",
+              "--format=csv,noheader,nounits",
+            ]
+          : [
+              "--query-gpu=memory.used,memory.total",
+              "--format=csv,noheader,nounits",
+            ];
+      const { stdout, code } = await ending([options.nvidia, ...args], {
+        timeoutMs: options.nvidiaTimeout,
+      });
+      return code === 0 ? stdout : null;
+    }),
+    null,
+  );
 }
 
 export async function rss(options: Options, proc: Proc) {
@@ -180,10 +177,10 @@ export async function sessionId(
     if (parsed.success) return parsed.data.sessionId;
   }
   const fd = join(options.proc, String(proc.pid), "fd");
-  const names = await readdir(fd).catch(() => []);
+  const names = await peek(readdir(fd), []);
   const ids = new Set<string>();
   for (const name of names) {
-    const target = await readlink(join(fd, name)).catch(() => "");
+    const target = await peek(readlink(join(fd, name)), "");
     const id = await descriptorId(target, proc.vendor);
     if (id !== undefined) ids.add(id);
   }
@@ -192,23 +189,19 @@ export async function sessionId(
 }
 
 export async function workers(options: Options): Promise<Row[] | null> {
-  return Promise.try(async () => {
-    const child = Bun.spawn({
-      cmd: [options.agx, "worker", "ls", "--json", "--running"],
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: options.timeout,
-    });
-    const [out, , code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    if (code !== 0) return null;
-    const parsed = jsonOf(
-      z.union([z.array(rowSchema), z.object({ runs: z.array(rowSchema) })]),
-    ).safeParse(out);
-    if (!parsed.success) return null;
-    return Array.isArray(parsed.data) ? parsed.data : parsed.data.runs;
-  }).catch(() => null);
+  return peek(
+    Promise.try(async () => {
+      const { stdout, code } = await ending(
+        [options.agx, "worker", "ls", "--json", "--running"],
+        { timeoutMs: options.timeout },
+      );
+      if (code !== 0) return null;
+      const parsed = jsonOf(
+        z.union([z.array(rowSchema), z.object({ runs: z.array(rowSchema) })]),
+      ).safeParse(stdout);
+      if (!parsed.success) return null;
+      return Array.isArray(parsed.data) ? parsed.data : parsed.data.runs;
+    }),
+    null,
+  );
 }

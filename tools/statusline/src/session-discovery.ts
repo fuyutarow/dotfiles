@@ -1,3 +1,4 @@
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import * as fs from "node:fs/promises";
 import { basename, join } from "node:path";
 import { readJsonlTail } from "@dotfiles/shared/src/jsonl.ts";
@@ -33,7 +34,7 @@ type DiscoveryFs = Pick<
   "open" | "readdir" | "readFile" | "readlink" | "realpath" | "stat"
 >;
 const resolved = async (path: string, io: DiscoveryFs) =>
-  io.realpath(path).catch(() => null);
+  peek(io.realpath(path), null);
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value))
@@ -79,18 +80,21 @@ export async function sessionProcessMatches(session: {
     return true;
   if (session.process_generation === undefined) return false;
   const [command, generation] = await Promise.all([
-    fs
-      .readFile(join(procRoot(), String(session.pid), "cmdline"), "utf8")
-      .catch(() => ""),
-    fs
-      .readFile(join(procRoot(), String(session.pid), "stat"), "utf8")
-      .then((stat) =>
-        fs
-          .readFile(join(procRoot(), "sys/kernel/random/boot_id"), "utf8")
-          .then((boot) => processGeneration(stat, boot.trim()))
-          .catch(() => processGeneration(stat)),
-      )
-      .catch(() => null),
+    peek(
+      fs.readFile(join(procRoot(), String(session.pid), "cmdline"), "utf8"),
+      "",
+    ),
+    peek(
+      fs
+        .readFile(join(procRoot(), String(session.pid), "stat"), "utf8")
+        .then((stat) =>
+          fs
+            .readFile(join(procRoot(), "sys/kernel/random/boot_id"), "utf8")
+            .then((boot) => processGeneration(stat, boot.trim()))
+            .catch(() => processGeneration(stat)),
+        ),
+      null,
+    ),
   ]);
   return command !== "" && generation === session.process_generation;
 }
@@ -99,10 +103,12 @@ async function processRows(
   io: DiscoveryFs,
   onFailure: (reason: string) => void,
 ) {
-  const bootId = await io
-    .readFile(join(procRoot(), "sys/kernel/random/boot_id"), "utf8")
-    .then((value) => value.trim())
-    .catch(() => null);
+  const bootId = await peek(
+    io
+      .readFile(join(procRoot(), "sys/kernel/random/boot_id"), "utf8")
+      .then((value) => value.trim()),
+    null,
+  );
   const names = await io.readdir(procRoot()).catch((error: unknown) => {
     onFailure(String(error));
     return [];
@@ -113,8 +119,8 @@ async function processRows(
       .map(async (name) => {
         const pid = Number(name);
         const [argv, stat] = await Promise.all([
-          io.readFile(join(procRoot(), name, "cmdline")).catch(() => null),
-          io.readFile(join(procRoot(), name, "stat")).catch(() => null),
+          peek(io.readFile(join(procRoot(), name, "cmdline")), null),
+          peek(io.readFile(join(procRoot(), name, "stat")), null),
         ]);
         if (argv === null) return null;
         const args = argv.toString("utf8").split("\0").filter(Boolean);
@@ -264,7 +270,7 @@ async function claudeSession(
   io: DiscoveryFs,
 ): Promise<AgentSession | null> {
   const sessionFile = join(home(), ".claude", "sessions", `${pid}.json`);
-  const raw = await io.readFile(sessionFile, "utf8").catch(() => null);
+  const raw = await peek(io.readFile(sessionFile, "utf8"), null);
   if (raw === null) return null;
   const parsed = jsonText.safeParse(raw);
   const record = parsed.success ? asRecord(parsed.data) : undefined;
@@ -282,7 +288,7 @@ async function claudeSession(
   const [resolvedCwd, resolvedRecordCwd, socketInfo] = await Promise.all([
     resolved(cwd, io),
     resolved(recordCwd, io),
-    io.stat(socket).catch(() => null),
+    peek(io.stat(socket), null),
   ]);
   if (
     resolvedCwd === null ||
@@ -297,7 +303,7 @@ async function claudeSession(
     projectSlug(recordCwd),
     `${sessionId}.jsonl`,
   );
-  const transcriptInfo = await io.stat(transcript).catch(() => null);
+  const transcriptInfo = await peek(io.stat(transcript), null);
   if (transcriptInfo?.isFile() !== true) return null;
   const session: AgentSession = {
     vendor: "claude",
@@ -324,8 +330,8 @@ async function codexSessions(
   const targets =
     source === undefined
       ? await Promise.all(
-          (await io.readdir(fdRoot).catch(() => [])).map((name) =>
-            io.readlink(join(fdRoot, name)).catch(() => null),
+          (await peek(io.readdir(fdRoot), [])).map((name) =>
+            peek(io.readlink(join(fdRoot, name)), null),
           ),
         )
       : await source.files(pid);
@@ -358,7 +364,7 @@ async function codexSessions(
       const canonicalCwd = await resolved(sessionCwd, io);
       if (canonicalCwd === null || (!allCwds && canonicalCwd !== cwd))
         return null;
-      const info = await io.stat(path).catch(() => null);
+      const info = await peek(io.stat(path), null);
       if (info?.isFile() !== true) return null;
       const started = z.iso
         .datetime({ offset: true })
@@ -383,16 +389,17 @@ async function codexSessions(
 }
 
 async function readFirstLine(path: string, io: DiscoveryFs) {
-  const file = await io.open(path, "r").catch(() => null);
+  const file = await peek(io.open(path, "r"), null);
   if (file === null) return "";
   await using handle = file;
   // session_meta includes instructions; allow large headers without reading the rollout body.
   const chunks: Buffer[] = [];
   for (let offset = 0; offset < 2 * 1024 * 1024; offset += 64 * 1024) {
     const buffer = Buffer.alloc(64 * 1024);
-    const result = await handle
-      .read(buffer, 0, buffer.length, offset)
-      .catch(() => null);
+    const result = await peek(
+      handle.read(buffer, 0, buffer.length, offset),
+      null,
+    );
     if (result === null) return "";
     const bytes = buffer.subarray(0, result.bytesRead);
     const newline = bytes.indexOf(10);
@@ -558,8 +565,9 @@ export async function payloadForSession(
   }
   const raw =
     (
-      await readJsonlTail(session.transcript_path, TRANSCRIPT_TAIL_BYTES).catch(
-        () => null,
+      await peek(
+        readJsonlTail(session.transcript_path, TRANSCRIPT_TAIL_BYTES),
+        null,
       )
     )?.text ?? "";
   let modelName: string | undefined;
@@ -626,10 +634,10 @@ export async function statusForSession(
     session.vendor === "codex"
       ? codexPayload(
           (
-            await readJsonlTail(
-              session.transcript_path,
-              TRANSCRIPT_TAIL_BYTES,
-            ).catch(() => null)
+            await peek(
+              readJsonlTail(session.transcript_path, TRANSCRIPT_TAIL_BYTES),
+              null,
+            )
           )?.text ?? "",
           session,
         )

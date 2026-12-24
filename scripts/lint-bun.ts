@@ -1,4 +1,5 @@
 // Production Bun script floor: selected jj snapshot bytes, or local production-surface scan.
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -89,11 +90,9 @@ async function check(paths: string[], root: string): Promise<number> {
           join(directory, "package.json"),
         ).text();
         const manifest = Manifest.safeParse(manifestText);
-        const lock = await Promise.try(async () =>
-          Lock.safeParse(
-            Bun.JSONC.parse(await Bun.file(join(root, "bun.lock")).text()),
-          ),
-        ).catch(() => null);
+        const lock = Lock.safeParse(
+          Bun.JSONC.parse(await Bun.file(join(root, "bun.lock")).text()),
+        );
         const workspace = relative(root, directory).split(sep).join("/");
         if (
           !rootManifest.success ||
@@ -106,8 +105,9 @@ async function check(paths: string[], root: string): Promise<number> {
           (await Bun.file(join(directory, "bun.lock")).exists())
         )
           return file;
-        const locked =
-          lock?.success === true ? lock.data.workspaces[workspace] : undefined;
+        const locked = lock.success
+          ? lock.data.workspaces[workspace]
+          : undefined;
         const stagedDirectory = join(stage, workspace);
         const stagedFile = join(stage, relative(root, absolute));
         await mkdir(dirname(stagedFile), { recursive: true });
@@ -158,23 +158,19 @@ async function check(paths: string[], root: string): Promise<number> {
       }).catch(() => file);
     }),
   );
-  const proc = Bun.spawn(["bun", checker, ...stagedPaths], {
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 300_000,
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
+  const { stdout, stderr, code } = await ending(
+    ["bun", checker, ...stagedPaths],
+    {
+      timeoutMs: 300_000,
+    },
+  );
   let output = stdout;
   for (const [staged, original] of replacements)
     output = output.replaceAll(staged, original);
   await rm(stage, { recursive: true, force: true });
   process.stdout.write(output);
   process.stderr.write(stderr);
-  return exitCode;
+  return code;
 }
 
 // TESTS-OWN-TMP rides on this task because `lint` already runs it: the Bun-script

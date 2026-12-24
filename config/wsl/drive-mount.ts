@@ -3,9 +3,9 @@
 import { chmod, mkdir, rename, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
-import { fileFailure } from "@dotfiles/shared/src/files.ts";
-import { obj } from "@dotfiles/hooks/narrow.ts";
+import { entry } from "@dotfiles/shared/src/entry.ts";
+import { fileFailure, type FileFailure } from "@dotfiles/shared/src/files.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 
 const FSTAB = "/etc/fstab";
 
@@ -19,23 +19,19 @@ export const DRIVE_MOUNT_REPAIR =
 export const STALE_DRIVE_MOUNT_REPAIR =
   "sudo umount -l /mnt/g && mise run wsl:drive-mount && sudo mount /mnt/g";
 
-/** A mount point that exists, even one whose stat fails (stale mount), is already prepared. */
-export function mountDirOutcome(
-  dir: string,
-  error: unknown,
-): Error | undefined {
-  return obj(error)?.["code"] === "EEXIST"
-    ? undefined
-    : new Error(`cannot prepare ${dir}: ${errorMessage(error)}`);
-}
+/** The declaration is not one entry that can be added to what is there. */
+class FstabEntryRefused extends TaggedError("FstabEntryRefused")<{
+  message: string;
+}> {}
 
-async function prepareMountDir(dir: string): Promise<Error | undefined> {
-  const made = await Result.tryPromise({
-    try: () => mkdir(dir, { recursive: true }),
-    catch: fileFailure(dir),
-  });
-  return made.isOk() ? undefined : mountDirOutcome(dir, made.error);
-}
+/** A mount point that exists, even one whose stat fails (stale mount), is already prepared. */
+export const mountDirOutcome = (
+  made: Result<unknown, FileFailure>,
+): Result<void, FileFailure> =>
+  made.isOk() ||
+  (made.error._tag === "FileUnusable" && made.error.code === "EEXIST")
+    ? Result.ok()
+    : Result.err(made.error);
 
 export function ensureFstabEntry(
   current: string,
@@ -68,90 +64,70 @@ export function ensureFstabEntry(
   return { content: `${prefix}${declaredLine.trim()}\n`, changed: true };
 }
 
-async function installFstabEntry(): Promise<Error | undefined> {
-  const fragment = join(import.meta.dir, "gdrive.fstab");
-  const declaration = await Result.tryPromise({
-    try: () => Bun.file(fragment).text(),
-    catch: fileFailure(fragment),
+const read = (path: string) =>
+  Result.tryPromise({
+    try: () => Bun.file(path).text(),
+    catch: fileFailure(path),
   });
-  if (!declaration.isOk())
-    return new Error(
-      `cannot read config/wsl/gdrive.fstab: ${errorMessage(declaration.error)}`,
-    );
+
+async function installFstabEntry(): Promise<
+  Result<void, FileFailure | FstabEntryRefused>
+> {
+  const declaration = await read(join(import.meta.dir, "gdrive.fstab"));
+  if (declaration.isErr()) return Result.err(declaration.error);
   const declared = declaration.value
     .split("\n")
     .map((line) => line.trim())
     .find((line) => line !== "" && !line.startsWith("#"));
   if (declared === undefined)
-    return new Error("config/wsl/gdrive.fstab has no active entry");
-  const current = await Result.tryPromise({
-    try: () => Bun.file(FSTAB).text(),
-    catch: fileFailure(FSTAB),
-  });
-  if (!current.isOk())
-    return new Error(`cannot read ${FSTAB}: ${errorMessage(current.error)}`);
+    return Result.err(
+      new FstabEntryRefused({
+        message: "config/wsl/gdrive.fstab has no active entry",
+      }),
+    );
+  const current = await read(FSTAB);
+  if (current.isErr()) return Result.err(current.error);
   const update = ensureFstabEntry(current.value, declared);
-  if (update.conflict !== undefined) return new Error(update.conflict);
+  if (update.conflict !== undefined)
+    return Result.err(new FstabEntryRefused({ message: update.conflict }));
   if (!update.changed) {
     process.stdout.write(`current: ${FSTAB} already declares ${declared}\n`);
-    return undefined;
+    return Result.ok();
   }
-
-  const fstabStat = await Result.tryPromise({
-    try: () => stat(FSTAB),
-    catch: fileFailure(FSTAB),
-  });
-  if (!fstabStat.isOk())
-    return new Error(
-      `cannot inspect ${FSTAB}: ${errorMessage(fstabStat.error)}`,
-    );
-  const mode = fstabStat.value.mode & 0o777;
   const temp = join(dirname(FSTAB), `.fstab.dotfiles-${randomUUID()}`);
   const written = await Result.tryPromise({
     try: async () => {
+      const { mode } = await stat(FSTAB);
       await Bun.write(temp, update.content);
-      await chmod(temp, mode);
+      await chmod(temp, mode & 0o777);
       await rename(temp, FSTAB);
     },
     catch: fileFailure(FSTAB),
   });
-  if (!written.isOk())
-    return new Error(`cannot update ${FSTAB}: ${errorMessage(written.error)}`);
+  if (written.isErr()) return Result.err(written.error);
   process.stdout.write(`updated: ${FSTAB} with ${declared}\n`);
-  return undefined;
+  return Result.ok();
 }
 
-async function main(): Promise<void> {
+async function main(): Promise<
+  Result<number, FileFailure | FstabEntryRefused>
+> {
   if (process.getuid?.() !== 0) {
-    const timeout = AbortSignal.timeout(20_000);
     const elevated = Bun.spawn(
       ["sudo", "-n", process.execPath, import.meta.path],
-      {
-        stdout: "inherit",
-        stderr: "inherit",
-        signal: timeout,
-      },
+      { stdout: "inherit", stderr: "inherit", timeout: 20_000 },
     );
-    process.exitCode = await elevated.exited;
-    if (timeout.aborted) {
-      process.stderr.write(
-        "FATAL: sudo fstab install timed out after 20 seconds\n",
-      );
-      process.exitCode = 2;
-    }
-    return;
+    return Result.ok(await elevated.exited);
   }
-  const mountDir = await prepareMountDir("/mnt/g");
-  if (mountDir !== undefined) {
-    process.stderr.write(`FATAL: ${mountDir.message}\n`);
-    process.exitCode = 2;
-    return;
-  }
-  const result = await installFstabEntry();
-  if (result !== undefined) {
-    process.stderr.write(`FATAL: ${result.message}\n`);
-    process.exitCode = 2;
-  }
+  const dir = "/mnt/g";
+  const prepared = mountDirOutcome(
+    await Result.tryPromise({
+      try: () => mkdir(dir, { recursive: true }),
+      catch: fileFailure(dir),
+    }),
+  );
+  if (prepared.isErr()) return Result.err(prepared.error);
+  return (await installFstabEntry()).map(() => 0);
 }
 
-if (import.meta.main) await main();
+if (import.meta.main) await entry(main);

@@ -1515,6 +1515,7 @@ export async function executeJob(
   command: string[],
   options: ExecuteOptions = {},
 ) {
+  // Its caller is another program, which reads the refusal by its tag.
   return (
     await Result.tryPromise({
       try: () => run(manifest, command, options, false),
@@ -1667,13 +1668,15 @@ async function main() {
     )
   ).map((result) => result.exitCode);
 }
+// Not `entry`: 70 tells the launcher that the job was refused or broke, 2 that the call was wrong.
 if (import.meta.main) {
-  const result = (
-    await Result.tryPromise({
-      try: main,
-      catch: (cause) => new JobAborted({ message: errorMessage(cause) }),
-    })
-  ).andThen((value) => value);
+  const result = // 70 or 2, below.
+    (
+      await Result.tryPromise({
+        try: main,
+        catch: (cause) => new JobAborted({ message: errorMessage(cause) }),
+      })
+    ).andThen((value) => value);
   // exitCode, not process.exit: exit would cut stdout past the pipe buffer.
   result.match({
     ok: (code) => {

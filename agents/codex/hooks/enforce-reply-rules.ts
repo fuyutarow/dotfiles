@@ -28,9 +28,8 @@ async function main(): Promise<number> {
   if (text === undefined) return 0;
 
   const policy = await requiredReplyLanguage("codex");
-  if (policy instanceof Error)
-    stderrLine(`language rule off: ${policy.message}`);
-  const language = policy instanceof Error ? undefined : policy;
+  if (policy.isErr()) stderrLine(`language rule off: ${policy.error.message}`);
+  const language = policy.unwrapOr(undefined);
 
   const verdict = checkReply({ text, language });
   if (verdict.reason !== undefined)
@@ -45,6 +44,7 @@ class ReplyUnchecked extends TaggedError("ReplyUnchecked")<{
 }> {}
 
 if (import.meta.main) {
+  // Not `entry`: a check that breaks lets the reply through.
   const result = await Result.tryPromise({
     try: main,
     catch: (cause) => new ReplyUnchecked({ message: errorMessage(cause) }),

@@ -58,6 +58,7 @@
 // WHAT THIS CANNOT DO: tell you from an agent running as you. A process that spends the bucket or
 // holds the connection slots makes YOUR `o` answer `busy` too (the client says so and suggests
 // --here). The limits protect the screen you sit at, not the availability of `o`.
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { chmod, mkdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -81,10 +82,6 @@ import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { OBSIDIAN_OPEN_MS } from "#src/protocol.ts";
 import { run } from "@dotfiles/shared/src/program.ts";
 import { entryExists } from "@dotfiles/shared/src/files.ts";
-
-class ObsidianHelperNotRun extends TaggedError("ObsidianHelperNotRun")<{
-  message: string;
-}> {}
 
 class OpenerNotStarted extends TaggedError("OpenerNotStarted")<{
   message: string;
@@ -413,44 +410,26 @@ async function serve(): Promise<void> {
   ): Promise<string> {
     if (obsidianBusy) return "busy: Obsidian setup in progress";
     obsidianBusy = true;
-    const outcome = await Result.tryPromise({
-      try: async () => {
-        // The helper receives only Mac-resolved SSH fields, never remote-supplied connection data.
-        const helper =
-          process.env["SMART_OPEN_OBSIDIAN_OPENER"] ??
-          join(REPO_ROOT, "config/obsidian/open-remote.ts");
-        const proc = Bun.spawn([process.execPath, helper], {
-          stdin: new Blob([
-            JSON.stringify({
-              alias,
-              path,
-              action,
-              hostname: ssh.hostname,
-              port: ssh.port,
-              user: ssh.user,
-              proxyjump: ssh.proxyjump,
-            }),
-          ]),
-          stdout: "ignore",
-          stderr: "pipe",
-          timeout: OBSIDIAN_OPEN_MS,
-          killSignal: "SIGKILL",
-        });
-        const [code, stderr] = await Promise.all([
-          proc.exited,
-          new Response(proc.stderr).text(),
-        ]);
-        if (code === 0) return "ok";
-        note("Obsidian setup failed");
-        return `refused: Obsidian setup failed: ${stderr.slice(0, 2000).replaceAll(/\s+/gu, " ")}`;
-      },
-      catch: (cause: unknown) =>
-        new ObsidianHelperNotRun({ message: errorMessage(cause) }),
+    // The helper receives only Mac-resolved SSH fields, never remote-supplied connection data.
+    const helper =
+      process.env["SMART_OPEN_OBSIDIAN_OPENER"] ??
+      join(REPO_ROOT, "config/obsidian/open-remote.ts");
+    const { code, stderr } = await ending([process.execPath, helper], {
+      stdin: JSON.stringify({
+        alias,
+        path,
+        action,
+        hostname: ssh.hostname,
+        port: ssh.port,
+        user: ssh.user,
+        proxyjump: ssh.proxyjump,
+      }),
+      timeoutMs: OBSIDIAN_OPEN_MS,
     });
     obsidianBusy = false;
-    return outcome.isOk()
-      ? outcome.value
-      : "refused: Obsidian helper unavailable";
+    if (code === 0) return "ok";
+    note("Obsidian setup failed");
+    return `refused: Obsidian setup failed: ${stderr.slice(0, 2000).replaceAll(/\s+/gu, " ")}`;
   }
 
   // A request line is a JSON object; which keys it has says what it asks for. Anything else (not

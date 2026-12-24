@@ -1,6 +1,8 @@
 // Read-only /proc evidence collected by the sole GPU sampler after each probe.
+import { exists } from "#src/files.ts";
+import { discard } from "#src/peek.ts";
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rename, unlink } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { jsonOf, z } from "#src/zod.ts";
 
@@ -258,9 +260,10 @@ async function scanDxg(options: DxgEpisodeOptions): Promise<DxgScan> {
 }
 
 async function readLog(path: string, now: number): Promise<LogLine[]> {
-  const file = Bun.file(path);
-  if (!(await file.exists()) || file.size > DXG_LOG_MAX_BYTES) return [];
-  const lines = (await file.text()).split("\n");
+  // The log is written anew from what is read here, so one that cannot be read ends the scan instead of emptying it.
+  if (!(await exists(path)) || Bun.file(path).size > DXG_LOG_MAX_BYTES)
+    return [];
+  const lines = (await Bun.file(path).text()).split("\n");
   return lines.flatMap((line) => {
     if (line === "") return [];
     const parsed = jsonOf(LineSchema).safeParse(line);
@@ -309,7 +312,7 @@ export async function recordDxgEpisodes(
           reason: "unsupported platform",
         };
   await mkdir(dirname(options.logPath), { recursive: true });
-  const retained = await readLog(options.logPath, at).catch(() => []);
+  const retained = await readLog(options.logPath, at);
   const latest = new Map<string, Episode>();
   for (const line of retained)
     if (line.kind === "episode") latest.set(line.episodeId, line);
@@ -370,7 +373,7 @@ export async function recordDxgEpisodes(
   }
   const temp = `${options.logPath}.${randomUUID()}.tmp`;
   await using _temp = {
-    [Symbol.asyncDispose]: () => unlink(temp).catch(() => {}),
+    [Symbol.asyncDispose]: () => discard(temp),
   };
   await Bun.write(temp, `${output}\n`, { mode: 0o600 });
   await rename(temp, options.logPath);

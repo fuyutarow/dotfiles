@@ -1,5 +1,6 @@
-import { lstat, mkdir, symlink, unlink } from "node:fs/promises";
-import { access } from "node:fs/promises";
+import { exists, fileFailure, isLink } from "@dotfiles/shared/src/files.ts";
+import { Result } from "@dotfiles/shared/src/result.ts";
+import { mkdir, rm, symlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { cli } from "cleye";
@@ -18,42 +19,21 @@ function reportFailure(line: string): void {
   consola.error(line);
 }
 
-async function isSymlink(path: string): Promise<boolean> {
-  const info = await lstat(path).catch(() => null);
-  return info?.isSymbolicLink() === true;
-}
-
 async function linkPath(
   source: string,
   destination: string,
   dryRun: boolean,
 ): Promise<void> {
-  const sourceExists = await access(source).then(
-    () => true,
-    () => false,
-  );
-  if (!sourceExists) {
+  if (!(await exists(source))) {
     print(`skip (missing): ${source}`);
     return;
   }
-  const directory = dirname(destination);
-  if (!dryRun) {
-    const made = await mkdir(directory, { recursive: true }).then(
-      () => null,
-      (error: unknown) => error,
-    );
-    if (made !== null) {
-      reportFailure(`cannot prepare ${directory}: ${errorText(made)}`);
-      return;
-    }
+  const linked = await isLink(destination);
+  if (linked.isErr()) {
+    reportFailure(`cannot inspect ${destination}: ${linked.error.message}`);
+    return;
   }
-  if (
-    !(await isSymlink(destination)) &&
-    (await access(destination).then(
-      () => true,
-      () => false,
-    ))
-  ) {
+  if (!linked.value && (await exists(destination))) {
     print(`skip (exists, not symlink): ${destination}`);
     return;
   }
@@ -61,36 +41,17 @@ async function linkPath(
     print(`[dry-run] would link: ${destination} -> ${source}`);
     return;
   }
-  if (await isSymlink(destination)) {
-    const removed = await unlink(destination).then(
-      () => null,
-      (error: unknown) => error,
-    );
-    if (removed !== null) {
-      reportFailure(`cannot unlink ${destination}: ${errorText(removed)}`);
-      return;
-    }
-  }
-  const linked = await symlink(source, destination).then(
-    () => null,
-    (error: unknown) => error,
-  );
-  if (linked !== null) {
-    reportFailure(`cannot link ${destination}: ${errorText(linked)}`);
-    return;
-  }
-  print(`linked: ${destination} -> ${source}`);
-}
-
-// JSON.stringify returns undefined for a value with no JSON form (undefined, a function, a symbol).
-function jsonForm(value: unknown): string | undefined {
-  return JSON.stringify(value);
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : (jsonForm(error) ?? "unknown error");
+  const made = await Result.tryPromise({
+    try: async () => {
+      await mkdir(dirname(destination), { recursive: true });
+      await rm(destination, { force: true });
+      await symlink(source, destination);
+    },
+    catch: fileFailure(destination),
+  });
+  if (made.isErr())
+    reportFailure(`cannot link ${destination}: ${made.error.message}`);
+  else print(`linked: ${destination} -> ${source}`);
 }
 
 async function activatePostMergeHook(

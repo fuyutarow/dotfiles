@@ -1,5 +1,6 @@
-import { fileFailure } from "@dotfiles/shared/src/files.ts";
-import { existsSync, readFileSync, statfsSync } from "node:fs";
+import { peek } from "@dotfiles/shared/src/peek.ts";
+import { fileFailure, existsNow } from "@dotfiles/shared/src/files.ts";
+import { readFileSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { lstat, readdir } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
@@ -38,7 +39,7 @@ export async function inspectRipGraveyard(
     Temporal.Now.instant().epochMilliseconds - started;
   let visited = 0;
   let timedOut = false;
-  const pending = existsSync(path) ? [path] : [];
+  const pending = existsNow(path) ? [path] : [];
   const inspect = async (entry: string): Promise<boolean> => {
     const stat = await lstat(entry, { bigint: true });
     visited += 1;
@@ -69,7 +70,7 @@ export async function inspectRipGraveyard(
   }
 
   let filesystemPath = path;
-  while (!existsSync(filesystemPath)) {
+  while (!existsNow(filesystemPath)) {
     const parent = dirname(filesystemPath);
     if (parent === filesystemPath) break;
     filesystemPath = parent;
@@ -174,20 +175,15 @@ export async function discoverRipGraveyards(
     if (performance.now() >= deadline) break;
     const item = pending[index];
     if (item === undefined) break;
-    const stat = await lstat(item.path).catch(() => null);
-    if (stat === null || !stat.isDirectory() || stat.isSymbolicLink()) continue;
-    const entries = await readdir(item.path, { withFileTypes: true }).catch(
-      () => [],
-    );
+    // A folder closed to us is passed over: a graveyard not found is kept.
+    const stat = await peek(lstat(item.path), undefined);
+    if (stat?.isDirectory() !== true) continue;
+    const entries = await peek(readdir(item.path, { withFileTypes: true }), []);
     const record = entries.find(
       (entry) => entry.name === ".record" && entry.isFile(),
     );
-    const recordStat =
-      record === undefined
-        ? null
-        : await lstat(join(item.path, ".record")).catch(() => null);
     if (
-      recordStat !== null &&
+      record !== undefined &&
       ripRecords(item.path).some(
         (row) =>
           row.original.length > 0 &&

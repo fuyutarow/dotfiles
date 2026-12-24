@@ -1,4 +1,12 @@
-import { Err, Ok, Result } from "@dotfiles/shared/src/result.ts";
+import { execError } from "#src/bounded.ts";
+import { peek } from "@dotfiles/shared/src/peek.ts";
+import {
+  errorMessage,
+  Err,
+  Ok,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { toolFailed, type ReadError } from "#src/errors.ts";
 import type { SessionStatus } from "#src/session-status.ts";
 import type { Dataframe } from "#src/dataframe.ts";
@@ -19,6 +27,14 @@ import {
 } from "#src/owner-state.ts";
 import type { AgxJobRows } from "#src/agx-job-runs.ts";
 import { readCoreRuns } from "#src/core-runs.ts";
+
+/** A source gave no value within its budget, or failed. */
+class SourceUnavailable extends TaggedError("SourceUnavailable")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) =>
+  Result.err(new SourceUnavailable({ message }));
 
 type IdentityFacts = {
   email: string | undefined;
@@ -124,7 +140,10 @@ const BUDGETS_MS: Record<keyof Sources, number> = {
   jevUsage: 1000,
   recoverHealth: 1000,
 };
-type Outcome<T> = { ok: true; value: T } | { ok: false; why: string };
+type Outcome<T> = Result<T, SourceUnavailable>;
+// One line of a status bar: the system's code, or the start of the message.
+const inShort = (cause: unknown): string =>
+  `: ${execError(cause).code ?? errorMessage(cause).slice(0, 40)}`;
 async function runBounded<T>(
   name: string,
   budgetMs: number,
@@ -138,7 +157,7 @@ async function runBounded<T>(
   const timedOut = new Promise<Outcome<T>>((resolve) => {
     cancel = clock.timeout(() => {
       missedBudget = true;
-      resolve({ ok: false, why: `${name} timeout ${budgetMs}ms` });
+      resolve(refuse(`${name} timeout ${budgetMs}ms`));
     }, budgetMs);
   });
   const pending = Promise.resolve()
@@ -146,12 +165,13 @@ async function runBounded<T>(
     .then(
       (value): Outcome<T> => {
         if (missedBudget || clock.now() - started >= budgetMs) {
-          void onLate?.(value).catch(() => null);
-          return { ok: false, why: `${name} timeout ${budgetMs}ms` };
+          if (onLate !== undefined) void peek(onLate(value), null);
+          return refuse(`${name} timeout ${budgetMs}ms`);
         }
-        return { ok: true, value };
+        return Result.ok(value);
       },
-      (): Outcome<T> => ({ ok: false, why: `${name} unavailable` }),
+      (cause: unknown): Outcome<T> =>
+        refuse(`${name} unavailable${inShort(cause)}`),
     );
   const outcome = await Promise.race([pending, timedOut]);
   cancel?.();
@@ -163,9 +183,9 @@ function settled<T>(
   name: string,
 ): { value: T; why: string | undefined } {
   if (result.status === "fulfilled")
-    return result.value.ok
+    return result.value.isOk()
       ? { value: result.value.value, why: undefined }
-      : { value: fallback, why: result.value.why };
+      : { value: fallback, why: result.value.error.message };
   return { value: fallback, why: `${name} unavailable` };
 }
 // Build facts within source budgets, then resolve each display field against its last-good store.
@@ -199,8 +219,9 @@ export async function buildDataframe(
     options.sources === undefined ||
     (name === "dispatch" && options.sources.routes === undefined)
       ? source().then(
-          (value): Outcome<T> => ({ ok: true, value }),
-          (): Outcome<T> => ({ ok: false, why: name + " unavailable" }),
+          (value): Outcome<T> => Result.ok(value),
+          (cause: unknown): Outcome<T> =>
+            refuse(`${name} unavailable${inShort(cause)}`),
         )
       : runBounded(
           name,

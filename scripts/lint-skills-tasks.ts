@@ -1,3 +1,4 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { resolve } from "node:path";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
@@ -27,20 +28,12 @@ const exceptions: Record<string, Record<string, string>> = {
 };
 
 async function main(): Promise<number> {
-  const child = Bun.spawn(["mise", "tasks", "ls", "--json", "--hidden"], {
-    cwd: REPO_ROOT,
-    stdout: "pipe",
-    stderr: "pipe",
-    stdin: "ignore",
-    timeout: 60_000,
-  });
-  const [stdout, stderr, exit] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (exit !== 0) {
-    process.stderr.write(`mise tasks failed (${exit}): ${stderr}\n`);
+  const { stdout, stderr, code } = await ending(
+    ["mise", "tasks", "ls", "--json", "--hidden"],
+    { cwd: REPO_ROOT, timeoutMs: 60_000 },
+  );
+  if (code !== 0) {
+    process.stderr.write(`mise tasks failed (${code}): ${stderr}\n`);
     return 2;
   }
   const rows = jsonOf(

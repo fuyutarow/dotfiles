@@ -6,6 +6,8 @@
 // minutes. Run it when the init path changes. A container cannot show systemd user units, /etc
 // links, the login shell or WSL's services; a pass here does not cover those.
 // Exit: 0 the image built · 1 the bootstrap failed (its output says where) · 2 no runner or usage.
+import { ending } from "@dotfiles/shared/src/program.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -24,23 +26,15 @@ const say = (line: string): void => {
 };
 
 async function capture(argv: string[], cwd: string) {
-  const child = Bun.spawn(argv, {
+  const { code, stdout, stderr } = await ending(argv, {
     cwd,
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 60_000,
+    timeoutMs: 60_000,
   });
-  const [out, err, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
   return code === 0
-    ? Result.ok(out)
+    ? Result.ok(stdout)
     : Result.err(
         new ContextInputUnreadable({
-          message: `${argv.join(" ")} exited ${code}: ${err.trim()}`,
+          message: `${argv.join(" ")} exited ${code}: ${stderr.trim()}`,
         }),
       );
 }
@@ -70,13 +64,14 @@ async function main(): Promise<number> {
   for (const path of paths) {
     const target = join(context, "dotfiles", path);
     await mkdir(dirname(target), { recursive: true });
-    // A tracked path deleted in the working copy is simply absent from the seed. Tracked
-    // symlinks are copied as their targets: wslc sends the context through a Windows share
+    // A tracked path deleted in the working copy is simply absent from the seed.
+    if (!(await exists(join(REPO_ROOT, path)))) continue;
+    // Tracked symlinks are copied as their targets: wslc sends the context through a Windows share
     // that cannot read a link ("readlink …: function not implemented").
     await cp(join(REPO_ROOT, path), target, {
       dereference: true,
       recursive: true,
-    }).catch(() => {});
+    });
   }
   await cp(
     join(REPO_ROOT, "scripts/fresh-machine/Dockerfile"),

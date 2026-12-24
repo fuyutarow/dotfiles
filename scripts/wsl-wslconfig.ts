@@ -1,3 +1,4 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { copyFile, readFile } from "node:fs/promises";
 import { createConsola } from "consola";
 import { Result } from "@dotfiles/shared/src/result.ts";
@@ -23,19 +24,9 @@ const INTEROP_MS = 20_000;
 // interop goes through Bun.spawn with a native AbortSignal, and the overrun is read off the
 // SIGNAL — proc.killed is true after any clean exit and cannot answer "did this overrun?".
 async function capture(cmd: string[], ms: number): Promise<string> {
-  const executable = cmd[0] ?? "";
-  if (executable === "" || Bun.which(executable) === null) return "";
-  const sig = AbortSignal.timeout(ms);
-  const proc = Bun.spawn(cmd, {
-    stdout: "pipe",
-    stderr: "ignore",
-    signal: sig,
-  });
-  const [out] = await Promise.all([
-    new Response(proc.stdout).text(),
-    proc.exited,
-  ]);
-  return sig.aborted ? "" : out.replaceAll("\r", "").trim();
+  // Empty for every failure: the caller writes the declared file only over what it could read.
+  const { stdout, timedOut } = await ending(cmd, { timeoutMs: ms });
+  return timedOut ? "" : stdout.replaceAll("\r", "").trim();
 }
 
 // Deploy config/wsl/wslconfig.win to the Windows profile as %USERPROFILE%\.wslconfig.

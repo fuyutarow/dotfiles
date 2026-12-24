@@ -65,6 +65,7 @@ async function main(): Promise<string | undefined> {
   if (sha256(archive) !== assetSha256)
     return "asset sha256 mismatch; not extracting";
   process.stdout.write(`Verified asset sha256: ${assetSha256}\n`);
+  // Bytes in and out, which `run` does not carry.
   const tar = Bun.spawn(["tar", "-xzOf", "-", "reason-network"], {
     stdin: "pipe",
     stdout: "pipe",

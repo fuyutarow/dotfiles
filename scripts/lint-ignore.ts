@@ -1,14 +1,8 @@
 // IGNORE-DECLARED: declared ignore sources, no ignored tracked files, and no fresh-clone leftovers.
+import { ending } from "@dotfiles/shared/src/program.ts";
+import { isLink } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import {
-  cp,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { LINKS } from "#root/config-registry.ts";
@@ -19,22 +13,15 @@ export const ROOT = REPO_ROOT;
 const run = async (
   command: string[],
   cwd: string,
-  timeout = 120_000,
+  timeoutMs = 120_000,
   env?: Record<string, string>,
 ): Promise<{ code: number; out: string; err: string }> => {
-  const proc = Bun.spawn(command, {
+  const { code, stdout, stderr } = await ending(command, {
     cwd,
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout,
-    ...(env === undefined ? {} : { env: { ...process.env, ...env } }),
+    timeoutMs,
+    env: { ...process.env, ...env },
   });
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code, out, err };
+  return { code, out: stdout, err: stderr };
 };
 
 const nulPaths = (output: string): string[] =>
@@ -167,12 +154,8 @@ async function trackedIgnoreFindingsInProbe(
 async function hasSymlinkParent(root: string, path: string): Promise<boolean> {
   let parent = dirname(path);
   while (parent !== ".") {
-    const parentPath = join(root, parent);
-    const symlink = await Promise.try(() => lstat(parentPath)).then(
-      (stat) => stat.isSymbolicLink(),
-      () => false,
-    );
-    if (symlink) return true;
+    // A parent that cannot be looked at ends the check: the copy would be made through it.
+    if ((await isLink(join(root, parent))).unwrap()) return true;
     parent = dirname(parent);
   }
   return false;

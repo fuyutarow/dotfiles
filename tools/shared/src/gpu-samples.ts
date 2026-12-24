@@ -1,9 +1,16 @@
 // Read-only GPU state API. Only gpu-sampler.ts may execute the driver tool.
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Result } from "#src/result.ts";
+import { Result, TaggedError } from "#src/result.ts";
 import { jsonOf, z } from "#src/zod.ts";
 import { fileFailure } from "#src/files.ts";
+
+/** There is no GPU reading to show or decide on. */
+export class GpuUnread extends TaggedError("GpuUnread")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) => Result.err(new GpuUnread({ message }));
 export const RETAIN_MS = 2 * 60 * 60_000;
 const MAX_SAMPLES = 721;
 export const MAX_BYTES = 1024 * 1024;
@@ -160,17 +167,15 @@ export function gpuStateFailure(
   if (state.paused === true) return undefined;
   return state.why;
 }
-export type GpuRead =
-  | { ok: true; value: GpuReading }
-  | { ok: false; why: string };
+export type GpuRead = Result<GpuReading, GpuUnread>;
 export function gpuReadFromState(
   state: GpuState | undefined,
   now = Temporal.Now.instant().epochMilliseconds,
 ): GpuRead {
   const why = gpuStateFailure(state, now);
-  if (why !== undefined) return { ok: false, why };
+  if (why !== undefined) return refuse(why);
   const value = gpuEstimate(state?.samples ?? [], now);
   return value === "unknown"
-    ? { ok: false, why: "stale (no GPU sample)" }
-    : { ok: true, value };
+    ? refuse("stale (no GPU sample)")
+    : Result.ok(value);
 }

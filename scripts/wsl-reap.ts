@@ -1,3 +1,4 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { cli } from "cleye";
 import { leave } from "@dotfiles/shared/src/leave.ts";
 
@@ -138,25 +139,10 @@ type Ran = { code: number; out: string; timedOut: boolean };
 // Same shape as reclaim-host.ts: drain both pipes with the exit in ONE Promise.all, raced against
 // the abort — killing ssh does not close a pipe a grandchild still holds.
 async function run(cmd: string[], ms: number): Promise<Ran> {
-  const sig = AbortSignal.timeout(ms);
-  const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", signal: sig });
-  const work = Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]).then(([out, err, code]) => ({ code, out: `${out}${err}` }));
-  const aborted = new Promise<null>((resolve) => {
-    sig.addEventListener(
-      "abort",
-      () => {
-        resolve(null);
-      },
-      { once: true },
-    );
+  const { code, stdout, stderr, timedOut } = await ending(cmd, {
+    timeoutMs: ms,
   });
-  const done = await Promise.race([work, aborted]);
-  if (done === null) return { code: -1, out: "", timedOut: true };
-  return { ...done, timedOut: false };
+  return { code, out: `${stdout}${stderr}`, timedOut };
 }
 
 async function ps(host: string, script: string): Promise<Ran> {

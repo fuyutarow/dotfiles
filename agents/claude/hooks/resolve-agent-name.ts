@@ -13,6 +13,7 @@
 // against the way SessionStart has). Shares the SAME cache file, so whichever of the three
 // warms it first still helps the others.
 
+import { ending } from "@dotfiles/shared/src/program.ts";
 import {
   Result,
   errorMessage,
@@ -97,22 +98,11 @@ async function agentName(sid: string): Promise<string | undefined> {
 
   const fetched = await Result.tryPromise({
     try: async () => {
-      const child = Bun.spawn([CLAUDE_BIN, "agents", "--json"], {
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "ignore",
+      const said = await ending([CLAUDE_BIN, "agents", "--json"], {
+        timeoutMs: 3000,
       });
-      const timeout = AbortSignal.timeout(3000);
-      const timer = setTimeout(() => {
-        child.kill("SIGTERM");
-      }, 3000);
-      const [out, exitCode] = await Promise.all([
-        new Response(child.stdout).text(),
-        child.exited,
-      ]);
-      clearTimeout(timer);
-      if (timeout.aborted || exitCode !== 0) return null;
-      const listed = agentsOf(parseJson(out));
+      if (said.code !== 0) return null;
+      const listed = agentsOf(parseJson(said.stdout));
       if (!listed.ok) return null;
       const now = Temporal.Now.instant().epochMilliseconds;
       return buildEntries(listed.value, sid, now);

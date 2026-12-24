@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -99,13 +100,7 @@ function decisionRecords(path: string) {
 
 afterEach(() => {
   for (const root of recoveryVerdictRoots.splice(0)) {
-    const removed = Result.try({
-      try: () => {
-        rmSync(root, { recursive: true, force: true });
-      },
-      catch: (e: unknown) => e,
-    });
-    expect(removed.isOk()).toBe(true);
+    rmSync(root, { recursive: true, force: true });
   }
 });
 
@@ -710,7 +705,7 @@ describe("WSL capacity recovery decisions", () => {
             ],
             { ...context, recordPath: join(executable, "impossible.jsonl") },
           ),
-        catch: (e: unknown) => e,
+        catch: fileFailure(executable),
       });
       expect(recordingFailure.isErr()).toBe(true);
       expect(proc.exitCode).toBeNull();

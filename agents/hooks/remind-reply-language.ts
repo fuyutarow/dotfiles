@@ -36,37 +36,37 @@ class ReminderSkipped extends TaggedError("ReminderSkipped")<{
   message: string;
 }> {}
 
-const result = await Result.tryPromise({
+const skipped = (message: string) =>
+  Result.err(new ReminderSkipped({ message }));
+
+const attempt = await Result.tryPromise({
   try: async () => {
     const parsed = jsonOf(Payload).safeParse(await Bun.stdin.text());
-    if (!parsed.success) return new Error("invalid hook payload; fail open");
+    if (!parsed.success) return skipped("invalid hook payload; fail open");
     if (
       parsed.data.hook_event_name !== undefined &&
       parsed.data.hook_event_name !== "UserPromptSubmit"
     )
-      return new Error("wrong hook event; fail open");
+      return skipped("wrong hook event; fail open");
     const home = process.env["HOME"] ?? homedir();
     const settings = parseJson(
       await readFile(join(home, ".claude", "settings.json"), "utf8"),
     );
-    if (settings === undefined) {
-      hookStderr("remind-reply-language: malformed ~/.claude/settings.json\n");
-      return false;
-    }
-    return strAt(settings, "language") === "japanese" ? CONTEXT : false;
+    if (settings === undefined)
+      return skipped("malformed ~/.claude/settings.json");
+    return Result.ok(strAt(settings, "language") === "japanese");
   },
   catch: (cause) => new ReminderSkipped({ message: errorMessage(cause) }),
 });
+const result = attempt.andThen((wanted) => wanted);
 clearTimeout(timer);
 if (result.isErr()) {
   hookStderr(result.error.message.replaceAll(/\s+/gu, " "));
-} else if (result.value instanceof Error) {
-  hookStderr(result.value.message);
 } else if (performance.now() - started >= BUDGET_MS) {
   hookStderr("3 s budget exceeded; fail open");
-} else if (result.value !== false) {
+} else if (result.value) {
   process.stdout.write(
-    `${hookJson({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: result.value } })}\n`,
+    `${hookJson({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: CONTEXT } })}\n`,
   );
 }
 process.exitCode = 0;

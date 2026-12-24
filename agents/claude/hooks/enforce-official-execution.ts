@@ -44,13 +44,12 @@ import { readonlyCommand } from "@dotfiles/shared/src/readonly-command.ts";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { strAt } from "@dotfiles/hooks/narrow.ts";
 import {
   effective,
   parseShell,
   type ShellCommand,
 } from "@dotfiles/hooks/shell-syntax.ts";
-import { decidePre, findExe, readStdinJson } from "#hooks/lib.ts";
+import { findExe, guardBash } from "#hooks/lib.ts";
 import { exists } from "@dotfiles/shared/src/files.ts";
 import { expandHome } from "@dotfiles/shared/src/shell-text.ts";
 
@@ -522,48 +521,11 @@ export async function scratchReason(
   return undefined;
 }
 
-async function main(): Promise<void> {
-  const payload = readStdinJson();
-  if (payload === undefined) {
-    // FATAL: the payload is not JSON, so nothing could be classified; fail closed with the one fix
-    decidePre(
-      "deny",
-      "official-execution: hook error while classifying the command " +
-        "(invalid JSON payload) — failing closed. " +
-        "Fix ~/.claude/hooks/enforce-official-execution.ts before retrying.",
+if (import.meta.main)
+  await guardBash("official-execution", async ({ command, cwd }) => {
+    if (!/julia/u.test(command)) return Result.ok(undefined);
+    const why = await scratchReason(command, cwd);
+    return Result.ok(
+      why === undefined ? undefined : `${why}. ${OFFICIAL_ROUTE}`,
     );
-    return;
-  }
-  if (strAt(payload, "tool_name") !== "Bash") return;
-  const command = strAt(payload, "tool_input", "command");
-  if (command === undefined || !/julia/u.test(command)) return;
-  const cwd = strAt(payload, "cwd");
-  const why = await scratchReason(
-    command,
-    cwd !== undefined && cwd !== "" ? cwd : process.cwd(),
-  );
-  // SINGLE-AXIS: this deny decides only whether a Julia launch follows the official execution route.
-  if (why !== undefined)
-    decidePre("deny", `official-execution: ${why}. ${OFFICIAL_ROUTE}`);
-}
-
-class CommandUnjudged extends TaggedError("CommandUnjudged")<{
-  message: string;
-}> {}
-
-if (import.meta.main) {
-  const r = await Result.tryPromise({
-    try: main,
-    catch: (cause) => new CommandUnjudged({ message: errorMessage(cause) }),
   });
-  if (r.isErr()) {
-    // FATAL: the hook itself failed, so the command could not be classified; fail closed
-    decidePre(
-      "deny",
-      `official-execution: hook error while classifying the command ` +
-        `(${r.error.message}) — failing closed. ` +
-        `Fix ~/.claude/hooks/enforce-official-execution.ts before retrying.`,
-    );
-  }
-  process.exitCode = 0;
-}

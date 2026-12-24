@@ -74,9 +74,14 @@ export function isStale(lock: string, host: string, graceMs: number): boolean {
   );
 }
 
-export type Acquired =
-  | { readonly ok: true; readonly release: () => void }
-  | { readonly ok: false; readonly holder: Holder | undefined };
+/** Another holds the lock; undefined when it could not be read who. */
+export class LockHeld extends TaggedError("LockHeld")<{
+  holder: Holder | undefined;
+  message: string;
+}> {}
+
+/** Releases the lock. */
+export type Acquired = Result<() => void, LockHeld>;
 
 /** One atomic attempt: take the lock (taking over a stale one), or report who holds it. */
 export function tryAcquire(
@@ -93,15 +98,15 @@ export function tryAcquire(
     },
     catch: fileFailure(lock),
   });
-  if (made.isErr()) return { ok: false, holder: holderOf(lock) };
+  if (made.isErr())
+    return Result.err(
+      new LockHeld({ holder: holderOf(lock), message: made.error.message }),
+    );
   writeFileSync(ownerFile(lock), `${JSON.stringify(me)}\n`, { mode: 0o600 });
-  return {
-    ok: true,
-    release: () => {
-      if (holderOf(lock)?.pid === me.pid)
-        rmSync(lock, { recursive: true, force: true });
-    },
-  };
+  return Result.ok(() => {
+    if (holderOf(lock)?.pid === me.pid)
+      rmSync(lock, { recursive: true, force: true });
+  });
 }
 
 export type WaitOptions = {
@@ -124,11 +129,11 @@ export async function acquire(
   let notified = false;
   for (;;) {
     const result = tryAcquire(lock, me, options.graceMs);
-    if (result.ok) return result.release;
+    if (result.isOk()) return result.value;
     if (Temporal.Now.instant().epochMilliseconds >= deadline)
-      return result.holder;
+      return result.error.holder;
     if (!notified) {
-      options.onWait?.(result.holder);
+      options.onWait?.(result.error.holder);
       notified = true;
     }
     await Bun.sleep(pollMs);

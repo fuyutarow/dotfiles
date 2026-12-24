@@ -1,12 +1,11 @@
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 
+// "missing" for anything but the declared file: the repair, installing it again, is the same.
 const hasMode = async (path: string, mode: number): Promise<boolean> =>
-  stat(path).then(
-    (info) => (info.mode & 0o777) === mode,
-    () => false,
-  );
+  ((await peek(stat(path), undefined))?.mode ?? 0) % 0o1000 === mode;
 
 const main = async (): Promise<void> => {
   if (!isWslDistro()) {

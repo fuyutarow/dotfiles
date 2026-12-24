@@ -1,5 +1,7 @@
 import { cli } from "cleye";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { entry } from "@dotfiles/shared/src/entry.ts";
+import { run } from "@dotfiles/shared/src/program.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -7,23 +9,32 @@ import { join } from "node:path";
 import { PRIMARY_DISTRO_RECORD } from "#root/wsl-distro.ts";
 import { pressureInstallPowerShell } from "#root/wsl-host-pressure.ts";
 
+/** The managed distros cannot be told, or the Windows host did not take their tasks. */
+export class KeepaliveRefused extends TaggedError("KeepaliveRefused")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) =>
+  Result.err(new KeepaliveRefused({ message }));
+
 export type ManagedDistro = { alias: string; distro: string; wake: boolean };
 
-export function parseManagedDistros(contents: string): ManagedDistro[] | Error {
+export function parseManagedDistros(
+  contents: string,
+): Result<ManagedDistro[], KeepaliveRefused> {
   const records: ManagedDistro[] = [];
   const lines = contents.replaceAll("\r", "").split("\n");
   for (let index = 0; index < lines.length; index += 1) {
     const start = /^# BEGIN dotfiles-wsl:([^\s]+)$/u.exec(lines[index] ?? "");
     if (start === null) continue;
     const alias = start[1];
-    if (alias === undefined) return new Error("managed WSL block has no alias");
+    if (alias === undefined) return refuse("managed WSL block has no alias");
     const end = lines.indexOf(`# END dotfiles-wsl:${alias}`, index + 1);
-    if (end === -1)
-      return new Error(`unterminated dotfiles-wsl block: ${alias}`);
+    if (end === -1) return refuse(`unterminated dotfiles-wsl block: ${alias}`);
     const block = lines.slice(index + 1, end).join("\n");
     const host = /^\s*Host\s+(.+)\s*$/imu.exec(block)?.[1]?.split(/\s+/u);
     if (host?.includes(alias) !== true) {
-      return new Error(`managed block ${alias} does not declare its SSH alias`);
+      return refuse(`managed block ${alias} does not declare its SSH alias`);
     }
     const distro =
       /^\s*# WSL-Distro:\s*(\S+)\s*$/imu.exec(block)?.[1] ??
@@ -31,31 +42,29 @@ export function parseManagedDistros(contents: string): ManagedDistro[] | Error {
         ? PRIMARY_DISTRO_RECORD.distro
         : undefined);
     if (distro === undefined) {
-      return new Error(`cannot derive WSL distro for managed alias ${alias}`);
+      return refuse(`cannot derive WSL distro for managed alias ${alias}`);
     }
     const wakeDirectives = [
       ...block.matchAll(/^\s*# WSL-Wake:\s*(\S+)\s*$/gimu),
     ];
     if (wakeDirectives.length > 1) {
-      return new Error(
-        `duplicate WSL-Wake directive for managed alias ${alias}`,
-      );
+      return refuse(`duplicate WSL-Wake directive for managed alias ${alias}`);
     }
     const wakeValue = wakeDirectives[0]?.[1]?.toLowerCase() ?? "on";
     if (wakeValue !== "on" && wakeValue !== "off") {
-      return new Error(
+      return refuse(
         `invalid WSL-Wake value for managed alias ${alias}: ${wakeValue}`,
       );
     }
     if (records.some((record) => record.alias === alias)) {
-      return new Error(`duplicate managed WSL alias: ${alias}`);
+      return refuse(`duplicate managed WSL alias: ${alias}`);
     }
     records.push({ alias, distro, wake: wakeValue !== "off" });
     index = end;
   }
   return records.length > 0
-    ? records
-    : new Error("no # BEGIN dotfiles-wsl:<alias> blocks found");
+    ? Result.ok(records)
+    : refuse("no # BEGIN dotfiles-wsl:<alias> blocks found");
 }
 
 export function keepalivePowerShell(
@@ -127,18 +136,46 @@ export function encodePowerShell(script: string): string {
 
 export async function managedDistrosFromConfig(
   path = join(homedir(), ".ssh", "config.local"),
-): Promise<ManagedDistro[] | Error> {
+): Promise<Result<ManagedDistro[], KeepaliveRefused>> {
   const contents = await Result.tryPromise({
     try: () => Bun.file(path).text(),
     catch: fileFailure(path),
   });
   // No file manages no distro; one that cannot be read is not that.
   if (contents.isErr() && contents.error._tag === "FileUnusable")
-    return new Error(contents.error.message);
+    return refuse(contents.error.message);
   return parseManagedDistros(contents.unwrapOr(""));
 }
 
-async function main(): Promise<number | Error> {
+/** Runs a script in the host's PowerShell and passes on what it prints. */
+async function onWindows(
+  host: string,
+  script: string,
+  timeoutMs: number,
+): Promise<Result<void, KeepaliveRefused>> {
+  if (Bun.which("ssh") === null) return refuse("ssh must be on PATH");
+  const ran = await run(
+    [
+      "ssh",
+      host,
+      "pwsh",
+      "-NoProfile",
+      "-EncodedCommand",
+      encodePowerShell(script),
+    ],
+    { timeoutMs },
+  );
+  if (ran.isErr()) {
+    if (ran.error._tag === "ProgramFailed")
+      process.stdout.write(ran.error.stdout);
+    return refuse(`installation on ${host} failed: ${ran.error.message}`);
+  }
+  process.stdout.write(ran.value.stdout);
+  process.stderr.write(ran.value.stderr);
+  return Result.ok();
+}
+
+async function main(): Promise<Result<void, KeepaliveRefused>> {
   const parsed = cli({
     name: "wsl-keepalive.ts",
     strictFlags: true,
@@ -179,45 +216,23 @@ async function main(): Promise<number | Error> {
     },
   });
   if (parsed._.length > 0)
-    return new Error(`Unexpected argument '${String(parsed._[0])}'`);
+    return refuse(`Unexpected argument '${String(parsed._[0])}'`);
   if (parsed.flags.pressureOnly) {
     const script = `$ErrorActionPreference = 'Stop'\n${pressureInstallPowerShell(parsed.flags.check)}`;
     if (parsed.flags.dryRun) {
       process.stdout.write(`${script}\n`);
-      return 0;
+      return Result.ok();
     }
-    if (Bun.which("ssh") === null) return new Error("ssh must be on PATH");
-    const encoded = encodePowerShell(script);
-    const proc = Bun.spawn(
-      [
-        "ssh",
-        parsed.flags.host,
-        "pwsh",
-        "-NoProfile",
-        "-EncodedCommand",
-        encoded,
-      ],
-      { stdout: "pipe", stderr: "pipe", signal: AbortSignal.timeout(30_000) },
-    );
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    process.stdout.write(stdout);
-    process.stderr.write(stderr);
-    return code === 0
-      ? 0
-      : new Error(`ssh pressure recorder installation failed (${code})`);
+    return onWindows(parsed.flags.host, script, 30_000);
   }
   const distros = await managedDistrosFromConfig();
-  if (distros instanceof Error) return distros;
+  if (distros.isErr()) return Result.err(distros.error);
   const hasAlias = parsed.flags.alias !== "";
   const selected = hasAlias
-    ? distros.filter(({ alias }) => alias === parsed.flags.alias)
-    : distros;
+    ? distros.value.filter(({ alias }) => alias === parsed.flags.alias)
+    : distros.value;
   if (selected.length === 0) {
-    return new Error(
+    return refuse(
       hasAlias
         ? `unknown managed WSL alias: ${parsed.flags.alias}`
         : "no managed WSL distros selected",
@@ -226,43 +241,9 @@ async function main(): Promise<number | Error> {
   const script = keepalivePowerShell(selected, parsed.flags.check);
   if (parsed.flags.dryRun) {
     process.stdout.write(`${script}\n`);
-    return 0;
+    return Result.ok();
   }
-  if (Bun.which("ssh") === null) return new Error("ssh must be on PATH");
-  const encoded = encodePowerShell(script);
-  const proc = Bun.spawn(
-    [
-      "ssh",
-      parsed.flags.host,
-      "pwsh",
-      "-NoProfile",
-      "-EncodedCommand",
-      encoded,
-    ],
-    { stdout: "pipe", stderr: "pipe", signal: AbortSignal.timeout(180_000) },
-  );
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  process.stdout.write(stdout);
-  process.stderr.write(stderr);
-  return code === 0
-    ? 0
-    : new Error(`ssh keepalive installation failed (${code})`);
+  return onWindows(parsed.flags.host, script, 180_000);
 }
 
-if (import.meta.main) {
-  const result = await Promise.try(main).then(
-    (value) => value,
-    (error: unknown) =>
-      new Error(error instanceof Error ? error.message : String(error)),
-  );
-  if (result instanceof Error) {
-    process.stderr.write(`FATAL: ${result.message}\n`);
-    process.exitCode = 2;
-  } else {
-    process.exitCode = result;
-  }
-}
+if (import.meta.main) await entry(main);

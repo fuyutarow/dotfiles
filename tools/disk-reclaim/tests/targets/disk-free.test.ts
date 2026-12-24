@@ -197,9 +197,9 @@ test("held reclaim lock returns busy within short bound, holder and elapsed, no 
     since: Temporal.Now.instant().toString(),
   };
   const lock = tryAcquire(join(f.options.state, "lock"), holder);
-  expect(lock.ok).toBe(true);
-  if (!lock.ok) return;
-  using _lock = { [Symbol.dispose]: lock.release };
+  expect(lock.isOk()).toBe(true);
+  if (lock.isErr()) return;
+  using _lock = { [Symbol.dispose]: lock.value };
   const start = performance.now();
   const result = await freeGraveyard("1KiB", { ...f.options, lockWaitS: 0.05 });
   expect(performance.now() - start).toBeLessThan(500);

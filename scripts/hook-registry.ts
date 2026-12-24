@@ -15,7 +15,8 @@
 // is rendered. `wire` still strips owned entries first, so a stale one left in a vendor file is
 // never doubled — and `mise run lint:one-writer` fails while one is there.
 
-import { access, readFile } from "node:fs/promises";
+import { exists } from "@dotfiles/shared/src/files.ts";
+import { readFile } from "node:fs/promises";
 import { z } from "@dotfiles/hooks/zod.ts";
 
 export const RUNNER = "~/.agents/hooks/run.sh";
@@ -231,21 +232,12 @@ export async function loadRegistry(hooksDir: string): Promise<{
     });
     await Promise.all(
       [...new Set(names)].map(async (name) => {
-        existence.set(
-          name,
-          await access(`${hooksDir}/${name}`).then(
-            () => true,
-            () => false,
-          ),
-        );
+        existence.set(name, await exists(`${hooksDir}/${name}`));
       }),
     );
   }
   const slotsPath = `${hooksDir}/slots.toml`;
-  const slotsPresent = await access(slotsPath).then(
-    () => true,
-    () => false,
-  );
+  const slotsPresent = await exists(slotsPath);
   if (!slotsPresent) {
     return parseRegistry(raw, (name) => existence.get(name) ?? false);
   }

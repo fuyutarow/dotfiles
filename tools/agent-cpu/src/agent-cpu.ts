@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
-import { readdir, rename, unlink, writeFile } from "node:fs/promises";
+import { ending } from "@dotfiles/shared/src/program.ts";
+import { discard } from "@dotfiles/shared/src/peek.ts";
+import { readdir, rename, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
@@ -450,7 +452,7 @@ export async function run(
     stdout(data);
     return 0;
   }).catch(async (error: unknown) => {
-    if (temp !== undefined) await unlink(temp).catch(() => {});
+    if (temp !== undefined) await discard(temp);
     process.stderr.write(`agent-cpu: ${String(error)}\n`);
     return 1;
   });
@@ -485,17 +487,10 @@ async function main() {
   const options = defaults();
   options.platform = process.platform;
   if (process.platform === "darwin") return run(out, options);
-  const tick = Bun.spawn({
-    cmd: ["getconf", "CLK_TCK"],
-    stdout: "pipe",
-    stderr: "ignore",
-    timeout: 2000,
+  const { stdout: ticks, code } = await ending(["getconf", "CLK_TCK"], {
+    timeoutMs: 2000,
   });
-  const [output, code] = await Promise.all([
-    new Response(tick.stdout).text(),
-    tick.exited,
-  ]);
-  const hz = Number(output.trim());
+  const hz = Number(ticks.trim());
   if (code !== 0 || !Number.isFinite(hz) || hz <= 0) {
     process.stderr.write("agent-cpu: cannot determine clock ticks\n");
     return 1;

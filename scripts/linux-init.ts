@@ -7,7 +7,8 @@
 // reach. ~/.local/bin holds vendor agents, not a second core downloader. Experiment versions
 // (Julia, CUDA, Python) stay in each repo's mise.toml; no global mise [tools] (INV-6).
 // Exit: 0 done · 1 a step failed (its output says which).
-import { access, realpath } from "node:fs/promises";
+import { exists } from "@dotfiles/shared/src/files.ts";
+import { realpath } from "node:fs/promises";
 import { homedir, hostname, userInfo } from "node:os";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { dirname, join } from "node:path";
@@ -146,12 +147,7 @@ async function main(): Promise<number> {
   // Agents record and sync this repo through jj (`mise run commit` / `mise run pull`), but the
   // bootstrap clones with git: sol's checkout had no .jj and `mise run pull` failed with "There is no
   // jj repo" (2026-10-06). Colocate once; jj is a Brewfile.core tool, linked above.
-  if (
-    !(await access(join(DOTFILES, ".jj")).then(
-      () => true,
-      () => false,
-    ))
-  ) {
+  if (!(await exists(join(DOTFILES, ".jj")))) {
     say("jj: colocating the dotfiles checkout");
     await $`${join(PREFIX, "bin/jj")} git init --colocate`.cwd(DOTFILES);
     await $`${join(PREFIX, "bin/jj")} bookmark track alpha --remote=origin`.cwd(
@@ -170,20 +166,15 @@ async function main(): Promise<number> {
   // The reload is a HUP to the LISTENER alone: session sshd processes are left alone, so no
   // connection drops (a container's sshd has no systemd unit to reload).
   const SSHD_DROPIN = "/etc/ssh/sshd_config.d/50-dotfiles.conf";
-  const sshdInstalled = await access(dirname(SSHD_DROPIN)).then(
-    () => true,
-    () => false,
-  );
+  const sshdInstalled = await exists(dirname(SSHD_DROPIN));
   if (!sshdInstalled) {
     say("sshd: not installed here — no drop-in to place");
   } else if (await sudoIsOurs()) {
     const source = join(DOTFILES, "config/wsl/sshd-dotfiles.conf");
     // WSL's link:dots already links this destination to the source; GNU install refuses itself.
     const alreadyLinked =
-      (await access(SSHD_DROPIN).then(
-        () => true,
-        () => false,
-      )) && (await realpath(SSHD_DROPIN)) === (await realpath(source));
+      (await exists(SSHD_DROPIN)) &&
+      (await realpath(SSHD_DROPIN)) === (await realpath(source));
     const placed =
       alreadyLinked ||
       (await sudoNow(["install", "-m", "644", source, SSHD_DROPIN]));

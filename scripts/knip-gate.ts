@@ -1,4 +1,5 @@
 // Production roots are derived from the declarations that expose files to users.
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { miseTaskFiles, miseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
@@ -422,7 +423,7 @@ async function main(): Promise<number> {
   };
   const configPath = join(dir, "knip.json");
   await Bun.write(configPath, JSON.stringify(config));
-  const child = Bun.spawn(
+  const { stdout, stderr, code } = await ending(
     [
       process.execPath,
       "x",
@@ -441,15 +442,10 @@ async function main(): Promise<number> {
       "--config",
       configPath,
     ],
-    { cwd: REPO_ROOT, stdout: "pipe", stderr: "pipe", timeout: 120_000 },
+    { cwd: REPO_ROOT, timeoutMs: 120_000 },
   );
-  const [stdout, stderr, exit] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (exit > 1 || stdout.trim() === "")
-    return failed(`knip exited ${exit}: ${stderr}`);
+  if (code > 1 || stdout.trim() === "")
+    return failed(`knip exited ${code}: ${stderr}`);
   const result = evaluateKnipOutput(
     stdout,
     await Bun.file(join(REPO_ROOT, "scripts/lint/knip-exceptions.toml")).text(),

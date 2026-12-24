@@ -1,12 +1,9 @@
 #!/usr/bin/env bun
+import { leave } from "@dotfiles/shared/src/leave.ts";
+import { entry } from "@dotfiles/shared/src/entry.ts";
 import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import cliPackage from "#root/package.json" with { type: "json" };
-import {
-  errorMessage,
-  Result,
-  TaggedError,
-} from "@dotfiles/shared/src/result.ts";
 import { headroom } from "#src/headroom.ts";
 import type { StorageMeasurement } from "@dotfiles/shared/src/storage-headroom.ts";
 
@@ -64,19 +61,8 @@ export async function main(
   return result.exit;
 }
 
-class HeadroomUnjudged extends TaggedError("HeadroomUnjudged")<{
-  message: string;
-}> {}
-
 if (import.meta.main) {
-  const result = await Result.tryPromise({
-    try: () => main(),
-    catch: (cause: unknown) =>
-      new HeadroomUnjudged({ message: errorMessage(cause) }),
-  });
-  if (result.isErr()) {
-    process.stderr.write(`storage-headroom: ${result.error.message}\n`);
-    process.exit(2);
-  }
-  process.exit(result.value);
+  await entry(main);
+  // A drive that does not answer may still be asked for its size; the verdict does not wait for it.
+  await leave(Number(process.exitCode ?? 0));
 }

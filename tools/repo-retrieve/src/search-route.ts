@@ -7,6 +7,8 @@
 // FAIL CLOSED on hook errors. Outside a registered project, or when ccc is unavailable, stay silent.
 // Vendor-neutral (agents/hooks/hooks.toml): Codex sends tool_name "Bash" and has no Grep or Glob.
 
+import { peek } from "@dotfiles/shared/src/peek.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 import { constants, statSync } from "node:fs";
 import { access, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -58,10 +60,11 @@ const ROUTER_COMMAND = await (async (): Promise<string> => {
   const isThisRouter = async (name: string): Promise<boolean> => {
     const onPath = Bun.which(name);
     if (onPath === null) return false;
-    return Promise.all([realpath(onPath), realpath(ROUTER)]).then(
-      (paths) => paths[0] === paths[1],
-      () => false,
+    // It only chooses the shorter of two commands to show.
+    const [here, router] = await Promise.all(
+      [onPath, ROUTER].map((path) => peek(realpath(path), undefined)),
     );
+    return router !== undefined && here === router;
   };
   if (await isThisRouter("rr")) return "rr";
   if (await isThisRouter("repo-retrieve")) return "repo-retrieve";
@@ -110,21 +113,11 @@ async function findAncestorContaining(
   start: string,
   ...marker: string[]
 ): Promise<string | null> {
-  const st = await stat(start).then(
-    (value) => value,
-    () => null,
-  );
-  let current = start;
-  if (st !== null && !st.isDirectory()) current = dirname(start);
-  current = resolve(current);
+  // A path that cannot be looked at is walked up from all the same; only its own name is then one step too many.
+  const st = await peek(stat(start), undefined);
+  let current = resolve(st?.isDirectory() === false ? dirname(start) : start);
   for (;;) {
-    if (
-      await access(join(current, ...marker)).then(
-        () => true,
-        () => false,
-      )
-    )
-      return current;
+    if (await exists(join(current, ...marker))) return current;
     const parent = dirname(current);
     if (parent === current) return null;
     current = parent;
@@ -659,12 +652,10 @@ async function decidePayload(
       ? await searchRefusals(command, cwd)
       : await toolRefusals(tool, payload);
   if (refusals.length === 0) return undefined;
-  const routerThere = await access(
-    ROUTER,
-    constants.R_OK | constants.X_OK,
-  ).then(
-    () => true,
-    () => false,
+  // Not there, not readable or not runnable: the refusal names the file and the repair for all three.
+  const routerThere = await peek(
+    access(ROUTER, constants.R_OK | constants.X_OK).then(() => true),
+    false,
   );
   if (!routerThere) return routerMissing(command, cwd);
   const each = refusals.map(

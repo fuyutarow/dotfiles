@@ -1,3 +1,4 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
 import {
   errorMessage,
   Result,
@@ -7,7 +8,7 @@ import { cli } from "cleye";
 import { mkdir, realpath, rename, rmdir, stat, unlink } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
-import { exists } from "@dotfiles/shared/src/files.ts";
+import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
 
 // Consumer: human, verdict lines. Register an unregistered directory, then open it on macOS.
 // Evidence: obsidian-1.14.4.asar main.js (2026-10-15), C=ee("obsidian"),
@@ -121,25 +122,8 @@ export async function command(
   args: string[],
   waitMs = WAIT_MS,
 ): Promise<{ exit: number; stderr: string }> {
-  const executable = args[0];
-  if (executable === undefined || Bun.which(executable) === null)
-    return {
-      exit: 127,
-      stderr: `required command not found: ${executable ?? "<empty>"}`,
-    };
-  const signal = AbortSignal.timeout(waitMs);
-  const child = Bun.spawn(args, {
-    stdout: "ignore",
-    stderr: "pipe",
-    signal,
-  });
-  const [exit, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stderr).text(),
-  ]);
-  if (signal.aborted)
-    return { exit: 2, stderr: `${executable} timed out after ${waitMs} ms` };
-  return { exit, stderr: stderr.slice(0, 2_000) };
+  const { code, stderr } = await ending(args, { timeoutMs: waitMs });
+  return { exit: code, stderr: stderr.slice(-2_000) };
 }
 
 export async function running(): Promise<
@@ -223,16 +207,17 @@ export async function acquireLock(
 ): Promise<Result<void, RegistrationLocked>> {
   const deadline = performance.now() + 120_000;
   while (performance.now() < deadline) {
-    const locked = await mkdir(lock).then(
-      () => true,
-      () => false,
-    );
-    if (locked) return Result.ok(undefined);
-    if (!(await exists(lock)))
+    const locked = await Result.tryPromise({
+      try: () => mkdir(lock),
+      catch: fileFailure(lock),
+    });
+    if (locked.isOk()) return Result.ok(undefined);
+    const { error } = locked;
+    if (error._tag === "FileAbsent" || error.code !== "EEXIST")
       return Result.err(
         new RegistrationLocked({
           lock,
-          message: `cannot create registration lock ${lock}`,
+          message: `cannot create registration lock: ${error.message}`,
         }),
       );
     await Bun.sleep(250);

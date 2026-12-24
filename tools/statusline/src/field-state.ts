@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, writeFile, unlink } from "node:fs/promises";
+import { discard, peek } from "@dotfiles/shared/src/peek.ts";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   DIM,
@@ -62,7 +63,7 @@ export async function retainField(
 ): Promise<FieldState<string>> {
   const hash = new Bun.CryptoHasher("sha256").update(key).digest("hex");
   const path = join(root, `${hash}.json`);
-  const text = await readFile(path, "utf8").catch(() => null);
+  const text = await peek(readFile(path, "utf8"), null);
   const decoded = text === null ? null : jsonOf(SavedSchema).safeParse(text);
   const saved = decoded?.success === true ? decoded.data : undefined;
   if (current.kind === "unknown") {
@@ -78,14 +79,14 @@ export async function retainField(
       value: saved.value,
       age: Math.max(0, now - saved.at),
     };
-  await mkdir(root, { recursive: true }).catch(() => null);
+  await peek(mkdir(root, { recursive: true }), null);
   const temp = `${path}.${crypto.randomUUID()}.tmp`;
   await writeFile(temp, JSON.stringify({ at, value: current.value }), {
     mode: 0o600,
   })
     .then(() => rename(temp, path))
     .catch(async () => {
-      await unlink(temp).catch(() => null);
+      await discard(temp);
     });
   return current;
 }

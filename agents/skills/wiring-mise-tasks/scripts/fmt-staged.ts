@@ -9,8 +9,11 @@
 // Requires a jj repository. Output: FORMATTED / REFUSE / FAIL / RESULT lines.
 // Exit: 0 formatted/verified or nothing to do · 1 formatter failed/refused/strayed · 2 environment/usage.
 
+import { ending } from "@dotfiles/shared/src/program.ts";
+import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { cli } from "cleye";
-import { access, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -23,6 +26,14 @@ import {
   type JjPrecommit,
 } from "#scripts/jj-precommit.ts";
 
+/** A --tool option is not `<ext>=<command>`. */
+class ToolOptionInvalid extends TaggedError("ToolOptionInvalid")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) =>
+  Result.err(new ToolOptionInvalid({ message }));
+
 // jjExport returns void until jj-precommit goes async; widening the result keeps the await valid
 // (and waiting) in both states.
 const exportCandidate: (...args: Parameters<typeof jjExport>) => unknown =
@@ -30,9 +41,7 @@ const exportCandidate: (...args: Parameters<typeof jjExport>) => unknown =
 
 type Tool = { exts: string[]; command: string; files: string[] };
 
-type ParseTool = { ok: true; value: Tool } | { ok: false; error: string };
-
-function parseTool(spec: string): ParseTool {
+function parseTool(spec: string): Result<Tool, ToolOptionInvalid> {
   const cut = spec.indexOf("=");
   const exts = spec
     .slice(0, Math.max(cut, 0))
@@ -41,30 +50,20 @@ function parseTool(spec: string): ParseTool {
     .filter((e) => e !== "");
   const command = cut < 0 ? "" : spec.slice(cut + 1).trim();
   if (exts.length === 0 || command === "") {
-    return {
-      ok: false,
-      error: `--tool expects '<ext>[,<ext>…]=<command>', got '${spec}'`,
-    };
+    return refuse(`--tool expects '<ext>[,<ext>…]=<command>', got '${spec}'`);
   }
-  return { ok: true, value: { exts, command, files: [] } };
+  return Result.ok({ exts, command, files: [] });
 }
 
 async function jj(
   root: string,
   args: string[],
 ): Promise<{ code: number; out: string; err: string }> {
-  const child = Bun.spawn(["jj", ...args], {
+  const { code, stdout, stderr } = await ending(["jj", ...args], {
     cwd: root,
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 120_000,
+    timeoutMs: 120_000,
   });
-  const [out, err, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { code, out, err };
+  return { code, out: stdout, err: stderr };
 }
 
 const nul = (s: string) => s.split("\0").filter((p) => p !== "");
@@ -114,12 +113,7 @@ async function checkSnapshot(
   // Format a complete candidate copy, so formatters following module children are confined
   // to the temporary tree. The checked revision and the user's working copy stay immutable.
   await exportCandidate(context, tmp, candidate);
-  if (
-    await access(join(context.root, "node_modules")).then(
-      () => true,
-      () => false,
-    )
-  )
+  if (await exists(join(context.root, "node_modules")))
     await symlink(
       join(context.root, "node_modules"),
       join(tmp, "node_modules"),
@@ -152,10 +146,7 @@ async function checkSnapshot(
   }
   for (const path of targets) {
     const same =
-      (await access(join(tmp, path)).then(
-        () => true,
-        () => false,
-      )) &&
+      (await exists(join(tmp, path))) &&
       (await readFile(join(tmp, path))).equals(
         await Promise.try(() => jjContent(context, path)),
       );
@@ -195,13 +186,13 @@ async function main(): Promise<number> {
     return 2;
   }
   const parsedTools = parsed.flags.tool.map(parseTool);
-  const invalidTool = parsedTools.find((result) => !result.ok);
-  if (invalidTool !== undefined) {
-    process.stderr.write(`FATAL: ${invalidTool.error}\n`);
+  const invalidTool = parsedTools.find((result) => result.isErr());
+  if (invalidTool?.isErr() === true) {
+    process.stderr.write(`FATAL: ${invalidTool.error.message}\n`);
     return 2;
   }
   const tools = parsedTools.flatMap((result) =>
-    result.ok ? [result.value] : [],
+    result.isOk() ? [result.value] : [],
   );
   if (tools.length === 0) {
     process.stderr.write("FATAL: at least one --tool is required\n");
@@ -212,10 +203,10 @@ async function main(): Promise<number> {
   const context = await Promise.try(() => jjContext());
   if (context !== undefined) return checkSnapshot(context, tools, excludes);
 
-  const top = await jj(process.cwd(), ["root"]).catch(() => null);
-  if (top === null || top.code !== 0) {
+  const top = await jj(process.cwd(), ["root"]);
+  if (top.code !== 0) {
     process.stderr.write(
-      "FATAL: fmt:staged requires a jj repository and the jj executable; run inside a jj repository\n",
+      `FATAL: fmt:staged requires a jj repository: ${top.err.trim()}\n`,
     );
     return 2;
   }
@@ -289,12 +280,16 @@ async function main(): Promise<number> {
   }
   let formatted = 0;
   for (const [i, path] of targets.entries()) {
-    const after = await readFile(join(root, path)).catch(() => null);
-    const prior = before[i];
-    if (after === null || prior === undefined) {
+    const after = await Result.tryPromise({
+      try: () => readFile(join(root, path)),
+      catch: fileFailure(path),
+    });
+    if (after.isErr()) {
       failed = true;
-      process.stdout.write(`FAIL: the formatter removed ${path}\n`);
-    } else if (!after.equals(prior)) {
+      process.stdout.write(
+        `FAIL: after the formatter, ${path} cannot be read: ${after.error.message}\n`,
+      );
+    } else if (before[i]?.equals(after.value) !== true) {
       formatted++;
       process.stdout.write(`FORMATTED: ${path}\n`);
     }

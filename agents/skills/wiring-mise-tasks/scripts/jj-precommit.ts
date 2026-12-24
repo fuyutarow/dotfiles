@@ -41,6 +41,7 @@ export async function jjRead(
   args: string[],
   root = process.cwd(),
 ): Promise<Buffer> {
+  // Bytes, not text: a file of the commit may be an image.
   const child = Bun.spawn(["jj", "--ignore-working-copy", ...args], {
     cwd: root,
     stdout: "pipe",

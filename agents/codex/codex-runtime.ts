@@ -1,11 +1,9 @@
 // `bun agents/codex/codex-runtime.ts [deploy] [--check]` — reconcile WSL's
 // explicit `codex.exe` Windows Desktop launcher while plain `codex` stays native.
+import { entry as runToExit } from "@dotfiles/shared/src/entry.ts";
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { leave } from "@dotfiles/shared/src/leave.ts";
-import {
-  errorMessage,
-  Result,
-  TaggedError,
-} from "@dotfiles/shared/src/result.ts";
+import { Result } from "@dotfiles/shared/src/result.ts";
 import { fileFailure, type FileUnusable } from "@dotfiles/shared/src/files.ts";
 import { cli } from "cleye";
 import {
@@ -97,18 +95,10 @@ export async function desktopLauncherProblem(
 export async function wslDistroName(
   inherited = process.env["WSL_DISTRO_NAME"],
   windowsRoot = async (): Promise<string | undefined> => {
-    const signal = AbortSignal.timeout(5_000);
-    const mapped = Bun.spawn(["wslpath", "-w", "/"], {
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "ignore",
-      signal,
+    const { code, stdout } = await ending(["wslpath", "-w", "/"], {
+      timeoutMs: 5_000,
     });
-    const [stdout, code] = await Promise.all([
-      new Response(mapped.stdout).text(),
-      mapped.exited,
-    ]);
-    return code === 0 && !signal.aborted ? stdout.trim() : undefined;
+    return code === 0 ? stdout.trim() : undefined;
   },
 ): Promise<string | undefined> {
   if (inherited !== undefined && inherited !== "") return inherited;
@@ -190,20 +180,11 @@ async function run(
   command: string[],
   env: Record<string, string | undefined>,
 ): Promise<{ code: number; output: string }> {
-  const signal = AbortSignal.timeout(30_000);
-  const proc = Bun.spawn(command, {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    signal,
+  const { code, stdout, stderr } = await ending(command, {
+    timeoutMs: 30_000,
     env: { ...process.env, ...env },
   });
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code: signal.aborted ? 124 : code, output: `${out}${err}`.trim() };
+  return { code, output: `${stdout}${stderr}`.trim() };
 }
 
 async function firstFailedConfig(
@@ -372,19 +353,4 @@ async function main(): Promise<number> {
   return result.code;
 }
 
-class CommandUnfinished extends TaggedError("CommandUnfinished")<{
-  message: string;
-}> {}
-
-if (import.meta.main) {
-  const result = await Result.tryPromise({
-    try: main,
-    catch: (cause) => new CommandUnfinished({ message: errorMessage(cause) }),
-  });
-  if (result.isErr()) {
-    process.stderr.write(`codex-runtime: ${result.error.message}\n`);
-    process.exitCode = 2;
-  } else {
-    process.exitCode = result.value;
-  }
-}
+if (import.meta.main) await runToExit(main);

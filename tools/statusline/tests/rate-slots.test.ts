@@ -267,7 +267,7 @@ test.each([...modes])("claude slot: %s", async (mode) => {
   if (other) expectSlots(text, "codex");
   expect(other ? text : "").toContain(other ? noneText : "");
   expect(modelCaps ? text : "").toContain(
-    modelCaps ? "model caps n/a (account unavailable)" : "",
+    modelCaps ? "model caps n/a (account unavailable: " : "",
   );
   expect(mode === "timeout" ? text : "").toContain(
     mode === "timeout" ? "account timeout 10ms" : "",

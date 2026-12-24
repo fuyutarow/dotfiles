@@ -158,7 +158,10 @@ async function withPath<T>(
 test("copyToClipboard pipes the id to the smart-copy command on PATH", async () => {
   const root = await sessions();
   const capture = join(root, "stdin.txt");
-  await writeFile(join(root, "smart-copy"), `#!/bin/sh\ncat > "${capture}"\n`);
+  await writeFile(
+    join(root, "smart-copy"),
+    `#!/bin/sh\n/bin/cat > "${capture}"\n`,
+  );
   await chmod(join(root, "smart-copy"), 0o755);
   expect(await withPath(root, () => copyToClipboard(currentId))).toBeNull();
   expect(await readFile(capture, "utf8")).toBe(currentId);
@@ -168,7 +171,7 @@ test("copyToClipboard reports smart-copy's own stderr when it fails", async () =
   const root = await sessions();
   await writeFile(
     join(root, "smart-copy"),
-    "#!/bin/sh\ncat > /dev/null\necho 'smart-copy: native: no clipboard tool' >&2\nexit 1\n",
+    "#!/bin/sh\n/bin/cat > /dev/null\necho 'smart-copy: native: no clipboard tool' >&2\nexit 1\n",
   );
   await chmod(join(root, "smart-copy"), 0o755);
   expect(await withPath(root, () => copyToClipboard(currentId))).toBe(

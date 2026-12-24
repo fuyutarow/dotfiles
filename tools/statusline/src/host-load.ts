@@ -1,3 +1,4 @@
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { renderUnavailable, unavailable } from "#src/ansi.ts";
 import { memReading, type MemReading } from "#src/host-model.ts";
 import { sysRow, formatBytes, type HostLoad } from "#src/host-display.ts";
@@ -67,7 +68,8 @@ function vramFromState(
       ? { ...state, unresponsiveSince: undefined, why: undefined }
       : state,
   );
-  if (!result.ok) return Result.err(stale("gpu-sampler", result.why));
+  if (result.isErr())
+    return Result.err(stale("gpu-sampler", result.error.message));
   const d = result.value;
   const reading = memReading(d.memUsedGiB, d.memTotalGiB);
   return reading === undefined
@@ -128,7 +130,7 @@ const CGROUP_MEMORY_PATHS = [
   "/sys/fs/cgroup/memory/memory.stat",
 ];
 async function linuxRam(): Promise<Result<MemReading, ReadError>> {
-  const raw = await readFile("/proc/meminfo", "utf8").catch(() => null);
+  const raw = await peek(readFile("/proc/meminfo", "utf8"), null);
   if (raw === null) return Result.err(missing("/proc/meminfo"));
   const kb = (label: string) =>
     raw
@@ -146,9 +148,9 @@ async function linuxRam(): Promise<Result<MemReading, ReadError>> {
   const texts = new Map<string, string>();
   const read = await Promise.all(
     CGROUP_MEMORY_PATHS.map((path) =>
-      readFile(path, "utf8").then(
-        (text) => [path, text] as const,
-        () => null,
+      peek(
+        readFile(path, "utf8").then((text) => [path, text] as const),
+        null,
       ),
     ),
   );
@@ -215,7 +217,7 @@ function macCpuSample(): Result<CpuSample, ReadError> {
 }
 async function readCpuSample(): Promise<Result<CpuSample, ReadError>> {
   if (process.platform === "darwin") return macCpuSample();
-  const raw = await readFile("/proc/stat", "utf8").catch(() => null);
+  const raw = await peek(readFile("/proc/stat", "utf8"), null);
   if (raw === null) return Result.err(missing("/proc/stat"));
   const line = raw.split("\n").find((part) => part.startsWith("cpu "));
   if (line === undefined || line === "")

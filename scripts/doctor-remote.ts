@@ -17,6 +17,9 @@
 // whose sshd lacks StreamLocalBindUnlink would otherwise refuse the next real attach.
 // Consumer: a human or agent reading verdict lines. Exit: 0 no FAIL · 1 a FAIL · 2 usage/FATAL.
 
+import { ending } from "@dotfiles/shared/src/program.ts";
+import { textIfAny } from "@dotfiles/shared/src/files.ts";
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -44,19 +47,11 @@ async function run(
   input: string | null,
   ms: number,
 ): Promise<Ran> {
-  const sig = AbortSignal.timeout(ms);
-  const proc = Bun.spawn([...cmd], {
-    stdin: input === null ? "ignore" : new Blob([input]),
-    stdout: "pipe",
-    stderr: "pipe",
-    signal: sig,
+  const { code, stdout, stderr, timedOut } = await ending(cmd, {
+    timeoutMs: ms,
+    ...(input === null ? {} : { stdin: input }),
   });
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code, out: plain(out), err: plain(err), timedOut: sig.aborted };
+  return { code, out: plain(stdout), err: plain(stderr), timedOut };
 }
 
 /** Terminal output without escape sequences or carriage returns. */
@@ -138,10 +133,11 @@ export async function checkReach(
   const config = await runProbe(["ssh", "-G", host], null, 10_000);
   const proxy = /^proxyjump\s+(\S+)/imu.exec(config.out)?.[1];
   const jump = proxy === "none" ? undefined : proxy;
-  const configLocal = await readFile(
-    join(homedir(), ".ssh", "config.local"),
-    "utf8",
-  ).catch(() => "");
+  // It only chooses the wording of a failure that is reported either way.
+  const configLocal = await peek(
+    readFile(join(homedir(), ".ssh", "config.local"), "utf8"),
+    "",
+  );
   const wsl = normalizeManagedWslConfig(configLocal).blocks.some(
     (block) => block.id === host,
   );
@@ -485,10 +481,15 @@ export function managedWslConfigFinding(
 }
 
 async function checkSmartOpen(host: string): Promise<Finding> {
-  const configLocal = await Promise.try(() =>
-    readFile(join(homedir(), ".ssh", "config.local"), "utf8"),
-  ).catch(() => "");
-  const managedFinding = managedWslConfigFinding(host, configLocal);
+  const path = join(homedir(), ".ssh", "config.local");
+  const configLocal = await textIfAny(path);
+  if (configLocal.isErr())
+    return finding(
+      "smart-open",
+      "FAIL",
+      `cannot read ${path}: ${configLocal.error.message}`,
+    );
+  const managedFinding = managedWslConfigFinding(host, configLocal.value ?? "");
   if (managedFinding !== undefined) return managedFinding;
   const g = await run(["ssh", "-G", host], null, 10_000);
   const forward = g.out

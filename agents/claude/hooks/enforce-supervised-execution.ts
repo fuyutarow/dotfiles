@@ -44,14 +44,9 @@
 //
 // FAIL CLOSED on hook errors (registered with run.sh --fail-closed).
 
-import {
-  errorMessage,
-  Result,
-  TaggedError,
-} from "@dotfiles/shared/src/result.ts";
-import { strAt } from "@dotfiles/hooks/narrow.ts";
+import { Result } from "@dotfiles/shared/src/result.ts";
 import { effective, parseShell } from "@dotfiles/hooks/shell-syntax.ts";
-import { decidePre, readStdinJson } from "#hooks/lib.ts";
+import { guardBash } from "#hooks/lib.ts";
 
 // Command position: start of line, or after a shell separator / then / do. Keeps the gate off
 // mere MENTIONS — `repo-retrieve literal --query 'setsid'` is an argument, not a command.
@@ -233,57 +228,16 @@ const SELF_MATCHING_POLL_REASON =
   "once — from its launcher's output, or `pgrep -f '[j]ob.jl'` (the bracket stops the regex " +
   "from matching its own text) — and poll `kill -0 <PID>`.";
 
-function main(): void {
-  const payload = readStdinJson();
-  if (payload === undefined) {
-    // FATAL: the payload is not JSON, so no axis could be evaluated; fail closed with the one fix
-    decidePre(
-      "deny",
-      "supervised-execution: hook error while classifying the command " +
-        "(invalid JSON payload) — failing closed. " +
-        "Fix ~/.claude/hooks/enforce-supervised-execution.ts before retrying.",
-    );
-    return;
-  }
-  if (strAt(payload, "tool_name") !== "Bash") return;
-  const command = strAt(payload, "tool_input", "command");
-  if (command === undefined || command === "") return;
-
+await guardBash("supervised-execution", ({ command }) => {
   const reasons: string[] = [];
   const detached = detachmentIn(command);
   if (detached !== null) reasons.push(detachmentReason(detached));
   if (selfMatchingPollIn(command)) reasons.push(SELF_MATCHING_POLL_REASON);
-  if (reasons.length === 0) return;
-
-  // BATCHED(detachment, self-matching-poll): neither check consumes the other's result, so a
-  // command failing both hears about both in one decision. Within the detachment axis,
-  // detachmentIn() still returns a single form — those forms are alternatives sharing one remedy.
-  decidePre(
-    "deny",
-    reasons.length === 1
-      ? `supervised-execution: ${reasons[0]}`
-      : `supervised-execution: ${reasons.length} independent problems — fix all of them ` +
-          `before retrying. ` +
+  // Neither check needs the other's result, so a command that fails both hears of both at once.
+  return Result.ok(
+    reasons.length < 2
+      ? reasons[0]
+      : `${reasons.length} independent problems — fix all of them before retrying. ` +
           reasons.map((reason, i) => `(${i + 1}) ${reason}`).join(" "),
   );
-}
-
-class CommandUnjudged extends TaggedError("CommandUnjudged")<{
-  message: string;
-}> {}
-
-const r = Result.try({
-  try: main,
-  catch: (cause) => new CommandUnjudged({ message: errorMessage(cause) }),
 });
-if (r.isErr()) {
-  // FATAL: the hook itself failed, so no axis could be evaluated; fail closed with the one fix
-  // (report the error) rather than guessing which checks would have fired.
-  decidePre(
-    "deny",
-    `supervised-execution: hook error while classifying the command ` +
-      `(${r.error.message}) — failing closed. ` +
-      `Fix ~/.claude/hooks/enforce-supervised-execution.ts before retrying.`,
-  );
-}
-process.exitCode = 0;

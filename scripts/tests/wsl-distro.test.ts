@@ -39,38 +39,44 @@ const options: Options = {
 
 describe("wsl:distro argument contract and dry-run plan", () => {
   test("accepts the declared flags and rejects invalid host, alias, port, and positionals", () => {
-    expect(validateOptions({ flags: { ...options }, _: [] })).toStrictEqual(
-      options,
-    );
     expect(
-      validateOptions({ flags: { ...options, host: "other" }, _: [] }),
-    ).toBeInstanceOf(Error);
+      validateOptions({ flags: { ...options }, _: [] }).unwrap(),
+    ).toStrictEqual(options);
     expect(
-      validateOptions({ flags: { ...options, alias: "*" }, _: [] }),
-    ).toBeInstanceOf(Error);
+      validateOptions({ flags: { ...options, host: "other" }, _: [] }).isErr(),
+    ).toBe(true);
     expect(
-      validateOptions({ flags: { ...options, port: 65536 }, _: [] }),
-    ).toBeInstanceOf(Error);
+      validateOptions({ flags: { ...options, alias: "*" }, _: [] }).isErr(),
+    ).toBe(true);
     expect(
-      validateOptions({ flags: { ...options }, _: ["unexpected"] }),
-    ).toBeInstanceOf(Error);
+      validateOptions({ flags: { ...options, port: 65536 }, _: [] }).isErr(),
+    ).toBe(true);
+    expect(
+      validateOptions({ flags: { ...options }, _: ["unexpected"] }).isErr(),
+    ).toBe(true);
   });
 
   test("honours --user, leaves it optional, and rejects a malformed login name", () => {
     const flags = { ...options, user: "fuyutarow" };
-    expect(validateOptions({ flags, _: [] })).toMatchObject({
+    expect(validateOptions({ flags, _: [] }).unwrap()).toMatchObject({
       user: "fuyutarow",
     });
     // optional: an adopted distro's /etc/wsl.conf may already name the user
     expect(
-      validateOptions({ flags: { ...options, user: undefined }, _: [] }),
+      validateOptions({
+        flags: { ...options, user: undefined },
+        _: [],
+      }).unwrap(),
     ).toMatchObject({ user: undefined });
     expect(
-      validateOptions({ flags: { ...options, user: "Bad User" }, _: [] }),
-    ).toBeInstanceOf(Error);
+      validateOptions({
+        flags: { ...options, user: "Bad User" },
+        _: [],
+      }).isErr(),
+    ).toBe(true);
     expect(
-      validateOptions({ flags: { ...options, user: "a;b" }, _: [] }),
-    ).toBeInstanceOf(Error);
+      validateOptions({ flags: { ...options, user: "a;b" }, _: [] }).isErr(),
+    ).toBe(true);
   });
 
   test("--image is optional (adopt) and --host defaults to the r99 jump host", () => {
@@ -78,7 +84,7 @@ describe("wsl:distro argument contract and dry-run plan", () => {
       validateOptions({
         flags: { ...options, image: undefined, host: undefined },
         _: [],
-      }),
+      }).unwrap(),
     ).toMatchObject({ image: undefined, host: undefined });
     const plan = generatePlan({ ...options, host: undefined });
     expect(plan[0]?.argv.slice(0, 2)).toStrictEqual(["ssh", "r99"]);
@@ -275,9 +281,7 @@ describe("~/.ssh/config.local writer", () => {
       "# BEGIN dotfiles-wsl:box\nHost box box-code\n    Tag smart-open\n    HostName localhost\n    Port 2230\n# END dotfiles-wsl:box\n",
       { mode: 0o600 },
     );
-    const result = await repairConfigLocal(path, true);
-    expect(result).not.toBeInstanceOf(Error);
-    if (result instanceof Error) return;
+    const result = (await repairConfigLocal(path, true)).unwrap();
     expect(result.changed).toBe(true);
     expect(result.diff).toContain("-    HostName localhost");
     expect(result.diff).toContain("+    HostName 127.0.0.1");
@@ -292,10 +296,7 @@ describe("~/.ssh/config.local writer", () => {
       "# BEGIN dotfiles-wsl:box\nHost box\n# END dotfiles-wsl:box\n";
     writeFileSync(path, fixture, { mode: 0o600 });
 
-    const result = await repairConfigLocal(path, true);
-
-    expect(result).not.toBeInstanceOf(Error);
-    if (result instanceof Error) return;
+    const result = (await repairConfigLocal(path, true)).unwrap();
     expect(result.changed).toBe(true);
     expect(result.diff).toContain("--- a/~/.ssh/config.local");
     expect(result.diff).toContain("+Host box box-code");
@@ -307,9 +308,7 @@ describe("~/.ssh/config.local writer", () => {
       path,
       fixture.replace("Host box\n", "Host box box-code\n    Tag smart-open\n"),
     );
-    const clean = await repairConfigLocal(path, true);
-    expect(clean).not.toBeInstanceOf(Error);
-    if (clean instanceof Error) return;
+    const clean = (await repairConfigLocal(path, true)).unwrap();
     expect(clean).toStrictEqual({ changed: false, diff: "" });
     expect(readdirSync(root)).toStrictEqual(["config.local"]);
     rmSync(root, { recursive: true, force: true });
@@ -365,10 +364,7 @@ describe("~/.ssh/config.local writer", () => {
     writeFileSync(path, fixture, { mode: 0o600 });
     const inodeBefore = statSync(path).ino;
 
-    const result = await repairConfigLocal(path);
-
-    expect(result).not.toBeInstanceOf(Error);
-    if (result instanceof Error) return;
+    const result = (await repairConfigLocal(path)).unwrap();
     expect(result.changed).toBe(true);
     expect(readFileSync(path, "utf8")).toBe(
       fixture.replace("Host box\n", "Host box box-code\n"),
@@ -386,7 +382,7 @@ describe("~/.ssh/config.local writer", () => {
 
     const inodeClean = statSync(path).ino;
     const entriesClean = readdirSync(root).toSorted();
-    const clean = await repairConfigLocal(path);
+    const clean = (await repairConfigLocal(path)).unwrap();
     expect(clean).toStrictEqual({ changed: false, diff: "" });
     expect(statSync(path).ino).toBe(inodeClean);
     expect(readdirSync(root).toSorted()).toStrictEqual(entriesClean);
@@ -498,7 +494,7 @@ describe("~/.ssh/config.local writer", () => {
       contents: block,
       blocks: [{ id: "r99-u27", missing: [] }],
     });
-    expect(parseManagedDistros(block)).toStrictEqual([
+    expect(parseManagedDistros(block).unwrap()).toStrictEqual([
       { alias: "r99-u27", distro: "r99-u27", wake: true },
     ]);
   });

@@ -1,4 +1,5 @@
 // The existing oneshot sampler alone refreshes history. Renders read its snapshot.
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { join } from "node:path";
 import { readCodexRate } from "#src/codex-rate.ts";
 import {
@@ -37,7 +38,7 @@ export async function sampleCodexRate(
     nowMs - memo.computedAt < CODEX_CREDIT_REFRESH_INTERVAL_MS;
   if (!fresh) {
     const signal = AbortSignal.timeout(CODEX_CREDIT_REFRESH_BUDGET_MS);
-    const refreshed = await refresh(root, nowMs, signal).catch(() => null);
+    const refreshed = await peek(refresh(root, nowMs, signal), null);
     if (!signal.aborted && refreshed !== undefined && refreshed !== null)
       memo = refreshed;
   }

@@ -25,7 +25,7 @@ Host r99-u26 r99-u26-code
 
 describe("managed WSL keepalive", () => {
   test("parses marked blocks and wake opt-out into alias and distro records", () => {
-    expect(parseManagedDistros(config)).toStrictEqual([
+    expect(parseManagedDistros(config).unwrap()).toStrictEqual([
       { alias: "r99-u24", distro: "Ubuntu-24.04", wake: false },
       { alias: "r99-u26", distro: "r99-u26", wake: true },
     ]);
@@ -34,32 +34,30 @@ describe("managed WSL keepalive", () => {
   test("defaults wake to on and rejects invalid or duplicate directives", () => {
     const base = `# BEGIN dotfiles-wsl:r99-u26\nHost r99-u26\n# WSL-Distro: r99-u26\n`;
     expect(
-      parseManagedDistros(`${base}# END dotfiles-wsl:r99-u26`),
+      parseManagedDistros(`${base}# END dotfiles-wsl:r99-u26`).unwrap(),
     ).toStrictEqual([{ alias: "r99-u26", distro: "r99-u26", wake: true }]);
     expect(
       parseManagedDistros(
         `${base}# WSL-Wake: maybe\n# END dotfiles-wsl:r99-u26`,
-      ),
-    ).toBeInstanceOf(Error);
+      ).isErr(),
+    ).toBe(true);
     expect(
       parseManagedDistros(
         `${base}# WSL-Wake: off\n# WSL-Wake: on\n# END dotfiles-wsl:r99-u26`,
-      ),
-    ).toBeInstanceOf(Error);
+      ).isErr(),
+    ).toBe(true);
   });
 
   test("fails when a non-primary block does not declare its distro", () => {
     expect(
       parseManagedDistros(
         "# BEGIN dotfiles-wsl:r99-u26\nHost r99-u26\n# END dotfiles-wsl:r99-u26",
-      ),
-    ).toBeInstanceOf(Error);
+      ).isErr(),
+    ).toBe(true);
   });
 
   test("generates direct S4U wsl.exe action with startup and logon triggers", () => {
-    const distros = parseManagedDistros(config);
-    expect(distros).not.toBeInstanceOf(Error);
-    if (distros instanceof Error) return;
+    const distros = parseManagedDistros(config).unwrap();
     const script = keepalivePowerShell(distros);
     expect(script.match(/Register-ScheduledTask\s+-TaskName/gu)).toHaveLength(
       2,
@@ -100,9 +98,7 @@ describe("managed WSL keepalive", () => {
   });
 
   test("check-only mode verifies without registering tasks", () => {
-    const distros = parseManagedDistros(config);
-    expect(distros).not.toBeInstanceOf(Error);
-    if (distros instanceof Error) return;
+    const distros = parseManagedDistros(config).unwrap();
     const script = keepalivePowerShell(distros, true);
     expect(script).not.toContain("Register-ScheduledTask");
     expect(script).toContain("keepalive verified (S4U, task Running)");
@@ -128,7 +124,7 @@ describe("wakeManagedDistros", () => {
       ({ alias }) => {
         visited.push(alias);
         if (alias === "r99-u24")
-          return Promise.resolve(new Error("ssh unavailable"));
+          return Promise.resolve(`${alias}: FAILED — ssh unavailable`);
         return Promise.resolve(`${alias}: reachable`);
       },
     );

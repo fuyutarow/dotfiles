@@ -18,9 +18,10 @@
 //            commit onto it and retry, bounded to three attempts (never force-push).
 // --bookmark / BOOKMARK env, default alpha outside agx workspaces.
 // Exit: 0 committed · 1 the gate refused (nothing committed) · 2 usage or empty selection.
+import { exists } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { $ } from "bun";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { cli } from "cleye";
@@ -184,11 +185,8 @@ async function addRecordPaths(): Promise<void> {
       continue;
     }
     if (
-      await access(
+      await exists(
         join(process.cwd(), "research_record", "runs", `${match[1]}.json`),
-      ).then(
-        () => true,
-        () => false,
       )
     )
       wanted.add(path);
@@ -407,10 +405,4 @@ if (push) await pushWithRetry();
 
 // post-commit: warm the search index (fail-open, same as .githooks/post-commit)
 const postCommitHook = join(REPO_ROOT, ".githooks/post-commit");
-if (
-  await access(postCommitHook).then(
-    () => true,
-    () => false,
-  )
-)
-  await $`${postCommitHook}`.nothrow();
+if (await exists(postCommitHook)) await $`${postCommitHook}`.nothrow();

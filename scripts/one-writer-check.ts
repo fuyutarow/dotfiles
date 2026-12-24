@@ -13,8 +13,9 @@
 // Zero-dep like render-home.ts; no argv, so no Cleye boundary (writing-bun-scripts BG1).
 // Inputs: DOTFILES (default: this checkout), HOME (default: os.homedir()).
 
+import { fileFailure, isLink } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { lstat, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
@@ -58,7 +59,7 @@ async function main(): Promise<number> {
   ]) {
     const read = await Result.tryPromise({
       try: () => readFile(join(root, rel), "utf8"),
-      catch: (e: unknown) => e,
+      catch: fileFailure(rel),
     });
     const config = read.isOk()
       ? jsonOf(VendorFile).safeParse(read.value)
@@ -104,10 +105,9 @@ async function main(): Promise<number> {
 
   for (const rel of RENDERED.map((r) => r.dest)) {
     const p = join(home, rel);
-    const isLink = await lstat(p)
-      .then((info) => info.isSymbolicLink())
-      .catch(() => false);
-    if (isLink)
+    const linked = await isLink(p);
+    if (linked.isErr()) violations.push(`~/${rel}: ${linked.error.message}`);
+    else if (linked.value)
       violations.push(
         `~/${rel}: a symlink — render-home.ts writes this file; run mise run link:dots`,
       );

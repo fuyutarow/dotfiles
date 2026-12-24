@@ -13,11 +13,7 @@
 // a commit. When the command cannot be parsed, the text is split at shell operators and judged at bashCwd (fail closed).
 // `jj`, `command jj` and `env jj` are matched. The gated commit spawns jj from bun, not through this tool.
 // FAIL CLOSED (run.sh --fail-closed): a hook error denies.
-import {
-  errorMessage,
-  Result,
-  TaggedError,
-} from "@dotfiles/shared/src/result.ts";
+import { Result } from "@dotfiles/shared/src/result.ts";
 import { fileFailure, type FileUnusable } from "@dotfiles/shared/src/files.ts";
 import { stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -26,8 +22,7 @@ import {
   type MiseTasksUnreadable,
 } from "@dotfiles/shared/src/mise-tasks.ts";
 import { parseShell } from "@dotfiles/shared/src/shell-syntax.ts";
-import { bashCwd, decidePre, readStdinJson } from "#root/lib.ts";
-import { strAt } from "#root/narrow.ts";
+import { bashCwd, guardBash } from "#root/lib.ts";
 
 const SEGMENT_SPLIT = /&&|\|\||[;|\n]|\$\(|`|\(|\)/u;
 const BARE_COMMIT =
@@ -113,65 +108,22 @@ async function gatedRoot(
   }
 }
 
-type Outcome =
-  | { kind: "deny"; message: string }
-  | { kind: "error"; message: string }
-  | null;
+const TASK = "Use the task: mise run commit -- -m '<message>' -- <path>...";
 
-class CommandUnjudged extends TaggedError("CommandUnjudged")<{
-  message: string;
-}> {}
-
-async function main(): Promise<Outcome> {
-  const payload = readStdinJson();
-  if (payload === undefined)
-    return { kind: "error", message: "invalid JSON payload" };
-  if (strAt(payload, "tool_name") !== "Bash") return null;
-  const command = strAt(payload, "tool_input", "command");
-  if (command === undefined || command === "") return null;
-  const cwd = strAt(payload, "cwd");
-  const sessionCwd = cwd !== undefined && cwd !== "" ? cwd : process.cwd();
-  for (const site of commitSites(command, sessionCwd, bashCwd(payload))) {
-    const root = await gatedRoot(site.cwd);
-    if (root.isErr()) return { kind: "error", message: root.error.message };
-    if (root.value === null) continue;
-    if (!root.value.atPush)
-      return {
-        kind: "deny",
-        message: `${root.value.root} checks at the commit; bare \`jj ${site.verb}\` skips that`,
-      };
-    if (site.verb === "commit")
-      return {
-        kind: "deny",
-        message: `bare \`jj commit\` leaves out the writer that ${root.value.root} asks for at the push`,
-      };
-  }
-  return null;
-}
-
-if (import.meta.main) {
-  const r = await Result.tryPromise({
-    try: main,
-    catch: (cause) => new CommandUnjudged({ message: errorMessage(cause) }),
+if (import.meta.main)
+  await guardBash("gated-commit", async ({ command, cwd, payload }) => {
+    for (const site of commitSites(command, cwd, bashCwd(payload))) {
+      const root = await gatedRoot(site.cwd);
+      if (root.isErr()) return Result.err(root.error);
+      if (root.value === null) continue;
+      if (!root.value.atPush)
+        return Result.ok(
+          `${root.value.root} checks at the commit; bare \`jj ${site.verb}\` skips that. ${TASK}`,
+        );
+      if (site.verb === "commit")
+        return Result.ok(
+          `bare \`jj commit\` leaves out the writer that ${root.value.root} asks for at the push. ${TASK}`,
+        );
+    }
+    return Result.ok(undefined);
   });
-  if (r.isOk() && r.value !== null && r.value.kind === "deny") {
-    // SINGLE-AXIS: one question (does this command commit around the repo's gate?)
-    decidePre(
-      "deny",
-      `gated-commit: ${r.value.message}. Use the task: mise run commit -- -m '<message>' -- <path>...`,
-    );
-  } else if (r.isOk() && r.value !== null && r.value.kind === "error") {
-    // FATAL: the command could not be judged; fail closed with the cause
-    decidePre(
-      "deny",
-      `gated-commit: could not evaluate (${r.value.message}) — failing closed.`,
-    );
-  } else if (r.isErr()) {
-    // FATAL: the command could not be judged; fail closed with the cause
-    decidePre(
-      "deny",
-      `gated-commit: could not evaluate (${errorMessage(r.error)}) — failing closed.`,
-    );
-  }
-  process.exitCode = 0;
-}

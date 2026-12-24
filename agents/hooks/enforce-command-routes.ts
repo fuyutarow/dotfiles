@@ -12,15 +12,10 @@
 // denies.
 
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import {
-  errorMessage,
-  Result,
-  TaggedError,
-} from "@dotfiles/shared/src/result.ts";
+import { Result } from "@dotfiles/shared/src/result.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decidePre, readStdinJson } from "#root/lib.ts";
-import { strAt } from "#root/narrow.ts";
+import { guardBash } from "#root/lib.ts";
 import { effective, parseShell } from "#root/shell-syntax.ts";
 
 const ROUTES = join(REPO_ROOT, "tools/tool-tiers/src/command-routes.tsv");
@@ -57,56 +52,16 @@ export function routedCommands(
   });
 }
 
-type MainOutcome =
-  | { readonly kind: "deny"; readonly message: string }
-  | { readonly kind: "error"; readonly message: string }
-  | null;
-
-class CommandUnjudged extends TaggedError("CommandUnjudged")<{
-  message: string;
-}> {}
-
-function main(): MainOutcome {
-  const payload = readStdinJson();
-  if (payload === undefined)
-    return { kind: "error", message: "invalid JSON payload" };
-  if (strAt(payload, "tool_name") !== "Bash") return null;
-  const command = strAt(payload, "tool_input", "command");
-  if (command === undefined || command === "") return null;
-  const cwd = strAt(payload, "cwd");
-  const routed = routedCommands(
-    command,
-    cwd !== undefined && cwd !== "" ? cwd : process.cwd(),
-    parseRoutes(readFileSync(ROUTES, "utf8")),
-  );
-  if (routed.length === 0) return null;
-  // BATCHED(routed commands): every routed command in the command comes back in one denial.
-  return {
-    kind: "deny",
-    message: `command-routes: use the declared route instead: ${routed.join("; ")}. (tools/tool-tiers/src/command-routes.tsv)`,
-  };
-}
-
-if (import.meta.main) {
-  const r = Result.try({
-    try: main,
-    catch: (cause) => new CommandUnjudged({ message: errorMessage(cause) }),
+if (import.meta.main)
+  await guardBash("command-routes", ({ command, cwd }) => {
+    const routed = routedCommands(
+      command,
+      cwd,
+      parseRoutes(readFileSync(ROUTES, "utf8")),
+    );
+    return Result.ok(
+      routed.length === 0
+        ? undefined
+        : `use the declared route instead: ${routed.join("; ")}. (tools/tool-tiers/src/command-routes.tsv)`,
+    );
   });
-  if (r.isOk() && r.value !== null && r.value.kind === "deny") {
-    // SINGLE-AXIS: one question (does the command run a command that has a declared route?)
-    decidePre("deny", r.value.message);
-  } else if (r.isOk() && r.value !== null && r.value.kind === "error") {
-    // FATAL: the payload could not be read, so the command cannot be judged; fail closed.
-    decidePre(
-      "deny",
-      `command-routes: could not evaluate the command (${r.value.message}); failing closed.`,
-    );
-  } else if (r.isErr()) {
-    // FATAL: the routes declaration could not be read or the check failed; fail closed.
-    decidePre(
-      "deny",
-      `command-routes: could not evaluate the command (${r.error.message}); failing closed.`,
-    );
-  }
-  process.exitCode = 0;
-}

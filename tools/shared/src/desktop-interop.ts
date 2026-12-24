@@ -10,18 +10,25 @@
 // Shared by smart-open (explorer.exe) and smart-copy (clip.exe); each names its own test-seam
 // variable and passes its value to repoHelperCommand.
 // Tests: tools/smart-open/tests/desktop-interop.test.ts.
+import { Result, TaggedError } from "#src/result.ts";
 import { REPO_ROOT } from "#src/repo-root.ts";
 import { join } from "node:path";
 import { run } from "#src/program.ts";
+
+/** No socket leads to the owner's desktop session. */
+export class NoDesktopSocket extends TaggedError("NoDesktopSocket")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) =>
+  Result.err(new NoDesktopSocket({ message }));
 
 /** The helper's own budget is 12 s (scripts/wsl-interop-session.ts BUDGET_MS); this is the outer cut. */
 export const HELPER_MS = 15_000;
 
 const REPO_HELPER = join(REPO_ROOT, "scripts/wsl-interop-session.ts");
 
-export type Interop =
-  | { ok: true; socket: string }
-  | { ok: false; reason: string };
+export type Interop = Result<string, NoDesktopSocket>;
 
 /**
  * The command that prints the socket. `override` (words split on spaces) replaces it — a test seam
@@ -50,13 +57,12 @@ export async function desktopInterop(
         : `cannot run ${program}: ${error.message}`;
     },
   });
-  if (typeof ended === "string") return { ok: false, reason: ended };
+  if (typeof ended === "string") return refuse(ended);
   const { stdout, stderr, exitCode: code } = ended;
   const socket = stdout.trim().split("\n").at(-1) ?? "";
-  if (code === 0 && socket !== "") return { ok: true, socket };
+  if (code === 0 && socket !== "") return Result.ok(socket);
   const said = stderr.trim().split("\n").at(-1) ?? "";
-  if (said !== "")
-    return { ok: false, reason: said.replace(/^wsl-interop-session: /u, "") };
-  if (code === 0) return { ok: false, reason: "the helper printed no socket" };
-  return { ok: false, reason: `the helper exited ${code}` };
+  if (said !== "") return refuse(said.replace(/^wsl-interop-session: /u, ""));
+  if (code === 0) return refuse("the helper printed no socket");
+  return refuse(`the helper exited ${code}`);
 }

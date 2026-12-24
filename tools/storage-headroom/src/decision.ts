@@ -31,6 +31,7 @@
 // Authored in the example-repo session 2026-09-21 (host C: at 96%), installed here by the dotfiles
 // owner the same night; config split out 2026-09-22.
 
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { createHash } from "node:crypto";
 import {
@@ -905,17 +906,11 @@ async function duBytes(
   path: string,
   m: Config["measure"],
 ): Promise<number | null> {
-  const r = Bun.spawn(["du", "-sk", path], {
-    timeout: m.du_timeout_seconds * 1000,
-    stdout: "pipe",
-    stderr: "ignore",
+  // A folder that du cannot enter makes it exit 1 with the sum of the rest, which is still a lower bound.
+  const { stdout } = await ending(["du", "-sk", path], {
+    timeoutMs: m.du_timeout_seconds * 1000,
   });
-  const [output, exitCode] = await Promise.all([
-    new Response(r.stdout).text(),
-    r.exited,
-  ]);
-  if (exitCode !== 0 && output.length === 0) return null;
-  const field = output.split(/\s/u)[0] ?? "";
+  const field = stdout.split(/\s/u)[0] ?? "";
   if (!/^\d+$/u.test(field)) return null;
   const kib = Number(field);
   return Number.isFinite(kib) ? kib * 1024 : null;

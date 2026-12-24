@@ -1,3 +1,4 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cli } from "cleye";
 import { readdir, readFile, statfs } from "node:fs/promises";
@@ -113,22 +114,11 @@ async function mayBeBuild(path: string): Promise<boolean> {
 }
 
 const runCommand: RunCommand = async (cmd, { cwd, timeoutMs }) => {
-  const proc = Bun.spawn(cmd, {
+  const { code, stdout, stderr, timedOut } = await ending(cmd, {
+    timeoutMs,
     ...(cwd === undefined ? {} : { cwd }),
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: timeoutMs,
   });
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return {
-    code,
-    output: `${out}${err}`.trim().slice(-400),
-    timedOut: proc.signalCode !== null,
-  };
+  return { code, output: `${stdout}${stderr}`.trim().slice(-400), timedOut };
 };
 
 function freeGiB(path: string): Promise<string> {

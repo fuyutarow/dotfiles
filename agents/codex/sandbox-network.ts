@@ -39,17 +39,13 @@ const StatusLineItemSchema = z.enum([
   "task-progress",
 ]);
 
-class McpDeclarationUnread extends TaggedError("McpDeclarationUnread")<{
+/** Our declaration, or Codex's own config.toml, is not what this can read; the message names the file. */
+export class CodexConfigRefused extends TaggedError("CodexConfigRefused")<{
   message: string;
 }> {}
 
-class DeclaredUnread extends TaggedError("DeclaredUnread")<{
-  message: string;
-}> {}
-
-class ConfigUnparsed extends TaggedError("ConfigUnparsed")<{
-  message: string;
-}> {}
+const refuse = (message: string) =>
+  Result.err(new CodexConfigRefused({ message }));
 
 function topLevelValues(declared: Declared) {
   return {
@@ -112,23 +108,23 @@ export type Live = {
   managedMcpNames: string[];
 };
 
-function values(parsed: unknown): Omit<Declared, "mcpServers"> | Error {
-  const root = RecordSchema.safeParse(parsed);
-  if (!root.success) return new Error("not TOML");
-  const table = RecordSchema.safeParse(root.data["sandbox_workspace_write"]);
+function values(
+  root: Record<string, unknown>,
+): Result<Omit<Declared, "mcpServers">, CodexConfigRefused> {
+  const table = RecordSchema.safeParse(root["sandbox_workspace_write"]);
   const network = z
     .boolean()
     .safeParse(table.success ? table.data["network_access"] : undefined);
-  const context = z.number().int().safeParse(root.data["model_context_window"]);
+  const context = z.number().int().safeParse(root["model_context_window"]);
   const compact = z
     .number()
     .int()
-    .safeParse(root.data["model_auto_compact_token_limit"]);
-  const approval = ApprovalPolicySchema.safeParse(root.data["approval_policy"]);
+    .safeParse(root["model_auto_compact_token_limit"]);
+  const approval = ApprovalPolicySchema.safeParse(root["approval_policy"]);
   const reviewer = ApprovalsReviewerSchema.safeParse(
-    root.data["approvals_reviewer"],
+    root["approvals_reviewer"],
   );
-  const tui = RecordSchema.safeParse(root.data["tui"]);
+  const tui = RecordSchema.safeParse(root["tui"]);
   const statusLine = z
     .array(StatusLineItemSchema)
     .safeParse(tui.success ? tui.data["status_line"] : undefined);
@@ -136,7 +132,7 @@ function values(parsed: unknown): Omit<Declared, "mcpServers"> | Error {
     .boolean()
     .safeParse(tui.success ? tui.data["fullscreen_transcript"] : undefined);
   if (!statusLine.success || !fullscreenTranscript.success)
-    return new Error(
+    return refuse(
       `Codex declaration requires tui.status_line to be an array of native Codex 0.162.1 items and tui.fullscreen_transcript to be boolean: ${StatusLineItemSchema.options.join(", ")}`,
     );
   if (
@@ -146,7 +142,7 @@ function values(parsed: unknown): Omit<Declared, "mcpServers"> | Error {
     approval.success &&
     reviewer.success
   ) {
-    return {
+    return Result.ok({
       networkAccess: network.data,
       modelContextWindow: context.data,
       modelAutoCompactTokenLimit: compact.data,
@@ -154,27 +150,27 @@ function values(parsed: unknown): Omit<Declared, "mcpServers"> | Error {
       approvalsReviewer: reviewer.data,
       tuiStatusLine: statusLine.data,
       tuiFullscreenTranscript: fullscreenTranscript.data,
-    };
+    });
   }
-  return new Error(
+  return refuse(
     "Codex declaration requires network_access boolean, integer model limits, approval_policy (on-request|never), approvals_reviewer (user|auto_review), and tui.status_line string array",
   );
 }
 
 async function declaredMcpServers(
   dotfiles: string,
-): Promise<Record<string, McpServer> | Error> {
+): Promise<Result<Record<string, McpServer>, CodexConfigRefused>> {
   const path = join(dotfiles, ".mcp.json");
-  const parsed = await Result.tryPromise({
-    try: async () =>
-      jsonOf(McpDeclarationSchema).safeParse(await readFile(path, "utf8")),
-    catch: (cause) =>
-      new McpDeclarationUnread({ message: errorMessage(cause) }),
+  const text = await Result.tryPromise({
+    try: () => readFile(path, "utf8"),
+    catch: fileFailure(path),
   });
-  if (parsed.isErr() || !parsed.value.success)
-    return new Error(`${path}: unreadable or invalid MCP declaration`);
+  if (text.isErr()) return refuse(`${path}: ${text.error.message}`);
+  const parsed = jsonOf(McpDeclarationSchema).safeParse(text.value);
+  if (!parsed.success)
+    return refuse(`${path}: invalid MCP declaration: ${parsed.error.message}`);
   const servers: Record<string, McpServer> = {};
-  for (const [name, entry] of Object.entries(parsed.value.data.mcpServers)) {
+  for (const [name, entry] of Object.entries(parsed.data.mcpServers)) {
     if (entry.type === "http" && entry.url !== undefined) {
       servers[name] = { type: "http", url: entry.url };
       continue;
@@ -188,11 +184,11 @@ async function declaredMcpServers(
       };
       continue;
     }
-    return new Error(
+    return refuse(
       `${path}: ${name} must be http with url or stdio with command`,
     );
   }
-  return servers;
+  return Result.ok(servers);
 }
 
 const HOME_TOKEN = "${HOME}";
@@ -209,23 +205,23 @@ function applyMcpOverlay(
   servers: Record<string, McpServer>,
   overlay: unknown,
   home: string,
-): Record<string, McpServer> | Error {
-  if (overlay === undefined) return servers;
+): Result<Record<string, McpServer>, CodexConfigRefused> {
+  if (overlay === undefined) return Result.ok(servers);
   const table = RecordSchema.safeParse(overlay);
-  if (!table.success) return new Error("mcp_servers must be a table");
+  if (!table.success) return refuse("mcp_servers must be a table");
   const merged = { ...servers };
   for (const [name, raw] of Object.entries(table.data)) {
     const server = merged[name];
     if (server === undefined)
-      return new Error(`mcp_servers.${name} is not declared in .mcp.json`);
+      return refuse(`mcp_servers.${name} is not declared in .mcp.json`);
     const parsed = McpOverlaySchema.safeParse(raw);
     if (!parsed.success)
-      return new Error(
+      return refuse(
         `mcp_servers.${name}: ${parsed.error.issues.map((issue) => issue.message).join("; ")}`,
       );
     const { env, tool_timeout_sec, default_tools_approval_mode } = parsed.data;
     if (env !== undefined && server.type !== "stdio")
-      return new Error(`mcp_servers.${name}.env needs a stdio server`);
+      return refuse(`mcp_servers.${name}.env needs a stdio server`);
     const withEnv =
       env === undefined || server.type !== "stdio"
         ? server
@@ -251,32 +247,52 @@ function applyMcpOverlay(
         : { defaultToolsApprovalMode: default_tools_approval_mode }),
     };
   }
-  return merged;
+  return Result.ok(merged);
 }
+
+/** The root table of a TOML text. */
+const toml = (
+  path: string,
+  text: string,
+): Result<Record<string, unknown>, CodexConfigRefused> =>
+  Result.try({
+    try: (): unknown => Bun.TOML.parse(text),
+    catch: (cause) =>
+      new CodexConfigRefused({
+        message: `${path}: not TOML: ${errorMessage(cause)}`,
+      }),
+  }).andThen((table) => {
+    const root = RecordSchema.safeParse(table);
+    return root.success ? Result.ok(root.data) : refuse(`${path}: not TOML`);
+  });
 
 export async function readDeclared(
   dotfiles: string,
   home: string = process.env["HOME"] ?? homedir(),
-): Promise<Declared | Error> {
+): Promise<Result<Declared, CodexConfigRefused>> {
   const path = join(dotfiles, "agents/codex/config.declared.toml");
-  const parsed = await Result.tryPromise({
-    try: async () => Bun.TOML.parse(await readFile(path, "utf8")),
-    catch: (cause) => new DeclaredUnread({ message: errorMessage(cause) }),
-  });
-  if (parsed.isErr()) return new Error(`${path}: unreadable or not TOML`);
-  const result = values(parsed.value);
-  if (result instanceof Error) return new Error(`${path}: ${result.message}`);
-  const declaredServers = await declaredMcpServers(dotfiles);
-  if (declaredServers instanceof Error) return declaredServers;
-  const root = RecordSchema.safeParse(parsed.value);
-  const mcpServers = applyMcpOverlay(
-    declaredServers,
-    root.success ? root.data["mcp_servers"] : undefined,
+  const inFile = ({ message }: Error) =>
+    new CodexConfigRefused({ message: `${path}: ${message}` });
+  const parsed = (
+    await Result.tryPromise({
+      try: () => readFile(path, "utf8"),
+      catch: fileFailure(path),
+    })
+  )
+    .mapError(inFile)
+    .andThen((text) => toml(path, text));
+  if (parsed.isErr()) return Result.err(parsed.error);
+  const own = values(parsed.value).mapError(inFile);
+  if (own.isErr()) return Result.err(own.error);
+  const servers = await declaredMcpServers(dotfiles);
+  if (servers.isErr()) return Result.err(servers.error);
+  const mcp = applyMcpOverlay(
+    servers.value,
+    parsed.value["mcp_servers"],
     home,
-  );
-  return mcpServers instanceof Error
-    ? new Error(`${path}: ${mcpServers.message}`)
-    : { ...result, mcpServers };
+  ).mapError(inFile);
+  if (mcp.isErr()) return Result.err(mcp.error);
+  return Result.ok({ ...own.value, mcpServers: mcp.value });
 }
 
 function liveMcpServer(value: unknown): McpServer | undefined {
@@ -320,7 +336,9 @@ function managedMcpNames(contents: string | null): string[] {
         .toSorted();
 }
 
-export async function readLive(home: string): Promise<Live | Error> {
+export async function readLive(
+  home: string,
+): Promise<Result<Live, CodexConfigRefused>> {
   const path = join(home, ".codex/config.toml");
   const read = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
@@ -328,8 +346,8 @@ export async function readLive(home: string): Promise<Live | Error> {
   });
   if (read.isErr()) {
     if (read.error._tag === "FileUnusable")
-      return new Error(`${path}: ${read.error.message}`);
-    return {
+      return refuse(`${path}: ${read.error.message}`);
+    return Result.ok({
       contents: null,
       networkAccess: null,
       modelContextWindow: null,
@@ -340,27 +358,23 @@ export async function readLive(home: string): Promise<Live | Error> {
       tuiFullscreenTranscript: null,
       mcpServers: {},
       managedMcpNames: [],
-    };
+    });
   }
-  const parsed = Result.try({
-    try: () => Bun.TOML.parse(read.value),
-    catch: (cause) => new ConfigUnparsed({ message: errorMessage(cause) }),
-  });
-  if (parsed.isErr()) return new Error(`${path}: unreadable or not TOML`);
-  const root = RecordSchema.safeParse(parsed.value);
-  if (!root.success) return new Error(`${path}: unreadable or not TOML`);
-  const table = RecordSchema.safeParse(root.data["sandbox_workspace_write"]);
+  const parsed = toml(path, read.value);
+  if (parsed.isErr()) return Result.err(parsed.error);
+  const root = parsed.value;
+  const table = RecordSchema.safeParse(root["sandbox_workspace_write"]);
   const network = z
     .boolean()
     .safeParse(table.success ? table.data["network_access"] : undefined);
-  const context = z.number().int().safeParse(root.data["model_context_window"]);
+  const context = z.number().int().safeParse(root["model_context_window"]);
   const compact = z
     .number()
     .int()
-    .safeParse(root.data["model_auto_compact_token_limit"]);
-  const approval = z.string().safeParse(root.data["approval_policy"]);
-  const reviewer = z.string().safeParse(root.data["approvals_reviewer"]);
-  const mcpTable = RecordSchema.safeParse(root.data["mcp_servers"]);
+    .safeParse(root["model_auto_compact_token_limit"]);
+  const approval = z.string().safeParse(root["approval_policy"]);
+  const reviewer = z.string().safeParse(root["approvals_reviewer"]);
+  const mcpTable = RecordSchema.safeParse(root["mcp_servers"]);
   const mcpServers = Object.fromEntries(
     Object.entries(mcpTable.success ? mcpTable.data : {}).flatMap(
       ([name, value]) => {
@@ -369,14 +383,14 @@ export async function readLive(home: string): Promise<Live | Error> {
       },
     ),
   );
-  const tui = RecordSchema.safeParse(root.data["tui"]);
+  const tui = RecordSchema.safeParse(root["tui"]);
   const statusLine = z
     .array(z.string())
     .safeParse(tui.success ? tui.data["status_line"] : undefined);
   const fullscreenTranscript = z
     .boolean()
     .safeParse(tui.success ? tui.data["fullscreen_transcript"] : undefined);
-  return {
+  return Result.ok({
     contents: read.value,
     networkAccess: network.success ? network.data : null,
     modelContextWindow: context.success ? context.data : null,
@@ -389,7 +403,7 @@ export async function readLive(home: string): Promise<Live | Error> {
       : null,
     mcpServers,
     managedMcpNames: managedMcpNames(read.value),
-  };
+  });
 }
 
 export function drift(declared: Declared, live: Live): string[] {

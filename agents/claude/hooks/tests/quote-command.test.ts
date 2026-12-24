@@ -160,7 +160,7 @@ describe("quote-command: output mode follows the requested count", () => {
   test("a failed copy says why and prints the quote for hand-copying", () => {
     const { output } = runQuote(1, 1);
     expect(output.reason).toContain(
-      "Could not copy this quote: smart-copy: terminal: no terminal reachable",
+      "Could not copy this quote: smart-copy exited with 1: smart-copy: terminal: no terminal reachable",
     );
     expect(output.reason).toContain("Select this to copy it by hand");
     expect(output.reason).toContain("response 1");

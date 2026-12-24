@@ -1,5 +1,7 @@
 // Consumer: lint aggregate. No argv; DOTFILES optionally selects a fixture checkout.
 // Fail closed: malformed registry, missing/duplicate identities or raw visible emission fail.
+import { ending } from "@dotfiles/shared/src/program.ts";
+import { textIfAny } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -65,31 +67,39 @@ export function lintHookLauncher(source: string): string[] {
   return [];
 }
 
+/** The findings of one file under its name; a file that cannot be read is a finding. */
+async function linted(
+  path: string,
+  name: string,
+  lint: (source: string) => string[],
+): Promise<string[]> {
+  const source = await textIfAny(path);
+  if (source.isErr()) return [`${name}: ${source.error.message}`];
+  return source.value === undefined
+    ? [`missing: ${name}`]
+    : lint(source.value).map((finding) => `${name}: ${finding}`);
+}
+
 export async function lintHookSlugs(root: string): Promise<string[]> {
   const registry = loadSlugs(join(root, "agents/hooks/hooks.toml"));
   if (registry instanceof Error)
     return [`missing or invalid slug: ${registry.message}`];
   const errors: string[] = [];
   // Exercise the actual shared emitters, including the missing-Bun shell fallback.
-  const emitterProcess = Bun.spawn(
+  const emitted = await ending(
     [
       process.execPath,
       "--eval",
       `import { hookJson, hookMessage } from ${JSON.stringify(join(root, "agents/hooks/lib.ts"))}; console.log(hookMessage("probe", "lint-probe")); console.log(hookJson({reason:"probe"}, "lint-probe"));`,
     ],
-    { stdout: "pipe", stderr: "pipe", timeout: 5_000 },
+    { timeoutMs: 5_000 },
   );
-  const [emitterStdout, emitterExit] = await Promise.all([
-    new Response(emitterProcess.stdout).text(),
-    emitterProcess.exited,
-  ]);
   if (
-    emitterExit !== 0 ||
-    emitterStdout !==
-      '[dotfiles:lint-probe] probe\n{"reason":"[dotfiles:lint-probe] probe"}\n'
+    emitted.stdout !==
+    '[dotfiles:lint-probe] probe\n{"reason":"[dotfiles:lint-probe] probe"}\n'
   )
     errors.push("shared emitter lacks namespaced [dotfiles:<slug>] prefix");
-  const shellProcess = Bun.spawn(
+  const shell = await ending(
     [
       "sh",
       "-c",
@@ -97,17 +107,12 @@ export async function lintHookSlugs(root: string): Promise<string[]> {
       "sh",
       join(root, "agents/hooks/slug.sh"),
     ],
-    { stdout: "pipe", stderr: "pipe", timeout: 5_000 },
+    { timeoutMs: 5_000 },
   );
-  const [shellStdout, shellStderr, shellExit] = await Promise.all([
-    new Response(shellProcess.stdout).text(),
-    new Response(shellProcess.stderr).text(),
-    shellProcess.exited,
-  ]);
   if (
-    shellExit !== 0 ||
-    shellStderr !== "[dotfiles:lint-probe] probe\n" ||
-    !shellStdout.includes(
+    shell.code !== 0 ||
+    shell.stderr !== "[dotfiles:lint-probe] probe\n" ||
+    !shell.stdout.includes(
       '"permissionDecisionReason":"[dotfiles:lint-probe] probe"',
     )
   )
@@ -122,17 +127,7 @@ export async function lintHookSlugs(root: string): Promise<string[]> {
     slugs.add(identity.slug);
     scripts.add(identity.script);
     const path = join(root, "agents", identity.script);
-    const source = await Promise.try(() => readFile(path, "utf8")).then(
-      (value) => ({ ok: true as const, value }),
-      () => ({ ok: false as const }),
-    );
-    if (source.ok) {
-      errors.push(
-        ...lintHookSource(source.value).map((e) => `${identity.script}: ${e}`),
-      );
-    } else {
-      errors.push(`missing hook: ${identity.script}`);
-    }
+    errors.push(...(await linted(path, identity.script, lintHookSource)));
   }
   const external = new Set(registry.external.map((h) => h.command));
   const owned = new Set(
@@ -146,19 +141,7 @@ export async function lintHookSlugs(root: string): Promise<string[]> {
     if (match !== null) launchers.add(`agents/${match[1]}/hooks/${match[2]}`);
   }
   for (const path of launchers) {
-    const source = await Promise.try(() =>
-      readFile(join(root, path), "utf8"),
-    ).then(
-      (value) => ({ ok: true as const, value }),
-      () => ({ ok: false as const }),
-    );
-    if (source.ok) {
-      errors.push(
-        ...lintHookLauncher(source.value).map((e) => `${path}: ${e}`),
-      );
-    } else {
-      errors.push(`missing launcher: ${path}`);
-    }
+    errors.push(...(await linted(join(root, path), path, lintHookLauncher)));
   }
   const shared = await loadRegistry(join(root, "agents/hooks"));
   errors.push(...shared.errors);

@@ -47,17 +47,14 @@
 //   busy         the receiver's rate or connection limit → NOT opened anywhere, exit 1. The limit
 //                protects the screen you sit at; opening here would route around it. Run it again,
 //                or say --here.
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { stat } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { cli as cleyeCli } from "cleye";
 import { createConsola } from "consola";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
-import {
-  errorMessage,
-  Result,
-  TaggedError,
-} from "@dotfiles/shared/src/result.ts";
+import { Result } from "@dotfiles/shared/src/result.ts";
 import {
   ACK_MS,
   editorHost,
@@ -74,10 +71,6 @@ import pkg from "#root/package.json" with { type: "json" };
 import { desktopInterop, helperCommand } from "#src/desktop-interop.ts";
 import { OBSIDIAN_ACK_MS } from "#src/protocol.ts";
 import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
-
-class OpenCommandNotStarted extends TaggedError("OpenCommandNotStarted")<{
-  message: string;
-}> {}
 
 const consola = createConsola({ level: 4 });
 const progress = createConsola({ level: 4, stdout: process.stderr });
@@ -272,14 +265,10 @@ async function localCommand(target: string): Promise<string[]> {
   if (process.platform === "darwin") return ["open", target];
   if (isWsl()) {
     if (isUrl(target)) return ["explorer.exe", target];
-    const win = Bun.spawn(["wslpath", "-w", target], {
-      stdout: "pipe",
-      stderr: "ignore",
-      signal: AbortSignal.timeout(OPEN_MS),
-      killSignal: "SIGKILL",
+    const { stdout } = await ending(["wslpath", "-w", target], {
+      timeoutMs: OPEN_MS,
     });
-    const windowsPath = (await new Response(win.stdout).text()).trim();
-    await win.exited;
+    const windowsPath = stdout.trim();
     return ["explorer.exe", windowsPath !== "" ? windowsPath : target];
   }
   return ["xdg-open", target];
@@ -463,9 +452,9 @@ async function windowsEnv(): Promise<Record<string, string | undefined>> {
     "choosing the desktop session's WSL interop socket",
     desktopInterop(helperCommand(process.env)),
   );
-  if (chosen.ok) return { ...process.env, WSL_INTEROP: chosen.socket };
+  if (chosen.isOk()) return { ...process.env, WSL_INTEROP: chosen.value };
   progress.warn(
-    `smart-open: no desktop-session WSL interop socket (${chosen.reason}); using the inherited WSL_INTEROP`,
+    `smart-open: no desktop-session WSL interop socket (${chosen.error.message}); using the inherited WSL_INTEROP`,
   );
   return process.env;
 }
@@ -479,33 +468,16 @@ async function openHere(target: string): Promise<boolean> {
     return true;
   }
   const env = await windowsEnv();
-  const deadline = AbortSignal.timeout(LOCAL_WAIT_MS);
-  const spawned = Result.try({
-    try: () =>
-      Bun.spawn(cmd, {
-        env,
-        stdout: "ignore",
-        stderr: "pipe",
-        signal: deadline,
-        killSignal: "SIGKILL",
-      }),
-    catch: (cause: unknown) =>
-      new OpenCommandNotStarted({ message: errorMessage(cause) }),
-  });
-  if (spawned.isErr()) {
-    consola.error(`smart-open: cannot run ${cmd[0]}: ${spawned.error.message}`);
+  const { value: ended } = await waitSaying(
+    `waiting for ${cmd[0]} (gives up after ${LOCAL_WAIT_MS / 1000} s)`,
+    ending(cmd, { env, timeoutMs: LOCAL_WAIT_MS }),
+  );
+  const { code, stderr } = ended;
+  if (code === 127) {
+    consola.error(`smart-open: cannot run ${cmd[0]}: ${stderr.trim()}`);
     return false;
   }
-  const {
-    value: [code, err],
-  } = await waitSaying(
-    `waiting for ${cmd[0]} (gives up after ${LOCAL_WAIT_MS / 1000} s)`,
-    Promise.all([
-      spawned.value.exited,
-      new Response(spawned.value.stderr).text(),
-    ]),
-  );
-  if (deadline.aborted) {
+  if (ended.timedOut) {
     // A locked or logged-out Windows session is the case seen: explorer.exe then never returns.
     const hint = isWsl()
       ? " — is someone logged in, unlocked, at this machine's Windows desktop?"
@@ -517,7 +489,7 @@ async function openHere(target: string): Promise<boolean> {
   }
   // explorer.exe exits 1 even when it opened the target; only a spawn failure means anything there.
   if (cmd[0] === "explorer.exe" || code === 0) return true;
-  consola.error(`smart-open: ${cmd.join(" ")} failed: ${err.trim()}`);
+  consola.error(`smart-open: ${cmd.join(" ")} failed: ${stderr.trim()}`);
   return false;
 }
 

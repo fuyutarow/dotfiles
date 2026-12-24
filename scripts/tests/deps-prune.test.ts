@@ -53,12 +53,12 @@ test("prune removes dangling repo links, including Bun global links, and preserv
     join(bins, "foreign-global"),
   );
   writeFileSync(join(bins, "regular"), "keep");
-  expect(await danglingRepoBins(repo, bins)).toStrictEqual([
+  expect((await danglingRepoBins(repo, bins)).unwrap()).toStrictEqual([
     join(bins, "direct"),
     join(bins, "global"),
   ]);
   expect(existsSync(join(bins, "retired-live"))).toBe(true);
-  expect(await pruneRepoBins(repo, bins)).toStrictEqual([
+  expect((await pruneRepoBins(repo, bins)).unwrap()).toStrictEqual([
     join(bins, "direct"),
     join(bins, "global"),
     join(bins, "retired-live"),
@@ -70,5 +70,5 @@ test("prune removes dangling repo links, including Bun global links, and preserv
   expect(existsSync(join(bins, "agx-ticket"))).toBe(true);
   expect(existsSync(join(bins, "retired-live"))).toBe(false);
   expect(existsSync(join(bins, "regular"))).toBe(true);
-  expect(await pruneRepoBins(repo, bins)).toStrictEqual([]);
+  expect((await pruneRepoBins(repo, bins)).unwrap()).toStrictEqual([]);
 });

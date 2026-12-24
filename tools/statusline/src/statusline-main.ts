@@ -1,4 +1,5 @@
 // Stdin JSON -> the existing statusline bytes; no harness configuration cutover.
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { DIM, ESC, RST } from "#src/ansi.ts";
 import { readInput } from "#src/stdin.ts";
 import { scanShells } from "#src/shells.ts";
@@ -177,7 +178,7 @@ async function renderSelected(sessionId: string): Promise<number> {
   return 0;
 }
 async function cwdForPid(pid: string): Promise<string | null> {
-  const procCwd = await realpath(`/proc/${pid}/cwd`).catch(() => null);
+  const procCwd = await peek(realpath(`/proc/${pid}/cwd`), null);
   if (procCwd !== null) return procCwd;
   return null;
 }

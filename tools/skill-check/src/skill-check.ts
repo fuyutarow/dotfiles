@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+import { textIfAny } from "@dotfiles/shared/src/files.ts";
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { readdir } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { cli as cleyeCli } from "cleye";
@@ -9,7 +11,7 @@ import { exists } from "@dotfiles/shared/src/files.ts";
 
 const cli = standardCli(cleyeCli, pkg, () => process.argv.slice(2));
 
-const BudgetSchema = z.object({ maxListingChars: z.unknown() });
+const BudgetSchema = z.object({ maxListingChars: z.number() });
 
 /** Claude Code cuts a longer description in its skill listing (measured 2026-12-24). */
 const DESCRIPTION_CHARS_MAX = 1536;
@@ -162,15 +164,9 @@ async function reportReferenceProse(directory: string): Promise<void> {
   for (const entry of await readdir(dir, { recursive: true })) {
     if (!entry.endsWith(".md")) continue;
     const path = join(dir, entry);
-    // No try/catch (audited *.ts ban): Promise.try turns an unreadable-file throw into a
-    // rejection this `.then` maps to `undefined`, same as the old catch's `continue`.
-    const text: string | null = await Promise.try(() =>
-      Bun.file(path).text(),
-    ).then(
-      (ok) => ok,
-      () => null,
-    );
-    if (text === null) continue; // a directory entry or unreadable file — the mention check already covers absence
+    // A folder named *.md, or a file closed to us: that the skill can be read is another check's question.
+    const text = await peek(Bun.file(path).text(), undefined);
+    if (text === undefined) continue;
     files += 1;
     const count = countLongProseSentences(text.split("\n"));
     total += count;
@@ -384,32 +380,20 @@ async function reportListingBudget(
     failures += 1;
     return;
   }
-  // No try/catch (audited *.ts ban): Promise.try turns a read throw into a rejection this
-  // `.then` maps to a tagged error; a JSON syntax error comes back from jsonText as an issue.
-  const parsed = await Promise.try(async () => {
-    const text = await Bun.file(budgetPath).text();
-    const raw = jsonText.safeParse(text);
-    if (!raw.success) {
-      return { ok: false as const, error: raw.error.issues[0]?.message };
-    }
-    const budget = BudgetSchema.safeParse(raw.data);
-    return {
-      ok: true as const,
-      value: budget.success ? budget.data.maxListingChars : undefined,
-    };
-  }).then(
-    (ok) => ok,
-    (error: unknown) => ({ ok: false as const, error }),
-  );
-  if (!parsed.ok) {
+  const read = await textIfAny(budgetPath);
+  const raw = jsonText.safeParse(read.unwrapOr(undefined));
+  if (read.isErr() || !raw.success) {
+    const why = read.isErr()
+      ? read.error.message
+      : raw.error?.issues[0]?.message;
     process.stdout.write(
-      `FAIL listing budget: ${budgetPath} is not readable JSON — ${parsed.error instanceof Error ? parsed.error.message : String(parsed.error)}\n`,
+      `FAIL listing budget: ${budgetPath} is not readable JSON — ${why}\n`,
     );
     failures += 1;
     return;
   }
-  const max: unknown = parsed.value;
-  if (typeof max !== "number") {
+  const max = BudgetSchema.safeParse(raw.data).data?.maxListingChars;
+  if (max === undefined) {
     process.stdout.write(
       `FAIL listing budget: ${budgetPath} has no numeric maxListingChars\n`,
     );

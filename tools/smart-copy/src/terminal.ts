@@ -20,9 +20,17 @@
 // and is not a route switch for callers: with it unset the behaviour is the one above.
 import { constants } from "node:fs";
 import { access, open, stat } from "node:fs/promises";
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
-import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import { fileFailure, type FileFailure } from "@dotfiles/shared/src/files.ts";
 import { run } from "@dotfiles/shared/src/program.ts";
+
+/** No terminal took the text. */
+export class TerminalRefused extends TaggedError("TerminalRefused")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) =>
+  Result.err(new TerminalRefused({ message }));
 
 export const TTY_SEAM = "SMART_COPY_TTY";
 /** One write (open + write) to a terminal device is cut here; a flow-controlled tty can block forever. */
@@ -30,9 +38,10 @@ export const TTY_MS = 5_000;
 const PS_MS = 2_000;
 const WALK_LIMIT = 64;
 
-export type TerminalResult =
-  | { ok: true; device: string; ancestor: boolean }
-  | { ok: false; reason: string };
+export type TerminalResult = Result<
+  { device: string; ancestor: boolean },
+  TerminalRefused
+>;
 
 /** The OSC 52 sequence that sets the clipboard ("c") to `payload`. */
 export function osc52(payload: Uint8Array): string {
@@ -44,8 +53,8 @@ export async function writeDevice(
   device: string,
   text: string,
   ms = TTY_MS,
-): Promise<{ ok: true } | { ok: false; reason: string }> {
-  const work = (async (): Promise<Result<void, unknown>> => {
+): Promise<Result<void, TerminalRefused>> {
+  const work = (async (): Promise<Result<void, FileFailure>> => {
     // O_NOCTTY: opening an ancestor's terminal must not make it ours. O_APPEND keeps a pinned regular
     // file (a test) from being overwritten by a second write; on a tty it is a no-op.
     const opened = await Result.tryPromise({
@@ -74,10 +83,10 @@ export async function writeDevice(
   const first = await Promise.race([work, timer.promise]);
   clearTimeout(handle);
   if (first === "timeout")
-    return { ok: false, reason: `${device}: no answer within ${ms} ms` };
+    return refuse(`${device}: no answer within ${ms} ms`);
   return first.isOk()
-    ? { ok: true }
-    : { ok: false, reason: `${device}: ${errorMessage(first.error)}` };
+    ? Result.ok()
+    : refuse(`${device}: ${first.error.message}`);
 }
 
 /** parent pid and terminal name of `pid`, from one `ps`; undefined when ps cannot say. */
@@ -122,20 +131,20 @@ const deviceOf = (tty: string): string =>
 /** The device of the nearest ancestor of `start` that has a writable terminal, or why none. */
 export async function ancestorTerminal(
   start: number,
-): Promise<{ ok: true; device: string } | { ok: false; reason: string }> {
+): Promise<Result<string, TerminalRefused>> {
   const seen = new Set<number>();
   let pid = start;
   for (let step = 0; step < WALK_LIMIT && pid > 1 && !seen.has(pid); step++) {
     seen.add(pid);
     const row = await psRow(pid);
     if (row === undefined)
-      return { ok: false, reason: `ps could not describe process ${pid}` };
+      return refuse(`ps could not describe process ${pid}`);
     const device = row.tty === undefined ? undefined : deviceOf(row.tty);
     if (device !== undefined && (await writableCharDevice(device)))
-      return { ok: true, device };
+      return Result.ok(device);
     pid = row.ppid;
   }
-  return { ok: false, reason: "no ancestor process has a writable terminal" };
+  return refuse("no ancestor process has a writable terminal");
 }
 
 /**
@@ -150,20 +159,20 @@ export async function writeTerminal(
   const pinned = env[TTY_SEAM];
   if (pinned !== undefined && pinned !== "") {
     const wrote = await writeDevice(pinned, text, ms);
-    return wrote.ok ? { ok: true, device: pinned, ancestor: false } : wrote;
+    return wrote.map(() => ({ device: pinned, ancestor: false }));
   }
   const own = await writeDevice("/dev/tty", text, ms);
-  if (own.ok) return { ok: true, device: "/dev/tty", ancestor: false };
+  if (own.isOk()) return Result.ok({ device: "/dev/tty", ancestor: false });
   // A /dev/tty that opens but then fails to take the bytes is a terminal problem, not "no terminal".
-  if (!/ENXIO|ENOENT|ENODEV|no such device/iu.test(own.reason)) return own;
+  if (!/ENXIO|ENOENT|ENODEV|no such device/iu.test(own.error.message))
+    return Result.err(own.error);
   const found = await ancestorTerminal(process.pid);
-  if (!found.ok)
-    return {
-      ok: false,
-      reason: `no controlling terminal (${own.reason}) and ${found.reason}`,
-    };
-  const wrote = await writeDevice(found.device, text, ms);
-  return wrote.ok ? { ok: true, device: found.device, ancestor: true } : wrote;
+  if (found.isErr())
+    return refuse(
+      `no controlling terminal (${own.error.message}) and ${found.error.message}`,
+    );
+  const wrote = await writeDevice(found.value, text, ms);
+  return wrote.map(() => ({ device: found.value, ancestor: true }));
 }
 
 /**
@@ -174,7 +183,7 @@ export async function echoTerminal(
   text: string,
   env: Record<string, string | undefined>,
   ms = TTY_MS,
-): Promise<{ ok: true } | { ok: false; reason: string }> {
+): Promise<Result<void, TerminalRefused>> {
   const pinned = env[TTY_SEAM];
   const device = pinned !== undefined && pinned !== "" ? pinned : "/dev/tty";
   return writeDevice(device, text, ms);

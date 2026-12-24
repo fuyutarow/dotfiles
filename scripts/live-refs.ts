@@ -1,5 +1,6 @@
 // Static liveness check for deployed $HOME surfaces that execute or link into this checkout.
 // Consumer: humans/CI running `mise run lint:live-refs`; output is verdict lines.
+import { entry as runToExit } from "@dotfiles/shared/src/entry.ts";
 import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { constants } from "node:fs";
@@ -466,21 +467,4 @@ async function main(): Promise<void> {
   process.stdout.write("PASS live repo references resolve\n");
 }
 
-if (import.meta.main) {
-  const result = await Result.tryPromise({
-    try: main,
-    catch: (cause: unknown) =>
-      new LiveRefsFatal({
-        message: cause instanceof Error ? cause.message : String(cause),
-      }),
-  });
-  result.match({
-    ok: () => {},
-    err: (error) => {
-      process.stderr.write(
-        `FATAL: live-refs check could not run: ${error.message}\n`,
-      );
-      process.exitCode = 2;
-    },
-  });
-}
+if (import.meta.main) await runToExit(main);

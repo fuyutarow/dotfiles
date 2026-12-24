@@ -1,6 +1,7 @@
 // Sampler-owned display protocol: tab-separated records, base64 text fields. The read
 // path needs no JSON/schema engine or collector modules. The formatter remains format.ts.
-import { mkdir, readFile, rename, unlink } from "node:fs/promises";
+import { discard, peek } from "@dotfiles/shared/src/peek.ts";
+import { mkdir, readFile, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promptParts } from "#src/prompt-stamp.ts";
 import { version } from "#root/package.json";
@@ -173,7 +174,7 @@ export async function writePresentation(view: Presentation): Promise<void> {
     const temp = `${path}.${process.pid}.${crypto.randomUUID()}.tmp`;
     await using _cleanup = {
       [Symbol.asyncDispose]: async () => {
-        await unlink(temp).catch(() => null);
+        await discard(temp);
       },
     };
     await mkdir(dirname(path), { recursive: true });
@@ -227,7 +228,7 @@ export async function presentation(
   // Prepared shared rows have repository scope. A selected session needs its own actions.
   if (sessionId !== undefined) return undefined;
   for (const path of [presentationPath(), `${presentationPath()}.last-good`]) {
-    const text = await readFile(path, "utf8").catch(() => "");
+    const text = await peek(readFile(path, "utf8"), "");
     const view = decodePresentation(text);
     const row = view?.rows.find((candidate) => candidate.cwd === cwd);
     if (view !== undefined && row !== undefined)

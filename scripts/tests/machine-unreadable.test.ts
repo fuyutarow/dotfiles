@@ -74,7 +74,7 @@ describe.skipIf(process.getuid?.() === 0)("could not look", () => {
 
   test("wsl-keepalive does not read an unreadable config.local as no distro", async () => {
     const { inside } = await sealed("config.local");
-    expect(await managedDistrosFromConfig(inside)).toBeInstanceOf(Error);
+    expect((await managedDistrosFromConfig(inside)).isErr()).toBe(true);
   });
 
   test("capacity recovery sees that it could not look at processes", async () => {

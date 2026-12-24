@@ -1,3 +1,4 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
 import {
   errorMessage,
   Result,
@@ -160,8 +161,7 @@ async function conptyBridge(
       (entry) => !compilerVariables.includes(entry.split("/")[0] ?? ""),
     ),
   ].join(":");
-  const signal = AbortSignal.timeout(60_000);
-  const proc = Bun.spawn(
+  const { code, stdout, stderr } = await ending(
     [
       powershell,
       "-NoProfile",
@@ -170,10 +170,7 @@ async function conptyBridge(
       "$compiler=$env:CODEX_CONPTY_CSC; $source=$env:CODEX_CONPTY_SOURCE; $output=$env:CODEX_CONPTY_OUTPUT; if (!(Test-Path -LiteralPath $compiler)) { exit 127 }; & $compiler '/nologo' '/target:exe' ('/out:' + $output) '/r:System.Web.Extensions.dll' $source; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; if (!(Test-Path -LiteralPath $output)) { Write-Error \"compiler did not create $output\"; exit 1 }; exit 0",
     ],
     {
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      signal,
+      timeoutMs: 60_000,
       env: {
         ...process.env,
         CODEX_CONPTY_CSC: compiler,
@@ -183,15 +180,10 @@ async function conptyBridge(
       },
     },
   );
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  if (signal.aborted || code !== 0) {
+  if (code !== 0) {
     return Result.err(
       new ConptyBridgeUncompiled({
-        message: `codex: ConPTY bridge compile failed${signal.aborted ? " (timed out)" : ""}: ${(stdout + stderr).trim()}`,
+        message: `codex: ConPTY bridge compile failed: ${(stdout + stderr).trim()}`,
       }),
     );
   }

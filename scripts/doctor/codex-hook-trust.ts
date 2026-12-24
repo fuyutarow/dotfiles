@@ -28,6 +28,14 @@ import {
 } from "@dotfiles/shared/src/result.ts";
 import { jsonText, z } from "@dotfiles/hooks/zod.ts";
 
+/** Codex did not tell which hooks it trusts. */
+export class HookStatusUnread extends TaggedError("HookStatusUnread")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) =>
+  Result.err(new HookStatusUnread({ message }));
+
 /** Reading through the copied Codex home did not finish. */
 class CopyReadStopped extends TaggedError("CopyReadStopped")<{
   message: string;
@@ -50,9 +58,7 @@ export type HookTrustEntry = {
   enabled: boolean;
 };
 
-export type HookStatusRead =
-  | { ok: true; hooks: HookTrustEntry[] }
-  | { ok: false; reason: string };
+export type HookStatusRead = Result<HookTrustEntry[], HookStatusUnread>;
 
 export type CodexHookTrustOptions = {
   /** argv that starts the app-server; default `codex app-server`. Tests substitute a fixture server. */
@@ -143,7 +149,7 @@ function lineSource(
   return nextLine;
 }
 
-type Response = { ok: true; result: unknown } | { ok: false; reason: string };
+type Response = Result<unknown, HookStatusUnread>;
 
 /** The response to request `id`, skipping notifications and other ids. */
 async function responseTo(
@@ -152,15 +158,14 @@ async function responseTo(
 ): Promise<Response> {
   for (;;) {
     const line = await nextLine();
-    if (line === null)
-      return { ok: false, reason: "app-server closed its output" };
+    if (line === null) return refuse("app-server closed its output");
     const decoded = jsonText.safeParse(line);
     if (!decoded.success) continue;
     const rpc = RpcSchema.safeParse(decoded.data);
     if (!rpc.success || rpc.data.id !== id) continue;
     const error = rpc.data.error;
-    if (error !== undefined) return { ok: false, reason: error.message };
-    return { ok: true, result: rpc.data.result };
+    if (error !== undefined) return refuse(error.message);
+    return Result.ok(rpc.data.result);
   }
 }
 
@@ -171,15 +176,14 @@ export function hookStatusFromList(
 ): HookStatusRead {
   const parsed = ListResultSchema.safeParse(result);
   if (!parsed.success)
-    return { ok: false, reason: "hooks/list result has an unexpected shape" };
+    return refuse("hooks/list result has an unexpected shape");
   const errors = parsed.data.data
     .flatMap((entry) => entry.errors)
     .filter((e) => e.path === loadedHooksPath);
   if (errors.length > 0)
-    return {
-      ok: false,
-      reason: `Codex reported an error loading the hooks file: ${errors.map((e) => e.message).join("; ")}`,
-    };
+    return refuse(
+      `Codex reported an error loading the hooks file: ${errors.map((e) => e.message).join("; ")}`,
+    );
   const hooks = parsed.data.data
     .flatMap((entry) => entry.hooks)
     .filter((h) => h.sourcePath === loadedHooksPath)
@@ -190,7 +194,7 @@ export function hookStatusFromList(
       status: h.trustStatus,
       enabled: h.enabled,
     }));
-  return { ok: true, hooks };
+  return Result.ok(hooks);
 }
 
 type Proc = Bun.Subprocess<"pipe", "pipe", "ignore">;
@@ -212,14 +216,13 @@ async function exchange(
     params: { clientInfo: { name: "dotfiles-doctor", version: "1" } },
   });
   const init = await responseTo(nextLine, 1);
-  if (!init.ok)
-    return { ok: false, reason: `initialize failed: ${init.reason}` };
+  if (init.isErr()) return refuse(`initialize failed: ${init.error.message}`);
   await send(proc, { method: "initialized" });
   await send(proc, { id: 2, method: "hooks/list", params: { cwds: [work] } });
   const listed = await responseTo(nextLine, 2);
-  if (!listed.ok)
-    return { ok: false, reason: `hooks/list failed: ${listed.reason}` };
-  return hookStatusFromList(listed.result, loadedHooksPath);
+  if (listed.isErr())
+    return refuse(`hooks/list failed: ${listed.error.message}`);
+  return hookStatusFromList(listed.value, loadedHooksPath);
 }
 
 /** `promise`, or `onTimeout` once `ms` has passed; the timer never outlives the race. */
@@ -243,19 +246,17 @@ async function askCodex(
 ): Promise<HookStatusRead> {
   const outcome = await Result.tryPromise({
     try: () =>
-      within<HookStatusRead>(exchange(proc, work, loadedHooksPath), timeoutMs, {
-        ok: false,
-        reason: `Codex did not answer hooks/list within ${timeoutMs} ms`,
-      }),
+      within<HookStatusRead>(
+        exchange(proc, work, loadedHooksPath),
+        timeoutMs,
+        refuse(`Codex did not answer hooks/list within ${timeoutMs} ms`),
+      ),
     catch: (cause: unknown) =>
       new ExchangeBroken({ message: errorMessage(cause) }),
   });
   return outcome.isOk()
     ? outcome.value
-    : {
-        ok: false,
-        reason: `app-server exchange failed: ${outcome.error.message}`,
-      };
+    : refuse(`app-server exchange failed: ${outcome.error.message}`);
 }
 
 async function stop(proc: Proc): Promise<void> {
@@ -288,10 +289,9 @@ async function readInCopy(
     catch: fileFailure(hooksPath),
   });
   if (!copied.isOk())
-    return {
-      ok: false,
-      reason: `cannot read ${hooksPath} to copy it: ${copied.error.message}`,
-    };
+    return refuse(
+      `cannot read ${hooksPath} to copy it: ${copied.error.message}`,
+    );
 
   const config = await Result.tryPromise({
     try: () => readFile(configPath, "utf8"),
@@ -304,10 +304,7 @@ async function readInCopy(
       { mode: 0o600 },
     );
   } else if (config.error._tag === "FileUnusable")
-    return {
-      ok: false,
-      reason: `cannot read ${configPath}: ${config.error.message}`,
-    };
+    return refuse(`cannot read ${configPath}: ${config.error.message}`);
 
   // Codex-owned state comes only from the copy: drop every CODEX_* override so no variable can
   // point the app-server back at the live home.
@@ -340,7 +337,7 @@ async function readInCopy(
 
 /**
  * Asks the installed Codex for the trust status of every hook in `hooksPath`. Never throws: anything
- * that prevents an answer (codex absent, app-server error, timeout) returns `{ ok: false, reason }`.
+ * that prevents an answer (codex absent, app-server error, timeout) is a refusal with its reason.
  */
 export async function readCodexHookStatus(
   hooksPath: string,
@@ -349,8 +346,7 @@ export async function readCodexHookStatus(
 ): Promise<HookStatusRead> {
   const program = opts.codex ?? ["codex", "app-server"];
   const binary = program[0] ?? "codex";
-  if (Bun.which(binary) === null)
-    return { ok: false, reason: `${binary} is not on PATH` };
+  if (Bun.which(binary) === null) return refuse(`${binary} is not on PATH`);
 
   const root = await mkdtemp(join(tmpdir(), "doctor-codex-trust-"));
   const outcome = await Result.tryPromise({
@@ -361,10 +357,7 @@ export async function readCodexHookStatus(
   await rm(root, { recursive: true, force: true });
   return outcome.isOk()
     ? outcome.value
-    : {
-        ok: false,
-        reason: `copy-and-read failed: ${outcome.error.message}`,
-      };
+    : refuse(`copy-and-read failed: ${outcome.error.message}`);
 }
 
 /** Handler count declared in the hooks file; null when the file is not the expected shape. */
@@ -414,13 +407,13 @@ export async function checkCodexHookTrust(
   const declared = declaredHandlers(declaredText.value);
 
   const result = await read(hooksPath, configPath);
-  if (!result.ok)
+  if (result.isErr())
     return {
       name: NAME,
       verdict: "WARN",
-      detail: `Codex hook trust status unavailable: ${result.reason}`,
+      detail: `Codex hook trust status unavailable: ${result.error.message}`,
     };
-  const hooks = result.hooks;
+  const hooks = result.value;
   if (hooks.length === 0)
     return declared === 0
       ? { name: NAME, verdict: "PASS", detail: "no hooks declared" }

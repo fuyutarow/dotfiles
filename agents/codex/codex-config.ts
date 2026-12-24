@@ -29,8 +29,8 @@ async function main(): Promise<number> {
     return 2;
   }
   const declared = await readDeclared(dotfiles);
-  if (declared instanceof Error) {
-    process.stderr.write(`codex:config: ${declared.message}\n`);
+  if (declared.isErr()) {
+    process.stderr.write(`codex:config: ${declared.error.message}\n`);
     return 2;
   }
   const resolvedHome = await Result.tryPromise({
@@ -43,11 +43,11 @@ async function main(): Promise<number> {
   }
   const home = resolvedHome.value;
   const before = await readLive(home);
-  if (before instanceof Error) {
-    process.stderr.write(`codex:config: ${before.message}\n`);
+  if (before.isErr()) {
+    process.stderr.write(`codex:config: ${before.error.message}\n`);
     return 2;
   }
-  const differences = drift(declared, before);
+  const differences = drift(declared.value, before.value);
   if (differences.length === 0) {
     // Quiet on convergence so deploy hooks remain silent when there is no work.
     return 0;
@@ -60,7 +60,7 @@ async function main(): Promise<number> {
   const write = await Result.tryPromise({
     try: async () => {
       await mkdir(join(home, ".codex"), { recursive: true });
-      await Bun.write(path, edit(before.contents, declared));
+      await Bun.write(path, edit(before.value.contents, declared.value));
     },
     catch: (cause) => new ConfigUnwritten({ message: errorMessage(cause) }),
   });
@@ -71,8 +71,14 @@ async function main(): Promise<number> {
     return 2;
   }
   const after = await readLive(home);
-  if (after instanceof Error || drift(declared, after).length > 0) {
-    process.stderr.write("codex:config: still drifting after write\n");
+  const left = after.match({
+    ok: (live) => drift(declared.value, live),
+    err: ({ message }) => [message],
+  });
+  if (left.length > 0) {
+    process.stderr.write(
+      `codex:config: still drifting after write — ${left.join("; ")}\n`,
+    );
     return 1;
   }
   process.stdout.write(`codex:config: updated ${path}\n`);

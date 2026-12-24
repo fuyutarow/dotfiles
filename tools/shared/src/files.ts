@@ -1,6 +1,7 @@
-import { access, lstat } from "node:fs/promises";
+import { accessSync } from "node:fs";
+import { access, lstat, readFile } from "node:fs/promises";
 import { z } from "#src/zod.ts";
-import { errorMessage, TaggedError } from "#src/result.ts";
+import { errorMessage, Result, TaggedError } from "#src/result.ts";
 
 /** Nothing is at the path. */
 export class FileAbsent extends TaggedError("FileAbsent")<{
@@ -46,3 +47,41 @@ export const exists = (path: string): Promise<boolean> =>
 /** Whether there is an entry at the path itself, a link to nothing included; false only when there is none. */
 export const entryExists = (path: string): Promise<boolean> =>
   present(path, lstat(path));
+
+/** `exists` for a caller that cannot wait. */
+export const existsNow = (path: string): boolean =>
+  Result.try({
+    try: () => {
+      accessSync(path);
+    },
+    catch: fileFailure(path),
+  }).match({
+    ok: () => true,
+    err: ({ _tag }) => _tag === "FileUnusable",
+  });
+
+/** Whether the entry at the path is itself a link. */
+export const isLink = async (
+  path: string,
+): Promise<Result<boolean, FileUnusable>> => {
+  const looked = await Result.tryPromise({
+    try: async () => (await lstat(path)).isSymbolicLink(),
+    catch: fileFailure(path),
+  });
+  return looked.isErr() && looked.error._tag === "FileUnusable"
+    ? Result.err(looked.error)
+    : Result.ok(looked.unwrapOr(false));
+};
+
+/** The text of the file; undefined when there is none. */
+export const textIfAny = async (
+  path: string,
+): Promise<Result<string | undefined, FileUnusable>> => {
+  const read = await Result.tryPromise({
+    try: () => readFile(path, "utf8"),
+    catch: fileFailure(path),
+  });
+  return read.isErr() && read.error._tag === "FileUnusable"
+    ? Result.err(read.error)
+    : Result.ok(read.unwrapOr(undefined));
+};

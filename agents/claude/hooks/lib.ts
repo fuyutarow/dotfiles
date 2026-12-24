@@ -13,6 +13,8 @@
 // Claude-only hooks keep importing everything from ./lib.ts.
 export {
   decidePre,
+  guard,
+  guardBash,
   findExe,
   readStdinJson,
   hookJson,

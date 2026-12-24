@@ -1,6 +1,7 @@
 // Consumer: smart-open receiver. stdin is receiver-built, vouched SSH configuration.
 // Reference: obsidian-remote-ssh 1.1.11 plugin/src/shadow/ShadowVaultBootstrap.ts
 // and vaultNaming.ts. Identity lives in autoConnectProfileId, not the directory name.
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, rename } from "node:fs/promises";
@@ -199,19 +200,10 @@ export async function prepareShadow(
 }
 
 async function trust(): Promise<Result<void, ShadowNotTrusted>> {
-  const child = Bun.spawn(
+  const { code, stderr } = await ending(
     [process.execPath, join(import.meta.dir, "trust.ts")],
-    {
-      stdout: "ignore",
-      stderr: "pipe",
-      timeout: 100_000,
-      killSignal: "SIGKILL",
-    },
+    { timeoutMs: 100_000 },
   );
-  const [code, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stderr).text(),
-  ]);
   return code === 0
     ? Result.ok(undefined)
     : Result.err(

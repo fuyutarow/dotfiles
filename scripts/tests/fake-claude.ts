@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { resolve } from "node:path";
@@ -17,14 +18,11 @@ async function readInstalledPlugins(): Promise<
 > {
   const contents = await Result.tryPromise({
     try: () => readFile(installedPath, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(installedPath),
   });
   if (contents.isErr()) {
-    const code = z.object({ code: z.string() }).safeParse(contents.error);
-    if (code.success && code.data.code === "ENOENT") return { plugins: {} };
-    return contents.error instanceof Error
-      ? contents.error
-      : new Error(String(contents.error));
+    if (contents.error._tag === "FileAbsent") return { plugins: {} };
+    return contents.error;
   }
   const parsed = jsonOf(InstalledPluginsSchema).safeParse(contents.value);
   return parsed.success ? parsed.data : { plugins: {} };

@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // Relay selected secrets between fnox contexts. Values are held only in process memory and sent
 // through stdin; keys and source paths may appear in argv, secret values never do.
+import { entry as runToExit } from "@dotfiles/shared/src/entry.ts";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,11 +9,6 @@ import { join } from "node:path";
 import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import cliPackage from "#root/package.json" with { type: "json" };
-import {
-  errorMessage,
-  Result,
-  TaggedError,
-} from "@dotfiles/shared/src/result.ts";
 import { shellQuote } from "@dotfiles/shared/src/shell-text.ts";
 
 const cli = standardCli(cleyeCli, cliPackage);
@@ -124,6 +120,7 @@ async function readProcess(
   input?: Uint8Array,
   env?: Record<string, string>,
 ): Promise<RunResult> {
+  // Bytes in and out: a secret may be a key file. Its stderr is dropped, for it may name one.
   const proc = Bun.spawn(argv, {
     stdin: input === undefined ? "ignore" : "pipe",
     stdout: "pipe",
@@ -395,18 +392,4 @@ async function main(): Promise<void> {
   say(`done: ${results.length} secret(s) verified`);
 }
 
-class SecretsNotPushed extends TaggedError("SecretsNotPushed")<{
-  message: string;
-}> {}
-
-if (import.meta.main) {
-  const result = await Result.tryPromise({
-    try: main,
-    catch: (cause: unknown) =>
-      new SecretsNotPushed({ message: errorMessage(cause) }),
-  });
-  if (result.isErr()) {
-    process.stderr.write(`FATAL: ${result.error.message}\n`);
-    process.exitCode = 2;
-  }
-}
+if (import.meta.main) await runToExit(main);

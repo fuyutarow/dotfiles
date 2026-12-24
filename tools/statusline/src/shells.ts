@@ -1,4 +1,9 @@
 import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+import {
   mkdir,
   opendir,
   open,
@@ -59,24 +64,29 @@ export type ShellScan =
 const unknown = (reason: string): ShellScan => ({ kind: "unknown", reason });
 const errorSchema = z.object({ code: z.string().optional() });
 
-/** One scanned entry: `ok` when skipped or counted; otherwise the reason the whole scan is unknown. */
-type Verdict = { ok: true } | { ok: false; reason: string };
-const fine: Verdict = { ok: true };
-const broken = (reason: string): Verdict => ({ ok: false, reason });
+/** One entry makes the whole scan unknown. */
+class ScanBroken extends TaggedError("ScanBroken")<{ message: string }> {}
+/** One scanned entry, skipped or counted. */
+type Verdict = Result<void, ScanBroken>;
+const fine: Verdict = Result.ok();
+const broken = (message: string) => Result.err(new ScanBroken({ message }));
 
-/** A read's outcome as a value; the caller classifies the error. */
-type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
-const settle = <T>(work: Promise<T>): Promise<Settled<T>> =>
-  work.then(
-    (value) => ({ ok: true as const, value }),
-    (error: unknown) => ({ ok: false as const, error }),
-  );
+/** A read failed; the caller classifies it by the code. */
+class ReadFailed extends TaggedError("ReadFailed")<{
+  code: string | undefined;
+  message: string;
+}> {}
+const settle = <T>(work: Promise<T>): Promise<Result<T, ReadFailed>> =>
+  Result.tryPromise({
+    try: () => work,
+    catch: (cause: unknown) =>
+      new ReadFailed({
+        code: errorSchema.safeParse(cause).data?.code,
+        message: errorMessage(cause),
+      }),
+  });
 
-function code(error: unknown): string {
-  const parsed = errorSchema.safeParse(error);
-  if (parsed.success && parsed.data.code !== undefined) return parsed.data.code;
-  return error instanceof Error ? error.message : "unknown error";
-}
+const code = (error: ReadFailed): string => error.code ?? error.message;
 
 /** Lists a directory with at most `limit` entries; undefined when it holds more. */
 async function entries(
@@ -91,24 +101,16 @@ async function entries(
   }
   return names;
 }
-function gone(error: unknown): boolean {
-  const parsed = errorSchema.safeParse(error);
-  return parsed.success && parsed.data.code === "ENOENT";
-}
+const gone = (error: ReadFailed): boolean => error.code === "ENOENT";
 /**
  * The kernel refuses the fd listing of a same-UID process that is not dumpable
  * (sshd-session, ssh-agent, sd-pam). Such a process is not inspectable by any
  * same-UID reader, so it is skipped rather than turning the whole scan unknown.
  */
-function refused(error: unknown): boolean {
-  const parsed = errorSchema.safeParse(error);
-  return (
-    parsed.success &&
-    (parsed.data.code === "EACCES" || parsed.data.code === "EPERM")
-  );
-}
+const refused = (error: ReadFailed): boolean =>
+  error.code === "EACCES" || error.code === "EPERM";
 /** A vanished or refused process is skipped; any other read failure makes the scan unknown. */
-function skippable(error: unknown, where: string): Verdict {
+function skippable(error: ReadFailed, where: string): Verdict {
   if (refused(error) || gone(error)) return fine;
   return broken(`${where} unreadable: ${code(error)}`);
 }
@@ -137,11 +139,11 @@ async function wrapperCommand(
   base: string,
 ): Promise<WrapperCommand | undefined> {
   const opened = await settle(open(join(base, "cmdline"), "r"));
-  if (!opened.ok) return undefined;
+  if (opened.isErr()) return undefined;
   await using handle = opened.value;
   const buffer = Buffer.alloc(CMDLINE_LIMIT);
   const read = await settle(handle.read(buffer, 0, buffer.length, 0));
-  if (!read.ok) return undefined;
+  if (read.isErr()) return undefined;
   return commandFromWrapper(
     buffer.toString("utf8", 0, read.value.bytesRead).replaceAll("\0", " "),
   );
@@ -161,16 +163,16 @@ async function inspectFd(
 ): Promise<Verdict> {
   const where = `pid ${pid} fd ${fd}`;
   const target = await settle(readlink(join(base, "fd", fd)));
-  if (!target.ok) return skippable(target.error, `${where} readlink`);
+  if (target.isErr()) return skippable(target.error, `${where} readlink`);
   if (!target.value.startsWith(`${taskDir}/`)) return fine;
   const name = target.value.slice(taskDir.length + 1);
   if (!TASK_FILE.test(name)) return fine;
   const opened = await settle(open(join(base, "fdinfo", fd), "r"));
-  if (!opened.ok) return skippable(opened.error, `${where} fdinfo`);
+  if (opened.isErr()) return skippable(opened.error, `${where} fdinfo`);
   await using handle = opened.value;
   const buffer = Buffer.alloc(FDINFO_LIMIT);
   const read = await settle(handle.read(buffer, 0, buffer.length, 0));
-  if (!read.ok) return skippable(read.error, `${where} fdinfo`);
+  if (read.isErr()) return skippable(read.error, `${where} fdinfo`);
   if (read.value.bytesRead === buffer.length)
     return broken(`${where} fdinfo over ${FDINFO_LIMIT} bytes`);
   const info = buffer.toString("utf8", 0, read.value.bytesRead);
@@ -194,10 +196,10 @@ async function scanProcess(
 ): Promise<Verdict> {
   const base = join(proc, pid);
   const owner = await settle(stat(base));
-  if (!owner.ok) return skippable(owner.error, `pid ${pid}`);
+  if (owner.isErr()) return skippable(owner.error, `pid ${pid}`);
   if (owner.value.uid !== uid) return fine;
   const listed = await settle(entries(join(base, "fd"), FD_LIMIT));
-  if (!listed.ok) return skippable(listed.error, `pid ${pid} fd listing`);
+  if (listed.isErr()) return skippable(listed.error, `pid ${pid} fd listing`);
   // Over FD_LIMIT: skipped, a documented blind spot rather than an unknown scan; see README.
   const fds = listed.value;
   if (fds === undefined) return fine;
@@ -206,7 +208,7 @@ async function scanProcess(
       .filter((fd) => /^\d+$/u.test(fd))
       .map((fd) => inspectFd(pid, base, fd, taskDir, found)),
   );
-  return verdicts.find((verdict) => !verdict.ok) ?? fine;
+  return verdicts.find((verdict) => verdict.isErr()) ?? fine;
 }
 
 /** The row for one running task, or `ok` without a row when the file finished before its stat. */
@@ -215,22 +217,22 @@ async function rowOf(
   name: string,
   command: WrapperCommand | undefined,
   now: number,
-): Promise<{ ok: true; row?: ShellRow } | { ok: false; reason: string }> {
+): Promise<Result<ShellRow | undefined, ScanBroken>> {
   const stated = await settle(stat(join(taskDir, name)));
-  if (!stated.ok) {
-    if (gone(stated.error)) return { ok: true };
-    return { ok: false, reason: `${name} unreadable: ${code(stated.error)}` };
+  if (stated.isErr()) {
+    if (gone(stated.error)) return Result.ok(undefined);
+    return broken(`${name} unreadable: ${code(stated.error)}`);
   }
   const birth = stated.value.birthtimeMs;
   if (!Number.isFinite(birth) || birth <= 0 || birth > now)
-    return { ok: false, reason: `${name} has no usable birth time` };
+    return broken(`${name} has no usable birth time`);
   const row: ShellRow = {
     id: name.slice(0, -7),
     seconds: Math.floor((now - birth) / 1000),
   };
   if (command === UNRECOGNIZED_WRAPPER) row.commandUnrecognized = true;
   else if (command !== undefined) row.command = command;
-  return { ok: true, row };
+  return Result.ok(row);
 }
 
 /** A transcript line recording that a Bash tool_use started background task `backgroundTaskId`. */
@@ -271,7 +273,7 @@ export async function shellDescriptions(
   const text = await settle(
     file.slice(Math.max(0, file.size - TRANSCRIPT_TAIL)).text(),
   );
-  if (!text.ok) return found;
+  if (text.isErr()) return found;
   const lines = text.value.split("\n");
   const taskOfToolUse = new Map<string, string>();
   for (const line of lines) {
@@ -323,7 +325,9 @@ async function rememberedDescriptions(
 ): Promise<Map<string, string>> {
   const ids = rows.map((row) => row.id);
   const read = await settle(readFile(cachePath, "utf8"));
-  const parsed = read.ok ? DescriptionCache.safeParse(read.value) : undefined;
+  const parsed = read.isOk()
+    ? DescriptionCache.safeParse(read.value)
+    : undefined;
   const known = new Map(Object.entries(parsed?.data ?? {}));
   const missing = ids.filter((id) => !known.has(id));
   const fresh =
@@ -419,11 +423,13 @@ export async function scanShells(
     // Claude Code creates the directory with the session's first background shell, so a new
     // session has none. With no directory, no process can hold an output file inside it:
     // that is a known zero, not an unreadable scan.
-    if (!tasks.ok && code(tasks.error) === "ENOENT")
+    if (tasks.isErr() && code(tasks.error) === "ENOENT")
       return { kind: "known", rows: [] };
-    if (!tasks.ok) return unknown(`tasks dir unreadable: ${code(tasks.error)}`);
+    if (tasks.isErr())
+      return unknown(`tasks dir unreadable: ${code(tasks.error)}`);
     const listed = await settle(entries(proc, PID_LIMIT));
-    if (!listed.ok) return unknown(`/proc unreadable: ${code(listed.error)}`);
+    if (listed.isErr())
+      return unknown(`/proc unreadable: ${code(listed.error)}`);
     if (listed.value === undefined)
       return unknown(`/proc has more than ${PID_LIMIT} entries`);
     const pids = listed.value.filter((name) => /^\d+$/u.test(name));
@@ -435,7 +441,7 @@ export async function scanShells(
           .map((pid) => scanProcess(pid, proc, uid, taskDir, found)),
       );
       const failure = verdicts
-        .flatMap((verdict) => (verdict.ok ? [] : [verdict.reason]))
+        .flatMap((verdict) => (verdict.isErr() ? [verdict.error.message] : []))
         .at(0);
       if (failure !== undefined) return unknown(failure);
     }
@@ -443,8 +449,8 @@ export async function scanShells(
     const rows: ShellRow[] = [];
     for (const [name, command] of found) {
       const next = await rowOf(taskDir, name, command, now);
-      if (!next.ok) return unknown(next.reason);
-      if (next.row !== undefined) rows.push(next.row);
+      if (next.isErr()) return unknown(next.error.message);
+      if (next.value !== undefined) rows.push(next.value);
     }
     // Descriptions are a label only: a missing one never turns the scan unknown.
     const descriptions =
@@ -468,7 +474,7 @@ export async function scanShells(
     };
   };
   return work().catch((error: unknown) =>
-    unknown(`scan failed: ${code(error)}`),
+    unknown(`scan failed: ${errorMessage(error)}`),
   );
 }
 

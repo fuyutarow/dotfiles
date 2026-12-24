@@ -1,6 +1,8 @@
 // Detach the Codex skills root and declared vendor links only. Individual in-house links remain
 // live so edits in the repo are still visible to the tools.
 
+import { entry as runToExit } from "@dotfiles/shared/src/entry.ts";
+import { isLink } from "@dotfiles/shared/src/files.ts";
 import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
@@ -186,9 +188,7 @@ async function migrateThirdPartyLinks(
     if (thirdParty.has(name)) continue;
     const path = join(root, name);
     if (
-      (await lstat(path)
-        .then((value) => value.isSymbolicLink())
-        .catch(() => false)) &&
+      (await isLink(path)).unwrap() &&
       (await resolvesIntoRepository(path, dotfiles))
     )
       print(`left in-house link: ${path}`);
@@ -252,15 +252,4 @@ async function main(): Promise<void> {
   );
 }
 
-if (import.meta.main) {
-  const result = await Promise.try(main).then(
-    () => ({ ok: true as const }),
-    (error: unknown) => ({ ok: false as const, error }),
-  );
-  if (!result.ok) {
-    fail(
-      `FATAL: ${result.error instanceof Error ? result.error.message : String(result.error)}`,
-    );
-    process.exitCode = 1;
-  }
-}
+if (import.meta.main) await runToExit(main);

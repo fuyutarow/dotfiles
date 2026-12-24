@@ -20,29 +20,31 @@
 // FAIL CLOSED (run.sh --fail-closed): a hook error denies. An unreadable or malformed
 // settings file is that repo's own fault and denies with its path.
 
-import {
-  errorMessage,
-  Result,
-  TaggedError,
-} from "@dotfiles/shared/src/result.ts";
+import { Result } from "@dotfiles/shared/src/result.ts";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { bashCwd, decidePre, readStdinJson } from "#root/lib.ts";
-import { arr, at, str, strAt } from "#root/narrow.ts";
+import { bashCwd, CallUnjudged, guardBash } from "#root/lib.ts";
+import { arr, at, str } from "#root/narrow.ts";
 import { jsonOf, z } from "#root/zod.ts";
-import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
+import {
+  exists,
+  fileFailure,
+  type FileUnusable,
+} from "@dotfiles/shared/src/files.ts";
 
 type Rule = { text: string; prefix: string; exact: boolean };
 
 const SEGMENT_SPLIT = /&&|\|\||[;|\n]|\$\(|`|\(|\)/u;
 
-async function settingsRoot(start: string): Promise<string | null | Error> {
+async function settingsRoot(
+  start: string,
+): Promise<Result<string | null, FileUnusable>> {
   const result = await Result.tryPromise({
     try: () => stat(start),
     catch: fileFailure(start),
   });
   if (result.isErr() && result.error._tag === "FileUnusable")
-    return new Error(result.error.message);
+    return Result.err(result.error);
   const st = result.isOk() ? result.value : null;
   let current = resolve(
     st !== null && !st.isDirectory() ? dirname(start) : start,
@@ -53,12 +55,11 @@ async function settingsRoot(start: string): Promise<string | null | Error> {
       try: () => stat(settings),
       catch: fileFailure(settings),
     });
-    if (found.isOk()) return current;
+    if (found.isOk()) return Result.ok(current);
     // Rules that may be there and cannot be looked at are not taken as no rules.
-    if (found.error._tag === "FileUnusable")
-      return new Error(found.error.message);
+    if (found.error._tag === "FileUnusable") return Result.err(found.error);
     const parent = dirname(current);
-    if (parent === current) return null;
+    if (parent === current) return Result.ok(null);
     current = parent;
   }
 }
@@ -75,19 +76,23 @@ function ruleOf(entry: unknown): Rule | undefined {
   return undefined;
 }
 
-async function bashRules(root: string): Promise<Rule[] | string> {
+async function bashRules(root: string): Promise<Result<Rule[], CallUnjudged>> {
   const path = join(root, ".claude", "settings.json");
   const parsed = jsonOf(z.unknown()).safeParse(await readFile(path, "utf8"));
+  const unread = (why: string) =>
+    Result.err(new CallUnjudged({ message: `${path}: ${why}` }));
   if (!parsed.success)
-    return `${path}: ${parsed.error.issues[0]?.message ?? "not valid JSON"}`;
+    return unread(parsed.error.issues[0]?.message ?? "not valid JSON");
   const deny = at(parsed.data, "permissions", "deny");
-  if (deny === undefined) return [];
+  if (deny === undefined) return Result.ok([]);
   const list = arr(deny);
-  if (list === undefined) return `${path}: permissions.deny is not a list`;
-  return list.flatMap((entry) => {
-    const rule = ruleOf(entry);
-    return rule === undefined ? [] : [rule];
-  });
+  if (list === undefined) return unread("permissions.deny is not a list");
+  return Result.ok(
+    list.flatMap((entry) => {
+      const rule = ruleOf(entry);
+      return rule === undefined ? [] : [rule];
+    }),
+  );
 }
 
 function hits(seg: string, rule: Rule): boolean {
@@ -119,75 +124,34 @@ async function jjAdvice(root: string, rules: Rule[]): Promise<string> {
   );
 }
 
-type MainOutcome =
-  | { readonly kind: "deny"; readonly message: string }
-  | { readonly kind: "error"; readonly message: string }
-  | null;
-
-async function main(): Promise<MainOutcome> {
-  const payload = readStdinJson();
-  if (payload === undefined)
-    return { kind: "error", message: "invalid JSON payload" };
-  if (strAt(payload, "tool_name") !== "Bash") return null;
-  const command = strAt(payload, "tool_input", "command");
-  if (command === undefined || command === "") return null;
-
-  const cwd = strAt(payload, "cwd");
-  const sessionCwd = cwd !== undefined && cwd !== "" ? cwd : process.cwd();
-  const roots = new Set<string>();
-  for (const root of [
-    await settingsRoot(sessionCwd),
-    await settingsRoot(bashCwd(payload)),
-  ]) {
-    if (root instanceof Error) return { kind: "error", message: root.message };
-    if (root !== null) roots.add(root);
-  }
-  const found: string[] = [];
-  for (const root of roots) {
-    const loaded = await bashRules(root);
-    if (typeof loaded === "string") return { kind: "error", message: loaded };
-    const rules = matchingRules(command, loaded);
-    if (rules.length === 0) continue;
-    found.push(
-      `${root}/.claude/settings.json denies ${rules.map((r) => r.text).join(", ")} for agents` +
-        (await jjAdvice(root, rules)),
+await guardBash<CallUnjudged | FileUnusable>(
+  "repo-deny",
+  async ({ command, cwd, payload }) => {
+    const roots = new Set<string>();
+    for (const root of [
+      await settingsRoot(cwd),
+      await settingsRoot(bashCwd(payload)),
+    ]) {
+      if (root.isErr()) return Result.err(root.error);
+      if (root.value !== null) roots.add(root.value);
+    }
+    // Every rule this command hits, in every repo it touches, in one denial: the caller rewrites the command once.
+    const found: string[] = [];
+    for (const root of roots) {
+      const declared = await bashRules(root);
+      if (declared.isErr()) return Result.err(declared.error);
+      const rules = matchingRules(command, declared.value);
+      if (rules.length === 0) continue;
+      found.push(
+        `${root}/.claude/settings.json denies ${rules.map((r) => r.text).join(", ")} for agents` +
+          (await jjAdvice(root, rules)),
+      );
+    }
+    return Result.ok(
+      found.length === 0
+        ? undefined
+        : `${found.join(" | ")} ` +
+            `(Claude enforces these rules natively; this hook applies them to Codex).`,
     );
-  }
-  if (found.length === 0) return null;
-  // BATCHED(rules, repos): every rule this command hits, in every repo it touches, in one denial —
-  // the caller rewrites the command once instead of discovering the next rule on the retry.
-  return {
-    kind: "deny",
-    message:
-      `repo-deny: ${found.join(" | ")} ` +
-      `(Claude enforces these rules natively; this hook applies them to Codex).`,
-  };
-}
-
-class CommandUnjudged extends TaggedError("CommandUnjudged")<{
-  message: string;
-}> {}
-
-const r = await Result.tryPromise({
-  try: main,
-  catch: (cause) => new CommandUnjudged({ message: errorMessage(cause) }),
-});
-if (r.isOk() && r.value !== null && r.value.kind === "deny") {
-  // SINGLE-AXIS: one question (does a repo deny rule match?); every match is already joined above
-  decidePre("deny", r.value.message);
-} else if (r.isOk() && r.value !== null && r.value.kind === "error") {
-  // FATAL: the rules could not be read, so nothing could be evaluated; fail closed with the cause
-  decidePre(
-    "deny",
-    `repo-deny: could not evaluate the repo's Bash deny rules (${r.value.message}) — ` +
-      `failing closed. Fix that .claude/settings.json, or agents/hooks/enforce-repo-bash-deny.ts.`,
-  );
-} else if (r.isErr()) {
-  // FATAL: the rules could not be read, so no command can be judged; fail closed with the error.
-  decidePre(
-    "deny",
-    `repo-deny: could not evaluate the repo's Bash deny rules (${errorMessage(r.error)}) — ` +
-      `failing closed. Fix that .claude/settings.json, or agents/hooks/enforce-repo-bash-deny.ts.`,
-  );
-}
-process.exitCode = 0;
+  },
+);

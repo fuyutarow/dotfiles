@@ -67,9 +67,7 @@ describe("Windows host WSL pressure recorder", () => {
   });
 
   test("keepalive installer includes recorder installation and check", () => {
-    const distros = parseManagedDistros(managedR99);
-    expect(distros).not.toBeInstanceOf(Error);
-    if (distros instanceof Error) return;
+    const distros = parseManagedDistros(managedR99).unwrap();
     expect(keepalivePowerShell(distros)).toContain(
       `-TaskName '${PRESSURE_TASK_NAME}'`,
     );

@@ -1,11 +1,11 @@
 // Immutable render inputs, shared by link:dots, render-home and doctor's reference render.
 // No live checkout dependencies or node_modules links enter an immutable export.
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
-import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { fileFailure, existsNow } from "@dotfiles/shared/src/files.ts";
 import { run } from "@dotfiles/shared/src/program.ts";
 import { z } from "@dotfiles/hooks/zod.ts";
 
@@ -188,7 +188,7 @@ function aliasPath(
   specifier: string,
 ): string | null {
   let dir = dirname(from);
-  while (dir.startsWith(root) && !existsSync(join(dir, "package.json")))
+  while (dir.startsWith(root) && !existsNow(join(dir, "package.json")))
     dir = dirname(dir);
   const parsed = Result.try(() =>
     ImportsSchema.safeParse(

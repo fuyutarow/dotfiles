@@ -27,9 +27,9 @@ describe("directory lock", () => {
   test("acquires an absent lock and releases only its own lock", () => {
     const { dir, lock } = fixture();
     const result = tryAcquire(lock, holder(process.pid, "test"));
-    expect(result.ok).toBe(true);
+    expect(result.isOk()).toBe(true);
     expect(existsSync(join(lock, "owner.json"))).toBe(true);
-    if (result.ok) result.release();
+    if (result.isOk()) result.value();
     expect(existsSync(lock)).toBe(false);
     rmSync(dir, { recursive: true, force: true });
   });
@@ -37,13 +37,13 @@ describe("directory lock", () => {
   test("waits for a live holder, then acquires", async () => {
     const { dir, lock } = fixture();
     const first = tryAcquire(lock, holder(process.pid, "first"));
-    expect(first.ok).toBe(true);
-    if (!first.ok) return;
+    expect(first.isOk()).toBe(true);
+    if (first.isErr()) return;
     const pending = acquire(lock, holder(process.pid, "second"), {
       waitMs: 500,
       pollMs: 5,
       onWait: () => {
-        setTimeout(first.release, 25);
+        setTimeout(first.value, 25);
       },
     });
     const secondRelease = await pending;

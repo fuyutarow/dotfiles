@@ -1,3 +1,5 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { Result } from "@dotfiles/shared/src/result.ts";
 import { expect, test } from "bun:test";
 import {
   DRIVE_MOUNT_REPAIR,
@@ -30,19 +32,17 @@ test("fstab convergence refuses to replace a different /mnt/g entry", () => {
   });
 });
 
-test("an existing mount point, even a stale one (mkdir EEXIST), counts as prepared", () => {
-  const eexist = Object.assign(
-    new Error("file already exists, mkdir '/mnt/g'"),
-    { code: "EEXIST" },
+const refusedWith = (code: string) =>
+  mountDirOutcome(
+    Result.err(fileFailure("/mnt/g")(Object.assign(new Error("no"), { code }))),
   );
-  expect(mountDirOutcome("/mnt/g", eexist)).toBeUndefined();
+
+test("an existing mount point, even a stale one (mkdir EEXIST), counts as prepared", () => {
+  expect(refusedWith("EEXIST").isOk()).toBe(true);
 });
 
 test("other mkdir failures still fail loudly", () => {
-  const denied = Object.assign(new Error("denied"), { code: "EACCES" });
-  expect(mountDirOutcome("/mnt/g", denied)?.message).toContain(
-    "cannot prepare /mnt/g",
-  );
+  expect(refusedWith("EACCES").isErr()).toBe(true);
 });
 
 test("repair hints: stale unmounts first, plain not-mounted is unchanged", () => {

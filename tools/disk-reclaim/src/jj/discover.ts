@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
@@ -45,7 +46,7 @@ function readWorkspaceEntry(
 const real = (path: string): string => {
   return Result.try({
     try: () => realpathSync(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   }).unwrapOr(resolve(path));
 };
 
@@ -61,7 +62,7 @@ export function storeOf(workspace: string): string | null {
         ? dirname(dirname(real(target)))
         : null;
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(workspace),
   }).unwrapOr(null);
 }
 
@@ -74,7 +75,7 @@ export function recordedRoot(store: string, name: string): string | null {
   const base = join(store, ".jj", "repo");
   const result = Result.try({
     try: () => readFileSync(join(base, "workspace_store", "index")),
-    catch: (e: unknown) => e,
+    catch: fileFailure(base),
   });
   if (result.isErr()) return null;
   const bytes = result.value;

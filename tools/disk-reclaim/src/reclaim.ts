@@ -1,14 +1,14 @@
 #!/usr/bin/env bun
 // Consumer: humans (tables) and machine callers (one JSON document).
+import { entry as runToExit } from "@dotfiles/shared/src/entry.ts";
 import { cli as cleyeCli, command } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import cliPackage from "#root/package.json" with { type: "json" };
 import { resolve } from "node:path";
-import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 import { loadConfig, plan, run, type EngineOptions } from "#src/engine.ts";
 import { Plan, Tier } from "#src/model.ts";
-import { errorMessage, readReceipts } from "#src/receipt.ts";
+import { readReceipts } from "#src/receipt.ts";
 import {
   freeGraveyard,
   freeResult,
@@ -597,16 +597,4 @@ export async function main(
   process.removeListener("SIGTERM", terminate);
   return cancelledWith ?? result.exit;
 }
-/** The command stopped before it could return an exit status. */
-class CommandBroke extends TaggedError("CommandBroke")<{
-  message: string;
-}> {}
-if (import.meta.main) {
-  const result = await Result.tryPromise({
-    try: () => main(),
-    catch: (cause) => new CommandBroke({ message: errorMessage(cause) }),
-  });
-  if (result.isErr())
-    process.stderr.write(`reclaim: ${errorMessage(result.error)}\n`);
-  process.exitCode = result.isOk() ? result.value : 2;
-}
+if (import.meta.main) await runToExit(() => main());

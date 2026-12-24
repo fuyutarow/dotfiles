@@ -1,6 +1,8 @@
 #!/usr/bin/env bun
+import { ending } from "@dotfiles/shared/src/program.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { access, readFile, realpath } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
 import { cli } from "cleye";
 import { jsonOf, jsonText, z } from "@dotfiles/hooks/zod.ts";
@@ -54,21 +56,11 @@ function tasks(value: unknown): Task[] {
 async function miseTasks(
   root: string,
 ): Promise<{ tasks: Task[]; error?: string }> {
-  // bounded: mise tasks ls exits promptly; env failures surface via captured stderr
-  const child = Bun.spawn(["mise", "tasks", "ls", "--json", "--hidden"], {
-    cwd: root,
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 60_000,
-    killSignal: "SIGTERM",
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (exitCode !== 0) return { tasks: [], error: stderr };
+  const { stdout, stderr, code } = await ending(
+    ["mise", "tasks", "ls", "--json", "--hidden"],
+    { cwd: root, timeoutMs: 60_000 },
+  );
+  if (code !== 0) return { tasks: [], error: stderr };
   const decoded = jsonText.safeParse(stdout);
   if (!decoded.success) {
     return { tasks: [], error: "mise returned invalid JSON" };
@@ -264,12 +256,6 @@ function declaredTools(source: string): Set<string> {
 // A later ticket removes that exception; all other mismatches fail now.
 // Other tools still warn on patch pins, since their owners choose the version.
 const HOUSE_TOML = join(REPO_ROOT, "mise.toml");
-async function exists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
-}
 function toolPins(source: string): Map<string, string> {
   const m = source.match(/\[tools\]([\s\S]*?)(?=\n\[|$)/u);
   const out = new Map<string, string>();

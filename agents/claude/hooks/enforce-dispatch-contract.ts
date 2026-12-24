@@ -16,17 +16,14 @@
 // missing.
 
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import {
-  errorMessage,
-  Result,
-  TaggedError,
-} from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { AgxRosterChoiceSchema } from "@dotfiles/hooks/agx-roster.ts";
 import { strAt } from "@dotfiles/hooks/narrow.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
-import { decidePre, readStdinJson } from "#hooks/lib.ts";
+import { guard } from "#hooks/lib.ts";
+import { run, type ProgramFailure } from "@dotfiles/shared/src/program.ts";
 
-const ROSTER_CLI = [
+const ROSTER_CLI: [string, ...string[]] = [
   "mise",
   "-C",
   REPO_ROOT,
@@ -63,101 +60,59 @@ const blended = (
 /** The roster command gave no table, so dispatch guidance cannot be verified. */
 class RosterUnread extends TaggedError("RosterUnread")<{ message: string }> {}
 
-async function main(): Promise<void> {
-  const payload = readStdinJson();
-  const tool = strAt(payload, "tool_name") ?? "";
-  if (tool !== "Agent" && tool !== "Task" && tool !== "Workflow") return;
-
+/** The workers one can choose from, as a table. */
+async function rosterTable(): Promise<
+  Result<string, RosterUnread | ProgramFailure>
+> {
   // The dotfiles pin owns the CLI version regardless of the caller's working directory.
-  const command = ROSTER_CLI;
-  const timeout = AbortSignal.timeout(ROSTER_TIMEOUT_MS);
-  const loaded = await (async (): Promise<Result<string, RosterUnread>> => {
-    const spawned = await Result.tryPromise({
-      try: async () => {
-        const child = Bun.spawn(command, {
-          stdin: "ignore",
-          stdout: "pipe",
-          stderr: "pipe",
-          signal: timeout,
-          killSignal: "SIGKILL",
-        });
-        const [stdout, stderr, code] = await Promise.all([
-          new Response(child.stdout).text(),
-          new Response(child.stderr).text(),
-          child.exited,
-        ]);
-        return { stdout, stderr, code, signal: child.signalCode };
-      },
-      catch: (cause) => new RosterUnread({ message: errorMessage(cause) }),
-    });
-    if (spawned.isErr()) return Result.err(spawned.error);
-    const unread = (message: string) =>
-      Result.err(new RosterUnread({ message }));
-    const child = spawned.value;
-    if (timeout.aborted)
-      return unread(`ETIMEDOUT after ${ROSTER_TIMEOUT_MS} ms`);
-    if (child.signal !== null) return unread(`terminated by ${child.signal}`);
-    if (child.code !== 0)
-      return unread(`exit ${child.code}: ${child.stderr.trim()}`);
-    const parsed = RosterJson.safeParse(child.stdout);
-    if (!parsed.success)
-      return unread(`invalid roster JSON: ${parsed.error.message}`);
-    const roster = parsed.data;
-    const rows = roster.choice;
-    const prices = rows.flatMap((row) => blended(row) ?? []);
-    const cheapest = Math.min(...prices);
-    const table = rows.map((row) => {
-      const own = blended(row);
-      const cost =
-        own === undefined || prices.length === 0
-          ? "—"
-          : `${Math.round((own / cheapest) * 10) / 10}x`;
-      return `| \`${row.id}\` | ${row.route} | ${num(row.aa_index)} | ${num(row.tb4)}${row.tb4_source === undefined ? "" : ` ([AA](${row.tb4_source}))`} | ${num(row.scicode)}${row.scicode_source === undefined ? "" : ` ([AA](${row.scicode_source}))`} | ${price(row.price_in)}/${price(row.price_cached_in)}/${price(row.price_out)} | ${cost} | ${row.use_for ?? "–"} |`;
-    });
-    return Result.ok(
-      [
-        "| id | route | AA | TB4 | SciCode | $in/cache/out | cost | use for |",
-        "| --- | --- | --: | --: | --: | --- | --: | --- |",
-        ...table,
-      ].join("\n"),
+  const said = await run(ROSTER_CLI, { timeoutMs: ROSTER_TIMEOUT_MS });
+  if (said.isErr()) return Result.err(said.error);
+  const parsed = RosterJson.safeParse(said.value.stdout);
+  if (!parsed.success)
+    return Result.err(
+      new RosterUnread({
+        message: `invalid roster JSON: ${parsed.error.message}`,
+      }),
     );
-  })();
-  if (loaded.isErr() && !timeout.aborted) {
-    // FATAL: the roster could not be read, so dispatch guidance cannot be verified; fail closed.
-    decidePre(
-      "deny",
-      `dispatch-contract: cannot read roster with ${command.join(" ")} (${loaded.error.message}) — fix it, then re-invoke.`,
-    );
-    return;
-  }
+  const roster = parsed.data;
+  const rows = roster.choice;
+  const prices = rows.flatMap((row) => blended(row) ?? []);
+  const cheapest = Math.min(...prices);
+  const table = rows.map((row) => {
+    const own = blended(row);
+    const cost =
+      own === undefined || prices.length === 0
+        ? "—"
+        : `${Math.round((own / cheapest) * 10) / 10}x`;
+    return `| \`${row.id}\` | ${row.route} | ${num(row.aa_index)} | ${num(row.tb4)}${row.tb4_source === undefined ? "" : ` ([AA](${row.tb4_source}))`} | ${num(row.scicode)}${row.scicode_source === undefined ? "" : ` ([AA](${row.scicode_source}))`} | ${price(row.price_in)}/${price(row.price_cached_in)}/${price(row.price_out)} | ${cost} | ${row.use_for ?? "–"} |`;
+  });
+  return Result.ok(
+    [
+      "| id | route | AA | TB4 | SciCode | $in/cache/out | cost | use for |",
+      "| --- | --- | --: | --: | --: | --- | --: | --- |",
+      ...table,
+    ].join("\n"),
+  );
+}
 
-  // SINGLE-AXIS: one question (is this the entry point?) — the tool is never it, whatever its input.
-  decidePre(
-    "deny",
-    `dispatch-contract: the ${tool} tool dispatches nothing — every worker starts with ${ENTRY}. ` +
+await guard("dispatch-contract", async (payload) => {
+  const tool = strAt(payload, "tool_name") ?? "";
+  if (tool !== "Agent" && tool !== "Task" && tool !== "Workflow")
+    return Result.ok(undefined);
+  const roster = await rosterTable();
+  if (roster.isErr() && roster.error._tag !== "ProgramTimedOut")
+    return Result.err(
+      new RosterUnread({
+        message: `cannot read roster with ${ROSTER_CLI.join(" ")}: ${roster.error.message}`,
+      }),
+    );
+  return Result.ok(
+    `the ${tool} tool dispatches nothing — every worker starts with ${ENTRY}. ` +
       "Dispatch with `agx worker dispatch <ticket>` or `agx-worker dispatch <ticket>`. " +
       "For durable runs use `systemd-run --user --unit=agt_<slug> --collect -- agx worker dispatch …`; " +
       "continue with `agx worker run <ticket> --continue <run>` or `agx-worker run <ticket> --continue <run>`.\n" +
-      (loaded.isOk()
-        ? `Roster (agx worker roster --json):\n${loaded.value}`
+      (roster.isOk()
+        ? `Roster (agx worker roster --json):\n${roster.value}`
         : "Roster unavailable (agx worker roster --json timed out)."),
   );
-}
-
-class CallUnjudged extends TaggedError("CallUnjudged")<{
-  message: string;
-}> {}
-
-const r = await Result.tryPromise({
-  try: main,
-  catch: (cause) => new CallUnjudged({ message: errorMessage(cause) }),
 });
-if (r.isErr()) {
-  // FATAL: the hook itself failed, so no axis could be evaluated; fail closed.
-  decidePre(
-    "deny",
-    `dispatch-contract: hook error while verifying (${r.error.message}) — failing closed. ` +
-      `Fix ~/.claude/hooks/enforce-dispatch-contract.ts.`,
-  );
-}
-process.exitCode = 0;

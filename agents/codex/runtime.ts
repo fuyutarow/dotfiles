@@ -1,3 +1,4 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { leave } from "@dotfiles/shared/src/leave.ts";
 import {
   Result,
@@ -81,19 +82,10 @@ async function translatePath(
   path: string,
   direction: "-w" | "-u",
 ): Promise<string> {
-  const signal = AbortSignal.timeout(5_000);
-  const proc = Bun.spawn(["wslpath", direction, path], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    signal,
+  const { code, stdout, stderr } = await ending(["wslpath", direction, path], {
+    timeoutMs: 5_000,
   });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  if (code === 0 && !signal.aborted) return stdout.trim();
+  if (code === 0) return stdout.trim();
   process.stderr.write(
     `codex: wslpath ${direction} failed${stderr.trim() === "" ? "" : `: ${stderr.trim()}`}\n`,
   );
@@ -136,8 +128,7 @@ export async function resolveRuntime(
   const powershell =
     Bun.which("powershell.exe") ??
     "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
-  const signal = AbortSignal.timeout(15_000);
-  const probe = Bun.spawn(
+  const { code, stdout, stderr } = await ending(
     [
       powershell,
       "-NoProfile",
@@ -145,15 +136,10 @@ export async function resolveRuntime(
       "-Command",
       '$ErrorActionPreference="Stop"; $pkg=Get-AppxPackage OpenAI.Codex | Sort-Object Version -Descending | Select-Object -First 1; if (!$pkg) { throw "Install the Codex desktop app on Windows first" }; @{ executable=(Join-Path $pkg.InstallLocation "app\\resources\\codex.exe"); home=$env:USERPROFILE } | ConvertTo-Json -Compress',
     ],
-    { stdin: "ignore", stdout: "pipe", stderr: "pipe", signal },
+    { timeoutMs: 15_000 },
   );
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(probe.stdout).text(),
-    new Response(probe.stderr).text(),
-    probe.exited,
-  ]);
   const parsed = jsonOf(WindowsRuntime).safeParse(stdout);
-  if (code !== 0 || signal.aborted || !parsed.success) {
+  if (code !== 0 || !parsed.success) {
     process.stderr.write(
       `codex: cannot locate Windows desktop Codex: ${stderr.trim() === "" ? "Windows interop is unavailable" : stderr.trim()}\n`,
     );

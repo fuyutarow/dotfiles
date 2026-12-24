@@ -1,7 +1,13 @@
 // Consumer: obs wrapper / vouched receiver. Remove one exact shadow, recoverably.
+import {
+  exists,
+  fileFailure,
+  type FileUnusable,
+  textIfAny,
+} from "@dotfiles/shared/src/files.ts";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { cli } from "cleye";
-import { access, realpath, rmdir, stat } from "node:fs/promises";
+import { realpath, rmdir, stat } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
@@ -25,10 +31,24 @@ class ShadowNotForgotten extends TaggedError("ShadowNotForgotten")<{
 /** Every failure that removing a shadow vault can return. */
 type ForgetError =
   | ShadowNotForgotten
+  | FileUnusable
   | RegistryUnreadable
   | RegistrationLocked
   | ObsidianStateUnknown
   | ObsidianDidNotQuit;
+
+/** The real path of a vault's folder; undefined when it is gone. */
+async function folder(
+  path: string,
+): Promise<Result<string | undefined, FileUnusable>> {
+  const real = await Result.tryPromise({
+    try: () => realpath(path),
+    catch: fileFailure(path),
+  });
+  return real.isErr() && real.error._tag === "FileUnusable"
+    ? Result.err(real.error)
+    : Result.ok(real.unwrapOr(undefined));
+}
 
 export async function forgetShadow(
   selector:
@@ -40,21 +60,16 @@ export async function forgetShadow(
     home,
     "Library/Application Support/obsidian/obsidian.json",
   );
-  if (
-    !(await access(registry).then(
-      () => true,
-      () => false,
-    ))
-  )
+  if (!(await exists(registry)))
     return Result.err(
       new ShadowNotForgotten({
         message: "unknown shadow vault: no registry",
       }),
     );
-  const base = await realpath(join(home, ".obsidian-remote/vaults")).catch(
-    () => null,
-  );
-  if (base === null)
+  const shadows = await folder(join(home, ".obsidian-remote/vaults"));
+  if (shadows.isErr()) return Result.err(shadows.error);
+  const base = shadows.value;
+  if (base === undefined)
     return Result.err(
       new ShadowNotForgotten({
         message: "unknown shadow vault: no shadow directory",
@@ -75,16 +90,16 @@ export async function forgetShadow(
     for (const [id, value] of Object.entries(state.value.vaults)) {
       const entry = z.object({ path: z.string() }).safeParse(value);
       if (!entry.success) continue;
-      const path = await realpath(entry.data.path).catch(() => null);
-      if (path === null || !path.startsWith(base + sep)) continue;
+      const real = await folder(entry.data.path);
+      if (real.isErr()) return Result.err(real.error);
+      const path = real.value;
+      if (path?.startsWith(base + sep) !== true) continue;
       const dataFile = join(path, ".obsidian/plugins/remote-ssh/data.json");
+      const text = await textIfAny(dataFile);
+      if (text.isErr()) return Result.err(text.error);
       const data = jsonOf(
         z.object({ autoConnectProfileId: z.string().min(1) }),
-      ).safeParse(
-        await Bun.file(dataFile)
-          .text()
-          .catch(() => ""),
-      );
+      ).safeParse(text.value);
       if (!data.success) continue;
       if (
         (selector.kind === "profile" &&
@@ -107,12 +122,15 @@ export async function forgetShadow(
     // A second registry entry for the same directory makes directory removal non-exclusive.
     for (const [id, value] of Object.entries(state.value.vaults)) {
       const entry = z.object({ path: z.string() }).safeParse(value);
-      const other = entry.success
-        ? await realpath(entry.data.path).catch(() => null)
-        : null;
+      const real = entry.success
+        ? await folder(entry.data.path)
+        : Result.ok(undefined);
+      // An entry that cannot be resolved may be inside the directory, so nothing is removed.
+      if (real.isErr()) return Result.err(real.error);
+      const other = real.value;
       if (
         id !== match.id &&
-        other !== null &&
+        other !== undefined &&
         (other === match.path || other.startsWith(match.path + sep))
       )
         return Result.err(

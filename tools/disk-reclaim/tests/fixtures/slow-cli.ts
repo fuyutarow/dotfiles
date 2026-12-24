@@ -1,6 +1,6 @@
+import { entry } from "@dotfiles/shared/src/entry.ts";
 import { appendFileSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
 import type { Target } from "#src/targets/index.ts";
 import { main } from "#src/reclaim.ts";
 import { createLivenessSnapshot } from "#src/liveness/facts.ts";
@@ -65,17 +65,10 @@ async function run(): Promise<number> {
     process.env["RECLAIM_CANCEL_MODE"] === "delete"
       ? ["run", "slow", "--yes"]
       : ["plan", "slow", "--json"];
-  const result = await Result.tryPromise({
-    try: () =>
-      main(args, [target], {
-        captureLiveness: (config) =>
-          createLivenessSnapshot(config, { procs: { procRoot } }),
-      }),
-    catch: (e: unknown) => e,
+  return main(args, [target], {
+    captureLiveness: (config) =>
+      createLivenessSnapshot(config, { procs: { procRoot } }),
   });
-  if (result.isErr())
-    process.stderr.write(`fixture: ${String(result.error)}\n`);
-  return result.isOk() ? result.value : 2;
 }
 
-process.exitCode = await run();
+await entry(run);

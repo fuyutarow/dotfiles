@@ -33,8 +33,10 @@ function never<T>(): Promise<T> {
 
 /** The socket a selection chose; a failed selection yields its reason instead. */
 async function chosen(selection: Promise<Selection>): Promise<string> {
-  const outcome = await selection;
-  return outcome.ok ? outcome.socket : `FAILED: ${outcome.reason}`;
+  return (await selection).match({
+    ok: (socket) => socket,
+    err: ({ message }) => `FAILED: ${message}`,
+  });
 }
 
 // A fake machine: sockets newest-first, each with its Windows session (or "dead" / "hang").

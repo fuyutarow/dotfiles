@@ -1,3 +1,4 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { shellQuote } from "@dotfiles/shared/src/read-path.ts";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
@@ -212,23 +213,14 @@ export const systemRunner: CommandRunner = {
   async run(command, options) {
     if (Bun.which(command.command) === null)
       return { status: 127, output: "", timedOut: false, missing: true };
-    const signal = AbortSignal.timeout(options.timeoutMs);
-    const proc = Bun.spawn([command.command, ...command.args], {
-      cwd: options.cwd,
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      signal,
-    });
-    const [stdout, stderr, status] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
+    const { code, stdout, stderr, timedOut } = await ending(
+      [command.command, ...command.args],
+      options,
+    );
     return {
-      status,
+      status: code,
       output: `${stdout}${stderr}`,
-      timedOut: signal.aborted,
+      timedOut,
       missing: false,
     };
   },

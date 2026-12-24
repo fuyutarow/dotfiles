@@ -1,4 +1,9 @@
 import {
+  ending,
+  run,
+  type ProgramFailure,
+} from "@dotfiles/shared/src/program.ts";
+import {
   errorMessage,
   Result,
   TaggedError,
@@ -70,85 +75,19 @@ async function block(reason: string): Promise<never> {
   return leave(0);
 }
 
-async function runChild(
-  cmd: string,
-  args: string[],
-  options: {
-    readonly env?: Record<string, string | undefined>;
-    readonly stdin?: string;
-    readonly timeoutMs: number;
-  },
-): Promise<
-  | { readonly ok: true; readonly stdout: string }
-  | { readonly ok: false; readonly reason: string }
-> {
-  const child = Bun.spawn([cmd, ...args], {
-    stdin: options.stdin === undefined ? "ignore" : "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-    ...(options.env === undefined ? {} : { env: options.env }),
-  });
-  const timing = { timedOut: false };
-  if (options.stdin !== undefined) {
-    const stdin = child.stdin;
-    if (stdin === undefined)
-      return { ok: false, reason: `${cmd} stdin pipe was unavailable` };
-    const write = stdin.write(options.stdin);
-    void stdin.end();
-    await write;
-  }
-  const timer = setTimeout(() => {
-    timing.timedOut = true;
-    child.kill("SIGTERM");
-  }, options.timeoutMs);
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  clearTimeout(timer);
-  if (timing.timedOut) {
-    return {
-      ok: false,
-      reason: `process timed out after ${options.timeoutMs}ms`,
-    };
-  }
-  if (exitCode === 0) return { ok: true, stdout };
-  const errorText = stderr.trim();
-  return {
-    ok: false,
-    reason:
-      errorText.length > 0
-        ? errorText
-        : `${cmd} exited with code ${String(exitCode)}`,
-  };
-}
-
-type CopyResult =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: string };
-
 // ONE route: the `smart-copy` command (tools/smart-copy) feeds the terminal (OSC 52) and this machine's
 // native clipboard tool, deciding nothing, so this hook holds no environment logic and opens no pane.
 // It is spawned from PATH, not imported: hooks stay zero-dep. A missing command is a block reason
 // that says how to install it, never a silent fall-through.
 const SMART_COPY_MISSING =
   "smart-copy is not on PATH; run mise run deps in the dotfiles checkout";
-async function copyToClipboard(text: string): Promise<CopyResult> {
+async function copyToClipboard(
+  text: string,
+): Promise<Result<void, SmartCopyUnstarted | ProgramFailure>> {
   if (Bun.which("smart-copy") === null)
-    return { ok: false, reason: SMART_COPY_MISSING };
-  const result = await Result.tryPromise({
-    try: () => runChild("smart-copy", [], { stdin: text, timeoutMs: 10_000 }),
-    catch: (cause) => new SmartCopyUnstarted({ message: errorMessage(cause) }),
-  });
-  if (result.isErr())
-    return {
-      ok: false,
-      reason: `smart-copy could not start: ${result.error.message}`,
-    };
-  return result.value.ok
-    ? { ok: true }
-    : { ok: false, reason: result.value.reason };
+    return Result.err(new SmartCopyUnstarted({ message: SMART_COPY_MISSING }));
+  const copied = await run(["smart-copy"], { stdin: text, timeoutMs: 10_000 });
+  return copied.isOk() ? Result.ok() : Result.err(copied.error);
 }
 
 function downloadCommand(file: string): string | undefined {
@@ -288,15 +227,11 @@ async function quoteMain(): Promise<void> {
   // distinction is the whole point of the from header. Falls back to the raw session id.
   let name = sid;
   // leave the session id as the name on failure
-  const resolvedName = await runChild(
-    "bun",
-    [`${HOOKS}/resolve-agent-name.ts`],
-    {
-      env: { ...process.env, AGENT_NAME_SESSION_ID: sid },
-      timeoutMs: 5_000,
-    },
-  );
-  if (resolvedName.ok && resolvedName.stdout.trim() !== "")
+  const resolvedName = await ending(["bun", `${HOOKS}/resolve-agent-name.ts`], {
+    env: { ...process.env, AGENT_NAME_SESSION_ID: sid },
+    timeoutMs: 5_000,
+  });
+  if (resolvedName.code === 0 && resolvedName.stdout.trim() !== "")
     name = resolvedName.stdout.trim();
 
   // Header carries what the reader needs to place the quote without asking: which session said it;
@@ -345,7 +280,7 @@ async function quoteMain(): Promise<void> {
       );
     }
     const copied = await copyToClipboard(command);
-    if (copied.ok) {
+    if (copied.isOk()) {
       return block(
         `Download command copied to your local clipboard for ${header}${short}. ` +
           `Run it in a local terminal to save the file in that terminal's current directory:\n${command}`,
@@ -357,13 +292,13 @@ async function quoteMain(): Promise<void> {
   }
 
   const copied = await copyToClipboard(payloadText);
-  if (copied.ok) {
+  if (copied.isOk()) {
     // The header itself, not a paraphrase of it: what the human sees here is exactly the first line
     // of what they will paste (owner, 2026-10-06).
     return block(`Copied to clipboard — ${header}${short}`);
   }
   return block(
-    `Could not copy this quote: ${copied.reason}\n\nSelect this to copy it by hand:\n\n${payloadText}`,
+    `Could not copy this quote: ${copied.error.message}\n\nSelect this to copy it by hand:\n\n${payloadText}`,
   );
 }
 

@@ -9,45 +9,53 @@ import {
   stat,
   unlink,
 } from "node:fs/promises";
+import type { Stats } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, parse, relative, resolve, sep } from "node:path";
+import { entry } from "@dotfiles/shared/src/entry.ts";
 import {
-  Result,
-  TaggedError,
-  errorMessage,
-} from "@dotfiles/shared/src/result.ts";
-import { fileFailure } from "@dotfiles/shared/src/files.ts";
+  fileFailure,
+  type FileFailure,
+  type FileUnusable,
+} from "@dotfiles/shared/src/files.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
-/** Pruning ended on a failure no step caught. */
-class PruneStopped extends TaggedError("PruneStopped")<{ message: string }> {}
+/** What package.json declares cannot be told, so nothing is called obsolete. */
+class BinsUndeclared extends TaggedError("BinsUndeclared")<{
+  message: string;
+}> {}
 
-async function info(path: string, follow = false) {
+/** Null when nothing is there. */
+async function info(
+  path: string,
+  follow = false,
+): Promise<Result<Stats | null, FileUnusable>> {
   const result = await Result.tryPromise({
     try: () => (follow ? stat(path) : lstat(path)),
     catch: fileFailure(path),
   });
-  if (result.isOk()) return result.value;
+  if (result.isOk()) return Result.ok(result.value);
   return result.error._tag === "FileAbsent"
-    ? null
-    : new Error(result.error.message);
+    ? Result.ok(null)
+    : Result.err(result.error);
 }
 
 // Resolve symlinked ancestors even when the final bin target has already been deleted.
 async function targetPath(
   path: string,
   depth = 0,
-): Promise<string | undefined | Error> {
-  if (depth > 40) return undefined;
+): Promise<Result<string | undefined, FileUnusable>> {
+  if (depth > 40) return Result.ok(undefined);
   const absolute = resolve(path);
   const root = parse(absolute).root;
   const parts = relative(root, absolute).split(sep);
   let current = root;
   for (const [index, part] of parts.entries()) {
     current = join(current, part);
-    const entry = await info(current);
-    if (entry instanceof Error) return entry;
-    if (entry?.isSymbolicLink() === true)
+    const found = await info(current);
+    if (found.isErr()) return Result.err(found.error);
+    if (found.value?.isSymbolicLink() === true)
       return targetPath(
         resolve(
           dirname(current),
@@ -57,104 +65,104 @@ async function targetPath(
         depth + 1,
       );
   }
-  return absolute;
+  return Result.ok(absolute);
 }
+
+type Bin = { name: string; path: string; dangling: boolean };
 
 async function ownedRepoBins(
   root: string,
   binDir: string,
-): Promise<Array<{ name: string; path: string; dangling: boolean }> | Error> {
+): Promise<Result<Bin[], FileUnusable>> {
   const dir = await info(binDir);
-  if (dir instanceof Error) return dir;
-  if (dir === null) return [];
+  if (dir.isErr()) return Result.err(dir.error);
+  if (dir.value === null) return Result.ok([]);
   const repo = await realpath(root);
-  const owned: Array<{ name: string; path: string; dangling: boolean }> = [];
+  const owned: Bin[] = [];
   for (const name of await readdir(binDir)) {
     const path = join(binDir, name);
-    const entry = await info(path);
-    if (entry instanceof Error) return entry;
-    if (entry?.isSymbolicLink() !== true) continue;
-    const target = await targetPath(path);
-    if (target instanceof Error) return target;
+    const link = await info(path);
+    if (link.isErr()) return Result.err(link.error);
+    if (link.value?.isSymbolicLink() !== true) continue;
+    const end = await targetPath(path);
+    if (end.isErr()) return Result.err(end.error);
+    const target = end.value;
     if (
       target === undefined ||
       (target !== repo && !target.startsWith(`${repo}${sep}`))
     )
       continue;
     const live = await info(path, true);
-    if (live instanceof Error) return live;
-    owned.push({ name, path, dangling: live === null });
+    if (live.isErr()) return Result.err(live.error);
+    owned.push({ name, path, dangling: live.value === null });
   }
-  return owned;
+  return Result.ok(owned);
 }
 
 export async function danglingRepoBins(
   root: string,
   binDir: string,
-): Promise<string[] | Error> {
-  const owned = await ownedRepoBins(root, binDir);
-  if (owned instanceof Error) return owned;
-  return owned
-    .filter((bin) => bin.dangling)
-    .map((bin) => bin.path)
-    .toSorted();
+): Promise<Result<string[], FileUnusable>> {
+  return (await ownedRepoBins(root, binDir)).map((owned) =>
+    owned
+      .filter((bin) => bin.dangling)
+      .map((bin) => bin.path)
+      .toSorted(),
+  );
 }
 
-async function readDeclaredBins(root: string): Promise<Set<string> | Error> {
+async function readDeclaredBins(
+  root: string,
+): Promise<Result<Set<string>, FileFailure | BinsUndeclared>> {
   const manifest = join(root, "package.json");
   const result = await Result.tryPromise({
     try: () => Bun.file(manifest).text(),
     catch: fileFailure(manifest),
   });
-  if (!result.isOk()) return new Error(result.error.message);
+  if (result.isErr()) return Result.err(result.error);
   const parsed = jsonOf(
     z.looseObject({
       bin: z.record(z.string(), z.string()),
     }),
   ).safeParse(result.value);
   if (!parsed.success)
-    return new Error(
-      `invalid package.json bin declaration: ${parsed.error.message}`,
+    return Result.err(
+      new BinsUndeclared({
+        message: `invalid package.json bin declaration: ${parsed.error.message}`,
+      }),
     );
-  return new Set(Object.keys(parsed.data.bin));
+  return Result.ok(new Set(Object.keys(parsed.data.bin)));
 }
 
 export async function pruneRepoBins(
   root: string,
   binDir: string,
-): Promise<string[] | Error> {
-  const declaredBins = await readDeclaredBins(root);
-  if (declaredBins instanceof Error) return declaredBins;
+): Promise<Result<string[], FileFailure | BinsUndeclared>> {
+  const declared = await readDeclaredBins(root);
+  if (declared.isErr()) return Result.err(declared.error);
   const owned = await ownedRepoBins(root, binDir);
-  if (owned instanceof Error) return owned;
-  const removed = owned
-    .filter((bin) => bin.dangling || !declaredBins.has(bin.name))
+  if (owned.isErr()) return Result.err(owned.error);
+  const removed = owned.value
+    .filter((bin) => bin.dangling || !declared.value.has(bin.name))
     .map((bin) => bin.path)
     .toSorted();
   for (const path of removed) {
     await unlink(path);
     process.stdout.write(`[deps] removed obsolete repo bin: ${path}\n`);
   }
-  return removed;
+  return Result.ok(removed);
 }
 
-if (import.meta.main) {
-  const result = await Result.tryPromise({
-    try: () =>
-      pruneRepoBins(
+if (import.meta.main)
+  await entry(async () =>
+    (
+      await pruneRepoBins(
         REPO_ROOT,
         join(
           process.env["BUN_INSTALL"] ??
             join(process.env["HOME"] ?? homedir(), ".bun"),
           "bin",
         ),
-      ),
-    catch: (cause: unknown) =>
-      new PruneStopped({ message: errorMessage(cause) }),
-  });
-  const failure = result.isOk() ? result.value : result.error;
-  if (failure instanceof Error) {
-    process.stderr.write(`FATAL: deps bin pruning: ${failure.message}\n`);
-    process.exitCode = 2;
-  }
-}
+      )
+    ).map(() => 0),
+  );

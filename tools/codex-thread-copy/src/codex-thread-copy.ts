@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { cli as cleyeCli } from "cleye";
 import { resolve } from "node:path";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
@@ -47,20 +48,13 @@ export async function copyToClipboard(id: string): Promise<string | null> {
   const command = Bun.which("smart-copy", { PATH: process.env["PATH"] ?? "" });
   if (command === null)
     return "smart-copy is not on PATH; run mise run deps in the dotfiles checkout";
-  const child = Bun.spawn([command], {
-    stdin: "pipe",
-    stdout: "ignore",
-    stderr: "pipe",
+  const { code, stderr } = await ending([command], {
+    stdin: id,
+    timeoutMs: 10_000,
   });
-  await child.stdin.write(id);
-  await child.stdin.end();
-  const [stderr, exitCode] = await Promise.all([
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (exitCode === 0) return null;
+  if (code === 0) return null;
   const detail = stderr.trim();
-  return detail === "" ? `smart-copy exited ${exitCode}` : detail;
+  return detail === "" ? `smart-copy exited ${code}` : detail;
 }
 
 if (import.meta.main) {

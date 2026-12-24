@@ -1,3 +1,5 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cli } from "cleye";
 import { consola } from "consola";
@@ -565,22 +567,14 @@ async function runBounded(
   timedOut: boolean;
   output: string;
 }> {
-  const signal = AbortSignal.timeout(timeoutMs);
-  const proc = Bun.spawn(argv, {
+  const { code, stdout, stderr, timedOut } = await ending(argv, {
     cwd,
+    timeoutMs,
     ...(env === undefined ? {} : { env }),
-    stdout: "pipe",
-    stderr: "pipe",
-    signal,
   });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
   return {
     code,
-    timedOut: signal.aborted,
+    timedOut,
     output: `${stdout}\n${stderr}`.trim().slice(-outputLimit),
   };
 }
@@ -933,7 +927,8 @@ export async function probeHostMemory({
       .filter((name) => /^\d+_interop$/u.test(name))
       .map(async (name) => {
         const path = join(interopDirectory, name);
-        const info = await fileStat(path).catch(() => null);
+        // Only the order in which the sockets are tried; one that cannot be looked at is tried last.
+        const info = await peek(fileStat(path), null);
         return { path, mtime: info?.mtimeMs ?? 0 };
       }),
   );

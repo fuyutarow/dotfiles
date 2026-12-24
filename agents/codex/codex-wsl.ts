@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 // argv-forwarding: Windows desktop Codex; no wrapper-owned flags.
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { join } from "node:path";
 import {
@@ -24,6 +25,7 @@ type LaunchConfig = {
 
 async function terminalSize(): Promise<TerminalSize> {
   const signal = AbortSignal.timeout(1_000);
+  // stty asks the terminal it inherits, which `run` closes.
   const size = Bun.spawn(["stty", "size"], {
     stdin: "inherit",
     stdout: "pipe",
@@ -192,26 +194,22 @@ async function main(): Promise<void> {
   const restoreRawMode = () => {
     if (process.stdin.isTTY && !wasRaw) process.stdin.setRawMode(false);
   };
-  const sendResize = async () => {
-    const next = await terminalSize();
-    writeFrame(writer, { type: "resize", ...next });
-  };
+  // A frame that cannot be written has no reader left: the bridge has ended, and its exit code ends us below.
+  const send = (frame: () => Promise<Parameters<typeof writeFrame>[1]>) =>
+    void peek(
+      frame().then((next) => {
+        writeFrame(writer, next);
+      }),
+      undefined,
+    );
   process.on("SIGWINCH", () => {
-    void sendResize().catch(() => null);
+    send(async () => ({ type: "resize", ...(await terminalSize()) }));
   });
   process.on("SIGINT", () => {
-    void Promise.resolve()
-      .then(() => {
-        writeFrame(writer, { type: "interrupt" });
-      })
-      .catch(() => null);
+    send(() => Promise.resolve({ type: "interrupt" }));
   });
   process.on("SIGTERM", () => {
-    void Promise.resolve()
-      .then(() => {
-        writeFrame(writer, { type: "terminate" });
-      })
-      .catch(() => null);
+    send(() => Promise.resolve({ type: "terminate" }));
   });
   void relayInput(writer).then(
     () => {
@@ -221,11 +219,7 @@ async function main(): Promise<void> {
       process.stderr.write(
         `codex: ConPTY input relay failed: ${String(error)}\n`,
       );
-      void Promise.resolve()
-        .then(() => {
-          writeFrame(writer, { type: "terminate" });
-        })
-        .catch(() => null);
+      send(() => Promise.resolve({ type: "terminate" }));
       void writer.end();
     },
   );

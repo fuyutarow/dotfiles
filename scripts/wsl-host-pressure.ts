@@ -1,4 +1,7 @@
 import { cli } from "cleye";
+import { entry } from "@dotfiles/shared/src/entry.ts";
+import { run } from "@dotfiles/shared/src/program.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 
 export const PRESSURE_TASK_NAME = "dotfiles-wsl-host-pressure-r99";
 export const PRESSURE_ROOT = "$env:LOCALAPPDATA\\dotfiles-wsl-host-pressure";
@@ -108,7 +111,15 @@ ${checks}
 `;
 }
 
-async function main(): Promise<number | Error> {
+/** The recorder's log on the Windows host was not read. */
+export class PressureLogUnread extends TaggedError("PressureLogUnread")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) =>
+  Result.err(new PressureLogUnread({ message }));
+
+async function main(): Promise<Result<void, PressureLogUnread>> {
   const parsed = cli({
     name: "wsl-host-pressure.ts",
     strictFlags: true,
@@ -132,18 +143,17 @@ async function main(): Promise<number | Error> {
     },
   });
   if (parsed._.length > 0)
-    return new Error(`Unexpected argument '${String(parsed._[0])}'`);
+    return refuse(`Unexpected argument '${String(parsed._[0])}'`);
   if (
     !Number.isInteger(parsed.flags.tail) ||
     parsed.flags.tail < 1 ||
     parsed.flags.tail > 1000
   )
-    return new Error("--tail must be an integer from 1 to 1000");
-  if (Bun.which("ssh") === null) return new Error("ssh must be on PATH");
+    return refuse("--tail must be an integer from 1 to 1000");
+  if (Bun.which("ssh") === null) return refuse("ssh must be on PATH");
   const script = `Get-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'dotfiles-wsl-host-pressure\\pressure.jsonl') -Tail ${parsed.flags.tail}`;
   const encoded = Buffer.from(script, "utf16le").toString("base64");
-  const timeout = AbortSignal.timeout(10_000);
-  const proc = Bun.spawn(
+  const read = await run(
     [
       "ssh",
       "-o",
@@ -155,30 +165,12 @@ async function main(): Promise<number | Error> {
       "-EncodedCommand",
       encoded,
     ],
-    { stdout: "pipe", stderr: "pipe", signal: timeout },
+    { timeoutMs: 10_000 },
   );
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  process.stdout.write(stdout);
-  process.stderr.write(stderr);
-  if (timeout.aborted)
-    return new Error("SSH pressure log read timed out after 10 seconds");
-  return code === 0 ? 0 : new Error(`ssh pressure log read failed (${code})`);
+  if (read.isErr()) return refuse(read.error.message);
+  process.stdout.write(read.value.stdout);
+  process.stderr.write(read.value.stderr);
+  return Result.ok();
 }
 
-if (import.meta.main) {
-  const result = await Promise.try(main).then(
-    (value) => value,
-    (error: unknown) =>
-      new Error(error instanceof Error ? error.message : String(error)),
-  );
-  if (result instanceof Error) {
-    process.stderr.write(`FATAL: ${result.message}\n`);
-    process.exitCode = 2;
-  } else {
-    process.exitCode = result;
-  }
-}
+if (import.meta.main) await entry(main);

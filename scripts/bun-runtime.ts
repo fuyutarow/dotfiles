@@ -1,3 +1,4 @@
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
@@ -7,9 +8,11 @@ const Manifest = jsonOf(z.object({ engines: z.object({ bun: z.string() }) }));
 export async function bunRequirement(ctx: {
   dotfiles: string;
 }): Promise<string | undefined> {
-  const source = await Bun.file(join(ctx.dotfiles, "package.json"))
-    .text()
-    .catch(() => "");
+  // Undefined for every manifest that names no minimum: both callers report it as that, and stop.
+  const source = await peek(
+    Bun.file(join(ctx.dotfiles, "package.json")).text(),
+    "",
+  );
   const parsed = Manifest.safeParse(source);
   if (!parsed.success) return undefined;
   const required = parsed.data.engines.bun;

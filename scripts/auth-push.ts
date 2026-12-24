@@ -1,6 +1,7 @@
 // `mise run auth:push -- <host> [--only codex,claude,gh] [--force]` — transfer this
 // machine's agent CLI logins to an owner's disposable remote box over ssh stdin.
 // Credential bytes are held in memory, never argv or output. This is separate from fnox secrets.
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -174,18 +175,11 @@ export async function pushAuth(
 }
 
 async function spawn(argv: readonly string[], input?: string): Promise<Ran> {
-  const proc = Bun.spawn([...argv], {
-    stdin: input === undefined ? "ignore" : new Blob([input]),
-    stdout: "pipe",
-    stderr: "pipe",
-    signal: AbortSignal.timeout(30_000),
+  const { code, stdout, stderr } = await ending(argv, {
+    timeoutMs: 30_000,
+    ...(input === undefined ? {} : { stdin: input }),
   });
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code, out: out.replaceAll("\r", "").trimEnd(), err };
+  return { code, out: stdout.replaceAll("\r", "").trimEnd(), err: stderr };
 }
 
 async function main(): Promise<void> {

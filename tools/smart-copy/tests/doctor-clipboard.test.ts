@@ -1,5 +1,7 @@
+import { Result } from "@dotfiles/shared/src/result.ts";
 import { describe, expect, test } from "bun:test";
 import {
+  ClipboardUnread,
   checkClipboardRoundTrip,
   type Deps,
   type Reader,
@@ -17,7 +19,7 @@ function deps(over: Partial<Deps>): Deps {
       }),
     reader: () => ({
       name: "stub reader",
-      read: () => Promise.resolve({ ok: true as const, text: TOKEN }),
+      read: () => Promise.resolve(Result.ok(TOKEN)),
     }),
     token: () => TOKEN,
     settleMs: 0,
@@ -29,7 +31,7 @@ describe("doctor:clipboard round trip", () => {
   test("PASS when the token reads back (trailing newline ignored)", async () => {
     const reader: Reader = {
       name: "stub",
-      read: () => Promise.resolve({ ok: true as const, text: `${TOKEN}\r\n` }),
+      read: () => Promise.resolve(Result.ok(`${TOKEN}\r\n`)),
     };
     const f = await checkClipboardRoundTrip(deps({ reader: () => reader }));
     expect(f.verdict).toBe("PASS");
@@ -69,7 +71,7 @@ describe("doctor:clipboard round trip", () => {
   test("FAIL when the clipboard holds something else", async () => {
     const reader: Reader = {
       name: "stub",
-      read: () => Promise.resolve({ ok: true as const, text: "other" }),
+      read: () => Promise.resolve(Result.ok("other")),
     };
     const f = await checkClipboardRoundTrip(deps({ reader: () => reader }));
     expect(f.verdict).toBe("FAIL");
@@ -80,10 +82,11 @@ describe("doctor:clipboard round trip", () => {
     const reader: Reader = {
       name: "stub",
       read: () =>
-        Promise.resolve({
-          ok: false as const,
-          reason: "no desktop-session socket",
-        }),
+        Promise.resolve(
+          Result.err(
+            new ClipboardUnread({ message: "no desktop-session socket" }),
+          ),
+        ),
     };
     const f = await checkClipboardRoundTrip(deps({ reader: () => reader }));
     expect(f.verdict).toBe("FAIL");

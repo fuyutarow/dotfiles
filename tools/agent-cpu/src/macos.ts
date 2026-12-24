@@ -1,3 +1,4 @@
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { basename, join } from "node:path";
 import { cpus } from "node:os";
 import { readFile } from "node:fs/promises";
@@ -23,20 +24,23 @@ type Process = {
   vendor?: "claude" | "codex";
 };
 async function command(cmd: string[]): Promise<string | null> {
-  return Promise.try(async () => {
-    const child = Bun.spawn({
-      cmd,
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 5000,
-    });
-    const [out, , code] = await Promise.all([
-      child.stdout.text(),
-      child.stderr.text(),
-      child.exited,
-    ]);
-    return code === 0 ? out : null;
-  }).catch(() => null);
+  return peek(
+    Promise.try(async () => {
+      const child = Bun.spawn({
+        cmd,
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: 5000,
+      });
+      const [out, , code] = await Promise.all([
+        child.stdout.text(),
+        child.stderr.text(),
+        child.exited,
+      ]);
+      return code === 0 ? out : null;
+    }),
+    null,
+  );
 }
 function seconds(value: string): number {
   const parts = value.split(":").map(Number);
@@ -79,10 +83,10 @@ export function parsePs(raw: string): Map<number, Process> {
 }
 async function idOf(p: Process, options: Options): Promise<string | undefined> {
   if (p.vendor === "claude") {
-    const raw = await readFile(
-      join(options.home, ".claude/sessions", `${p.pid}.json`),
-      "utf8",
-    ).catch(() => "");
+    const raw = await peek(
+      readFile(join(options.home, ".claude/sessions", `${p.pid}.json`), "utf8"),
+      "",
+    );
     const parsed = claudeFile.safeParse(raw);
     if (parsed.success) return parsed.data.sessionId;
   }

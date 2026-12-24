@@ -10,7 +10,7 @@ import { basename, join, resolve } from "node:path";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 
-type ProcResult<T> = { ok: true; value: T } | { ok: false; error: unknown };
+type ProcResult<T> = Result<T, ProcReadRefused>;
 export type OpenPath = { pid: number; via: string; path: string };
 export type OpenPaths = { open: OpenPath[]; unknown: string[] };
 export type ProcFs = {
@@ -58,17 +58,15 @@ class ProcReadRefused extends TaggedError("ProcReadRefused")<{
   code: string | undefined;
   message: string;
 }> {}
-const procResult = <T>(operation: () => Awaited<T> | Error): ProcResult<T> => {
-  const result = Result.try<T | Error, unknown>({
+const refusedRead = (cause: unknown): ProcReadRefused =>
+  new ProcReadRefused({ code: errorCode(cause), message: message(cause) });
+const procResult = <T>(operation: () => Awaited<T> | Error): ProcResult<T> =>
+  Result.try<T | Error, ProcReadRefused>({
     try: () => operation(),
-    catch: (cause) =>
-      new ProcReadRefused({ code: errorCode(cause), message: message(cause) }),
-  });
-  if (result.isErr()) return { ok: false, error: result.error };
-  return result.value instanceof Error
-    ? { ok: false, error: result.value }
-    : { ok: true, value: result.value };
-};
+    catch: refusedRead,
+  }).andThen((value): ProcResult<T> =>
+    value instanceof Error ? Result.err(refusedRead(value)) : Result.ok(value),
+  );
 const cleaned = (path: string): string => path.replace(/ \(deleted\)$/u, "");
 const expectedUnreadableNames = [
   "systemd", // systemd --user runs as the session owner and may be non-dumpable.
@@ -111,7 +109,7 @@ function traceUnknown(
   const cwd = procResult<string>(() => fs.readlink(join(base, "cwd")));
   appendFileSync(
     "/dev/shm/lx7-trace.txt",
-    `uid=${item.uid} pid=${pid} comm=${comm.ok ? comm.value.trim() : "unavailable"} state=${stat.ok ? (processStat(stat.value)?.state ?? "malformed") : "unavailable"} cwd=${cwd.ok ? cwd.value : "unavailable"} fact=${item.detail}\n`,
+    `uid=${item.uid} pid=${pid} comm=${comm.isOk() ? comm.value.trim() : "unavailable"} state=${stat.isOk() ? (processStat(stat.value)?.state ?? "malformed") : "unavailable"} cwd=${cwd.isOk() ? cwd.value : "unavailable"} fact=${item.detail}\n`,
   );
 }
 
@@ -120,13 +118,13 @@ const eaccesIdentity = (base: string, fs: ProcFs): string => {
   const exe = procResult<string>(() => fs.readlink(join(base, "exe")));
   const stat = procResult<string>(() => fs.readText(join(base, "stat")));
   const status = procResult<string>(() => fs.readText(join(base, "status")));
-  const state = stat.ok
+  const state = stat.isOk()
     ? (processStat(stat.value)?.state ?? "malformed")
     : "unavailable";
-  const uidLine = status.ok
+  const uidLine = status.isOk()
     ? (/^Uid:.*$/mu.exec(status.value)?.[0] ?? "unavailable")
     : "unavailable";
-  return `comm=${comm.ok ? comm.value.trim() : "unavailable"} exe=${exe.ok ? cleaned(exe.value) : "unavailable"} state=${state} uid_line=${uidLine}`;
+  return `comm=${comm.isOk() ? comm.value.trim() : "unavailable"} exe=${exe.isOk() ? cleaned(exe.value) : "unavailable"} state=${state} uid_line=${uidLine}`;
 };
 
 /** Only an EACCES on proc facts of an exactly allowlisted process is exempt. */
@@ -138,9 +136,9 @@ export function ignoreUnreadableProcess(
 ): boolean {
   if (errorCode(error) !== "EACCES" || names.length === 0) return false;
   const comm = procResult<string>(() => fs.readText(join(base, "comm")));
-  if (comm.ok && names.includes(comm.value.trim())) return true;
+  if (comm.isOk() && names.includes(comm.value.trim())) return true;
   const exe = procResult<string>(() => fs.readlink(join(base, "exe")));
-  return exe.ok && names.includes(basename(cleaned(exe.value)));
+  return exe.isOk() && names.includes(basename(cleaned(exe.value)));
 }
 
 /** One same-uid scan supplies open-path evidence. */
@@ -158,33 +156,33 @@ export function collectProcesses(options: ProcOptions = {}): ProcessSnapshot {
     "gone" | "ignored" | "expected" | "unknown"
   >();
   const names = procResult<string[]>(() => fs.readdir(root));
-  if (!names.ok)
+  if (names.isErr())
     pathUnknown.push({
       uid: undefined,
       detail: `process scan unavailable: ${root}: ${message(names.error)}`,
     });
-  for (const name of names.ok ? names.value : []) {
+  for (const name of names.unwrapOr([])) {
     if (!/^\d+$/u.test(name)) continue;
     const pid = Number(name);
     const base = join(root, name);
     const owner = procResult<number>(() => fs.uid(base));
     // Only a process positively identified as ours can affect the verdict.
-    if (!owner.ok) continue;
+    if (owner.isErr()) continue;
     if (owner.value !== uid) continue;
     const initialStat = procResult<ProcStat>(() => {
       const text = fs.readText(join(base, "stat"));
       if (text instanceof Error) return text;
       const value = processStat(text);
-      return value ?? new Error(`pid ${pid}: missing proc stat fields`);
+      return value ?? refusedRead(`pid ${pid}: missing proc stat fields`);
     });
     initialStats.set(pid, initialStat);
-    if (initialStat.ok && initialStat.value.state === "Z") continue;
+    if (initialStat.isOk() && initialStat.value.state === "Z") continue;
     const sameUidEacces = (): "gone" | "ignored" | "expected" | "unknown" => {
       const cached = eaccesOutcomes.get(pid);
       if (cached !== undefined) return cached;
       const before = initialStats.get(pid);
       let outcome: "gone" | "ignored" | "expected" | "unknown" = "unknown";
-      if (before?.ok !== true) {
+      if (before?.isOk() !== true) {
         eaccesOutcomes.set(pid, outcome);
         return outcome;
       }
@@ -192,21 +190,27 @@ export function collectProcesses(options: ProcOptions = {}): ProcessSnapshot {
         const text = fs.readText(join(base, "stat"));
         if (text instanceof Error) return text;
         const value = processStat(text);
-        return value ?? new Error(`pid ${pid}: missing proc stat fields`);
+        return value ?? refusedRead(`pid ${pid}: missing proc stat fields`);
       });
       const matchesIdentity = (processNames: readonly string[]): boolean => {
         const comm = procResult<string>(() => fs.readText(join(base, "comm")));
-        if (comm.ok && processNames.includes(comm.value.trim())) return true;
+        if (comm.isOk() && processNames.includes(comm.value.trim()))
+          return true;
         const exe = procResult<string>(() => fs.readlink(join(base, "exe")));
-        return exe.ok && processNames.includes(basename(cleaned(exe.value)));
+        return (
+          exe.isOk() && processNames.includes(basename(cleaned(exe.value)))
+        );
       };
-      if (!current.ok && gone(current.error)) outcome = "gone";
-      else if (current.ok && current.value.state === "Z") outcome = "gone";
-      else if (current.ok && current.value.starttime !== before.value.starttime)
+      if (current.isErr() && gone(current.error)) outcome = "gone";
+      else if (current.isOk() && current.value.state === "Z") outcome = "gone";
+      else if (
+        current.isOk() &&
+        current.value.starttime !== before.value.starttime
+      )
         outcome = "gone";
-      else if (current.ok && matchesIdentity(expectedUnreadableNames))
+      else if (current.isOk() && matchesIdentity(expectedUnreadableNames))
         outcome = "expected";
-      else if (current.ok && matchesIdentity(allow)) outcome = "ignored";
+      else if (current.isOk() && matchesIdentity(allow)) outcome = "ignored";
       eaccesOutcomes.set(pid, outcome);
       return outcome;
     };
@@ -216,7 +220,7 @@ export function collectProcesses(options: ProcOptions = {}): ProcessSnapshot {
       scope: "paths" | "none" = "paths",
     ): T | undefined => {
       const result = procResult<T>(read);
-      if (result.ok) return result.value;
+      if (result.isOk()) return result.value;
       const unreadable =
         errorCode(result.error) === "EACCES" ? sameUidEacces() : null;
       if (scope !== "none" && unreadable === "expected")

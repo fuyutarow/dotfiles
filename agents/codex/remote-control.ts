@@ -15,6 +15,7 @@ import {
   TaggedError,
 } from "@dotfiles/shared/src/result.ts";
 import { fileFailure, type FileUnusable } from "@dotfiles/shared/src/files.ts";
+import { run } from "@dotfiles/shared/src/program.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
@@ -34,21 +35,28 @@ class DeclarationUnread extends TaggedError("DeclarationUnread")<{
   message: string;
 }> {}
 
-/** The declared value, or an Error naming the broken declaration (fail closed). */
-export async function readDeclared(dotfiles: string): Promise<boolean | Error> {
+/** The declared value; a broken declaration is named (fail closed). */
+export async function readDeclared(
+  dotfiles: string,
+): Promise<Result<boolean, DeclarationUnread>> {
   const path = join(dotfiles, "agents/codex/app-server.toml");
-  const r = await Result.tryPromise({
+  const read = await Result.tryPromise({
     try: async (): Promise<unknown> =>
       Bun.TOML.parse(await readFile(path, "utf8")),
-    catch: (cause) => new DeclarationUnread({ message: errorMessage(cause) }),
+    catch: (cause) =>
+      new DeclarationUnread({ message: `${path}: ${errorMessage(cause)}` }),
   });
-  if (r.isErr()) return new Error(`${path}: unreadable or not TOML`);
-  const table = RecordSchema.safeParse(r.value);
-  if (!table.success) return new Error(`${path}: unreadable or not TOML`);
-  const v = table.data["remote_control"];
-  return typeof v === "boolean"
-    ? v
-    : new Error(`${path}: remote_control must be true or false`);
+  if (read.isErr()) return Result.err(read.error);
+  const declared = z
+    .object({ remote_control: z.boolean() })
+    .safeParse(read.value);
+  return declared.success
+    ? Result.ok(declared.data.remote_control)
+    : Result.err(
+        new DeclarationUnread({
+          message: `${path}: remote_control must be true or false`,
+        }),
+      );
 }
 
 /** null: no such file, or not JSON. A file that cannot be read is an error, not a missing one. */
@@ -79,42 +87,30 @@ export async function readLive(home: string): Promise<Live> {
   const persisted = settings?.["remoteControlEnabled"] === true;
   const pid = pidFile?.["pid"];
   if (typeof pid !== "number") {
-    const proc = Bun.spawn(
+    const all = await run(
       ["ps", "-u", String(process.getuid?.() ?? 0), "-o", "args="],
-      {
-        stdout: "pipe",
-        stderr: "ignore",
-        timeout: 10_000,
-      },
+      { timeoutMs: 10_000 },
     );
-    const [args, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      proc.exited,
-    ]);
-    const unmanaged =
-      code === 0 &&
-      args
-        .split("\n")
-        .some(
-          (line) =>
-            /^(?:\S*\/)?codex(?:\s+-c\s+\S+)*\s+app-server(?:\s|$)/u.test(
-              line.trim(),
-            ) && !/(?:^|\s)app-server\s+(?:daemon|proxy)(?:\s|$)/u.test(line),
-        );
+    if (all.isErr())
+      return { persisted, running: null, unread: [all.error.message] };
+    const unmanaged = all.value.stdout
+      .split("\n")
+      .some(
+        (line) =>
+          /^(?:\S*\/)?codex(?:\s+-c\s+\S+)*\s+app-server(?:\s|$)/u.test(
+            line.trim(),
+          ) && !/(?:^|\s)app-server\s+(?:daemon|proxy)(?:\s|$)/u.test(line),
+      );
     return { persisted, running: null, unmanaged };
   }
   // `ps -o args=` is the same on Linux and macOS; a dead pid prints nothing and exits 1.
-  const proc = Bun.spawn(["ps", "-o", "args=", "-p", String(pid)], {
-    stdout: "pipe",
-    stderr: "ignore",
-    timeout: 10_000,
+  const own = await run(["ps", "-o", "args=", "-p", String(pid)], {
+    timeoutMs: 10_000,
   });
-  const [args, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    proc.exited,
-  ]);
-  if (code !== 0 || !args.includes("app-server"))
-    return { persisted, running: null };
+  if (own.isErr() && own.error._tag !== "ProgramFailed")
+    return { persisted, running: null, unread: [own.error.message] };
+  const args = own.isOk() ? own.value.stdout : "";
+  if (!args.includes("app-server")) return { persisted, running: null };
   return {
     persisted,
     running: args.split(/\s+/u).includes("--remote-control"),

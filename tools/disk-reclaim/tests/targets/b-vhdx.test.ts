@@ -255,16 +255,14 @@ test("Lxss resolution matches the distro name case-insensitively and strips the 
     { name: "U24", base: "E:\\wsl\\u24" },
     { name: "R99-U26", base: R99_BASE },
   ]);
-  expect(resolveVhdx(text, "u24")).toStrictEqual({
-    ok: true,
+  expect(resolveVhdx(text, "u24").unwrap()).toStrictEqual({
     name: "U24",
     path: "E:\\wsl\\u24\\ext4.vhdx",
     logical: 7,
     optimize: false,
   });
   // The registry spelling names the procedure, even when the probe asks in another case.
-  expect(resolveVhdx(text, "r99-u26")).toStrictEqual({
-    ok: true,
+  expect(resolveVhdx(text, "r99-u26").unwrap()).toStrictEqual({
     name: "R99-U26",
     path: R99_VHDX,
     logical: null,

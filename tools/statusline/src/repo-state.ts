@@ -1,3 +1,4 @@
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { execAsyncBounded } from "#src/bounded.ts";
 import { toolFailed } from "#src/errors.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
@@ -8,7 +9,7 @@ import { execAsyncWithin } from "#src/bounded.ts";
 
 /** One jj template over the working-copy commit; undefined outside a jj workspace. */
 async function jjLog(cwd: string, template: string) {
-  if ((await stat(join(cwd, ".jj")).catch(() => null)) === null) return null;
+  if ((await peek(stat(join(cwd, ".jj")), null)) === null) return null;
   return execAsyncWithin(
     "jj",
     "jj",

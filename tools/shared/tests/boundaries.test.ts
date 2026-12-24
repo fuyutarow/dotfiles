@@ -79,3 +79,13 @@ test("a program that hangs, or leaves a child holding its output, does not hold 
   expect(tagOf(await sh("sleep 30 & echo done", 300))).toBe("ProgramTimedOut");
   expect(performance.now() - started).toBeLessThan(10_000);
 });
+
+test("a program that met its time limit leaves nothing its caller must wait for", async () => {
+  const caller = `import { run } from ${JSON.stringify(`${import.meta.dir}/../src/program.ts`)};
+await run(["sh", "-c", "sleep 20 & exec sleep 20"], { timeoutMs: 100 });`;
+  const started = performance.now();
+  expect(
+    (await run([process.execPath, "-e", caller], { timeoutMs: 10_000 })).isOk(),
+  ).toBe(true);
+  expect(performance.now() - started).toBeLessThan(5000);
+});

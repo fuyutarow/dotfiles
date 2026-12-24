@@ -1,3 +1,4 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { consola } from "consola";
 /**
  * Reconcile the declared Codex CLI update with the app-server version gap it can leave behind.
@@ -65,36 +66,22 @@ const QUERY_TIMEOUT_MS = 30_000;
 const RESTART_TIMEOUT_MS = 2 * 60_000;
 
 async function run(args: string[]): Promise<{ code: number; stdout: string }> {
-  const signal = AbortSignal.timeout(UPDATE_TIMEOUT_MS);
-  const proc = Bun.spawn([CODEX, ...args], {
-    stdout: "pipe",
-    stderr: "pipe",
-    signal,
+  const { code, stdout, stderr } = await ending([CODEX, ...args], {
+    timeoutMs: UPDATE_TIMEOUT_MS,
   });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
   process.stdout.write(stdout);
   process.stderr.write(stderr);
-  return { code: signal.aborted ? 124 : code, stdout };
+  return { code, stdout };
 }
 
 async function daemonVersion(): Promise<DaemonVersion | null> {
-  // stderr swallowed: "no daemon running" is an ordinary outcome here, not a failure.
-  const signal = AbortSignal.timeout(QUERY_TIMEOUT_MS);
-  const proc = Bun.spawn([CODEX, "app-server", "daemon", "version"], {
-    stdout: "pipe",
-    stderr: "ignore",
-    signal,
-  });
-  const [out, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    proc.exited,
-  ]);
-  if (code !== 0 || signal.aborted) return null;
-  const version = jsonOf(DaemonVersionSchema).safeParse(out);
+  // "no daemon running" is an ordinary outcome here, not a failure.
+  const { code, stdout } = await ending(
+    [CODEX, "app-server", "daemon", "version"],
+    { timeoutMs: QUERY_TIMEOUT_MS },
+  );
+  if (code !== 0) return null;
+  const version = jsonOf(DaemonVersionSchema).safeParse(stdout);
   return version.success ? version.data : null;
 }
 

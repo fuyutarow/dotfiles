@@ -11,6 +11,7 @@
 // the box-side `timeout` the script wraps around the work.
 // Consumer: a human or agent reading verdict lines. Exit: 0 no FAIL · 1 a FAIL · 2 usage/FATAL.
 
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { join } from "node:path";
 import { cli } from "cleye";
 import { errorMessage } from "@dotfiles/shared/src/result.ts";
@@ -373,44 +374,28 @@ type Ran = { code: number; out: string; err: string; timedOut: boolean };
 
 // Bounded child, both pipes drained in one Promise.all, timeout read off the signal (BG2).
 async function run(c: Cmd, ms: number): Promise<Ran> {
-  const sig = AbortSignal.timeout(ms);
-  let stdin: Blob | "ignore" = "ignore";
+  let stdin: string | undefined;
   if (c.stdinFrom !== undefined) {
     // The secret stays in this process: piped from one child to the other, never logged.
-    const src = Bun.spawn(c.stdinFrom, {
-      stdout: "pipe",
-      stderr: "ignore",
-      signal: sig,
-    });
-    const [text, code] = await Promise.all([
-      new Response(src.stdout).text(),
-      src.exited,
-    ]);
-    if (code !== 0)
+    const secret = await ending(c.stdinFrom, { timeoutMs: ms });
+    if (secret.code !== 0)
       return {
-        code,
+        code: secret.code,
         out: "",
         err: `${c.stdinFrom[0]} failed`,
-        timedOut: false,
+        timedOut: secret.timedOut,
       };
-    stdin = new Blob([text]);
+    stdin = secret.stdout;
   }
-  const proc = Bun.spawn(c.argv, {
-    stdin,
-    stdout: "pipe",
-    stderr: "pipe",
-    signal: sig,
+  const { code, stdout, stderr, timedOut } = await ending(c.argv, {
+    timeoutMs: ms,
+    ...(stdin === undefined ? {} : { stdin }),
   });
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
   return {
     code,
-    out: Bun.stripANSI(out).replaceAll("\r", ""),
-    err: Bun.stripANSI(err).replaceAll("\r", ""),
-    timedOut: sig.aborted,
+    out: Bun.stripANSI(stdout).replaceAll("\r", ""),
+    err: Bun.stripANSI(stderr).replaceAll("\r", ""),
+    timedOut,
   };
 }
 

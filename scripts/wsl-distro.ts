@@ -1,11 +1,25 @@
 import { cli } from "cleye";
-import { Result } from "@dotfiles/shared/src/result.ts";
-import { fileFailure, type FileUnusable } from "@dotfiles/shared/src/files.ts";
+import { entry } from "@dotfiles/shared/src/entry.ts";
+import {
+  fileFailure,
+  type FileFailure,
+  type FileUnusable,
+} from "@dotfiles/shared/src/files.ts";
+import { run } from "@dotfiles/shared/src/program.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { chmod, copyFile, rename, stat, unlink } from "node:fs/promises";
+import { chmod, copyFile, rename, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+
+/** The distro or its SSH block was not set up as asked; the message says which step refused. */
+class DistroSetupRefused extends TaggedError("DistroSetupRefused")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) =>
+  Result.err(new DistroSetupRefused({ message }));
 
 export type Options = {
   name: string;
@@ -352,47 +366,38 @@ export type RepairConfigResult = { changed: boolean; diff: string };
 export async function repairConfigLocal(
   path: string,
   check = false,
-): Promise<RepairConfigResult | Error> {
-  const contents = await Bun.file(path)
-    .text()
-    .catch(
-      (error: unknown) => new Error(`could not read ${path}: ${String(error)}`),
-    );
-  if (contents instanceof Error) return contents;
+): Promise<Result<RepairConfigResult, FileFailure>> {
+  const read = await Result.tryPromise({
+    try: () => Bun.file(path).text(),
+    catch: fileFailure(path),
+  });
+  if (read.isErr()) return Result.err(read.error);
+  const contents = read.value;
   const normalized = normalizeManagedWslConfig(contents).contents;
+  const changed = normalized !== contents;
   const diff = unifiedConfigDiff(contents, normalized);
-  if (normalized === contents || check)
-    return { changed: normalized !== contents, diff };
-  const fileInfo = await stat(path).catch(
-    (error: unknown) => new Error(`could not stat ${path}: ${String(error)}`),
-  );
-  if (fileInfo instanceof Error) return fileInfo;
+  if (!changed || check) return Result.ok({ changed, diff });
   const timestamp = Temporal.Now.instant().toString({
     fractionalSecondDigits: 3,
   });
-  const backupPath = `${path}.bak-${timestamp.replaceAll(/[-:.]/gu, "")}`;
-  const backup = await copyFile(path, backupPath, constants.COPYFILE_EXCL)
-    .then(() => true)
-    .catch(
-      (error: unknown) =>
-        new Error(`could not create backup ${backupPath}: ${String(error)}`),
-    );
-  if (backup instanceof Error) return backup;
+  const backup = `${path}.bak-${timestamp.replaceAll(/[-:.]/gu, "")}`;
   const temporary = join(
     dirname(path),
     `.${basename(path)}.tmp-${randomUUID()}`,
   );
-  const write = await Bun.write(temporary, normalized)
-    .then(() => chmod(temporary, fileInfo.mode & 0o777))
-    .then(() => rename(temporary, path))
-    .then(() => true)
-    .catch(async (error: unknown) => {
-      await unlink(temporary).catch(() => null);
-      return new Error(
-        `could not atomically replace ${path}: ${String(error)}`,
-      );
-    });
-  return write instanceof Error ? write : { changed: true, diff };
+  const replaced = await Result.tryPromise({
+    try: async () => {
+      const { mode } = await stat(path);
+      await copyFile(path, backup, constants.COPYFILE_EXCL);
+      await Bun.write(temporary, normalized);
+      await chmod(temporary, mode & 0o777);
+      await rename(temporary, path);
+    },
+    catch: fileFailure(path),
+  });
+  if (replaced.isOk()) return Result.ok({ changed, diff });
+  await rm(temporary, { force: true });
+  return Result.err(replaced.error);
 }
 
 function replaceHostAliases(
@@ -577,6 +582,20 @@ export function jumpHost(options: Options): string {
   return options.host ?? DEFAULT_JUMP_HOST;
 }
 
+/** Runs a program, prints what it said whether or not it succeeded, and gives that text back. */
+async function shown(argv: [string, ...string[]], timeoutMs: number) {
+  const ran = await run(argv, { timeoutMs });
+  const text = ran
+    .match({
+      ok: ({ stdout, stderr }) => stdout + stderr,
+      err: (failure) =>
+        failure._tag === "ProgramFailed" ? failure.stdout + failure.stderr : "",
+    })
+    .replaceAll("\r", "");
+  process.stdout.write(text);
+  return ran.map(() => text);
+}
+
 const configLocalPath = (): string => join(homedir(), ".ssh", "config.local");
 
 /** The block that would be written; the user is a placeholder until the guest reports it. */
@@ -626,7 +645,7 @@ export function validateOptions(parsed: {
     dryRun: boolean;
   };
   _: unknown[];
-}): Options | Error {
+}): Result<Options, DistroSetupRefused> {
   const name = parsed.flags.name ?? "";
   const image = parsed.flags.image ?? "";
   const port = parsed.flags.port ?? Number.NaN;
@@ -635,16 +654,16 @@ export function validateOptions(parsed: {
   const host = parsed.flags.host ?? "";
   const { dryRun } = parsed.flags;
   if (parsed._.length > 0)
-    return new Error(`Unexpected argument '${String(parsed._[0])}'`);
+    return refuse(`Unexpected argument '${String(parsed._[0])}'`);
   if (name.trim() === "" || alias.trim() === "") {
-    return new Error("--name and --alias are required");
+    return refuse("--name and --alias are required");
   }
   if (!validWslName(name) || (image !== "" && !validWslName(image)))
-    return new Error(
+    return refuse(
       "--name and --image may contain only letters, numbers, dot, underscore, and hyphen",
     );
   if (user !== "" && !validUser(user))
-    return new Error(
+    return refuse(
       "--user must be a Linux login name: lowercase letters, digits, underscore, hyphen; at most 32 characters",
     );
   if (
@@ -653,15 +672,15 @@ export function validateOptions(parsed: {
     alias === "r99-lan" ||
     alias === PRIMARY
   ) {
-    return new Error(`invalid or reserved SSH alias '${alias}'`);
+    return refuse(`invalid or reserved SSH alias '${alias}'`);
   }
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    return new Error("--port must be an integer from 1 through 65535");
+    return refuse("--port must be an integer from 1 through 65535");
   }
   if (host !== "" && host !== "r99-lan" && host !== "r99") {
-    return new Error("--host must be r99-lan or r99");
+    return refuse("--host must be r99-lan or r99");
   }
-  return {
+  return Result.ok({
     name,
     image: image === "" ? undefined : image,
     port,
@@ -669,38 +688,12 @@ export function validateOptions(parsed: {
     user: user === "" ? undefined : user,
     host: host === "" ? undefined : host,
     dryRun,
-  };
-}
-
-type RunResult = { code: number; out: string; timedOut: boolean };
-
-async function runCommand(
-  argv: string[],
-  timeoutMs: number,
-): Promise<RunResult> {
-  const signal = AbortSignal.timeout(timeoutMs);
-  const proc = Bun.spawn(argv, { stdout: "pipe", stderr: "pipe", signal });
-  const output = Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]).then(([stdout, stderr, code]) => ({ code, out: `${stdout}${stderr}` }));
-  const timed = new Promise<null>((resolve) => {
-    signal.addEventListener(
-      "abort",
-      () => {
-        resolve(null);
-      },
-      { once: true },
-    );
   });
-  const result = await Promise.race([output, timed]);
-  return result === null
-    ? { code: -1, out: "", timedOut: true }
-    : { ...result, out: result.out.replaceAll("\r", ""), timedOut: false };
 }
 
-async function main(): Promise<number | Error> {
+async function main(): Promise<
+  Result<number, DistroSetupRefused | FileFailure>
+> {
   const parsed = cli({
     name: "wsl-distro.ts",
     strictFlags: true,
@@ -746,26 +739,29 @@ async function main(): Promise<number | Error> {
   });
   if (parsed._.length > 0) {
     if (parsed._.length !== 1 || parsed._[0] !== "repair-config")
-      return new Error(`Unexpected argument '${String(parsed._[0])}'`);
+      return refuse(`Unexpected argument '${String(parsed._[0])}'`);
     const repaired = await repairConfigLocal(
       join(homedir(), ".ssh", "config.local"),
       parsed.flags.check,
     );
-    if (repaired instanceof Error) return repaired;
-    if (parsed.flags.check && repaired.diff !== "")
-      process.stdout.write(repaired.diff);
-    if (parsed.flags.check) return repaired.changed ? 1 : 0;
+    if (repaired.isErr()) return Result.err(repaired.error);
+    const { changed, diff } = repaired.value;
+    if (parsed.flags.check) {
+      process.stdout.write(diff);
+      return Result.ok(changed ? 1 : 0);
+    }
     process.stdout.write(
-      repaired.changed
+      changed
         ? "repaired managed WSL blocks (code aliases, smart-open tags, 127.0.0.1 HostName, HostKeyAlias) in ~/.ssh/config.local\n"
         : "managed WSL config in ~/.ssh/config.local is already normalized\n",
     );
-    return 0;
+    return Result.ok(0);
   }
   if (parsed.flags.check)
-    return new Error("--check requires the repair-config action");
-  const options = validateOptions(parsed);
-  if (options instanceof Error) return options;
+    return refuse("--check requires the repair-config action");
+  const valid = validateOptions(parsed);
+  if (valid.isErr()) return Result.err(valid.error);
+  const options = valid.value;
   const plan = generatePlan(options);
   if (options.dryRun) {
     for (const command of plan) {
@@ -775,7 +771,7 @@ async function main(): Promise<number | Error> {
     process.stdout.write(
       "Remote PowerShell actions (one encoded host command): wsl.exe --list --quiet; if the distro is absent: wsl.exe --help; wsl.exe --list --online; check image; wsl.exe --install --distribution <image> --name <distro> --no-launch (or positional image form when --distribution is absent), which requires --image and --user; if it is already installed (adopt): skip install. Guest root script: read /etc/wsl.conf [user] default (or use --user); create the user only when absent; write /etc/wsl.conf only when it has no [user] section; install openssh-server; write the port drop-in; add the public key to that user's authorized_keys; systemctl enable --now ssh and verify. No wsl:wake and no r99-u24 dependency.\n",
     );
-    return 0;
+    return Result.ok(0);
   }
   const keyPath = join(homedir(), ".ssh", "id_ed25519.pub");
   const read = await Result.tryPromise({
@@ -783,15 +779,15 @@ async function main(): Promise<number | Error> {
     catch: fileFailure(keyPath),
   });
   if (read.isErr() && read.error._tag === "FileUnusable")
-    return new Error(read.error.message);
+    return Result.err(read.error);
   const publicKey = read.unwrapOr("");
   if (
     !publicKey.trim().startsWith("ssh-") &&
     !publicKey.trim().startsWith("ecdsa-")
   ) {
-    return new Error(`missing or invalid public key: ${keyPath}`);
+    return refuse(`missing or invalid public key: ${keyPath}`);
   }
-  if (Bun.which("ssh") === null) return new Error("ssh must be on PATH");
+  if (Bun.which("ssh") === null) return refuse("ssh must be on PATH");
 
   const host = jumpHost(options);
   const provision = hostProvisionScript(
@@ -799,17 +795,20 @@ async function main(): Promise<number | Error> {
     Buffer.from(publicKey.trim()).toString("base64"),
   );
   const hostCommand = `pwsh -NoProfile -EncodedCommand ${psEncoded(provision)}`;
-  const provisionArgv = ["ssh", "-o", "ConnectTimeout=10", host, hostCommand];
   process.stdout.write(
     `provision: ssh ${host} pwsh -NoProfile -EncodedCommand <powershell-script>\n`,
   );
-  const provisioned = await runCommand(provisionArgv, 900_000);
-  process.stdout.write(provisioned.out);
-  if (provisioned.code !== 0 || provisioned.timedOut)
-    return new Error("remote WSL distro provisioning failed");
-  const user = parseGuestUser(provisioned.out);
+  const provisioned = await shown(
+    ["ssh", "-o", "ConnectTimeout=10", host, hostCommand],
+    900_000,
+  );
+  if (provisioned.isErr())
+    return refuse(
+      `remote WSL distro provisioning failed: ${provisioned.error.message}`,
+    );
+  const user = parseGuestUser(provisioned.value);
   if (user === undefined)
-    return new Error(
+    return refuse(
       `provisioning did not report the guest login user (${USER_MARKER} <name>)`,
     );
 
@@ -820,34 +819,21 @@ async function main(): Promise<number | Error> {
     user,
     proxyJump: host,
   });
-  if (updated.isErr()) return new Error(updated.error.message);
+  if (updated.isErr()) return Result.err(updated.error);
   process.stdout.write(
     `updated marked SSH block ${options.alias} in ${configLocalPath()}\n`,
   );
 
-  const verifyArgv = [
+  const verifyArgv: [string, ...string[]] = [
     "ssh",
     options.alias,
     "uname -a; cat /etc/os-release | head -2",
   ];
   process.stdout.write(`verify: ${verifyArgv.join(" ")}\n`);
-  const verified = await runCommand(verifyArgv, 60_000);
-  process.stdout.write(verified.out);
-  return verified.code === 0 && !verified.timedOut
-    ? 0
-    : new Error("final SSH verification failed");
+  const verified = await shown(verifyArgv, 60_000);
+  return verified.isOk()
+    ? Result.ok(0)
+    : refuse(`final SSH verification failed: ${verified.error.message}`);
 }
 
-if (import.meta.main) {
-  const result = await Promise.try(main).then(
-    (value) => value,
-    (error: unknown) =>
-      new Error(error instanceof Error ? error.message : String(error)),
-  );
-  if (result instanceof Error) {
-    process.stderr.write(`FATAL: ${result.message}\n`);
-    process.exitCode = 2;
-  } else {
-    process.exitCode = result;
-  }
-}
+if (import.meta.main) await entry(main);

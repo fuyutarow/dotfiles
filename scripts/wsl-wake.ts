@@ -1,8 +1,10 @@
 import { cli } from "cleye";
-import { consola } from "consola";
-import { leave } from "@dotfiles/shared/src/leave.ts";
+import { entry } from "@dotfiles/shared/src/entry.ts";
+import { run } from "@dotfiles/shared/src/program.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import {
   managedDistrosFromConfig,
+  type KeepaliveRefused,
   type ManagedDistro,
 } from "#root/wsl-keepalive.ts";
 
@@ -45,36 +47,28 @@ const SSH_MS = 60_000; // interop on this host measured 0.85-1.9s; 60s is a boun
 const GUEST_MS = 15_000; // a guest `true` is a TCP connect + trivial exec; 15s catches a hang
 const SETTLE_MS = 5_000; // let the distro finish booting before the state read
 
-class UsageError extends Error {}
+/** Nothing was asked of any host. */
+class WakeNotStarted extends TaggedError("WakeNotStarted")<{
+  message: string;
+}> {}
 
-type Ran = { code: number; out: string; timedOut: boolean };
-
-// Every subprocess bounded, drain raced against the abort: killing ssh does not close a pipe a
-// grandchild still holds, so awaiting the drain alone is unbounded (learned in reclaim-system.ts).
-async function run(cmd: string[], ms: number): Promise<Ran> {
-  const sig = AbortSignal.timeout(ms);
-  const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", signal: sig });
-  const work = Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]).then(([out, err, code]) => ({ code, out: `${out}${err}` }));
-  const aborted = new Promise<null>((resolve) => {
-    sig.addEventListener(
-      "abort",
-      () => {
-        resolve(null);
-      },
-      { once: true },
-    );
+/** What a host answered over ssh; null when it did not, with the reason on stderr. */
+async function ssh(
+  host: string,
+  command: string,
+  timeoutMs = SSH_MS,
+): Promise<string | null> {
+  const said = await run(["ssh", "-o", "ConnectTimeout=10", host, command], {
+    timeoutMs,
   });
-  const done = await Promise.race([work, aborted]);
-  if (done === null) return { code: -1, out: "", timedOut: true };
-  return {
-    ...done,
-    out: done.out.replaceAll("\r", "").trim(),
-    timedOut: false,
-  };
+  return said.match({
+    ok: ({ stdout, stderr }) =>
+      `${stdout}${stderr}`.replaceAll("\r", "").trim(),
+    err: ({ message }) => {
+      process.stderr.write(`${host}: ${message}\n`);
+      return null;
+    },
+  });
 }
 
 // The host inventory is machine-local (public repo); an explicit --host pins ONE alias, otherwise
@@ -107,30 +101,19 @@ async function probeState(
   host: string,
   distro: string,
 ): Promise<string | null> {
-  const r = await run(
-    ["ssh", "-o", "ConnectTimeout=10", host, stateCmd(distro)],
-    SSH_MS,
-  );
-  // Non-zero exit is a REACHABILITY failure, not distro state: ssh exits 255 with the error on
-  // stderr when a name will not resolve or the port will not connect, and run() folds stderr into
-  // `out`. Returning that string as if it were state made the LAN alias's "Could not resolve"
-  // look like a successful probe, so the tailnet fallback never ran (measured off-subnet
-  // 2026-09-17). Only a clean exit with output that names the distro counts as reached.
-  if (r.timedOut || r.code !== 0) return null;
-  return r.out.includes(distro) ? r.out : null;
+  const said = await ssh(host, stateCmd(distro));
+  // Only a clean exit whose output names the distro counts as reached: a failed ssh prints its error, and reading that as
+  // state kept the tailnet route from being tried (measured off-subnet, 2026-09-17).
+  return said?.includes(distro) === true ? said : null;
 }
 
 async function guestReachable(guest: string): Promise<boolean> {
-  const r = await run(
-    ["ssh", "-o", "ConnectTimeout=8", guest, "true"],
-    GUEST_MS,
-  );
-  return !r.timedOut && r.code === 0;
+  return (await ssh(guest, "true", GUEST_MS)) !== null;
 }
 
 export async function wakeManagedDistros(
   distros: ManagedDistro[],
-  wake: (distro: ManagedDistro) => Promise<string | Error>,
+  wake: (distro: ManagedDistro) => Promise<string>,
 ): Promise<string[]> {
   const results: string[] = [];
   for (const distro of distros) {
@@ -138,15 +121,7 @@ export async function wakeManagedDistros(
       results.push(`${distro.alias}: skipped (wake off)`);
       continue;
     }
-    const result = await Promise.try(() => wake(distro)).then(
-      (value) =>
-        value instanceof Error
-          ? `${distro.alias}: FAILED — ${value.message}`
-          : value,
-      (error: unknown) =>
-        `${distro.alias}: FAILED — ${error instanceof Error ? error.message : String(error)}`,
-    );
-    results.push(result);
+    results.push(await wake(distro));
   }
   return results;
 }
@@ -169,11 +144,7 @@ async function wakeOne(
     const wakeCmd =
       `Start-Process -FilePath "C:\\Windows\\System32\\wsl.exe" ` +
       `-ArgumentList "-d ${distro} -u root --exec /usr/bin/tail -f /dev/null" -WindowStyle Hidden`;
-    const wake = await run(
-      ["ssh", "-o", "ConnectTimeout=10", host, wakeCmd],
-      SSH_MS,
-    );
-    if (wake.timedOut || wake.code !== 0)
+    if ((await ssh(host, wakeCmd)) === null)
       return `${alias}: FAILED — host wake command failed`;
     await Bun.sleep(SETTLE_MS);
     const after = await probeState(host, distro);
@@ -182,25 +153,20 @@ async function wakeOne(
   }
 
   if (await guestReachable(alias)) return `${alias}: reachable`;
-  const started = await run(
-    [
-      "ssh",
-      "-o",
-      "ConnectTimeout=10",
-      host,
-      `wsl.exe -d ${distro} -u root --exec /usr/bin/systemctl start ssh`,
-    ],
-    SSH_MS,
+  const started = await ssh(
+    host,
+    `wsl.exe -d ${distro} -u root --exec /usr/bin/systemctl start ssh`,
   );
-  if (started.timedOut || started.code !== 0)
-    return `${alias}: FAILED — could not start guest sshd`;
+  if (started === null) return `${alias}: FAILED — could not start guest sshd`;
   await Bun.sleep(SETTLE_MS);
   return (await guestReachable(alias))
     ? `${alias}: reachable after sshd start`
     : `${alias}: FAILED — guest remains unreachable`;
 }
 
-async function main(): Promise<number | Error> {
+async function main(): Promise<
+  Result<number, WakeNotStarted | KeepaliveRefused>
+> {
   const parsed = cli({
     name: "wsl-wake.ts",
     strictFlags: true,
@@ -221,31 +187,23 @@ async function main(): Promise<number | Error> {
     },
   });
   if (parsed._.length > 0) {
-    return new UsageError(`Unexpected argument '${parsed._[0]}'`);
+    return Result.err(
+      new WakeNotStarted({ message: `Unexpected argument '${parsed._[0]}'` }),
+    );
   }
   if (Bun.which("ssh") === null) {
-    return new Error("ssh must be on PATH");
+    return Result.err(new WakeNotStarted({ message: "ssh must be on PATH" }));
   }
   const distros = await managedDistrosFromConfig();
-  if (distros instanceof Error) return distros;
+  if (distros.isErr()) return Result.err(distros.error);
   const candidates = hostCandidates(parsed.flags.host);
-  const results = await wakeManagedDistros(distros, (managed) =>
+  const results = await wakeManagedDistros(distros.value, (managed) =>
     wakeOne(managed, candidates, parsed.flags.status),
   );
   for (const result of results) process.stdout.write(`${result}\n`);
-  return results.every((result) => !result.includes(": FAILED")) ? 0 : 1;
+  return Result.ok(
+    results.every((result) => !result.includes(": FAILED")) ? 0 : 1,
+  );
 }
 
-if (import.meta.main) {
-  const result = await Promise.try(main).then(
-    (value) => value,
-    (error: unknown) =>
-      new Error(error instanceof Error ? error.message : String(error)),
-  );
-  if (result instanceof Error) {
-    consola.error(`FATAL: ${result.message}`);
-    await leave(result instanceof UsageError ? 2 : 1);
-  } else {
-    await leave(result);
-  }
-}
+if (import.meta.main) await entry(main);

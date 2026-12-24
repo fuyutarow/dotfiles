@@ -1,3 +1,4 @@
+import { Result } from "@dotfiles/shared/src/result.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { DoctorStatus } from "@dotfiles/shared/src/doctor-record.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
@@ -1783,7 +1784,7 @@ test("codex hook trust: status unavailable warns and never passes", async () => 
 test("codex hook trust: a list that omits the declared hooks warns, never passes", async () => {
   using home = codexFixtureHome();
   const finding = await checkCodexHookTrust(home, () =>
-    Promise.resolve({ ok: true, hooks: [] }),
+    Promise.resolve(Result.ok([])),
   );
   expect(finding.verdict).toBe("WARN");
 });

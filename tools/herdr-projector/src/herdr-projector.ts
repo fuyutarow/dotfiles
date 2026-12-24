@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { cli as cleyeCli } from "cleye";
 import { mkdir, rename } from "node:fs/promises";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
@@ -619,7 +620,7 @@ export async function readProjectorTitle(
   );
   const file = Bun.file(path);
   if (file.size > 2 * 1024 * 1024) return strict;
-  const text = await file.text().catch(() => "");
+  const text = await peek(file.text(), "");
   const Row = z.object({
     id: z.string(),
     thread_name: z.string().min(1).max(512),
@@ -727,9 +728,10 @@ export async function readAgentCpu(
     env["XDG_STATE_HOME"] === undefined || env["XDG_STATE_HOME"] === ""
       ? join(env["HOME"] ?? "", ".local", "state")
       : env["XDG_STATE_HOME"];
-  const text = await Bun.file(join(state, "dotfiles", "agent-cpu.json"))
-    .text()
-    .catch(() => "");
+  const text = await peek(
+    Bun.file(join(state, "dotfiles", "agent-cpu.json")).text(),
+    "",
+  );
   const parsed = jsonOf(AgentCpuSchema).safeParse(text);
   if (
     !parsed.success ||
@@ -1152,10 +1154,12 @@ export async function nativeClaudeRc(
         bridgeSessionId: z.string().min(1),
       }),
     ).safeParse(
-      await Bun.file(path)
-        .slice(0, 64 * 1024)
-        .text()
-        .catch(() => ""),
+      await peek(
+        Bun.file(path)
+          .slice(0, 64 * 1024)
+          .text(),
+        "",
+      ),
     );
     // Herdr owns the host process namespace; /proc here may be a worker's namespace.
     const confirmed = ProcessInfo.safeParse(await readProcess(agent.pane_id));
@@ -1277,9 +1281,7 @@ export async function nativeCodexRc(
     "app-server-daemon",
   );
   const pid = jsonOf(z.object({ pid: z.number().int().positive() })).safeParse(
-    await Bun.file(join(directory, "app-server.pid"))
-      .text()
-      .catch(() => ""),
+    await peek(Bun.file(join(directory, "app-server.pid")).text(), ""),
   );
   if (pid.success) {
     const args = await readArgs(pid.data.pid);
@@ -1293,9 +1295,7 @@ export async function nativeCodexRc(
   const settings = jsonOf(
     z.object({ remoteControlEnabled: z.boolean() }),
   ).safeParse(
-    await Bun.file(join(directory, "settings.json"))
-      .text()
-      .catch(() => ""),
+    await peek(Bun.file(join(directory, "settings.json")).text(), ""),
   );
   if (!settings.success) return "daemon settings unreadable";
   return settings.data.remoteControlEnabled ? "rc:on" : "rc:off";
@@ -1849,10 +1849,7 @@ async function project(dryRun = false): Promise<number> {
   const cached = Cache.safeParse(
     cachePath === undefined
       ? ""
-      : await Bun.file(cachePath)
-          .slice(0, 4096)
-          .text()
-          .catch(() => ""),
+      : await peek(Bun.file(cachePath).slice(0, 4096).text(), ""),
   );
   const sessionIds = [
     ...new Set(
@@ -1946,19 +1943,22 @@ async function project(dryRun = false): Promise<number> {
     cacheDir !== undefined &&
     cachePath !== undefined
   ) {
-    await (async () => {
-      const currentIds = new Set(
-        agents.flatMap((agent) => agent.agent_session?.value ?? []),
-      );
-      for (const id of sessions.keys())
-        if (!currentIds.has(id)) sessions.delete(id);
-      await mkdir(cacheDir, { recursive: true, mode: 0o700 });
-      const temp = `${cachePath}.${process.pid}.tmp`;
-      await Bun.write(temp, JSON.stringify({ key: fingerprint() }), {
-        mode: 0o600,
-      });
-      await rename(temp, cachePath);
-    })().catch(() => null);
+    await peek(
+      (async () => {
+        const currentIds = new Set(
+          agents.flatMap((agent) => agent.agent_session?.value ?? []),
+        );
+        for (const id of sessions.keys())
+          if (!currentIds.has(id)) sessions.delete(id);
+        await mkdir(cacheDir, { recursive: true, mode: 0o700 });
+        const temp = `${cachePath}.${process.pid}.tmp`;
+        await Bun.write(temp, JSON.stringify({ key: fingerprint() }), {
+          mode: 0o600,
+        });
+        await rename(temp, cachePath);
+      })(),
+      null,
+    );
   }
   return applied() ? result : 1;
 }

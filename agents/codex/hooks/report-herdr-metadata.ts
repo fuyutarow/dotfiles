@@ -1,5 +1,6 @@
 // Fail open: report only when a natural Codex hook can resolve complete metadata for its exact
 // session_id. PostToolUse retries during a long turn; Stop reasserts after the turn.
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { mkdir, open, rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,9 +38,7 @@ async function reportRequestedSession(
   requestedThread: string,
   requestedEvent: string,
 ) {
-  const session = await readCodexThreadStatus(requestedThread).catch(
-    () => null,
-  );
+  const session = await peek(readCodexThreadStatus(requestedThread), null);
   if (session?.sessionId !== requestedThread) return;
   // Unknown Codex facts must replace metadata left by a previous Claude occupant too.
   const model = reportValue(session.model?.name);
@@ -64,7 +63,7 @@ async function reportRequestedSession(
   const path = join(directory, `${key}.json`);
   const pair = JSON.stringify([model, effort, name]);
   const now = Temporal.Now.instant().epochMilliseconds;
-  const previous = await readStamp(path).catch(() => null);
+  const previous = await peek(readStamp(path), null);
   if (
     requestedEvent === "PostToolUse" &&
     previous?.pair === pair &&
@@ -72,26 +71,30 @@ async function reportRequestedSession(
     now - previous.at < DEDUPE_MS
   )
     return;
-  await reportToHerdr(
-    model,
-    name,
-    effort,
-    "unknown",
-    "codex",
-    requestedThread,
-    session.cwd,
-  ).catch(() => {});
-  await reportSessionId(requestedThread).catch(() => {});
+  await peek(
+    reportToHerdr(
+      model,
+      name,
+      effort,
+      "unknown",
+      "codex",
+      requestedThread,
+      session.cwd,
+    ),
+    undefined,
+  );
+  await peek(reportSessionId(requestedThread), undefined);
   // Sender is best-effort; expire even unchanged stamps so a lost report retries.
-  await mkdir(directory, { recursive: true, mode: 0o700 })
-    .then(async () => {
+  await peek(
+    mkdir(directory, { recursive: true, mode: 0o700 }).then(async () => {
       const temporary = `${path}.${process.pid}.tmp`;
       await writeFile(temporary, JSON.stringify({ pair, at: now }), {
         mode: 0o600,
       });
       await rename(temporary, path);
-    })
-    .catch(() => {});
+    }),
+    undefined,
+  );
 }
 
 const hasHerdrPane =
@@ -126,13 +129,13 @@ async function reportSessionId(sessionId: string) {
       killSignal: "SIGTERM",
     },
   );
-  await child.exited.catch(() => null);
+  await peek(child.exited, null);
 }
 
 // A pane can be reused before a new rollout exists (or even before Codex gives
 // us a session id). Retire the old occupant's tokens at the start boundary.
 if (event === "SessionStart" && hasHerdrPane)
-  await clearHerdrMetadata().catch(() => {});
+  await peek(clearHerdrMetadata(), undefined);
 
 if (
   (event === "SessionStart" || event === "Stop" || event === "PostToolUse") &&

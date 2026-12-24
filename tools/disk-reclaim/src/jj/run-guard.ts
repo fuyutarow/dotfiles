@@ -1,5 +1,11 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { realpath } from "node:fs/promises";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { resolve, sep } from "node:path";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
@@ -15,43 +21,29 @@ const Runs = z.array(
     judgment: z.looseObject({ decision: z.string() }).nullable().optional(),
   }),
 );
+/** A run's start is not a time. */
+class StartUnreadable extends TaggedError("StartUnreadable")<{
+  message: string;
+}> {}
+
 const real = async (path: string) =>
   (
     await Result.tryPromise({
       try: () => realpath(path),
-      catch: (e: unknown) => e,
+      catch: fileFailure(path),
     })
   ).unwrapOr(resolve(path));
 
 async function command(argv: string[], cwd: string) {
-  const result = await Result.tryPromise({
-    try: async () => {
-      const child = Bun.spawn(argv, {
-        cwd,
-        env: process.env,
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 30_000,
-      });
-      const [stdout, stderr, exitCode] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-      ]);
-      return {
-        ok: exitCode === 0,
-        stdout,
-        detail: `exit ${exitCode}: ${stderr.slice(-300)}`,
-      };
-    },
-    catch: (e: unknown) => e,
+  const { code, stdout, stderr } = await ending(argv, {
+    cwd,
+    timeoutMs: 30_000,
   });
-  return result.unwrapOr({
-    ok: false,
-    stdout: "",
-    detail: "command unavailable",
-  });
+  return {
+    ok: code === 0,
+    stdout,
+    detail: `exit ${code}: ${stderr.slice(-300)}`,
+  };
 }
 
 type Inventory =
@@ -121,10 +113,12 @@ async function protect(
   const leaves = lineage.filter((r) => !parents.has(r.id));
   if (lineage.length > 0 && leaves.length === 0)
     return "cyclic run lineage; keep workspace";
+  // A run without a readable time keeps every leaf in question, so none is passed over.
   const dates = leaves.map((r) =>
     Result.try({
       try: () => Temporal.Instant.from(r.started_at ?? "").epochMilliseconds,
-      catch: (e: unknown) => e,
+      catch: (cause: unknown) =>
+        new StartUnreadable({ message: errorMessage(cause) }),
     }).unwrapOr(Number.NaN),
   );
   const latest = dates.every((date) => Number.isFinite(date))

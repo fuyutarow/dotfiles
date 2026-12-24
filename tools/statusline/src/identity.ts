@@ -1,3 +1,4 @@
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { stat } from "node:fs/promises";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { toolFailed, unparsable, type ReadError } from "#src/errors.ts";
@@ -40,9 +41,7 @@ export async function readClaudeJsonAsync(): Promise<
   const unreadable = new ClaudeConfigUnreadable({
     message: "~/.claude.json unreadable",
   });
-  const text = await Bun.file(`${HOME}/.claude.json`)
-    .text()
-    .catch(() => null);
+  const text = await peek(Bun.file(`${HOME}/.claude.json`).text(), null);
   if (text === null) return Result.err(unreadable);
   const parsed = jsonText.safeParse(text);
   return parsed.success ? Result.ok(parsed.data) : Result.err(unreadable);
@@ -167,7 +166,7 @@ async function binaryContainsAsync(
 async function rcProbeValidAsync(): Promise<boolean | undefined> {
   const exe = process.env["CLAUDE_CODE_EXECPATH"];
   if (exe === undefined || exe === "") return undefined;
-  const st = await stat(exe).catch(() => null);
+  const st = await peek(stat(exe), null);
   if (st === null) return undefined;
   const key = `${exe}\u0000${st.size}\u0000${st.mtimeMs}`;
   const cache = (await readJsonAsync(RC_PROBE_CACHE, RcProbeCacheSchema)) ?? {};

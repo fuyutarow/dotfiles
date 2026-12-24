@@ -10,6 +10,7 @@
 // Readers: WSL — `powershell.exe Get-Clipboard` started through the desktop-session interop socket
 // (scripts/wsl-interop-session.ts, the same socket smart-copy fed clip.exe through); macOS — pbpaste.
 // A reader that needs a display (xclip, wl-paste) is not used: those hosts SKIP.
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { randomUUID } from "node:crypto";
 import {
   desktopInterop,
@@ -23,11 +24,15 @@ import {
 import { render, type Finding } from "@dotfiles/shared/src/finding.ts";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 
-class DoctorNotRun extends TaggedError("DoctorNotRun")<{
+/** The clipboard could not be read back. */
+export class ClipboardUnread extends TaggedError("ClipboardUnread")<{
   message: string;
 }> {}
 
-class ClipboardToolNotStarted extends TaggedError("ClipboardToolNotStarted")<{
+const refuse = (message: string) =>
+  Result.err(new ClipboardUnread({ message }));
+
+class DoctorNotRun extends TaggedError("DoctorNotRun")<{
   message: string;
 }> {}
 
@@ -38,9 +43,7 @@ const SETTLE_MS = 3_000;
 export type Reader = {
   name: string;
   /** The clipboard text, or undefined with the reason it could not be read. */
-  read: () => Promise<
-    { ok: true; text: string } | { ok: false; reason: string }
-  >;
+  read: () => Promise<Result<string, ClipboardUnread>>;
 };
 
 export type Deps = {
@@ -56,33 +59,11 @@ async function runText(
   cmd: string[],
   options: { stdin?: string; env?: Record<string, string | undefined> },
 ): Promise<{ code: number; out: string; err: string }> {
-  const spawned = Result.try({
-    try: () =>
-      Bun.spawn(cmd, {
-        stdin: options.stdin === undefined ? "ignore" : "pipe",
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: READ_MS,
-        killSignal: "SIGKILL",
-        ...(options.env === undefined ? {} : { env: options.env }),
-      }),
-    catch: (cause: unknown) =>
-      new ClipboardToolNotStarted({ message: errorMessage(cause) }),
+  const { code, stdout, stderr } = await ending(cmd, {
+    ...options,
+    timeoutMs: READ_MS,
   });
-  if (spawned.isErr())
-    return { code: 127, out: "", err: spawned.error.message };
-  const proc = spawned.value;
-  const sink = proc.stdin;
-  if (options.stdin !== undefined && sink !== undefined) {
-    await sink.write(options.stdin);
-    await sink.end();
-  }
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code, out, err };
+  return { code, out: stdout, err: stderr };
 }
 
 function wslReader(): Reader {
@@ -92,11 +73,8 @@ function wslReader(): Reader {
       const interop = await desktopInterop(
         repoHelperCommand(process.env["SMART_COPY_INTEROP_HELPER"]),
       );
-      if (!interop.ok)
-        return {
-          ok: false as const,
-          reason: `no desktop-session socket: ${interop.reason}`,
-        };
+      if (interop.isErr())
+        return refuse(`no desktop-session socket: ${interop.error.message}`);
       const r = await runText(
         [
           "powershell.exe",
@@ -105,14 +83,11 @@ function wslReader(): Reader {
           "-Command",
           "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw",
         ],
-        { env: { ...process.env, WSL_INTEROP: interop.socket } },
+        { env: { ...process.env, WSL_INTEROP: interop.value } },
       );
       return r.code === 0
-        ? { ok: true as const, text: r.out }
-        : {
-            ok: false as const,
-            reason: `powershell.exe exited ${r.code}: ${r.err.trim()}`,
-          };
+        ? Result.ok(r.out)
+        : refuse(`powershell.exe exited ${r.code}: ${r.err.trim()}`);
     },
   };
 }
@@ -123,11 +98,8 @@ function pbpasteReader(): Reader {
     read: async () => {
       const r = await runText(["pbpaste"], {});
       return r.code === 0
-        ? { ok: true as const, text: r.out }
-        : {
-            ok: false as const,
-            reason: `pbpaste exited ${r.code}: ${r.err.trim()}`,
-          };
+        ? Result.ok(r.out)
+        : refuse(`pbpaste exited ${r.code}: ${r.err.trim()}`);
     },
   };
 }
@@ -153,10 +125,10 @@ async function pollFor(
   const deadline = Temporal.Now.instant().epochMilliseconds + settleMs;
   for (;;) {
     const read = await reader.read();
-    if (read.ok && read.text.trim() === token) return undefined;
-    const last = read.ok
-      ? `the clipboard held ${JSON.stringify(read.text.trim().slice(0, 60))}`
-      : read.reason;
+    if (read.isOk() && read.value.trim() === token) return undefined;
+    const last = read.isOk()
+      ? `the clipboard held ${JSON.stringify(read.value.trim().slice(0, 60))}`
+      : read.error.message;
     if (Temporal.Now.instant().epochMilliseconds >= deadline) return last;
     await Bun.sleep(250);
   }

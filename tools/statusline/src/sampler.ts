@@ -1,4 +1,5 @@
 // Timer-owned collectors. No render imports or invokes this entry point.
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import { acquireSamplerLock } from "#src/sampler-lock.ts";
 import { dirname, join } from "node:path";
@@ -130,14 +131,14 @@ export async function cleanRetiredCaches(
       rm(join(root, name), { recursive: true, force: true }),
     ),
   );
-  const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+  const entries = await peek(readdir(root, { withFileTypes: true }), []);
   const cutoff = Temporal.Now.instant().epochMilliseconds - 60_000;
   await Promise.all(
     entries
       .filter((entry) => entry.isFile() && entry.name.endsWith(".tmp"))
       .map(async (entry) => {
         const path = join(root, entry.name);
-        const info = await stat(path).catch(() => null);
+        const info = await peek(stat(path), null);
         if (info !== null && info.mtimeMs < cutoff)
           await rm(path, { force: true });
       }),
@@ -429,7 +430,7 @@ export async function sample(
 
 /** Remove only this collector's abandoned atomic files, never another tool's state. */
 export async function cleanSamplerLeftovers(root: string): Promise<void> {
-  const entries = await readdir(root).catch(() => []);
+  const entries = await peek(readdir(root), []);
   const cutoff = Temporal.Now.instant().epochMilliseconds - 60_000;
   await Promise.all(
     entries
@@ -440,7 +441,7 @@ export async function cleanSamplerLeftovers(root: string): Promise<void> {
       )
       .map(async (name) => {
         const path = join(root, name);
-        const info = await stat(path).catch(() => null);
+        const info = await peek(stat(path), null);
         if (info !== null && info.mtimeMs < cutoff)
           await rm(path, { force: true });
       }),

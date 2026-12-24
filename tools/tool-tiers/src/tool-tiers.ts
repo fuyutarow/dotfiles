@@ -1,3 +1,4 @@
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { homedir } from "node:os";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { join, resolve } from "node:path";
@@ -35,10 +36,8 @@ export type ToolCommandShadow = {
 };
 
 async function regularFile(path: string): Promise<boolean> {
-  return stat(path).then(
-    (result) => result.isFile(),
-    () => false,
-  );
+  // A tool that cannot be looked at cannot be run either, so it is not counted as there.
+  return (await peek(stat(path), undefined))?.isFile() === true;
 }
 
 async function sameDirectory(left: string, right: string): Promise<boolean> {
@@ -87,11 +86,11 @@ export async function findToolCommandShadows(
       return Promise.all(
         candidates.map(async (directory) => {
           const shadow = join(directory, command);
-          const regular = await lstat(shadow).then(
-            (entry) => entry.isFile(),
-            () => false,
-          );
-          return regular ? { command, shadow, homebrew } : null;
+          // As for the shell, a file that cannot be looked at shadows nothing.
+          const found = await peek(lstat(shadow), undefined);
+          return found?.isFile() === true
+            ? { command, shadow, homebrew }
+            : null;
         }),
       );
     }),

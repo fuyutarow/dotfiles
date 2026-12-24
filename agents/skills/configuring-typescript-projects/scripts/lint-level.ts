@@ -4,7 +4,8 @@
 // Bun 1.5.0 leaves the rules of jsPlugins out of that report, so they are named as not compared.
 // It also leaves out the rules of bunfig.toml when an .oxlintrc.json exists; this script adds them.
 // stdout is one JSON object. Exit 0: no rule is missing; 1: some are; 2: a config could not be read.
-import { existsSync } from "node:fs";
+import { ending } from "@dotfiles/shared/src/program.ts";
+import { existsNow } from "@dotfiles/shared/src/files.ts";
 import { dirname, join, resolve } from "node:path";
 import { cli } from "cleye";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
@@ -50,7 +51,7 @@ export const enabledRules = (
 const configRoot = (file: string): string => {
   let directory = dirname(file);
   while (
-    !existsSync(join(directory, "bunfig.toml")) &&
+    !existsNow(join(directory, "bunfig.toml")) &&
     dirname(directory) !== directory
   )
     directory = dirname(directory);
@@ -63,32 +64,25 @@ async function readRules(
   path: string,
 ): Promise<Result<Level, ConfigUnreadable>> {
   const file = resolve(path);
-  if (!existsSync(file))
+  if (!existsNow(file))
     return Result.err(
       new ConfigUnreadable({ file, message: "the file does not exist" }),
     );
-  const child = Bun.spawn([process.execPath, "lint", "--print-config", file], {
-    cwd: configRoot(file),
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 60_000,
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
+  const { stdout, stderr, code } = await ending(
+    [process.execPath, "lint", "--print-config", file],
+    { cwd: configRoot(file), timeoutMs: 60_000 },
+  );
   const config = jsonOf(PrintedConfig).safeParse(stdout);
-  if (exitCode !== 0 || !config.success)
+  if (code !== 0 || !config.success)
     return Result.err(
       new ConfigUnreadable({
         file,
-        message: `bun ${Bun.version} lint --print-config exited ${exitCode}: ${stderr.trim().slice(0, 500)}`,
+        message: `bun ${Bun.version} lint --print-config exited ${code}: ${stderr.trim().slice(0, 500)}`,
       }),
     );
   const bunfigFile = join(configRoot(file), "bunfig.toml");
   const bunfig = BunfigRules.safeParse(
-    existsSync(bunfigFile)
+    existsNow(bunfigFile)
       ? Bun.TOML.parse(await Bun.file(bunfigFile).text())
       : {},
   );

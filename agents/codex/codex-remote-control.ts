@@ -20,11 +20,12 @@ async function main(): Promise<number> {
     consola.log("codex-remote-control: codex absent — skipped");
     return 0;
   }
-  const declared = await readDeclared(dotfiles);
-  if (declared instanceof Error) {
-    consola.error(`codex-remote-control: ${declared.message}`);
+  const read = await readDeclared(dotfiles);
+  if (read.isErr()) {
+    consola.error(`codex-remote-control: ${read.error.message}`);
     return 2;
   }
+  const declared = read.value;
   const live = await readLive(home);
   const before = drift(declared, live);
   if (live.unmanaged === true) {

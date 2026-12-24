@@ -1,3 +1,4 @@
+import { peek } from "#src/peek.ts";
 import { open, opendir, stat, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { jsonOf, z } from "#src/zod.ts";
@@ -154,9 +155,10 @@ async function readBlock(handle: FileHandle, start: number, end: number) {
   const buffer = Buffer.alloc(end - start);
   let offset = 0;
   while (offset < buffer.length) {
-    const read = await handle
-      .read(buffer, offset, buffer.length - offset, start + offset)
-      .catch(() => null);
+    const read = await peek(
+      handle.read(buffer, offset, buffer.length - offset, start + offset),
+      null,
+    );
     if (read === null || read.bytesRead === 0) return null;
     offset += read.bytesRead;
   }
@@ -189,7 +191,7 @@ async function readRollout(
   maxAgeMs: number,
   byteLimit: number,
 ) {
-  const fd = await open(path, "r").catch(() => null);
+  const fd = await peek(open(path, "r"), null);
   if (fd === null) return { failed: true, bytesRead: 0 };
   await using handle = fd;
   let end = Math.min(size, byteLimit);
@@ -276,7 +278,7 @@ async function readCachedRollout(
 
 async function boundedDirectoryNames(path: string, limit: number) {
   const names: string[] = [];
-  const directory = await opendir(path).catch(() => null);
+  const directory = await peek(opendir(path), null);
   if (directory === null) return names;
   for await (const entry of directory) {
     names.push(entry.name);
@@ -343,7 +345,7 @@ async function creditRolloutsForDay(
     .map((name) => join(dir, name));
   const sources = await Promise.all(
     paths.map(async (path) => {
-      const info = await stat(path).catch(() => null);
+      const info = await peek(stat(path), null);
       const stamp = path.match(
         /rollout-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})/u,
       );
@@ -492,7 +494,7 @@ async function creditSamplesFromRollout(
     byteBudget,
   );
   if (length <= 0) return { samples: [], bytesRead: 0 };
-  const fd = await open(source.path, "r").catch(() => null);
+  const fd = await peek(open(source.path, "r"), null);
   if (fd === null) return { samples: [], bytesRead: 0 };
   await using handle = fd;
   if (forward)
@@ -504,9 +506,10 @@ async function creditSamplesFromRollout(
       signal,
     );
   const buffer = Buffer.alloc(length);
-  const result = await handle
-    .read(buffer, 0, length, source.size - length)
-    .catch(() => null);
+  const result = await peek(
+    handle.read(buffer, 0, length, source.size - length),
+    null,
+  );
   if (result === null) return { samples: [], bytesRead: 0 };
   const lines = buffer
     .subarray(0, result.bytesRead)
@@ -674,12 +677,13 @@ export async function readCodexSubscriptionUsage(
   for (let offset = 0; offset < paths.length; offset += 8192) {
     const batch = await Promise.all(
       paths.slice(offset, offset + 8192).map((path) =>
-        stat(path).then(
-          (info) =>
+        peek(
+          stat(path).then((info) =>
             info.isFile() && nowMs - info.mtimeMs <= maxAgeMs
               ? { path, size: info.size, mtimeMs: info.mtimeMs }
               : null,
-          () => null,
+          ),
+          null,
         ),
       ),
     );

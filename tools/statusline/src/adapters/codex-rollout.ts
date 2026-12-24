@@ -1,3 +1,4 @@
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { open, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { SessionStatus } from "#src/session-status.ts";
@@ -109,7 +110,7 @@ async function firstLine(path: string): Promise<string | null> {
 }
 
 async function metadata(path: string) {
-  const line = await firstLine(path).catch(() => null);
+  const line = await peek(firstLine(path), null);
   if (line === null) return null;
   const json = jsonText.safeParse(line);
   if (!json.success) return null;
@@ -118,13 +119,13 @@ async function metadata(path: string) {
 }
 
 async function rolloutsInDay(dir: string) {
-  const names = await readdir(dir).catch(() => []);
+  const names = await peek(readdir(dir), []);
   const files = await Promise.all(
     names
       .filter((name) => name.startsWith("rollout-") && name.endsWith(".jsonl"))
       .map(async (name) => {
         const path = join(dir, name);
-        const info = await stat(path).catch(() => null);
+        const info = await peek(stat(path), null);
         return info?.isFile() === true ? { path, mtimeMs: info.mtimeMs } : null;
       }),
   );
@@ -135,7 +136,7 @@ async function rolloutsInDay(dir: string) {
 }
 
 async function matchingRolloutByThreadOnDay(dir: string, threadId: string) {
-  const names = await readdir(dir).catch(() => []);
+  const names = await peek(readdir(dir), []);
   const candidates = await Promise.all(
     names
       .filter(
@@ -144,7 +145,7 @@ async function matchingRolloutByThreadOnDay(dir: string, threadId: string) {
       )
       .map(async (name) => {
         const path = join(dir, name);
-        const info = await stat(path).catch(() => null);
+        const info = await peek(stat(path), null);
         if (info?.isFile() !== true) return null;
         const meta = await metadata(path);
         return (meta?.payload.originator === "codex-tui" ||
@@ -366,11 +367,11 @@ async function readSelectedSessionStatus(
   cwd: string | undefined,
 ): Promise<SessionStatus | undefined> {
   if (selected === null) return undefined;
-  const tail = await readJsonlTail(selected.path, TAIL_BYTES).catch(() => null);
-  const settings = await readSettings(
-    selected.path,
-    selected.meta.payload.model,
-  ).catch(() => null);
+  const tail = await peek(readJsonlTail(selected.path, TAIL_BYTES), null);
+  const settings = await peek(
+    readSettings(selected.path, selected.meta.payload.model),
+    null,
+  );
   const model = settings?.model;
   const effort = settings?.effort;
   let context: SessionStatus["context"];

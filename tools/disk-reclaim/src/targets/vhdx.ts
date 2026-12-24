@@ -1,7 +1,16 @@
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { hostname } from "node:os";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import type { ActionResult, Candidate } from "#src/model.ts";
 import type { Context, Target } from "#src/targets/index.ts";
+
+/** Windows registers no distro by that name. */
+class DistroUnregistered extends TaggedError("DistroUnregistered")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) =>
+  Result.err(new DistroUnregistered({ message }));
 
 const runningInWsl = (): boolean =>
   process.platform === "linux" && isWslDistro();
@@ -54,6 +63,7 @@ async function capture(
     signal === undefined
       ? AbortSignal.timeout(5000)
       : AbortSignal.any([signal, AbortSignal.timeout(5000)]);
+  // The run's own time limit ends it too.
   const proc = Bun.spawn(argv, {
     stdout: "pipe",
     stderr: "pipe",
@@ -167,34 +177,32 @@ export function parseLxssProbe(text: string): LxssProbe {
 export function resolveVhdx(
   text: string,
   distro: string,
-):
-  | {
-      ok: true;
-      name: string;
-      path: string;
-      logical: number | null;
-      optimize: boolean;
-    }
-  | { ok: false; error: string } {
+): Result<
+  {
+    name: string;
+    path: string;
+    logical: number | null;
+    optimize: boolean;
+  },
+  DistroUnregistered
+> {
   const probe = parseLxssProbe(text);
   const match = probe.registrations.find(
     (registration) => registration.name.toLowerCase() === distro.toLowerCase(),
   );
   if (match === undefined) {
     const names = probe.registrations.map((r) => r.name).join(", ");
-    return {
-      ok: false,
-      error: `no WSL registration named ${distro}; registered: ${names.length > 0 ? names : "none"}`,
-    };
+    return refuse(
+      `no WSL registration named ${distro}; registered: ${names.length > 0 ? names : "none"}`,
+    );
   }
-  return {
-    ok: true,
+  return Result.ok({
     // The registry's own spelling goes into the operator procedure, not the probed name.
     name: match.name,
     path: `${match.base.replace(/\\+$/u, "")}\\ext4.vhdx`,
     logical: probe.logical.get(match.name) ?? null,
     optimize: probe.optimize,
-  };
+  });
 }
 
 // The guest names itself: WSL_DISTRO_NAME when set, otherwise the hostname. The
@@ -287,14 +295,18 @@ export function createVhdxTarget(options: {
           ]),
         ];
       const resolved = resolveVhdx(hostResult.out, distro);
-      if (!resolved.ok)
+      if (resolved.isErr())
         return [
-          unknownCandidate(resolved.error, [
-            { name: "vhdx-resolved", ok: false, detail: resolved.error },
+          unknownCandidate(resolved.error.message, [
+            {
+              name: "vhdx-resolved",
+              ok: false,
+              detail: resolved.error.message,
+            },
           ]),
         ];
-      const { name, path, logical } = resolved;
-      const method = pickMethod(resolved.optimize);
+      const { name, path, logical, optimize } = resolved.value;
+      const method = pickMethod(optimize);
       const procedure = method.steps(path, name).join("; ");
       // Measurements run in the guest only when it is local; a remote host has no
       // declared guest alias for this distro, so guest-used stays unknown.

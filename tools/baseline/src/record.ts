@@ -26,6 +26,7 @@ async function run(
   env = process.env,
   timeout = TEST_TIMEOUT,
 ) {
+  // The caller's own signal ends it too, and the record tells which signal did.
   const child = Bun.spawn(cmd, {
     cwd,
     env,

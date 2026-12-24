@@ -1,3 +1,4 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { entry } from "@dotfiles/shared/src/entry.ts";
 import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { homedir } from "node:os";
@@ -45,20 +46,10 @@ async function main(): Promise<number> {
       "giu",
     ),
   }));
-  const listing = Bun.spawn(
+  const { code, stdout, stderr } = await ending(
     ["jj", "file", "list", "-r", "@", "-T", 'path ++ "\\0"'],
-    {
-      cwd: process.cwd(),
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 30_000,
-    },
+    { timeoutMs: 30_000 },
   );
-  const [code, stdout, stderr] = await Promise.all([
-    listing.exited,
-    new Response(listing.stdout).text(),
-    new Response(listing.stderr).text(),
-  ]);
   if (code !== 0) return fatal(`jj file list failed: ${stderr.trim()}`);
   let findings = 0;
   function scan(path: string, line: number, text: string): void {

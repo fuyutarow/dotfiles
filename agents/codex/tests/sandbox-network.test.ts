@@ -119,10 +119,8 @@ describe("Codex settings convergence", () => {
       approvals +
         `model_context_window = 1000000\nmodel_auto_compact_token_limit = 500000\n[sandbox_workspace_write]\nnetwork_access = true\n[tui]\n${fullscreenTranscriptLine}\n${statusLineLine}\n`,
     );
-    const live = await readLive(home);
-    expect(
-      live instanceof Error ? live.message : drift(declared, live),
-    ).toStrictEqual([]);
+    const live = (await readLive(home)).unwrap();
+    expect(drift(declared, live)).toStrictEqual([]);
     expect(readFileSync(join(home, ".codex/config.toml"), "utf8")).toContain(
       "model_context_window",
     );
@@ -308,7 +306,7 @@ command = "user-server"
 test("a config that cannot be looked at is not an absent one", async () => {
   const home = mkdtempSync(join(tmpdir(), "codex-config-"));
   mkdirSync(join(home, ".codex"), { mode: 0o000 });
-  expect(await readLive(home)).toBeInstanceOf(Error);
+  expect((await readLive(home)).isErr()).toBe(true);
 });
 
 test("daemon files that cannot be read do not pass as converged", async () => {

@@ -1,5 +1,6 @@
 // Brewfile.core owns the package list; tool-tiers owns its command map; this checks prefixes.
-import { existsSync, readFileSync } from "node:fs";
+import { existsNow } from "@dotfiles/shared/src/files.ts";
+import { readFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
@@ -52,7 +53,7 @@ export function machineRole(
   host = hostname(),
 ): { role: "workstation" | "shared-light"; source: string } {
   const path = join(home, ".config/dotfiles/profile");
-  const declared = existsSync(path) ? readFileSync(path, "utf8").trim() : "";
+  const declared = existsNow(path) ? readFileSync(path, "utf8").trim() : "";
   if (declared === "workstation" || declared === "shared-light")
     return { role: declared, source: path };
   const { role, bound } = resolveRole(host);

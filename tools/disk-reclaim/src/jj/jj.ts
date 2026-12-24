@@ -1,6 +1,13 @@
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 
 export type JjResult = { ok: boolean; stdout: string; stderr: string };
+
+/** jj is not installed, or could not be started. */
+class JjNotRun extends TaggedError("JjNotRun")<{ message: string }> {}
 
 /** Run `jj` with an explicit argv. Never inherits a cwd: every call names its repo with -R. */
 export function jj(args: string[], cwd = "/"): JjResult {
@@ -11,7 +18,7 @@ export function jj(args: string[], cwd = "/"): JjResult {
         stdin: "ignore",
         timeout: 120_000,
       }),
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) => new JjNotRun({ message: errorMessage(cause) }),
   });
   return result.match({
     ok: (run) => ({

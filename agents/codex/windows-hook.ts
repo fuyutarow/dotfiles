@@ -1,4 +1,5 @@
 // Windows Codex invokes this through wsl.exe; hook implementations remain in WSL.
+import { ending } from "@dotfiles/shared/src/program.ts";
 import {
   Result,
   errorMessage,
@@ -6,10 +7,6 @@ import {
 } from "@dotfiles/shared/src/result.ts";
 import { obj } from "@dotfiles/hooks/narrow.ts";
 import { jsonText } from "@dotfiles/hooks/zod.ts";
-
-class PathUntranslated extends TaggedError("PathUntranslated")<{
-  message: string;
-}> {}
 
 class PayloadUnread extends TaggedError("PayloadUnread")<{
   message: string;
@@ -20,24 +17,10 @@ class CommandUnforwarded extends TaggedError("CommandUnforwarded")<{
 }> {}
 
 async function linuxPath(value: string): Promise<string> {
-  const signal = AbortSignal.timeout(5_000);
-  const translated = await Result.tryPromise({
-    try: async () => {
-      const proc = Bun.spawn(["wslpath", "-u", value], {
-        stdout: "pipe",
-        stderr: "ignore",
-        signal,
-      });
-      const [stdout, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        proc.exited,
-      ]);
-      return { code, stdout, timedOut: signal.aborted };
-    },
-    catch: (cause) => new PathUntranslated({ message: errorMessage(cause) }),
+  const { code, stdout } = await ending(["wslpath", "-u", value], {
+    timeoutMs: 5_000,
   });
-  if (translated.isErr() || translated.value.timedOut) return value;
-  return translated.value.code === 0 ? translated.value.stdout.trim() : value;
+  return code === 0 ? stdout.trim() : value;
 }
 
 async function convertNativePaths(

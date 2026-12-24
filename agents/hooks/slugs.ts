@@ -1,6 +1,7 @@
 // One identity registry for shared and vendor hooks, plus explicit third-party exclusions.
 // Zero-install; consumers are hook emitters, render-home and lint:hook-slug.
-import { readFileSync, existsSync, realpathSync } from "node:fs";
+import { existsNow } from "@dotfiles/shared/src/files.ts";
+import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "#root/zod.ts";
 
@@ -43,7 +44,7 @@ export function slugForScript(script: string): string {
   const registry = loadSlugs();
   if (registry instanceof Error) return "hook-registry";
   const normalized = (
-    existsSync(script) ? realpathSync(script) : script
+    existsNow(script) ? realpathSync(script) : script
   ).replaceAll("\\", "/");
   return (
     registry.identities.find((h) => normalized.endsWith(`/agents/${h.script}`))

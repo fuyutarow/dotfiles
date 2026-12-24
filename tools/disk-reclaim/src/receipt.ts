@@ -1,11 +1,9 @@
-import { fileFailure, type FileFailure } from "@dotfiles/shared/src/files.ts";
 import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  statfsSync,
-} from "node:fs";
+  fileFailure,
+  type FileFailure,
+  existsNow,
+} from "@dotfiles/shared/src/files.ts";
+import { appendFileSync, mkdirSync, readFileSync, statfsSync } from "node:fs";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { join, resolve } from "node:path";
@@ -156,7 +154,7 @@ export function writeReceipt(
 }
 export function readReceipts(last = 10, dir = stateDir()) {
   const path = join(dir, "log.jsonl");
-  if (!existsSync(path)) return { receipts: [], errors: [] };
+  if (!existsNow(path)) return { receipts: [], errors: [] };
   const lines = readFileSync(path, "utf8")
     .split("\n")
     .filter((line) => line.trim() !== "");

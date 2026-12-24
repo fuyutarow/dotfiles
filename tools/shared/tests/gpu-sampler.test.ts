@@ -248,8 +248,7 @@ test("pauses during a held GPU slot without probing or counting a miss, then res
     samples: good?.samples,
   });
   const pausedRead = gpuReadFromState(paused, at + 60_000);
-  expect(pausedRead.ok).toBe(false);
-  expect(pausedRead.ok ? undefined : pausedRead.why).toContain(
+  expect(pausedRead.isErr() && pausedRead.error.message).toContain(
     "GPU stall recorded since",
   );
   expect(paused?.unresponsiveSince).toBe(at - 1);
@@ -420,7 +419,7 @@ test("concurrent owner requests and many consumers never multiply a hanging driv
       readGpuState(options.statePath).then((state) => gpuReadFromState(state)),
     ),
   );
-  expect(readers.every((r) => !r.ok)).toBe(true);
+  expect(readers.every((r) => r.isErr())).toBe(true);
   expect(
     (await Promise.all(owners)).filter((out) => out === "slow sample"),
   ).toHaveLength(1);
@@ -487,7 +486,6 @@ test("readers serve only fresh state and preserve an explicit unresponsive verdi
       gpuReadFromState(state, now),
     ),
   ).toMatchObject({
-    ok: true,
     value: { memTotalGiB: 12 },
   });
   expect(
@@ -495,17 +493,16 @@ test("readers serve only fresh state and preserve an explicit unresponsive verdi
       gpuReadFromState(state, now + 120_001),
     ),
   ).toMatchObject({
-    ok: false,
-    why: "stale (GPU sample expired)",
+    error: { message: "stale (GPU sample expired)" },
   });
-  expect(gpuReadFromState(ownerState(now), now - 1)).toMatchObject({
-    ok: false,
-  });
+  expect(gpuReadFromState(ownerState(now), now - 1).isErr()).toBe(true);
   expect(
     gpuReadFromState({ ...ownerState(now), unresponsiveSince: now }, now),
   ).toMatchObject({
-    ok: false,
-    why: "GPU stall recorded since 1970-01-01T00:16:40Z (evidence unavailable)",
+    error: {
+      message:
+        "GPU stall recorded since 1970-01-01T00:16:40Z (evidence unavailable)",
+    },
   });
   await Bun.write(options.statePath, "corrupt");
   expect(await readGpuState(options.statePath)).toBeUndefined();

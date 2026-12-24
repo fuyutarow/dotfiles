@@ -1,5 +1,7 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { access, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { cli } from "cleye";
 import { consola } from "consola";
 import { errorMessage } from "@dotfiles/shared/src/result.ts";
@@ -39,22 +41,14 @@ async function runHost(
   command: readonly string[],
   args: string[],
 ) {
-  const signal = AbortSignal.timeout(60_000);
-  const proc = Bun.spawn([...command, ...args], {
+  const { stdout, stderr, code } = await ending([...command, ...args], {
     env: { ...process.env, HOME: home },
-    stdout: "pipe",
-    stderr: "pipe",
-    signal,
+    timeoutMs: 60_000,
   });
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
   return {
-    out,
-    err,
-    code: !signal.aborted && (code === 0 || code === 1) ? code : 2,
+    out: stdout,
+    err: stderr,
+    code: code === 0 || code === 1 ? code : 2,
   };
 }
 
@@ -69,23 +63,15 @@ export async function checkAgxHost(
 export function hostDeclarationProbes(): ProbeSet {
   return {
     isContainer: async () => {
-      const hasDockerMarker = await access("/.dockerenv").then(
-        () => true,
-        () => false,
-      );
+      const hasDockerMarker = await exists("/.dockerenv");
       if (hasDockerMarker) return true;
       const cgroup = await readFile("/proc/1/cgroup", "utf8");
       return /docker|containerd/iu.test(cgroup);
     },
     unshareUserNamespace: async () => {
-      const proc = Bun.spawn(["unshare", "-U", "true"], {
-        stdout: "pipe",
-        stderr: "pipe",
+      const { code, stderr } = await ending(["unshare", "-U", "true"], {
+        timeoutMs: 10_000,
       });
-      const [stderr, code] = await Promise.all([
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ]);
       return {
         code,
         detail: stderr.trim().replaceAll(/[\r\n]+/gu, " "),

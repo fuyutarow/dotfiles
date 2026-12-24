@@ -12,7 +12,7 @@ import { hookJson, hookStderr } from "#hooks/lib.ts";
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { fileFailure, type FileFailure } from "@dotfiles/shared/src/files.ts";
 import { arr, at, parseJson, str, strAt } from "@dotfiles/hooks/narrow.ts";
 import {
   checkReply,
@@ -54,13 +54,13 @@ async function requiredLanguage(
     return undefined;
   }
   const policy = await requiredReplyLanguage("claude");
-  if (policy instanceof Error) {
-    stderrLine(`language rule off: ${policy.message}`);
+  if (policy.isErr()) {
+    stderrLine(`language rule off: ${policy.error.message}`);
     audit.language_rule_off = "policy_error";
     return undefined;
   }
   audit.language = strAt(settings, "language");
-  if (audit.language !== policy) {
+  if (audit.language !== policy.value) {
     audit.language_rule_off = "language_not_japanese";
     return undefined;
   }
@@ -105,6 +105,10 @@ async function recordDecision(
   return 0;
 }
 
+class ReplyUnchecked extends TaggedError("ReplyUnchecked")<{
+  message: string;
+}> {}
+
 type TranscriptSelection = { text: string; toolInputs: string[] };
 
 function stringValues(value: unknown): string[] {
@@ -139,12 +143,20 @@ function assistantBlocks(
 
 async function finalAssistantText(
   transcript: string,
-): Promise<TranscriptSelection | Error> {
+): Promise<Result<TranscriptSelection, ReplyUnchecked | FileFailure>> {
+  const read = await Result.tryPromise({
+    try: () => readFile(transcript, "utf8"),
+    catch: fileFailure(transcript),
+  });
+  if (read.isErr()) return Result.err(read.error);
   const entries: unknown[] = [];
-  for (const line of (await readFile(transcript, "utf8")).split("\n")) {
+  for (const line of read.value.split("\n")) {
     if (line.trim() === "") continue;
     const entry = parseJson(line);
-    if (entry === undefined) return new Error("malformed transcript line");
+    if (entry === undefined)
+      return Result.err(
+        new ReplyUnchecked({ message: "malformed transcript line" }),
+      );
     entries.push(entry);
   }
 
@@ -164,10 +176,10 @@ async function finalAssistantText(
     textBlocks.push(selected.text);
     toolInputs.push(...selected.toolInputs);
   }
-  return {
+  return Result.ok({
     text: textBlocks.filter((text) => text !== "").join("\n"),
     toolInputs,
-  };
+  });
 }
 
 function withoutToolInputs(text: string, toolInputs: string[]): string {
@@ -212,41 +224,24 @@ async function main(audit: DecisionAudit): Promise<number> {
 
   audit.text_source =
     response === undefined ? "transcript" : "last_assistant_message";
-  let selection: TranscriptSelection | undefined;
-  if (transcript !== undefined && transcript !== "" && response !== "") {
-    const result = await Result.tryPromise({
-      try: () => finalAssistantText(transcript),
-      catch: fileFailure(transcript),
-    });
-    // With a response in hand the check goes on over all of it, and says the transcript was not used.
-    if (
-      result.isErr() &&
-      response !== undefined &&
-      result.error._tag === "FileUnusable"
-    )
-      stderrLine(`transcript not read: ${result.error.message}`);
-    if (result.isErr() && response === undefined) {
-      const error = result.error.message;
-      stderrLine(`check failed open: ${error}`);
-      return recordDecision(audit, "allow", "check_error", error);
-    }
-    if (
-      result.isOk() &&
-      result.value instanceof Error &&
-      response === undefined
-    ) {
-      stderrLine(`check failed open: ${result.value.message}`);
-      return recordDecision(
-        audit,
-        "allow",
-        "transcript_error",
-        result.value.message,
-      );
-    }
-    if (result.isOk() && !(result.value instanceof Error)) {
-      selection = result.value;
-    }
+  const read =
+    transcript === undefined || transcript === "" || response === ""
+      ? undefined
+      : await finalAssistantText(transcript);
+  if (read?.isErr() === true && response === undefined) {
+    const { _tag, message } = read.error;
+    stderrLine(`check failed open: ${message}`);
+    return recordDecision(
+      audit,
+      "allow",
+      _tag === "ReplyUnchecked" ? "transcript_error" : "check_error",
+      message,
+    );
   }
+  // With a response in hand the check goes on over all of it, and says the transcript was not used.
+  if (read?.isErr() === true && read.error._tag !== "FileAbsent")
+    stderrLine(`transcript not read: ${read.error.message}`);
+  const selection = read?.unwrapOr(undefined);
   const responseText =
     response === undefined
       ? undefined
@@ -279,16 +274,13 @@ async function main(audit: DecisionAudit): Promise<number> {
   return recordDecision(audit, "block", verdict.broken.join(","));
 }
 
-class ReplyUnchecked extends TaggedError("ReplyUnchecked")<{
-  message: string;
-}> {}
-
 if (import.meta.main) {
   const home = process.env["HOME"] ?? homedir();
   const audit: DecisionAudit = {
     home,
     settings_path: join(home, ".claude", "settings.json"),
   };
+  // Not `entry`: a check that breaks lets the reply through.
   const result = await Result.tryPromise({
     try: () => main(audit),
     catch: (cause) => new ReplyUnchecked({ message: errorMessage(cause) }),

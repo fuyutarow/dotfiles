@@ -1,5 +1,5 @@
+import { exists } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { access } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import {
   assess,
@@ -55,10 +55,7 @@ export async function headroom(
     if (
       options.path === undefined &&
       options.measure === undefined &&
-      !(await access(path).then(
-        () => true,
-        () => false,
-      ))
+      !(await exists(path))
     )
       continue;
     const measurement = measure(path);

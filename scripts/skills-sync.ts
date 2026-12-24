@@ -1,12 +1,12 @@
 // Copy in-house skills to Claude Code and Codex, retire the local plugin, and reconcile declared vendors.
 // Upstream and Claude copies are staged in throwaway HOMEs; only verified results reach the live HOME.
 
-import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
-import { run } from "@dotfiles/shared/src/program.ts";
+import { entry as runToExit } from "@dotfiles/shared/src/entry.ts";
+import { exists, fileFailure, existsNow } from "@dotfiles/shared/src/files.ts";
+import { run, ending } from "@dotfiles/shared/src/program.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import {
-  access,
   cp,
   lstat,
   mkdir,
@@ -316,10 +316,7 @@ async function uninstallDotfilesPlugin(
     return undefined;
   }
   const installedPath = resolve(home, ".claude/plugins/installed_plugins.json");
-  const present = await access(installedPath).then(
-    () => true,
-    () => false,
-  );
+  const present = await exists(installedPath);
   if (!present) return undefined;
   const installed = jsonOf(InstalledPluginsSchema).safeParse(
     await readFile(installedPath, "utf8"),
@@ -446,7 +443,7 @@ async function syncInHouseCodex(
       state.isErr() ||
       state.value.isSymbolicLink() ||
       !state.value.isDirectory() ||
-      !existsSync(resolve(target, "SKILL.md"))
+      !existsNow(resolve(target, "SKILL.md"))
     )
       install.push(name);
   }
@@ -511,7 +508,7 @@ async function syncInHouseCodex(
         state.isErr() ||
         state.value.isSymbolicLink() ||
         !state.value.isDirectory() ||
-        !existsSync(resolve(target, "SKILL.md")) ||
+        !existsNow(resolve(target, "SKILL.md")) ||
         readFileSync(resolve(target, "SKILL.md"), "utf8") !==
           readFileSync(resolve(root, "agents/skills", name, "SKILL.md"), "utf8")
       );
@@ -626,16 +623,10 @@ async function retireCopies(
   for (const name of names) {
     const target = resolve(home, base, name);
     if (!(await pathPresent(target))) continue;
-    const result = Bun.spawn(["rip", target], {
-      stdout: "ignore",
-      stderr: "pipe",
-      timeout: 30_000,
+    const { code, stderr } = await ending(["rip", target], {
+      timeoutMs: 30_000,
     });
-    const [exitCode, stderr] = await Promise.all([
-      result.exited,
-      new Response(result.stderr).text(),
-    ]);
-    if (exitCode !== 0 || (await pathPresent(target)))
+    if (code !== 0 || (await pathPresent(target)))
       return `could not retire ${target}: ${stderr.trim()}`;
     print(`removed stale ${base} skill ${name}`);
   }
@@ -1224,13 +1215,4 @@ async function main(): Promise<void> {
   return syncUnderLock();
 }
 
-if (import.meta.main) {
-  const result = await Promise.try(main).then(
-    () => ({ ok: true as const }),
-    (error: unknown) => ({ ok: false as const, error }),
-  );
-  if (!result.ok) {
-    fail(`FATAL: ${errorMessage(result.error)}`);
-    process.exitCode = 1;
-  }
-}
+if (import.meta.main) await runToExit(main);

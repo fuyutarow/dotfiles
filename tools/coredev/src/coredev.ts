@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { entry as runToExit } from "@dotfiles/shared/src/entry.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
@@ -139,13 +140,4 @@ async function main(): Promise<void> {
   if (executed.isErr()) fail(executed.error.message);
 }
 
-class CoredevNotRun extends TaggedError("CoredevNotRun")<{
-  message: string;
-}> {}
-
-const result = await Result.tryPromise({
-  try: main,
-  catch: (cause: unknown) =>
-    new CoredevNotRun({ message: errorMessage(cause) }),
-});
-if (result.isErr()) fail(result.error.message);
+await runToExit(main);

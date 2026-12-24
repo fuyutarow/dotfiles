@@ -29,6 +29,13 @@ import {
   TaggedError,
 } from "@dotfiles/shared/src/result.ts";
 
+/** The machine's own clipboard tool did not take the text. */
+export class NativeRefused extends TaggedError("NativeRefused")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) => Result.err(new NativeRefused({ message }));
+
 class PayloadNotWritten extends TaggedError("PayloadNotWritten")<{
   message: string;
 }> {}
@@ -46,9 +53,10 @@ const outputNotRead = (cause: unknown) =>
 export const NATIVE_MS = 5_000;
 const STDERR_GRACE_MS = 200;
 
-export type NativeResult =
-  | { ok: true; tool: string; note: string }
-  | { ok: false; tool: string | undefined; reason: string };
+export type NativeResult = Result<
+  { tool: string; note: string },
+  NativeRefused
+>;
 
 type Tool = { name: string; args: string[]; utf16: boolean };
 
@@ -100,7 +108,7 @@ async function feed(
   payload: Uint8Array,
   env: Record<string, string | undefined>,
   ms: number,
-): Promise<{ ok: true } | { ok: false; reason: string }> {
+): Promise<Result<void, NativeRefused>> {
   const signal = AbortSignal.timeout(ms);
   const spawned = Result.try({
     try: () =>
@@ -116,10 +124,7 @@ async function feed(
       new ToolNotStarted({ message: errorMessage(cause) }),
   });
   if (spawned.isErr())
-    return {
-      ok: false,
-      reason: `cannot run ${tool.name}: ${spawned.error.message}`,
-    };
+    return refuse(`cannot run ${tool.name}: ${spawned.error.message}`);
   const proc = spawned.value;
   // A tool that exits without reading everything closes the pipe under us; its exit is the verdict.
   void Result.tryPromise({
@@ -132,20 +137,14 @@ async function feed(
   });
   const code = await proc.exited;
   if (signal.aborted)
-    return {
-      ok: false,
-      reason: `${tool.name} still running after ${ms} ms; stopped it`,
-    };
+    return refuse(`${tool.name} still running after ${ms} ms; stopped it`);
   const said = lastLine(await readUpTo(proc.stderr, STDERR_GRACE_MS));
-  if (code === 0) return { ok: true };
+  if (code === 0) return Result.ok();
   const how =
     proc.signalCode === null
       ? `exited ${code}`
       : `killed by ${proc.signalCode}`;
-  return {
-    ok: false,
-    reason: `${tool.name} ${how}${said === "" ? "" : `: ${said}`}`,
-  };
+  return refuse(`${tool.name} ${how}${said === "" ? "" : `: ${said}`}`);
 }
 
 /** Feed the first clipboard tool on PATH with `text`. */
@@ -160,11 +159,9 @@ export async function copyNative(
   })).find((candidate) => candidate.path !== null);
   const toolPath = found?.path ?? null;
   if (found === undefined || toolPath === null)
-    return {
-      ok: false,
-      tool: undefined,
-      reason: `no clipboard tool on PATH (looked for ${TOOLS.map((t) => t.name).join(", ")})`,
-    };
+    return refuse(
+      `no clipboard tool on PATH (looked for ${TOOLS.map((t) => t.name).join(", ")})`,
+    );
   const { tool } = found;
   const payload = tool.utf16
     ? Buffer.from(text, "utf16le")
@@ -175,11 +172,9 @@ export async function copyNative(
     const interop = await desktopInterop(
       repoHelperCommand(env["SMART_COPY_INTEROP_HELPER"]),
     );
-    if (interop.ok) toolEnv = { ...env, WSL_INTEROP: interop.socket };
-    else note = `inherited WSL_INTEROP kept: ${interop.reason}`;
+    if (interop.isOk()) toolEnv = { ...env, WSL_INTEROP: interop.value };
+    else note = `inherited WSL_INTEROP kept: ${interop.error.message}`;
   }
   const fed = await feed(toolPath, tool, payload, toolEnv, nativeBound(env));
-  return fed.ok
-    ? { ok: true, tool: tool.name, note }
-    : { ok: false, tool: tool.name, reason: fed.reason };
+  return fed.map(() => ({ tool: tool.name, note }));
 }

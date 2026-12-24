@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import cliPackage from "#root/package.json" with { type: "json" };
@@ -71,20 +72,12 @@ async function herdr(args: string[]): Promise<boolean> {
 }
 
 async function metrics(): Promise<z.output<typeof MetricsSchema> | undefined> {
-  const child = Bun.spawn([process.execPath, HOST_LOAD_ENTRY], {
+  const { stdout, code } = await ending([process.execPath, HOST_LOAD_ENTRY], {
     env: { ...process.env, STATUSLINE_HOST_METRICS: "1" },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "ignore",
-    timeout: METRICS_TIMEOUT_MS,
-    killSignal: "SIGKILL",
+    timeoutMs: METRICS_TIMEOUT_MS,
   });
-  const [output, status] = await Promise.all([
-    new Response(child.stdout).text(),
-    child.exited,
-  ]);
-  if (status !== 0) return undefined;
-  const parsed = jsonOf(MetricsSchema).safeParse(output.trim());
+  if (code !== 0) return undefined;
+  const parsed = jsonOf(MetricsSchema).safeParse(stdout.trim());
   return parsed.success ? parsed.data : undefined;
 }
 

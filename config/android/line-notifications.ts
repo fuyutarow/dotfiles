@@ -4,6 +4,8 @@
 // Consumer: a human running `mise run android:line` or `android:line:check`.
 // Verdicts: PASS/FAIL lines; exit 0 = policy holds, 1 = policy drift, 2 = tool failure.
 
+import { entry as runToExit } from "@dotfiles/shared/src/entry.ts";
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { cli } from "cleye";
 
@@ -13,9 +15,6 @@ const INCOMING_CALL_CHANNEL = `${LINE_PACKAGE}.notification.VoIP.01.Incoming`;
 const MODE_NAME = "カナモード";
 const EXPECTED_MODEL = "Pixel 9a";
 const EXPECTED_ANDROID = "17";
-
-/** An adb command gave no usable answer. */
-class AuditStopped extends TaggedError("AuditStopped")<{ message: string }> {}
 
 class AdbCommandFailed extends TaggedError("AdbCommandFailed")<{
   message: string;
@@ -55,38 +54,18 @@ async function run(
   command: string[],
   timeoutMs = 15_000,
 ): Promise<Result<Probe, AdbCommandFailed>> {
-  const spawned = await Result.tryPromise({
-    try: async () => {
-      const signal = AbortSignal.timeout(timeoutMs);
-      const proc = Bun.spawn(command, {
-        stdout: "pipe",
-        stderr: "pipe",
-        stdin: "ignore",
-        signal,
-        env: { ...process.env },
-      });
-      const [stdout, stderr, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ]);
-      if (stdout.length > 16_000_000) {
-        return Result.err(
-          new AdbCommandFailed({
-            message: `${command[0]} output exceeded the safe inspection limit`,
-          }),
-        );
-      }
-      return Result.ok({
-        code,
-        stdout,
-        stderr: stderr.slice(0, 2_000),
-        timedOut: signal.aborted,
-      });
-    },
-    catch: (error: unknown) => new AdbCommandFailed({ message: String(error) }),
+  const { code, stdout, stderr, timedOut } = await ending(command, {
+    timeoutMs,
   });
-  return spawned.andThen((value) => value);
+  if (code === 127)
+    return Result.err(new AdbCommandFailed({ message: stderr }));
+  return stdout.length > 16_000_000
+    ? Result.err(
+        new AdbCommandFailed({
+          message: `${command[0]} output exceeded the safe inspection limit`,
+        }),
+      )
+    : Result.ok({ code, stdout, stderr: stderr.slice(0, 2_000), timedOut });
 }
 
 async function adb(
@@ -450,7 +429,7 @@ async function applyPolicy(serial: string): Promise<Result<void, ApplyError>> {
 }
 
 async function main(): Promise<
-  Result<void, AuditNotStarted | DeviceNotSelected | ApplyError>
+  Result<number | void, AuditNotStarted | DeviceNotSelected | ApplyError>
 > {
   const parsed = cli({
     name: "line-notifications.ts",
@@ -482,20 +461,7 @@ async function main(): Promise<
   if (parsed.flags.apply) return applyPolicy(serial);
   const inspected = await inspect(serial);
   if (inspected.isErr()) return Result.err(inspected.error);
-  process.exitCode = report(inspected.value);
-  return Result.ok(undefined);
+  return Result.ok(report(inspected.value));
 }
 
-if (import.meta.main) {
-  const result = await Result.tryPromise({
-    try: main,
-    catch: (cause: unknown) => new AuditStopped({ message: String(cause) }),
-  });
-  if (result.isErr()) {
-    process.stderr.write(`FATAL: ${result.error.message}\n`);
-    process.exitCode = 2;
-  } else if (result.value.isErr()) {
-    process.stderr.write(`FATAL: Error: ${result.value.error.message}\n`);
-    process.exitCode = 2;
-  }
-}
+if (import.meta.main) await runToExit(main);

@@ -1,10 +1,4 @@
 import { afterEach, expect, test } from "bun:test";
-
-// Fails the test by name; a call, so the expectation is not written inside a branch.
-const failTest = (why: string): never => expect.unreachable(why);
-// A value a test requires: its absence fails the test with this message.
-const present = <T>(value: T | undefined, why: string): T =>
-  value ?? failTest(why);
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -164,10 +158,7 @@ test("legacy GPU state fields are ignored and the current reading omits them", a
   expect(state).not.toHaveProperty("avg60Pct");
   expect(state).not.toHaveProperty("samples15");
   const reading = gpuReadFromState(state, f.at);
-  const value = present(
-    reading.ok ? reading.value : undefined,
-    "GPU reading was not ok",
-  );
+  const value = reading.unwrap();
   expect(value).toHaveProperty("nowPct");
   expect(value).not.toHaveProperty("avg15Pct");
   expect(value).not.toHaveProperty("avg60Pct");

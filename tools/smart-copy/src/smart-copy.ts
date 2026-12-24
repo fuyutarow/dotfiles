@@ -39,20 +39,27 @@ const refuseUnknownFlag = (type: string, flag: string): void => {
 
 /** Terminal route result as the status text names it. */
 export function terminalText(r: TerminalResult): string {
-  if (!r.ok) return `not written (${r.reason})`;
-  const whose = r.ancestor ? ", ancestor's terminal" : "";
-  return `written (${r.device}${whose})`;
+  return r.match({
+    ok: ({ device, ancestor }) =>
+      `written (${device}${ancestor ? ", ancestor's terminal" : ""})`,
+    err: ({ message }) => `not written (${message})`,
+  });
 }
 
 /** Native route result as the status text names it. */
 export function nativeText(r: NativeResult): string {
-  if (r.ok)
-    return r.note === "" ? `ok (${r.tool})` : `ok (${r.tool}; ${r.note})`;
-  return `failed (${r.reason})`;
+  return r.match({
+    ok: ({ tool, note }) =>
+      note === "" ? `ok (${tool})` : `ok (${tool}; ${note})`,
+    err: ({ message }) => `failed (${message})`,
+  });
 }
 
-const echoText = (r: { ok: true } | { ok: false; reason: string }): string =>
-  r.ok ? "written (/dev/tty)" : `not written (${r.reason})`;
+const echoText = (r: Awaited<ReturnType<typeof echoTerminal>>): string =>
+  r.match({
+    ok: () => "written (/dev/tty)",
+    err: ({ message }) => `not written (${message})`,
+  });
 
 /** The one-line status: each route's result. */
 export function statusLine(
@@ -137,10 +144,10 @@ if (import.meta.main) {
   if (argv.flags.status)
     process.stdout.write(`${statusLine(terminal, native, echoState)}\n`);
   // One stderr line per route, only when none delivered; a partial failure is --status's to name.
-  if (!terminal.ok && !native.ok) {
-    process.stderr.write(`smart-copy: terminal: ${terminal.reason}\n`);
-    process.stderr.write(`smart-copy: native: ${native.reason}\n`);
+  if (terminal.isErr() && native.isErr()) {
+    process.stderr.write(`smart-copy: terminal: ${terminal.error.message}\n`);
+    process.stderr.write(`smart-copy: native: ${native.error.message}\n`);
   }
   // A pending terminal write must not keep the process alive past the verdict.
-  process.exit(terminal.ok || native.ok ? 0 : 1);
+  process.exit(terminal.isOk() || native.isOk() ? 0 : 1);
 }

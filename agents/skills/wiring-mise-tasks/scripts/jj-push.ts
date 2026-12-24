@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // jj-push.ts — show, validate, and push the alpha bookmark without invoking Git directly.
 // Usage: mise run push [-- --dry-run]
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { cli } from "cleye";
 
 const die = (message: string, code = 1): never => {
@@ -29,19 +30,10 @@ const parsed = cli(
 if (parsed._.length > 0) die("unexpected positional arguments", 2);
 
 const command = async (args: string[]) => {
-  const child = Bun.spawn(["jj", ...args], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 60_000,
-    killSignal: "SIGTERM",
+  const { stdout, stderr, code } = await ending(["jj", ...args], {
+    timeoutMs: 60_000,
   });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { stdout, stderr, exitCode };
+  return { stdout, stderr, exitCode: code };
 };
 
 const run = async (args: string[], label: string): Promise<string> => {

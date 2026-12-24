@@ -1,5 +1,5 @@
+import { exists } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { access } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import {
   assess,
@@ -18,13 +18,7 @@ export async function readHeadroom(
   const drives: Headroom["drives"] = [];
   for (const drive of loaded.drives) {
     const path = resolve(drive.path);
-    const exists =
-      options.measure !== undefined ||
-      (await access(path).then(
-        () => true,
-        () => false,
-      ));
-    if (!exists) continue;
+    if (options.measure === undefined && !(await exists(path))) continue;
     const measurement = (options.measure ?? measureStorage)(path);
     if (measurement !== null)
       drives.push({

@@ -11,8 +11,8 @@
 //
 // Exit: 0 ok · 1 --check found a finding (or Cleye rejected an unknown flag) · 2 usage/FATAL.
 
+import { exists } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { cli } from "cleye";
 import { consola } from "consola";
@@ -158,10 +158,7 @@ export async function findings(
   rows: readonly Surface[],
   files: readonly string[],
   sourceExists: (source: string) => boolean | Promise<boolean> = (source) =>
-    access(join(REPO_ROOT, source)).then(
-      () => true,
-      () => false,
-    ),
+    exists(join(REPO_ROOT, source)),
 ): Promise<string[]> {
   const sources = rows.flatMap((r) => r.sources);
   const unregistered = files
@@ -257,10 +254,7 @@ async function main(): Promise<
     if (pathsResult.isErr()) return Result.err(pathsResult.error);
     const files = pathsResult.value.filter((f) => CONFIG_PATH.test(f));
     const found = await findings(rows, files, async (source) =>
-      access(join(REPO_ROOT, source)).then(
-        () => true,
-        () => false,
-      ),
+      exists(join(REPO_ROOT, source)),
     );
     for (const f of found) consola.error(f);
     (found.length === 0 ? consola.success : consola.error)(

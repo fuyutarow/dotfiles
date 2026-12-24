@@ -1,3 +1,5 @@
+import { entry as runToExit } from "@dotfiles/shared/src/entry.ts";
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { DoctorStatus } from "@dotfiles/shared/src/doctor-record.ts";
 import { miseTaskFiles } from "@dotfiles/shared/src/mise-tasks.ts";
@@ -162,11 +164,6 @@ class CheckCrashed extends TaggedError("CheckCrashed")<{
   message: string;
 }> {}
 
-/** The doctor itself ended on a failure no check caught. */
-class DoctorStopped extends TaggedError("DoctorStopped")<{
-  message: string;
-}> {}
-
 export { render, type Finding };
 
 export type Ctx = {
@@ -214,21 +211,12 @@ async function run(
   if (Bun.which(cmd[0] ?? "") === null) {
     return { code: 127, out: "", err: "", timedOut: false, missing: true };
   }
-  const sig = AbortSignal.timeout(opts.ms);
-  const proc = Bun.spawn(cmd, {
-    stdout: "pipe",
-    stderr: "pipe",
-    stdin: "ignore",
-    signal: sig,
+  const { code, stdout, stderr, timedOut } = await ending(cmd, {
+    timeoutMs: opts.ms,
     env: { ...process.env, ...opts.env },
     ...(opts.cwd !== undefined && opts.cwd !== "" ? { cwd: opts.cwd } : {}),
   });
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code, out, err, timedOut: sig.aborted, missing: false };
+  return { code, out: stdout, err: stderr, timedOut, missing: false };
 }
 
 const capped = (items: string[]): string[] =>
@@ -803,14 +791,14 @@ export async function checkBins(ctx: Ctx): Promise<Finding> {
   // node_modules/dotfiles link, so link-dots.ts's "$DOTFILES/*" prune never sees it.
   // No bin dir at all: the per-bin loop above already reported every declared command.
   const stale = await danglingRepoBins(ctx.dotfiles, binDir);
-  if (stale instanceof Error)
+  if (stale.isErr())
     return fail(
       "bins",
-      `cannot inspect bin links: ${stale.message}`,
+      `cannot inspect bin links: ${stale.error.message}`,
       "check bin directory permissions",
     );
   problems.push(
-    ...stale.map(
+    ...stale.value.map(
       (p) =>
         `${p} is a dangling link left by a renamed/removed bin — mise run deps`,
     ),
@@ -2108,13 +2096,14 @@ export async function checkCodexRemote(ctx: Ctx): Promise<Finding> {
     );
   if (Bun.which("codex") === null)
     return skip("codex-remote", "codex not installed");
-  const declared = await readDeclared(ctx.dotfiles);
-  if (declared instanceof Error)
+  const read = await readDeclared(ctx.dotfiles);
+  if (read.isErr())
     return fail(
       "codex-remote",
-      declared.message,
+      read.error.message,
       "fix agents/codex/app-server.toml",
     );
+  const declared = read.value;
   const live = await readLive(ctx.home);
   const lines = drift(declared, live);
   if (live.unmanaged === true)
@@ -2214,16 +2203,20 @@ export async function checkCodexSandboxNetwork(ctx: Ctx): Promise<Finding> {
   if (!(await exists(join(home, ".codex"))))
     return skip("codex-config", "~/.codex does not exist yet");
   const declared = await readSandboxNetworkDeclared(ctx.dotfiles);
-  if (declared instanceof Error)
+  if (declared.isErr())
     return fail(
       "codex-config",
-      declared.message,
+      declared.error.message,
       "fix agents/codex/config.declared.toml",
     );
   const live = await readSandboxNetworkLive(home);
-  if (live instanceof Error)
-    return fail("codex-config", live.message, "repair ~/.codex/config.toml");
-  const lines = sandboxNetworkDrift(declared, live);
+  if (live.isErr())
+    return fail(
+      "codex-config",
+      live.error.message,
+      "repair ~/.codex/config.toml",
+    );
+  const lines = sandboxNetworkDrift(declared.value, live.value);
   if (lines.length === 0)
     return pass(
       "codex-config",
@@ -2709,14 +2702,4 @@ async function main(): Promise<void> {
   process.exitCode = findings.some((f) => f.verdict === "FAIL") ? 1 : 0;
 }
 
-if (import.meta.main) {
-  const result = await Result.tryPromise({
-    try: main,
-    catch: (cause: unknown) =>
-      new DoctorStopped({ message: errorMessage(cause) }),
-  });
-  if (!result.isOk()) {
-    consola.error(`FATAL: ${result.error.message}`);
-    process.exitCode = 2;
-  }
-}
+if (import.meta.main) await runToExit(main);

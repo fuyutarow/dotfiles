@@ -82,7 +82,12 @@ import {
   wire,
   commandFor,
 } from "#root/hook-registry.ts";
-import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
+import {
+  exists,
+  fileFailure,
+  isLink,
+  type FileFailure,
+} from "@dotfiles/shared/src/files.ts";
 import { run } from "@dotfiles/shared/src/program.ts";
 
 // A render that must write nothing. `lines` are printed to stderr in order; the exit code is 1.
@@ -103,16 +108,28 @@ const home = process.env["HOME"] ?? homedir();
 const commandTargetHome = process.env["COMMAND_TARGET_HOME"] ?? home;
 const liveDotfiles = process.env["DOTFILES"] ?? REPO_ROOT;
 
+/** The file was read, and does not hold a JSON object. */
+class NotAnObject extends TaggedError("NotAnObject")<{ message: string }> {}
+
 async function readJson(
   path: string,
-): Promise<Record<string, unknown> | Error> {
-  const decoded = jsonText.safeParse(await readFile(path, "utf8"));
-  if (!decoded.success) {
-    return new Error(decoded.error.issues.map((i) => i.message).join("; "));
-  }
+): Promise<Result<Record<string, unknown>, FileFailure | NotAnObject>> {
+  const text = await Result.tryPromise({
+    try: () => readFile(path, "utf8"),
+    catch: fileFailure(path),
+  });
+  if (text.isErr()) return Result.err(text.error);
+  const decoded = jsonText.safeParse(text.value);
   const parsed = obj(decoded.data);
-  if (parsed === undefined) return new Error("not a JSON object");
-  return parsed;
+  return parsed === undefined
+    ? Result.err(
+        new NotAnObject({
+          message:
+            decoded.error?.issues.map((i) => i.message).join("; ") ??
+            "not a JSON object",
+        }),
+      )
+    : Result.ok(parsed);
 }
 
 /** `config` with its `hooks` wired from the registry for `vendor`; a refusal (nothing written yet)
@@ -348,33 +365,23 @@ async function main(): Promise<number> {
     `${home}/.claude/settings.private.json`;
 
   // ── inputs ─────────────────────────────────────────────────────────────────────────────────
-  const baseRead = await Result.tryPromise({
-    try: () => readJson(basePath),
-    catch: fileFailure(basePath),
-  });
-  if (!baseRead.isOk() || baseRead.value instanceof Error) {
-    const error = baseRead.isOk() ? baseRead.value : baseRead.error;
+  const baseRead = await readJson(basePath);
+  if (baseRead.isErr())
     return refuse(
-      `FATAL: cannot read base settings ${basePath} — ${errorMessage(error)}`,
+      `FATAL: cannot read base settings ${basePath} — ${baseRead.error.message}`,
     );
-  }
 
   let overlay: Record<string, unknown> = {};
   let overlayKeys: string[] = [];
-  const overlayRead = await Result.tryPromise({
-    try: () => readJson(overlayPath),
-    catch: fileFailure(overlayPath),
-  });
+  const overlayRead = await readJson(overlayPath);
   if (!(overlayRead.isErr() && overlayRead.error._tag === "FileAbsent")) {
     // Hard failure, not a skip: a malformed overlay means the private rules (which include
     // soft_deny entries protecting a court-of-record file) would vanish without a word.
-    if (!overlayRead.isOk() || overlayRead.value instanceof Error) {
-      const error = overlayRead.isOk() ? overlayRead.value : overlayRead.error;
+    if (overlayRead.isErr())
       return refuse(
-        `FATAL: private overlay ${overlayPath} is not readable JSON — ${errorMessage(error)}`,
+        `FATAL: private overlay ${overlayPath} is not readable JSON — ${overlayRead.error.message}`,
         "  refusing to render settings that would silently drop the private rules",
       );
-    }
     overlay = overlayRead.value;
     overlayKeys = Object.keys(overlay).toSorted();
   }
@@ -403,8 +410,9 @@ async function main(): Promise<number> {
   const deployedSettingsPath = `${home}/.claude/settings.json`;
   if (await exists(deployedSettingsPath)) {
     // A malformed deployed file was previously overwritten; preserve that behavior.
-    const deployed = await readJson(deployedSettingsPath);
-    if (!(deployed instanceof Error))
+    const read = await readJson(deployedSettingsPath);
+    const deployed = read.unwrapOr(undefined);
+    if (deployed !== undefined)
       Object.assign(
         settings,
         Object.fromEntries(
@@ -510,7 +518,9 @@ async function main(): Promise<number> {
   ];
   if (process.platform === "linux") {
     const directory = `${home}/.config/environment.d`;
-    if ((await lstat(directory).catch(() => null))?.isSymbolicLink() === true)
+    const linked = await isLink(directory);
+    if (linked.isErr()) return refuse(`FATAL: ${linked.error.message}`);
+    if (linked.value)
       return refuse(
         `FATAL: ${directory} is a symlink; refusing to render through it`,
       );
@@ -534,14 +544,9 @@ async function main(): Promise<number> {
 
   // ── ~/.codex/hooks.json ────────────────────────────────────────────────────────────────────
   const codexPath = `${dotfiles}/agents/codex/hooks.json`;
-  const codex = await Result.tryPromise({
-    try: () => readJson(codexPath),
-    catch: fileFailure(codexPath),
-  });
-  if (!codex.isOk() || codex.value instanceof Error) {
-    const error = codex.isOk() ? codex.value : codex.error;
-    return refuse(`FATAL: cannot read ${codexPath} — ${errorMessage(error)}`);
-  }
+  const codex = await readJson(codexPath);
+  if (codex.isErr())
+    return refuse(`FATAL: cannot read ${codexPath} — ${codex.error.message}`);
   const codexConfig = await withReasonNetwork(codex.value);
   const codexWired = withHooks(
     codexConfig,

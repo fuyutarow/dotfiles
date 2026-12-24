@@ -1,3 +1,4 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { copyFile } from "node:fs/promises";
 import { cli } from "cleye";
 import { createConsola } from "consola";
@@ -77,32 +78,11 @@ async function run(
   cmd: string[],
   ms: number,
 ): Promise<{ code: number; out: string; timedOut: boolean }> {
-  const sig = AbortSignal.timeout(ms);
-  const proc = Bun.spawn(cmd, {
+  const { code, stdout, stderr, timedOut } = await ending(cmd, {
+    timeoutMs: ms,
     cwd: "/mnt/c",
-    stdout: "pipe",
-    stderr: "pipe",
-    signal: sig,
   });
-  const work = Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]).then(([out, stderr, code]) => ({ code, out: out + stderr }));
-  // Raced against the abort: killing the child does not close a pipe a grandchild holds, so
-  // awaiting the drain alone is unbounded (measured in scripts/reclaim-system.ts).
-  const aborted = new Promise<null>((resolve) => {
-    sig.addEventListener(
-      "abort",
-      () => {
-        resolve(null);
-      },
-      { once: true },
-    );
-  });
-  const done = await Promise.race([work, aborted]);
-  if (done === null) return { code: -1, out: "", timedOut: true };
-  return { ...done, out: done.out.replaceAll("\r", ""), timedOut: false };
+  return { code, out: `${stdout}${stderr}`.replaceAll("\r", ""), timedOut };
 }
 
 function requireWsl(): Result<void, WingetUnreachable> {

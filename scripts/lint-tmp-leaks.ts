@@ -1,4 +1,5 @@
 // TESTS-OWN-TMP: no dotfiles test leaves anything in its temp directory.
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { fileFailure, type FileFailure } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
@@ -140,17 +141,13 @@ async function spawnAndCapture(
     env?: Record<string, string | undefined>;
     timeout: number;
   },
-): Promise<{ exitCode: number | null; stderr: string }> {
-  const child = Bun.spawn(command, {
-    ...options,
-    stdout: "pipe",
-    stderr: "pipe",
+): Promise<{ exitCode: number; stderr: string }> {
+  const { timeout, ...rest } = options;
+  const { code, stderr } = await ending(command, {
+    ...rest,
+    timeoutMs: timeout,
   });
-  const [exitCode, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stderr).text(),
-  ]);
-  return { exitCode, stderr };
+  return { exitCode: code, stderr };
 }
 
 export async function probeProblems(
@@ -219,13 +216,11 @@ function report(problems: string[]): number {
 async function runAround(command: string[]): Promise<number> {
   let code = 1;
   const leaked = await leakedBy(SYSTEM_TMP, async () => {
-    code =
-      (
-        await spawnAndCapture(command, {
-          cwd: process.cwd(),
-          timeout: 3_600_000,
-        })
-      ).exitCode ?? 1;
+    const ran = await spawnAndCapture(command, {
+      cwd: process.cwd(),
+      timeout: 3_600_000,
+    });
+    code = ran.exitCode;
   });
   const leakCode = report(
     leaked.map((name) => `${join(SYSTEM_TMP, name)}: new top-level entry`),

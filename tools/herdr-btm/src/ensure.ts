@@ -1,3 +1,5 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { mkdir, rm, stat } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { createConnection } from "node:net";
@@ -160,26 +162,16 @@ async function request<S extends z.ZodType>(
   const bin = Bun.which("herdr");
   if (bin === null)
     return Result.err(new HerdrNotOnPath({ message: "herdr is not on PATH" }));
-  const child = Bun.spawn([bin, ...args], {
-    env: process.env,
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 1500,
-    killSignal: "SIGKILL",
+  const { code, stdout, stderr } = await ending([bin, ...args], {
+    timeoutMs: 1500,
   });
-  const [out, error, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
   if (code !== 0)
     return Result.err(
       new HerdrCommandFailed({
-        message: `herdr ${args.join(" ")}: ${error.trim().slice(0, 1000)}`,
+        message: `herdr ${args.join(" ")}: ${stderr.trim().slice(0, 1000)}`,
       }),
     );
-  const parsed = jsonOf(schema).safeParse(out);
+  const parsed = jsonOf(schema).safeParse(stdout);
   return parsed.success
     ? Result.ok(parsed.data)
     : Result.err(
@@ -252,7 +244,7 @@ async function markWorkspace(
   const bin = Bun.which("herdr");
   if (bin === null)
     return Result.err(new HerdrNotOnPath({ message: "herdr is not on PATH" }));
-  const child = Bun.spawn(
+  const { code, stderr } = await ending(
     [
       bin,
       "workspace",
@@ -263,12 +255,8 @@ async function markWorkspace(
       "--token",
       "btmp_ensured=1",
     ],
-    { stdin: "ignore", stdout: "ignore", stderr: "pipe", timeout: 1500 },
+    { timeoutMs: 1500 },
   );
-  const [code, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stderr).text(),
-  ]);
   if (code !== 0)
     return Result.err(
       new HerdrCommandFailed({
@@ -467,11 +455,11 @@ export async function ensureBtm(): Promise<Result<void, EnsureRefusal>> {
     const { error } = acquired;
     if (error._tag !== "FileUnusable" || error.code !== "EEXIST")
       return Result.err(new EnsureLockFailed({ message: error.message }));
-    const age = await stat(lock).then(
-      (info) => Temporal.Now.instant().epochMilliseconds - info.mtimeMs,
-      () => 0,
-    );
-    if (age > 30000) await rm(lock, { recursive: true, force: true });
+    // A lock whose age cannot be told is taken for a fresh one, and left to its owner.
+    const taken = await peek(stat(lock), undefined);
+    const now = Temporal.Now.instant().epochMilliseconds;
+    if (now - (taken?.mtimeMs ?? now) > 30000)
+      await rm(lock, { recursive: true, force: true });
     return Result.ok(undefined);
   }
   await using _release = {

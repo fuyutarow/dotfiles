@@ -44,6 +44,7 @@
   "rules": {
     "repo-path/exists": "error",
     "one-failure/no-untagged-failure": "error",
+    "one-failure/no-raw-catch": "error",
     // On in coralbase, off here, with the reason.
     // 63 hits. A count of imports names no failure.
     "import/max-dependencies": "off",

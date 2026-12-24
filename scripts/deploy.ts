@@ -3,6 +3,7 @@
 // host stops when alpha moved past it meanwhile. A pass is from one machine; what differs on a host is what its doctor looks at
 // afterwards.
 // Exit: 0 every host is done or skipped; 1 one failed; 2 usage, or this alpha has not passed.
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { cli } from "cleye";
 import { commitId, jj } from "@dotfiles/standard-presets/publishing/publish.ts";
 import { LAND_HOSTS } from "#root/config-registry.ts";
@@ -27,28 +28,12 @@ type Execution = {
   stderr: string;
   timedOut: boolean;
 };
-async function execute(
+const execute = (
   argv: string[],
   cwd: string,
   timeoutMs = 600_000,
   env = process.env,
-): Promise<Execution> {
-  const signal = AbortSignal.timeout(timeoutMs);
-  const child = Bun.spawn(argv, {
-    cwd,
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    signal,
-    env,
-  });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { code, stdout, stderr, timedOut: signal.aborted };
-}
+): Promise<Execution> => ending(argv, { cwd, timeoutMs, env });
 
 function diagnostic(stderr: string): string {
   return stderr.trim().replaceAll(/\s+/gu, " ").slice(-1000);

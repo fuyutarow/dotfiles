@@ -1,5 +1,4 @@
 import {
-  existsSync,
   lstatSync,
   readFileSync,
   readdirSync,
@@ -9,7 +8,7 @@ import {
 } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { Result } from "#src/result.ts";
-import { fileFailure } from "#src/files.ts";
+import { fileFailure, existsNow } from "#src/files.ts";
 
 export const REF_LOCK_STALE_MS = 60_000;
 
@@ -30,7 +29,7 @@ function gitDirectory(repoRoot: string): string | undefined {
     isAbsolute(target) ? target : resolve(repoRoot, target),
   );
   const commonDirFile = join(gitDir, "commondir");
-  return existsSync(commonDirFile)
+  return existsNow(commonDirFile)
     ? realpathSync(resolve(gitDir, readFileSync(commonDirFile, "utf8").trim()))
     : gitDir;
 }
@@ -51,7 +50,7 @@ function refLockPaths(gitDir: string): string[] {
       else if (entry.isFile() && entry.name.endsWith(".lock")) addIfFile(path);
     }
   };
-  if (existsSync(refs)) walk(refs);
+  if (existsNow(refs)) walk(refs);
   return found;
 }
 
@@ -78,7 +77,7 @@ function processHoldsPath(pidDir: string, target: string): boolean {
 }
 
 function procHoldsPath(path: string, procRoot: string): boolean | undefined {
-  if (!existsSync(procRoot)) return undefined;
+  if (!existsNow(procRoot)) return undefined;
   const target = resolve(path);
   for (const pid of readdirSync(procRoot)) {
     if (!/^\d+$/u.test(pid)) continue;

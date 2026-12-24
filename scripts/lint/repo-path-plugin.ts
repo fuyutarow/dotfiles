@@ -1,7 +1,7 @@
 // repo-path/exists: `join(REPO_ROOT, "a/b.ts")` names a file or folder of this checkout. A folder moved under config/ left
 // tests that read nothing (2026-12-23: zsh/zshrc, config/node_modules), and no type or test said so.
 // A path that is meant to be absent, or is made at run time, is written `${REPO_ROOT}/…`.
-import { existsSync } from "node:fs";
+import { existsNow } from "@dotfiles/shared/src/files.ts";
 import { join } from "node:path";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
@@ -37,7 +37,7 @@ const exists = {
         parts.push(text.data.value);
       }
       const path = join(...parts);
-      if (!existsSync(join(REPO_ROOT, path)))
+      if (!existsNow(join(REPO_ROOT, path)))
         context.report({ node, messageId: "absent", data: { path } });
     },
   }),

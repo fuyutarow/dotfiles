@@ -139,6 +139,7 @@ async function main(): Promise<Result<number, ScopeControllerFailed>> {
   process.off("SIGTERM", interrupt);
   return result;
 }
+// Not `entry`: the launcher reads 70 as a scope that may still run.
 const result = (
   await Result.tryPromise({
     try: main,

@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -50,7 +51,7 @@ test.each([
       expect(stdout).toContain(exit === 0 ? "[PASS]" : "[FAIL]");
       expect(code).toBe(exit);
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(fixture),
   });
   await rm(fixture, { recursive: true, force: true });
   expect(result.isErr() ? result.error : undefined).toBeUndefined();

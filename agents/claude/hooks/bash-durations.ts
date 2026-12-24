@@ -9,8 +9,9 @@
 // record a coarse task shape (`mise run commit`, `bun test`, `agx worker run`).
 // Zero-dep (hooks run before node_modules exist): node fs and the vendored zod bundle.
 
+import { exists } from "@dotfiles/shared/src/files.ts";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { access, readFile, rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -132,11 +133,7 @@ const readParsed = async <T>(
   path: string,
   schema: z.ZodType<T>,
 ): Promise<T | undefined> => {
-  const exists = await access(path).then(
-    () => true,
-    () => false,
-  );
-  if (!exists) return undefined;
+  if (!(await exists(path))) return undefined;
   const parsed = jsonOf(schema).safeParse(await readFile(path, "utf8"));
   return parsed.success ? parsed.data : undefined;
 };

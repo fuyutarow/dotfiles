@@ -1,5 +1,6 @@
 // Shared, zero-dependency storage thresholds. The TOML remains the authority for drive policy.
 
+import { peek } from "#src/peek.ts";
 import { mkdirSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, rm, statfs, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -377,13 +378,13 @@ const LEVEL_RANK: Record<PressureLevel, number> = { ok: 0, warn: 1, deny: 2 };
 export async function measureTmpPercent(
   path = TMP_PATH,
 ): Promise<number | null> {
-  return statfs(path).then(
-    ({ files, ffree, blocks, bavail }) => {
+  return peek(
+    statfs(path).then(({ files, ffree, blocks, bavail }) => {
       const inodes = files > 0 ? (1 - ffree / files) * 100 : 0;
       const bytes = blocks > 0 ? (1 - bavail / blocks) * 100 : 0;
       return Math.max(inodes, bytes);
-    },
-    () => null,
+    }),
+    null,
   );
 }
 
@@ -448,10 +449,8 @@ function episodeFile(stateDir: string): string {
 export async function readEpisode(
   stateDir: string,
 ): Promise<PressureLevel | null> {
-  const text = await readFile(episodeFile(stateDir), "utf8").then(
-    (value) => value,
-    () => "",
-  );
+  // An episode that cannot be read is queued once more, which the recovery itself refuses while it runs.
+  const text = await peek(readFile(episodeFile(stateDir), "utf8"), "");
   const parsed = jsonOf(
     z.object({ level: z.enum(["warn", "deny"]) }),
   ).safeParse(text);
@@ -463,7 +462,7 @@ export async function writeEpisode(
   stateDir: string,
   level: PressureLevel | null,
 ): Promise<void> {
-  await Promise.try(async () => {
+  const written = async () => {
     if (level === null || level === "ok") {
       await rm(episodeFile(stateDir), { force: true });
       return;
@@ -476,10 +475,8 @@ export async function writeEpisode(
         at: Temporal.Now.instant().epochMilliseconds,
       }),
     );
-  }).then(
-    () => {},
-    () => {},
-  );
+  };
+  await peek(written(), undefined);
 }
 
 export const GUEST_RECOVERY_UNIT = "guest-capacity-recover.service";

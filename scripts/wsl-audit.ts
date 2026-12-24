@@ -1,3 +1,5 @@
+import { ending } from "@dotfiles/shared/src/program.ts";
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import { readdir, stat } from "node:fs/promises";
 
 import { cli } from "cleye";
@@ -142,30 +144,11 @@ async function run(
   ms: number,
   env?: Record<string, string>,
 ): Promise<Ran> {
-  const sig = AbortSignal.timeout(ms);
-  const proc = Bun.spawn(cmd, {
-    stdout: "pipe",
-    stderr: "pipe",
-    signal: sig,
-    ...(env === undefined ? {} : { env: { ...process.env, ...env } }),
+  const { code, stdout, stderr, timedOut } = await ending(cmd, {
+    timeoutMs: ms,
+    env: { ...process.env, ...env },
   });
-  const work = Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]).then(([out, err, code]) => ({ code, out: `${out}${err}` }));
-  const aborted = new Promise<null>((resolve) => {
-    sig.addEventListener(
-      "abort",
-      () => {
-        resolve(null);
-      },
-      { once: true },
-    );
-  });
-  const done = await Promise.race([work, aborted]);
-  if (done === null) return { code: -1, out: "", timedOut: true };
-  return { ...done, out: done.out.replaceAll("\r", ""), timedOut: false };
+  return { code, out: `${stdout}${stderr}`.replaceAll("\r", ""), timedOut };
 }
 
 // A leg is "where do I run this": null = right here, a string = through ssh to that alias.
@@ -204,7 +187,7 @@ async function interopSockets(): Promise<string[]> {
       .filter((n) => n.endsWith("_interop"))
       .map(async (n) => {
         const path = `/run/WSL/${n}`;
-        const st = await stat(path).catch(() => null);
+        const st = await peek(stat(path), null);
         return { path, mtime: st === null ? 0 : st.mtimeMs };
       }),
   );

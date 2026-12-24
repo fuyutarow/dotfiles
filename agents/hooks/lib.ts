@@ -12,8 +12,13 @@
 //     "ask" is Claude-only — Codex marks it a FAILED hook run — so a portable hook never asks.
 
 import { readFileSync, readSync } from "node:fs";
-import { obj, parseJson } from "#root/narrow.ts";
+import { obj, parseJson, strAt } from "#root/narrow.ts";
 import { slugForScript } from "#root/slugs.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 
 export { bashCwd } from "@dotfiles/shared/src/bash-cwd.ts";
 export { findExe } from "@dotfiles/shared/src/find-executable.ts";
@@ -121,3 +126,54 @@ export function decidePre(
   );
   process.exitCode = 0;
 }
+
+/** A gate could not tell whether the call is allowed. */
+export class CallUnjudged extends TaggedError("CallUnjudged")<{
+  message: string;
+}> {}
+
+/** Why the call is refused; undefined lets it pass. */
+type Judged<E> = Result<string | undefined, E>;
+
+/** Runs a PreToolUse gate. Whatever keeps it from judging the call refuses the call too, with the reason. */
+export async function guard<E extends Error>(
+  name: string,
+  judge: (payload: unknown) => Judged<E> | Promise<Judged<E>>,
+): Promise<void> {
+  const payload = readStdinJson();
+  const judged =
+    payload === undefined
+      ? Result.err(new CallUnjudged({ message: "invalid JSON payload" }))
+      : (
+          await Result.tryPromise({
+            try: async () => judge(payload),
+            catch: (cause) =>
+              new CallUnjudged({ message: errorMessage(cause) }),
+          })
+        ).andThen((verdict) => verdict);
+  if (judged.isErr())
+    // FATAL: nothing could be judged; fail closed with the cause
+    decidePre(
+      "deny",
+      `${name}: could not evaluate the call (${judged.error.message}); failing closed. Fix that, or ${Bun.main}.`,
+    );
+  else if (judged.value !== undefined)
+    // SINGLE-AXIS: each gate answers one question, and joins all it found into this text
+    decidePre("deny", `${name}: ${judged.value}`);
+  process.exitCode = 0;
+}
+
+export type BashCall = { command: string; cwd: string; payload: unknown };
+
+/** `guard` for a gate that looks only at shell commands. */
+export const guardBash = <E extends Error>(
+  name: string,
+  judge: (call: BashCall) => Judged<E> | Promise<Judged<E>>,
+): Promise<void> =>
+  guard(name, (payload) => {
+    const command = strAt(payload, "tool_input", "command") ?? "";
+    if (strAt(payload, "tool_name") !== "Bash" || command === "")
+      return Result.ok(undefined);
+    const cwd = strAt(payload, "cwd") ?? "";
+    return judge({ command, cwd: cwd === "" ? process.cwd() : cwd, payload });
+  });

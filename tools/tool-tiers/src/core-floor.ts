@@ -1,4 +1,6 @@
 // Minimum versions required by this checkout; shared by post-merge and doctor.
+import { run } from "@dotfiles/shared/src/program.ts";
+
 export const CORE_FLOORS = { agx: "1.22.8", semlint: "0.2.1" } as const;
 type Tool = keyof typeof CORE_FLOORS;
 type ProbeError = { stderr: string; timeout?: boolean };
@@ -9,30 +11,24 @@ export type FloorIO = {
 };
 
 async function command(
-  args: string[],
+  args: [string, ...string[]],
   ms: number,
 ): Promise<{ code: number; out: string; err: string; timeout: boolean }> {
-  return Promise.try(async () => {
-    const signal = AbortSignal.timeout(ms);
-    const proc = Bun.spawn(args, {
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      signal,
-      killSignal: "SIGKILL",
-    });
-    const [out, err, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    return {
-      code,
-      out: out.trim(),
-      err: err.slice(0, 8192),
-      timeout: signal.aborted,
-    };
-  }).catch(() => ({ code: 127, out: "", err: "", timeout: false }));
+  const said = await run(args, { timeoutMs: ms });
+  return said.match({
+    ok: ({ stdout, stderr }) => ({
+      code: 0,
+      out: stdout.trim(),
+      err: stderr.slice(0, 8192),
+      timeout: false,
+    }),
+    err: (failure) => ({
+      code: failure._tag === "ProgramFailed" ? (failure.exitCode ?? 1) : 127,
+      out: "",
+      err: failure.message.slice(0, 8192),
+      timeout: failure._tag === "ProgramTimedOut",
+    }),
+  });
 }
 
 function trustError(result: {

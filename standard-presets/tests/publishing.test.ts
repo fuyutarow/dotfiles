@@ -1,7 +1,7 @@
 import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { $ } from "bun";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
@@ -142,6 +142,33 @@ test.concurrent("when someone pushes during the check, the new tree is checked a
   expect(tag(result)).toBeUndefined();
   expect(checked).toStrictEqual(["b\n", "two\n"]);
   expect(await origin.log()).toStrictEqual(["one", "two", "base"]);
+});
+
+test.concurrent("two workspaces of one store that push at once both stay on alpha", async () => {
+  const origin = await remoteWith({ "a.txt": "a\n", "b.txt": "b\n" });
+  const one = await origin.clone("one");
+  const two = join(dirname(one), "two");
+  // They share what jj knows of the remote, so its own guard sees no difference after the other's push.
+  await $`jj workspace add --name two -r alpha@origin ${two}`.cwd(one).quiet();
+  await Bun.write(join(two, "b.txt"), "two\n");
+  await commit(two, "two", ["b.txt"]);
+  await Bun.write(join(one, "a.txt"), "one\n");
+  await commit(one, "one", ["a.txt"]);
+  const checked: string[] = [];
+  let other: string | undefined = "not pushed";
+  const result = await push(one, async (tree) => {
+    checked.push(await Bun.file(join(tree, "b.txt")).text());
+    if (checked.length === 1) other = tag(await push(two, passes));
+    return true;
+  });
+  expect([tag(result), other]).toStrictEqual([undefined, undefined]);
+  expect(checked).toStrictEqual(["b\n", "two\n"]);
+  expect(await origin.log()).toStrictEqual(["one", "two", "base"]);
+  expect(
+    await $`jj log --no-graph -r alpha -T ${"description.first_line()"}`
+      .cwd(one)
+      .text(),
+  ).toBe("one");
 });
 
 test.concurrent("a conflict with alpha leaves no conflict marker here and nothing on alpha", async () => {

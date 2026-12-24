@@ -11,8 +11,8 @@
 //   publish.ts require <revision>                   print where that content passed, or exit 1; a deploy asks
 //
 // What differs between repositories is in their tasks. In the checkout itself:
-//   check:parts    everything, tests included. Installs what it needs, as push:check does. A test runner that retries writes a JUnit file to $CHECK_REPORT, and what
-//                  passed only on a second try is named in the record: for Bun,
+//   check:parts    everything, tests included. Installs what it needs, as push:check does. A test runner that retries writes
+//                  a JUnit file to $CHECK_REPORT, and what passed only on a second try is named in the record: for Bun,
 //                  ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"}
 // In the tree that leaves:
 //   push:check     required; what must hold. Installs what it needs, since the checkout is new.
@@ -274,25 +274,18 @@ async function publish(
   root: string,
   target: string,
 ): Promise<Outcome<void, "CameSecond" | "RemoteRefused">> {
-  const before = await commitId(root, REMOTE);
-  await jj(root, ["bookmark", "set", "alpha", "-r", target]);
-  const pushed = await $`jj git push --remote origin --bookmark alpha`
-    .cwd(root)
-    .nothrow()
-    .quiet();
+  // A plain git push only moves a branch ahead, and the remote decides that in one step. jj git push also moves it sideways when
+  // the remote is where jj last saw it; workspaces of one store share that sight, so a push during our check was overwritten.
+  const store = (await jj(root, ["git", "root"])).trim();
+  const pushed =
+    await $`git --git-dir ${store} -c core.hooksPath=/dev/null push origin ${target}:refs/heads/alpha`
+      .cwd(root)
+      .nothrow()
+      .quiet();
   await $`jj git fetch --remote origin`.cwd(root).nothrow().quiet();
-  // The remote decides: a colocated checkout can fail to refresh after the push went through.
+  if (pushed.exitCode === 0) return done(undefined);
   const now = await commitId(root, REMOTE);
-  if (now === target) return done(undefined);
-  await jj(root, [
-    "bookmark",
-    "set",
-    "alpha",
-    "-r",
-    REMOTE,
-    "--allow-backwards",
-  ]);
-  if (now !== before)
+  if ((await commitId(root, `${REMOTE} & ::${target}`)) === "")
     return refuse("CameSecond", `${REMOTE} moved to ${now.slice(0, 12)}`);
   return refuse("RemoteRefused", pushed.stderr.toString().trim());
 }

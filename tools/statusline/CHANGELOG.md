@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.1 — 2026-12-24
+
+- A session above its window is handed on with its real percentage; a session without a count or a window says which.
+
 ## 0.26.0 — 2026-12-24
 
 - Ages survive a clock set back by a few seconds; a time further ahead is still refused.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.10 — 2026-12-24
+
+- Row 2 shows a context above its window as it is, and an unread context with its reason instead of ?/?.
+
 ## 0.7.9 — 2026-12-24
 
 - Reads that only feed the display share one way to be skipped.

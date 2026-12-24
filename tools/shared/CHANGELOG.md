@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.3 — 2026-12-24
+
+- The percentage of a fleet session may be above 100.
+
 ## 0.26.2 — 2026-12-24
 
 - A GPU sample stays readable when the clock is set back by a few seconds.

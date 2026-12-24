@@ -1,3 +1,4 @@
+import { cli } from "cleye";
 import { mkdir, open, readdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -53,6 +54,25 @@ async function rotate(): Promise<boolean> {
 }
 
 async function main() {
+  // It deletes: --help must only tell, and a word nobody declared must not start it.
+  const given = cli(
+    {
+      name: "ws-gc-log",
+      strictFlags: true,
+      parameters: [],
+      help: {
+        description: `Removes the finished workspaces of ${REPOSITORIES.join(", ")} at once, and logs it. Runs nightly (ws-gc.timer). To look without removing: agx ws gc --dry-run`,
+      },
+    },
+    undefined,
+    process.argv.slice(2),
+  );
+  if (given._.length > 0) {
+    process.stderr.write(
+      `ws-gc-log: takes no argument (got ${given._.join(" ")}); nothing was collected\n`,
+    );
+    return 2;
+  }
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const timestamp = Temporal.Now.instant()
     .toString({ smallestUnit: "millisecond" })

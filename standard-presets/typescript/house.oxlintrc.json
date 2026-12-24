@@ -174,7 +174,7 @@
     "eslint/no-redeclare": "off",
     // Duplicate of typescript/require-await, which is type-aware and stays on.
     "eslint/require-await": "off",
-    // Flags `export {}`, the idiom that makes a script a module so its top-level names stay file-scoped; its autofix removed it from tools/repo/tests/fake-codex.ts and two fixtures then redeclared each other (observed 2026-10-05).
+    // Flags `export {}`, the idiom that makes a script a module so its top-level names stay file-scoped; its autofix removed it from scripts/tests/fake-codex.ts and two fixtures then redeclared each other (observed 2026-10-05).
     "unicorn/require-module-specifiers": "off",
     // Type suppressions hide invalid operations from checking; reject them and exercise invalid input at runtime.
     "typescript/ban-ts-comment": [

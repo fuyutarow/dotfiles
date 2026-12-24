@@ -1,25 +1,30 @@
 ---
 name: wiring-mise-tasks
 description: >-
-  Use before naming, adding or removing a mise task, when a push takes minutes, or to set up or audit commit, push, check, up,
-  release or deploy — mise タスク設計, 新リポの雛形, "no task found". Not for: lint rules (configuring-typescript-projects), which tests to
-  write (writing-tests), TeX tasks (compiling-latex). These hold in every repo. (1) `commit` records named files locally and moves nothing others share. (2) `push` is the only way to the shared
-  branch: no `land`, no `commit --push`. It checks in seconds (types, lint, format) the very tree that leaves, on the newest
-  remote head, names the tests it did not run, and refuses another person's unpushed commits. 60 seconds at most: slower tests
-  belong to `check`. Never leave the rebase to a person. (3) A release or deploy
-  publishes only content that passed the full `check`; it runs `check` when the record is missing, and a release stops when the
-  branch moved. (4) Every test has a moment that must run it before users get the code; `check` names what it did not run. Give
-  a test without one a moment, do not delete it. A passed gate says nothing about test files it does not run: list and run
-  those before you report that tests pass. (5) Failed under load: run only those files again and keep their names in the record; a
-  file named twice has a real fault, look for it first. (6) `up` moves direct dependencies: `bun update` leaves exact versions, so fix the
-  task and compare with `bun outdated`. (7) lint, test and check change no tracked file.
+  Use before naming, adding or removing a mise task or its program, when a push takes minutes or `check` keeps failing, or to
+  set up or audit commit, push, check, up, release, deploy — mise タスク設計, "no task found". Not for: lint rules
+  (configuring-typescript-projects), tests (writing-tests). Principle: people act on "passed" and "published" without checking
+  again. (1) `commit` records named files locally and moves nothing shared; others get them by `push`, which refuses another
+  person's unpushed commits. (2) `push` is the only way to the shared branch, no `land`. Within 60 seconds it checks (types,
+  lint, format) the tree that leaves, on the newest remote head, and names the tests it did not run. Never leave the rebase to
+  a person. (3) Print "published" only after finding the commit on the remote branch. Before copying a push program elsewhere,
+  let two pushes overlap and find both commits there. (4) Each session writes in its own workspace: no programs that repair a
+  shared checkout. (5) `check` judges what will be published; a finding nobody may repair goes to a visible report. Every test
+  has a moment that must run it: give it one, do not delete it. (6) A release or deploy needs a full `check` of that content,
+  where it is built or run; it runs `check` itself when the record is missing, and stops when the branch moved. (7) Failed
+  under load: rerun only those files; one named twice has a real fault: look first. (8) `up` moves direct dependencies:
+  compare with `bun outdated`. (9) Programs of tasks live in `tools/`.
 ---
 
 # mise tasks: the same names, the same guarantees
 
-> **Version**: v2612.4.3 (2026-12-24)
+> **Version**: v2612.5.0 (2026-12-24)
 
 ## What the verbs guarantee
+
+**Whoever reads "passed", "refused" or "published" acts on it without checking again.** That is what the names are for, and every
+rule below follows from it: a "published" whose commit is gone, a pass that does not hold where the product is built, a refusal
+of correct work and an answer that comes after minutes all make people check for themselves or go around the task.
 
 A person types `up`, `fix`, `check`, `commit` and `push`; `fmt`, `lint` and `test` are parts that also run alone. The names are
 worth having only because the same things hold in every repository. Two groups receive a change, and they need different checks:
@@ -31,25 +36,34 @@ worth having only because the same things hold in every repository. Two groups r
 | people who use it   | release, deploy | The full `check` passed on that content                                                                  | minutes |
 
 1. **`push` is the only way to the shared branch.** It puts the change on the newest remote head, checks that tree, pushes it, and
-   tries again a bounded number of times when someone came first. It refuses to publish another person's unpushed commits and
-   names them. There is no `land` and no `commit --push`: a worker's change leaves from its workspace by the same push. A
+   tries again a bounded number of times when someone came first. It prints "published" only after it fetched and found the commit
+   among the ancestors of the remote branch: two pushes that overlap can both end with 0 while one of the commits is gone. It
+   refuses to publish another person's unpushed commits and names them. There is no `land` and no `commit --push`: a worker's change leaves from its workspace by the same push. A
    repository may add the tests of the changed paths while the whole wait stays under 60 seconds.
 2. **A release or deploy publishes only content that passed the full `check`**, and stops when the branch has moved. A record of
    a pass belongs to the content of the tree. A push does not wait for one: every rebase would make it void. When the record is missing, the
    release or deploy runs `check` itself. A pass counts for the operating system it ran on: ask for one on each system the
-   release is built for.
+   release is built for. When a hosting service builds the product, run that build without the tools that only your machine
+   has, and look at what is served afterwards.
 3. **Every test has a moment that must run it** before users get the code. The check fails on a test file that no moment runs; the
    repair is to give it one, not to delete it.
 4. **A result names what it does not cover**: tests not run, failures already known, and tests that passed only when run again.
    After a failure caused by load, run only the failed files again on the same content. A file named twice has a fault of its
-   own: look for it, in the product as well as in the test.
+   own: look for it, in the product as well as in the test. A gate that fails on every run hides the next fault: let it judge
+   what is about to be published, and keep a finding that nobody may repair, such as one in an immutable record, in a report that
+   stays visible. Do not hide it in an ignore list.
 5. **`lint`, `test` and `check` change no tracked file.** A task that does, such as `fmt`, `fix`, a code generator or a deploy
    that writes a record, says so in its description. `up` is the verb that moves the versions of dependencies, direct
    ones included, and of pinned tools. `fmt` and `fmt:check` cover the same files.
+6. **Each session writes in a workspace of its own.** A checkout in which several write needs programs that land, follow, restore
+   and tell writers apart, and each of them can lose work. Let the shared checkout be read only, and delete those programs.
+   One file that several change at once still conflicts when their work meets: split it by what each of them owns, or name one writer.
 
 The price of a short push is that a fault only tests can find may reach the shared branch; it is found before a release at the
 latest. Prove the guarantees by breaking them: a type error must stop a push, a failing test must stop a release, and a push
-must refuse while another person's unpushed commit lies below it.
+must refuse while another person's unpushed commit lies below it. Try a push program with two pushes that overlap, from two
+workspaces of one store and from two clones, before another repository gets it: the same program spreads its fault as evenly as its
+guarantee. Count also what a gate refuses wrongly; when that is most of its refusals, replace the gate, do not add a case to it.
 
 Nobody types a clean-up. What a job made goes away when its result is taken over; a nightly job of the machine catches the rest,
 removes only what the shared branch holds or can be made again, and reports what it kept and why. A repository has a `gc` task
@@ -107,7 +121,7 @@ Until 2026-12-23 this skill asked for the opposite: no fast check without the te
 2. Make the release or deploy ask for the record of `check`, before you take the tests out of the push.
 3. Replace the repository's own `commit` and `push` by the `publishing` preset; delete `land`, `commit --push`, `hook:pre-commit`
    and every task that nothing calls any more.
-4. Prove it: a type error stops a push, a failing test stops a release, another person's unpushed commit is refused.
+4. Prove it as above, by breaking each guarantee.
 
 ## Start a repository
 

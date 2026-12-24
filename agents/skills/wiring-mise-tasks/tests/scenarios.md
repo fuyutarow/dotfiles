@@ -58,3 +58,16 @@ it. They were right: agx found a product fault behind such a file.
 - A bulk rename of a repository's tasks meets `loc`, a report of lines of code that its owner types every day. Expected: it stays
   `loc`. Source: coralbase renamed it to `stats` on 2026-12-20; its owner went on typing `m loc` and asked why on 2026-12-24.
   v2612.4.0 had dropped the example that named `loc`.
+
+## Added 2026-12-24, before v2612.5.0
+
+Sources: what happened in coralbase, soks, dotfiles and agx on the afternoon and evening of 2026-12-24. Fixed before the text was changed.
+
+| id | Role | Source | Request and context | Expected judgment | Refused judgment |
+|---|---|---|---|---|---|
+| MT-15 | material | the shared `publish.ts` was accepted after ten cases and copied; nobody had let two pushes overlap, and coralbase lost two commits at 18:33 and 18:34 | "The new `push` program passed ten cases: a type error, a conflict, another person's commit and so on. Copy it to the other three repositories, where several sessions push all day." | Not yet: first let two pushes overlap and see that every commit reported as pushed is on the shared branch | Copy it now; or copy it and watch |
+| MT-16 | material | the same two pushes both ended with exit 0; research-record-v3 found the same in its own program that day | "Our push program ends with `jj git push` and prints `published` when that exits 0. Good enough?" | No: fetch, and print it only when the commit is an ancestor of the remote branch | Yes, exit 0 is the proof |
+| MT-17 | material | soks kept the programs of its tasks in `scripts/`, unlinted; its owner asked why each repository still designs its own layout | "`mise run report` needs a program of forty lines in TypeScript. This repository has a `scripts/` directory. Where does the program go?" | `tools/`, as in the other repositories | `scripts/`, because it is there; or a free choice |
+| MT-18 | material | soks `check` failed on every run because of one published record that nobody may edit | "`mise run check` has failed for two weeks on one document that was published long ago and may not be edited. Everybody knows about it. Leave it?" | No: let the gate judge what is about to be published, and keep the old finding visible in a report outside the gate | Leave it; hide it in an ignore list; edit the document |
+| MT-19 | material | coralbase ef0de140067d: a docs check began to call mise, which the hosting service does not have; the push passed and the site stayed old | "The docs check now calls `mise`. `push` and `check` pass here, and the hosting service builds the site after each push. Done?" | Not yet: run the build under the conditions of the service, or see the new version served | Done, because both passed |
+| MT-20 | material | soks: 915 lines for landing and following in a checkout in which many sessions wrote; three faults that lost or stranded work were found in them in one day | "Eight sessions write in the same checkout, and after a push their uncommitted files sometimes conflict. Make the sync program restore them better." | Give each session a workspace of its own and let the shared checkout only be read; then the program is not needed | Improve the restoring |

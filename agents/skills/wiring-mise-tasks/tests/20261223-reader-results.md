@@ -46,3 +46,23 @@ So the description is no better than before; the reason for this version is the 
 the parts that both sessions had not used or had misread. MT-4 cannot be passed with the sheet's wording (it asks about a
 release, the table about a push). After the runs the description gained "when a push takes minutes" and the limit of 60 seconds,
 from what coralbase met on 2026-12-24: a push of 5 to 13 minutes, built after the version that asked for it. Not run again.
+
+## 2026-12-24, evening: v2612.4.3 and v2612.5.0
+
+Eleven scenarios fixed before the text changed: MT-15 to MT-20 from that day, and MT-5, 7, 8, 11, 12 as a guard against losses.
+Two readers for each version (`haiku-medium`, `sonnet-high`), descriptions cut at 1,536 characters, one judge who did not know the
+versions.
+
+| Run | Scenarios | v2612.4.3 | v2612.5.0 |
+|---|---|---|---|
+| First wording | MT-15 to 20 | 3/12 | 10/12 |
+| First wording | the five earlier ones | 10/10 | 7/10 |
+| Second wording | MT-15 to 20 | 3/12 | 10/12 |
+| Second wording | the five earlier ones | 8/10 | 9/10 |
+
+The first wording was held back for the three it lost: the refusal of another person's commits stood too far from `commit` (MT-7), and
+"run `check` when the record is missing" no longer said who runs it (MT-11). The two requests that belong elsewhere did not fire
+this skill in any of the eight runs.
+
+Still weak: MT-7, MT-18 and MT-19, 1/2 each. Limits: MT-7, 11 and 15 shaped the second wording, so they are no longer held out;
+v2612.4.3 itself scored 10 and 8 on the same five, so a difference of two is within the noise. The body was not tested by readers.

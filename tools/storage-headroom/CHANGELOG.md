@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.16 — 2026-12-24
+
+- The allowlist for a full drive names mise run gc and m gc in place of the retired reclaim tasks.
+
 ## 0.2.15 — 2026-12-24
 
 - The verdict no longer cuts its output on a pipe.

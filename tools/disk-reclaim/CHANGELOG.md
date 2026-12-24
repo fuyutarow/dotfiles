@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.0 — 2026-12-24
+
+- Four targets that free space and the plan for the WSL disk remain; recover, delete, apply, wrap and eleven targets nobody ran are gone
+
 ## 1.13.3 — 2026-12-24
 
 - Targets no longer treat a file they cannot read as absent: they keep or ask instead of deleting, forgetting or skipping silently

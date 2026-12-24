@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.14 — 2026-12-24
+
+- The page gives the timer's real interval, 60 seconds.
+
 ## 0.2.13 — 2026-12-24
 
 - A herdr command that hangs ends at its time limit and says so.

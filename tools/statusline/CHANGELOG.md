@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.10 — 2026-12-24
+
+- The sampler no longer writes the row copies that nothing has read since the transcript hook was removed.
+
 ## 0.25.9 — 2026-12-24
 
 - A segment that fails says why, not only that it is unavailable.

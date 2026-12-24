@@ -19,20 +19,15 @@
   `run_in_background:true` to watch it now → `agent-resource-run --manifest` for compute →
   `agx worker dispatch <ticket>` for durable agx runs.
   If none fit, STOP and say so; do not invent another way.
-- **ccc-registered repos: raw search is banned; say WHAT you are looking for through `rr`.**
-  (覆せる既定 2026-07-30) When ccc is installed and `.cocoindex_code/settings.yml` exists,
-  a PreToolUse hook denies raw Grep/rg/grep/find/fd/tree, direct ccc search/grep, and obvious
-  inline-runtime search reimplementations. `rr text '<exact>'`, `rr regex '<re>'`,
-  `rr files '<glob>'`, `rr about '<meaning, JA or EN>'`, `rr absent -q .. -q .. -q ..` (≥3
-  paraphrases before claiming something does not exist), `rr shape '<code by example>'`; known
-  symbols go to Serena. **Before writing a new function or type**, run `rr exists '<what it does>'`
-  — an existing one is reused, not rewritten. `rr` and `repo-retrieve` are the same package `bin`
-  (`bun link`, dotfiles `mise run deps`); the old route names (concept, battery, literal,
-  exhaustive, structural, definition) still work. Only if neither name resolves, use the
-  always-present file `bun ~/.claude/hooks/repo-retrieve.ts`. If all are missing, STOP and repair
-  the harness — never bypass the gate with Python,
-  Node, shell loops, or another search implementation. Empty ccc output is NO_MATCH, never PASS.
-  The router deliberately uses rg for lexical routes; the ban is unclassified search.
+- **ccc-registered repos: a search through the repository goes through `rr`; reading named files and filtering
+  output is free.** (覆せる既定 2026-12-24) Where `.cocoindex_code/settings.yml` exists, a PreToolUse hook refuses
+  Grep/Glob/rg/grep/find/fd/tree from a folder down, and direct `ccc` search and index. `rr text '<exact>'`,
+  `rr regex '<re>'`, `rr files '<glob>'`, `rr about '<meaning, JA or EN>'`, `rr shape '<code by example>'`; known
+  symbols go to Serena. **Before writing a new function or type**, run `rr exists '<what it does>'` and read what it
+  lists — an existing one is reused, not rewritten. **Before writing that something does not exist**, run
+  `rr absent -q .. -q .. -q ..` with three wordings: only NO_MATCH is an absence; UNVERIFIED means that the index is
+  behind. Without `rr` on PATH use `bun ~/.claude/hooks/repo-retrieve.ts`; if that fails too, STOP and repair the
+  harness.
 
 # Writing
 

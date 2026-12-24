@@ -36,7 +36,7 @@ slug = "search-route"
 script = "enforce-search-route.ts"
 event = "PreToolUse"
 position = 2
-matcher = "Grep|Bash"
+matcher = "Grep|Glob|Bash"
 fail_closed = true
 vendors = ["claude", "codex"]
 

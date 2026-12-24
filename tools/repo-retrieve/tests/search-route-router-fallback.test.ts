@@ -65,7 +65,9 @@ test("router degradation allows lexical search with context and keeps other gate
     const healthy = mode === "healthy";
     expect(decision?.permissionDecision).toBe(healthy ? "deny" : undefined);
     expect(
-      healthy ? decision?.permissionDecisionReason?.includes("Rewrite:") : true,
+      healthy
+        ? decision?.permissionDecisionReason?.includes("regex 'foo'")
+        : true,
     ).toBe(true);
     if (healthy) continue;
     expect(decision?.permissionDecision).toBeUndefined();
@@ -76,7 +78,6 @@ test("router degradation allows lexical search with context and keeps other gate
       "ccc grep foo",
       "ccc index",
       "rr index --accept-plan",
-      'node -e \'require("fs").readdirSync(".")\'',
     ])
       expect({
         command,

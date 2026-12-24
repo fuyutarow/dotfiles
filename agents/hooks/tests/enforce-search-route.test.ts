@@ -39,59 +39,6 @@ const withCcc = () => ({
   PATH: `${cccPath()}:${process.env["PATH"] ?? ""}`,
 });
 
-test("stdin filters accept command output and external logs while protecting project files", () => {
-  const project = registerProject();
-  const outside = tempDir("search-route-external-log-");
-  const log = join(outside, "x.log");
-  writeFileSync(log, "TIMING\n");
-  const cases: ReadonlyArray<readonly [string, string | undefined]> = [
-    ["mise run leaderboard:view -- --all | grep -F -e X | head", undefined],
-    ["ssh host 'cmd' | grep -e A -e B", undefined],
-    [`cat ${log} | grep -F -e TIMING`, undefined],
-    ["jj workspace list | grep -ivcnE -e A -e B", undefined],
-    ["grep -r X packages-2611", "deny"],
-    ["rg X", "deny"],
-    ["cat src/file.ts | grep X", "deny"],
-    ["printf x | grep -e X src/file.ts", "deny"],
-    ["cat src/file.ts | grep -F -e X", "deny"],
-  ];
-  for (const [command, expected] of cases) {
-    expect({
-      command,
-      decision: decisionOf(
-        runHook(HOOK, bashPayload(project, command), withCcc()).stdout,
-      )?.permissionDecision,
-    }).toStrictEqual({ command, decision: expected });
-  }
-});
-
-test("recorded coordinator search commands retain their allow/deny envelopes", () => {
-  const project = registerProject();
-  const scratch = tempDir("search-route-coordinator-");
-  const log = join(scratch, "coordinator.log");
-  writeFileSync(log, "WARN route check\nERROR route check\n");
-  const commands: ReadonlyArray<readonly [string, string | undefined]> = [
-    [`grep -E 'WARN|ERROR' ${log}`, undefined],
-    [`awk '/WARN|ERROR/ { print $0 }' ${log}`, undefined],
-    ["find . -type f -name '*.ts'", "deny"],
-    ["rr regex 'needle' | awk '{ print $1 }'", undefined],
-    ['rg -n "needle" src/', "deny"],
-    ["git grep -n 'needle'", "deny"],
-    ["fd needle .", "deny"],
-    ["tree .", "deny"],
-    ["ccc grep 'needle'", "deny"],
-    ["grep -rn foo .", "deny"],
-  ];
-  for (const [command, expected] of commands) {
-    const result = runHook(HOOK, bashPayload(project, command), withCcc());
-    expect({
-      command,
-      code: result.code,
-      decision: decisionOf(result.stdout)?.permissionDecision,
-    }).toStrictEqual({ command, code: 0, decision: expected });
-  }
-});
-
 /** 統治宣言(`rnd.config.json`)を持ち、かつ ccc 登録もされた repo。 */
 function governedAndRegistered(): string {
   const dir = registerProject();
@@ -135,142 +82,6 @@ describe("**統治下では黙って抜ける**(2026-09-01、発注者の裁定)
 });
 
 describe("enforce-search-route", () => {
-  test("allows coordinator variables and compounds, retaining repository protection and concrete repairs", () => {
-    const project = registerProject();
-    const scratch = tempDir("coordinator-scratch-");
-    const home = tempDir("coordinator-home-");
-    const env = { ...withCcc(), S: scratch, HOME: home };
-    for (const command of [
-      "tail -n 3 $S/router-x.err",
-      "grep foo $S/router-x.err",
-      'rg foo "${S}/router-x.err"',
-      "cat /private/tmp/coordinator/tasks/x.output; tail -c 600 /private/tmp/coordinator/y.output",
-      "jq -r .x ~/.local/state/agx/worker-receipts/r.json",
-      "grep foo $S/x; rg foo ${S}/y",
-      "grep foo $S/x && rg foo ${S}/y || echo missing",
-      "rr files; grep foo $S/x",
-      "grep foo /tmp/coordinator/$UNKNOWN/x | head",
-      "grep foo ~/.claude/projects/$UNKNOWN/x",
-      "grep foo ~/.local/state/agx/$UNKNOWN/x",
-    ]) {
-      expect({
-        command,
-        decision: decisionOf(
-          runHook(HOOK, bashPayload(project, command), env).stdout,
-        ),
-      }).toStrictEqual({ command, decision: null });
-    }
-    symlinkSync(project, join(scratch, "repo"));
-    for (const command of [
-      "grep -r foo .",
-      "rg foo",
-      "find . -name x",
-      "fd foo .",
-      "tree .",
-      "grep foo $UNKNOWN/x",
-      "rg foo $S/x; rg foo .",
-      "grep -r foo $S/repo",
-      "grep foo '$S/x'",
-      "rg foo /tmp/$UNKNOWN/../../repo",
-      "grep -r foo ${REPO}",
-      `S=${project}; grep -r foo $S`,
-    ]) {
-      const result = runHook(HOOK, bashPayload(project, command), {
-        ...env,
-        REPO: project,
-      });
-      const decision = decisionOf(result.stdout);
-      expect({ command, decision: decision?.permissionDecision }).toStrictEqual(
-        {
-          command,
-          decision: "deny",
-        },
-      );
-      expect(decision?.permissionDecisionReason).toContain("Rewrite:");
-      expect(decision?.permissionDecisionReason).toMatch(
-        /(?:rr|repo-retrieve|bun \S*repo-retrieve\.ts) (?:regex|files) '(?:foo|\*)'/u,
-      );
-    }
-  }, 15_000);
-
-  test("allows one project output file but denies project source-file searches", () => {
-    const project = registerProject();
-    writeFileSync(join(project, "one.log"), "foo\n");
-    writeFileSync(join(project, "a.txt"), "foo a\n");
-    writeFileSync(join(project, "b.txt"), "foo b\n");
-    for (const command of ["grep -e foo one.log"]) {
-      const result = runHook(HOOK, bashPayload(project, command), withCcc());
-      expect({
-        command,
-        decision: decisionOf(result.stdout)?.permissionDecision,
-      }).toStrictEqual({
-        command,
-        decision: undefined,
-      });
-    }
-    const sourceSearch = runHook(
-      HOOK,
-      bashPayload(project, "rg foo a.txt b.txt"),
-      withCcc(),
-    );
-    expect(decisionOf(sourceSearch.stdout)?.permissionDecision).toBe("deny");
-  });
-
-  test("denies built-in Grep in an operational ccc project", () => {
-    const result = runHook(HOOK, grepPayload(registerProject()), withCcc());
-    const decision = decisionOf(result.stdout);
-
-    expect(result.code).toBe(0);
-    expect(decision?.permissionDecision).toBe("deny");
-    // The shortest installed name of this router (rr, repo-retrieve), else the long path; routes by
-    // intent name.
-    expect(decision?.permissionDecisionReason).toMatch(
-      /(?:^|[\s:;])(?:rr|repo-retrieve|bun \S*repo-retrieve\.ts) about '/u,
-    );
-    expect(decision?.permissionDecisionReason).toContain(" text '");
-    expect(decision?.permissionDecisionReason).toContain(" exists '");
-    expect(decision?.permissionDecisionReason).toContain("do not bypass");
-  });
-
-  test("denies direct rg, grep, git grep, and filtered find", () => {
-    for (const command of [
-      'rg -n "needle" src/',
-      '/usr/bin/rg -n "needle" src/',
-      'env LC_ALL=C rg -n "needle" src/',
-      '/usr/bin/env LC_ALL=C rg -n "needle" src/',
-      'timeout 10s rg -n "needle" src/',
-      'echo ready && grep -n "needle" src/a.ts',
-      'git grep -n "needle"',
-      'git -C . grep -n "needle"',
-      "repo-retrieve files --path src | xargs rg needle",
-      "sh -c 'rg -n needle src'",
-      'find src -iname "*needle*"',
-      "fd needle",
-      "tree",
-      "find .",
-      "/usr/bin/find -name x",
-    ]) {
-      const project = registerProject();
-      const result = runHook(HOOK, bashPayload(project, command), withCcc());
-      expect({
-        command,
-        decision: decisionOf(result.stdout)?.permissionDecision,
-      }).toStrictEqual({ command, decision: "deny" });
-    }
-  }, 20_000);
-
-  test("detects a simple cd into a registered project", () => {
-    const project = registerProject();
-    const outside = tempDir("search-route-outside-");
-    const result = runHook(
-      HOOK,
-      bashPayload(outside, `cd "${project}" && rg -n "needle" .`),
-      withCcc(),
-    );
-
-    expect(decisionOf(result.stdout)?.permissionDecision).toBe("deny");
-  });
-
   test("allows only the classified router and non-search ccc operations", () => {
     const project = registerProject();
     for (const command of [
@@ -362,118 +173,6 @@ describe("enforce-search-route", () => {
         command,
         decision: null,
       });
-    }
-  });
-
-  test("allows recorded stdout filters and denies unclassified searches", () => {
-    const project = registerProject();
-    const cases: ReadonlyArray<readonly [string, string | undefined]> = [
-      [
-        "PATH=/home/linuxbrew/.linuxbrew/bin:$PATH timeout 30 reason-network who 2>&1 | grep -F -e 'mac9' | head -5",
-        undefined,
-      ],
-      [
-        "cd /home/fuyu/Workspace/firedancer && PATH=/home/linuxbrew/.linuxbrew/bin:$PATH timeout 120 agx worker dispatch .agents/tickets/skeleton-interface-1101.md --continue 65d004f5-afa5-4e90-9e56-6030214bf5c7 2>&1 | grep -v '^WARN' | cut -c1-600 | tail -8",
-        undefined,
-      ],
-      [
-        "bun /tmp/claude-1000/x/scratchpad/probe.ts /home/fuyu/Workspace/firedancer.ws/ws_cc-capacity-1101 2>&1 | grep -v '^ *$'",
-        undefined,
-      ],
-      ["PATH=/bin:$PATH reason-network who | grep x", undefined],
-      [
-        `cd '${project}' && PATH=/bin:$PATH timeout 120 agx worker dispatch t1 2>&1 | grep -v '^WARN' | cut -c1-600 | tail -8`,
-        undefined,
-      ],
-      [
-        "NAME=value timeout 30 reason-network who 2>/dev/null | rg x | sort | uniq | wc -l",
-        undefined,
-      ],
-      ["timeout 30 reason-network who | grep x", undefined],
-      ["reason-network who 2>&1 | grep x | cut -c1-600 | tail -8", undefined],
-      ["grep -r foo packages-2611/", "deny"],
-      ["rg foo", "deny"],
-      ["rg foo | head", "deny"],
-    ];
-    for (const [command, expected] of cases) {
-      expect({
-        command,
-        decision: decisionOf(
-          runHook(HOOK, bashPayload(project, command), withCcc()).stdout,
-        )?.permissionDecision,
-      }).toStrictEqual({ command, decision: expected });
-    }
-  });
-
-  test("keeps file readers, recursive search, and xargs outside stream-filter exemptions", () => {
-    const project = registerProject();
-    for (const command of [
-      "cat agents/hooks/enforce-search-route.ts | grep foo",
-      "bat agents/hooks/enforce-search-route.ts | rg foo",
-      "sed -n '1,5p' agents/hooks/enforce-search-route.ts | grep foo",
-      "awk '{print}' agents/hooks/enforce-search-route.ts | rg foo",
-      "find . -type f | grep foo",
-      "ls -laR . | rg foo",
-      "agx worker run /tmp/ticket.md | grep -f agents/hooks/patterns.txt",
-      "grep -r foo .",
-      "agx worker run /tmp/ticket.md | grep foo | xargs cat",
-    ]) {
-      expect({
-        command,
-        decision: decisionOf(
-          runHook(HOOK, bashPayload(project, command), withCcc()).stdout,
-        )?.permissionDecision,
-      }).toStrictEqual({ command, decision: "deny" });
-    }
-  });
-
-  test("the concrete rewrite from a denial is accepted by this hook", () => {
-    const project = registerProject();
-    const denied = runHook(HOOK, bashPayload(project, "rg needle"), withCcc());
-    const reason = decisionOf(denied.stdout)?.permissionDecisionReason ?? "";
-    const rewrite = /Rewrite: ([^.]*(?:'[^']*'|\S+)[^.]*)\./u.exec(reason)?.[1];
-    expect(rewrite).toBeDefined();
-    if (rewrite === undefined) return;
-    expect(
-      decisionOf(
-        runHook(HOOK, bashPayload(project, rewrite), withCcc()).stdout,
-      ),
-    ).toBeNull();
-  });
-
-  test("a stream filter cannot search a file or hide a second raw search", () => {
-    const project = registerProject();
-    for (const command of [
-      "repo-retrieve literal --query needle | grep -F -- wanted file.txt",
-      "repo-retrieve files | grep -- wanted | rg raw src/",
-      "repo-retrieve literal --query needle ; grep -- wanted file.txt",
-      "repo-retrieve literal --query needle | grep -- wanted < file.txt",
-      "agx worker run /tmp/ticket.md | grep foo | cut -c1-150 file.txt",
-    ]) {
-      expect(
-        decisionOf(
-          runHook(HOOK, bashPayload(project, command), withCcc()).stdout,
-        )?.permissionDecision,
-      ).toBe("deny");
-    }
-  });
-
-  test("denies direct ccc search and grep because they bypass router guards", () => {
-    const project = registerProject();
-    for (const command of [
-      "ccc search 'semantic query' --limit 8 --refresh",
-      "ccc grep 'foo(\\(ARGS*\\))'",
-      "/usr/local/bin/ccc search 'semantic query'",
-      "env CCC_LOG=warn ccc search 'semantic query'",
-      "timeout 20s ccc grep 'foo(\\(ARGS*\\))'",
-    ]) {
-      const result = runHook(HOOK, bashPayload(project, command), withCcc());
-      const decision = decisionOf(result.stdout);
-
-      expect(decision?.permissionDecision).toBe("deny");
-      expect(decision?.permissionDecisionReason).toMatch(
-        /(?:rr|repo-retrieve|bun \S*repo-retrieve\.ts) about '/u,
-      );
     }
   });
 
@@ -587,22 +286,6 @@ describe("enforce-search-route", () => {
     expect(decision?.permissionDecisionReason).toContain("rr index");
   });
 
-  test("denies obvious inline-runtime reimplementations of repository search", () => {
-    for (const command of [
-      "python3 - <<'PY'\nimport os\nfor root, dirs, files in os.walk('.'):\n  pass\nPY",
-      'python -c "from pathlib import Path; print(list(Path(\\".\\").rglob(\\"*.md\\")))"',
-      'node -e "import(\\"node:fs\\").then(({ readdirSync }) => readdirSync(\\".\\", { recursive: true }))"',
-      'bun -e "for await (const path of new Bun.Glob(\\"**/*.ts\\").scan(\\".\\")) console.log(path)"',
-    ]) {
-      const project = registerProject();
-      const result = runHook(HOOK, bashPayload(project, command), withCcc());
-      const decision = decisionOf(result.stdout);
-
-      expect(decision?.permissionDecision).toBe("deny");
-      expect(decision?.permissionDecisionReason).toContain("do not bypass");
-    }
-  });
-
   test("allows normal runtime and test commands", () => {
     const project = registerProject();
     for (const command of [
@@ -643,99 +326,6 @@ describe("enforce-search-route", () => {
     expect(result.stdout.trim()).toBe("");
   });
 
-  test("allows searches whose file targets are outside a registered project", () => {
-    // Keep every path used by this test under one throwaway root. In particular, do not use
-    // /tmp vs /private/tmp: those have different layouts across macOS and Linux, and a host
-    // project above one of those paths could change the ancestor walk's answer.
-    const fixture = tempDir("search-route-targets-");
-    const home = join(fixture, "home");
-    const bin = join(fixture, "bin");
-    const project = join(fixture, "project");
-    const outside = join(fixture, "outside");
-    const processCwd = join(fixture, "cwd");
-    mkdirSync(home, { recursive: true });
-    mkdirSync(bin, { recursive: true });
-    mkdirSync(project, { recursive: true });
-    mkdirSync(outside, { recursive: true });
-    mkdirSync(processCwd, { recursive: true });
-    mkdirSync(join(project, ".cocoindex_code"), { recursive: true });
-    writeFileSync(
-      join(project, ".cocoindex_code", "settings.yml"),
-      "include_patterns: []\n",
-    );
-    writeFileSync(join(bin, "ccc"), "#!/bin/sh\nexit 0\n");
-    chmodSync(join(bin, "ccc"), 0o755);
-    const env = { HOME: home, PATH: bin };
-    const output = join(outside, "out.txt");
-    const cases: ReadonlyArray<readonly [string, string]> = [
-      [project, `grep needle ${output}`],
-      [project, "grep needle ~/.local/state/agx/worker-receipts/receipt.json"],
-      [project, `find ${outside} -name out.txt`],
-      [project, "ls | grep foo"],
-      [project, "grep -r foo ."],
-      [project, "grep foo agents/"],
-      [outside, `rg foo ${join(project, "scripts")}`],
-    ];
-
-    for (const [searchCwd, command] of cases) {
-      const result = runHook(
-        HOOK,
-        bashPayload(searchCwd, command),
-        env,
-        processCwd,
-      );
-      const expected =
-        command === "grep -r foo ." ||
-        command === "grep foo agents/" ||
-        command.startsWith("rg foo ")
-          ? "deny"
-          : undefined;
-      expect({
-        command,
-        decision: decisionOf(result.stdout)?.permissionDecision,
-      }).toStrictEqual({ command, decision: expected });
-    }
-  }, 20_000);
-
-  test("allows external logs and one named project file but denies project source searches", () => {
-    const fixture = tempDir("search-route-log-scope-");
-    const project = join(fixture, "project");
-    const outside = join(fixture, "scratch");
-    const home = join(fixture, "home");
-    mkdirSync(join(project, ".cocoindex_code"), { recursive: true });
-    mkdirSync(outside, { recursive: true });
-    mkdirSync(join(home, ".codex", "sessions"), { recursive: true });
-    writeFileSync(
-      join(project, ".cocoindex_code", "settings.yml"),
-      "include_patterns: []\n",
-    );
-    const landLog = join(outside, "land.log");
-    const sessionLog = join(home, ".codex", "sessions", "rollout.jsonl");
-    const projectOutput = join(project, "result.jsonl");
-    const source = join(project, "scripts", "land.ts");
-    mkdirSync(join(project, "scripts"), { recursive: true });
-    for (const path of [landLog, sessionLog, projectOutput, source])
-      writeFileSync(path, "statusline\n");
-    const env = { ...withCcc(), HOME: home };
-    const cases: ReadonlyArray<readonly [string, string, string | undefined]> =
-      [
-        [project, `grep -E '^[[]land[]]' ${landLog}`, undefined],
-        [project, `awk '/x/' ${sessionLog}`, undefined],
-        [project, `grep statusline ${projectOutput}`, undefined],
-        // One named file is a read of it (0e02606af); two files are a search.
-        [project, `grep foo ${source}`, undefined],
-        [project, `grep foo ${source} ${projectOutput}`, "deny"],
-        [project, "grep -rn foo .", "deny"],
-      ];
-    for (const [cwd, command, expected] of cases) {
-      const result = runHook(HOOK, bashPayload(cwd, command), env);
-      expect({
-        command,
-        decision: decisionOf(result.stdout)?.permissionDecision,
-      }).toStrictEqual({ command, decision: expected });
-    }
-  });
-
   test("allows raw search when ccc is unavailable", () => {
     const project = registerProject();
     const emptyHome = tempDir("search-route-home-");
@@ -748,46 +338,6 @@ describe("enforce-search-route", () => {
     expect(result.stdout.trim()).toBe("");
   });
 
-  test("Bash cwd pointing at a nonexistent directory still climbs to a registered project", () => {
-    // statSync(start) throws (ENOENT) inside registeredProject/governedRepo; the `catch`
-    // fallback (`current = start`) must let the ancestor walk still find the real project,
-    // not spuriously trip the outer try/main "failing closed" catch in this file.
-    const project = registerProject();
-    const missing = join(project, "does-not-exist", "deeper");
-    const result = runHook(HOOK, bashPayload(missing, "rg needle"), withCcc());
-    const decision = decisionOf(result.stdout);
-
-    expect(result.code).toBe(0);
-    expect(decision?.permissionDecision).toBe("deny");
-    expect(decision?.permissionDecisionReason).not.toContain("failing closed");
-  });
-
-  test("Grep tool_input.path pointing at a nonexistent directory still climbs to a registered project", () => {
-    const project = registerProject();
-    const missing = join(project, "does-not-exist");
-    const result = runHook(HOOK, grepPayload(missing), withCcc());
-    const decision = decisionOf(result.stdout);
-
-    expect(result.code).toBe(0);
-    expect(decision?.permissionDecision).toBe("deny");
-    expect(decision?.permissionDecisionReason).not.toContain("failing closed");
-  });
-
-  test("Grep tool_input.path resolves relative to cwd into a registered project", () => {
-    const project = registerProject();
-    const result = runHook(
-      HOOK,
-      {
-        tool_name: "Grep",
-        tool_input: { pattern: "needle", path: "src" },
-        cwd: project,
-      },
-      withCcc(),
-    );
-
-    expect(decisionOf(result.stdout)?.permissionDecision).toBe("deny");
-  });
-
   test("malformed input fails closed", () => {
     const result = runHook(HOOK, "{not json", withCcc());
     const decision = decisionOf(result.stdout);
@@ -798,68 +348,107 @@ describe("enforce-search-route", () => {
   });
 });
 
-describe("display filter over the router's stream (widened 2026-10-01)", () => {
-  // The deny message recommended these; the gate used to reject 2>&1, -e, and a trailing head.
-  const allowed = [
-    "bun ~/.claude/hooks/repo-retrieve.ts battery -q a -q b -q c -p pkg --limit 8 2>&1 | grep -F -- 'File:' | head",
-    "bun ~/.claude/hooks/repo-retrieve.ts battery -q a -q b -q c --limit 8 2>&1 | grep -F -e 'File:' | head -n 20",
-    "repo-retrieve literal --query 'x' 2>&1 | rg -F -- 'File:'",
-    "repo-retrieve definition --query 'x' | grep -F -- 'Ops'",
-    // A second grep on the stream reads stdin only, like grep -c or cut: it searches no file.
-    "repo-retrieve literal --query 'x' | grep -F -- 'y' | head | grep z",
-  ];
-  const denied = [
-    "repo-retrieve literal --query 'x' | grep -F -- 'y' pkg/file.jl",
-    "repo-retrieve literal --query 'x' | grep -F -e 'y' | xargs cat",
-    "repo-retrieve literal --query 'x' | grep -F -- 'y' > out.txt",
-    "repo-retrieve literal --query 'x' | grep -F -- 'y' | head | grep z src/",
-  ];
-  for (const command of allowed) {
-    test(`allows: ${command}`, () => {
-      const r = runHook(
-        HOOK,
-        bashPayload(registerProject(), command),
-        withCcc(),
-      );
-      expect(r.stdout.trim()).toBe("");
-    });
-  }
-  for (const command of denied) {
-    test(`denies: ${command}`, () => {
-      const r = runHook(
-        HOOK,
-        bashPayload(registerProject(), command),
-        withCcc(),
-      );
-      expect(decisionOf(r.stdout)?.permissionDecision).toBe("deny");
-    });
-  }
-});
-
-test("recorded complex filters allow external output and deny both project roots", () => {
+const fixture = () => {
   const project = registerProject();
-  const other = registerProject();
-  const commands = [
-    "cd /home/fuyu/Workspace/firedancer && export PATH=/home/linuxbrew/.linuxbrew/bin:$PATH && mise run leaderboard:view -- --all 2>&1 | grep -F -e '25fc5cf3' | head -14 | cut -c1-300",
-    "cat /tmp/claude-1000/-home-fuyu-Workspace-firedancer/kps9-local_fold-1-memory_read-test.log | grep -e TIMING; sed -n '30,50p' /home/fuyu/Workspace/firedancer.ws/ws_kps3-integrate-1029/packages-2611/FireOps.jl/modules/local_fold/1/test/memory_read.jl",
-    "f=/home/fuyu/.local/state/agx/runs/69161943-e0ca-43c0-8508-32c77cf5b2d4/design.md; wc -c $f; cat $f | grep -E -e '^#{1,3} '",
-    "ls /tmp/claude-1000/-home-fuyu-Workspace-firedancer/ | grep -F -e trial | head",
-  ];
-  for (const command of commands) {
-    expect({
-      command,
-      decision: decisionOf(
-        runHook(HOOK, bashPayload(project, command), withCcc()).stdout,
-      )?.permissionDecision,
-    }).toStrictEqual({ command, decision: undefined });
-  }
-  for (const path of [join(project, "source.ts"), join(other, "source.ts")]) {
-    const command = `cat ${path} | grep needle`;
-    expect({
-      command,
-      decision: decisionOf(
-        runHook(HOOK, bashPayload(project, command), withCcc()).stdout,
-      )?.permissionDecision,
-    }).toStrictEqual({ command, decision: "deny" });
-  }
+  const outside = tempDir("search-route-outside-");
+  mkdirSync(join(project, "src"));
+  writeFileSync(join(project, "src/a.ts"), "needle\n");
+  writeFileSync(join(project, "b.ts"), "needle\n");
+  symlinkSync(join(project, "src"), join(outside, "linked"));
+  const env = withCcc();
+  const decide = (command: string, cwd = project) =>
+    decisionOf(runHook(HOOK, bashPayload(cwd, command), env).stdout);
+  return { project, outside, decide };
+};
+
+describe("a search through a repository is refused and nothing else is", () => {
+  test("recursive searches from a folder, however the folder is spelled", () => {
+    const { project, outside, decide } = fixture();
+    for (const command of [
+      "rg needle",
+      "rg needle src",
+      "rg --files",
+      "grep -rn needle .",
+      "grep -R -e needle src b.ts",
+      "git grep needle",
+      "git -C src grep needle -- .",
+      "find . -name '*.ts'",
+      "fd needle",
+      "tree src",
+      "cd src && rg needle",
+      `D=${project}; find $D -type f`,
+      `rg needle ${outside}/linked`,
+      "grep -rn needle s*",
+      "timeout 5 rg needle .",
+      "cat b.ts; echo $(find src)",
+      "bash -c 'grep -r needle .'",
+      "ccc search needle",
+      "ccc grep needle",
+    ])
+      expect({
+        command,
+        decision: decide(command)?.permissionDecision,
+      }).toStrictEqual({ command, decision: "deny" });
+    expect(decide(`rg needle ${project}`, outside)?.permissionDecision).toBe(
+      "deny",
+    );
+  });
+
+  test("named files, output filters and paths not known before the run pass", () => {
+    const { outside, decide } = fixture();
+    for (const command of [
+      "grep -n needle b.ts src/a.ts",
+      "rg needle b.ts src/a.ts",
+      "grep -rn needle b.ts src/*.ts",
+      "git grep needle -- b.ts",
+      "cat b.ts | grep needle",
+      "ls src | grep a | rg a",
+      "jj log | rg needle",
+      "find . -maxdepth 1 -name '*.ts'",
+      "grep -rn needle $UNSET_FOLDER",
+      'find "$(mktemp -d)" -type f',
+      'cd "$UNSET_FOLDER" && rg needle',
+      `rg needle ${outside}`,
+      `cd ${outside} && find .`,
+      "python3 -c 'import os; os.walk(\".\")'",
+      "cat <<'EOF'\nrg needle\nEOF",
+      "case x in x) rg needle;; esac",
+    ])
+      expect({
+        command,
+        decision: decide(command)?.permissionDecision,
+      }).toStrictEqual({
+        command,
+        decision: undefined,
+      });
+  });
+
+  test("the refusal names the rr command for what was asked", () => {
+    const { decide } = fixture();
+    for (const [command, ask] of [
+      ["rg -i 'need.le' src", "regex -i 'need.le' --project"],
+      ["grep -rnF needle .", "text 'needle' --project"],
+      ["find . -name '*.ts'", "files '**/*.ts' --project"],
+      ["ccc search needle", "about 'needle' --project"],
+    ] as const)
+      expect(decide(command)?.permissionDecisionReason).toContain(ask);
+  });
+
+  test("Grep and Glob pass only with one file as their target", () => {
+    const { project } = fixture();
+    const file = join(project, "b.ts");
+    for (const [tool_name, tool_input, expected] of [
+      ["Grep", { pattern: "needle" }, "deny"],
+      ["Grep", { pattern: "needle", path: file }, undefined],
+      ["Glob", { pattern: "**/*.ts" }, "deny"],
+      ["Glob", { pattern: "b.ts" }, undefined],
+    ] as const) {
+      const payload = { tool_name, tool_input, cwd: project };
+      const result = runHook(HOOK, payload, withCcc());
+      expect({
+        tool_input,
+        decision: decisionOf(result.stdout)?.permissionDecision,
+      }).toStrictEqual({ tool_input, decision: expected });
+    }
+  });
 });

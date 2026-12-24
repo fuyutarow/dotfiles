@@ -73,30 +73,4 @@ describe("search-route reads syntax, not text", () => {
     ])
       expect(verdict(command)).toBeUndefined();
   });
-
-  test("the same constructs used for real are still denied", () => {
-    for (const command of [
-      `rr text '<x>' | grep -F -e '.ts:' src/`,
-      `rr text '<x>' | xargs grep -n y`,
-      `rr text '<x>' $(grep -rn x .)`,
-      `cat file.txt | grep foo`,
-      `sed -n '1,5p' src/file.ts | rg foo`,
-      `find . -type f | grep foo`,
-      `grep -r foo .`,
-      `grep -rn needle src/`,
-      `cat <<EOF\n$(grep -rn needle .)\nEOF`,
-      `bash <<EOF\nfind . -name x\nEOF`,
-      `sh -c 'grep -rn needle .'`,
-      `cd src && rg needle`,
-      `python3 - <<EOF\nimport os\nos.walk('.')\nEOF`,
-    ])
-      expect({ command, verdict: verdict(command) }).toStrictEqual({
-        command,
-        verdict: "deny",
-      });
-  });
-
-  test("unparseable syntax keeps the text-based behaviour", () => {
-    expect(verdict(`echo 'unterminated; grep -rn x .`)).toBe("deny");
-  });
 });

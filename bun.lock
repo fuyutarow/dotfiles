@@ -304,7 +304,7 @@
     },
     "tools/shared": {
       "name": "@dotfiles/shared",
-      "version": "0.23.0",
+      "version": "0.24.0",
       "bin": {
         "gpu-sampler": "src/gpu-sampler.ts",
       },

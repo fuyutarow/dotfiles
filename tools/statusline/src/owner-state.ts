@@ -24,6 +24,14 @@ import {
 export const ownerStatePath = (env: NodeJS.ProcessEnv = process.env) =>
   env["STATUSLINE_OWNER_STATE"] ??
   join(join(env["HOME"] ?? "", ".local/state"), "statusline", "owner.json");
+/** A field is collected again when its value is this old; the others every run. */
+export const COLLECT_EVERY_MS = {
+  liveAgxJobs: 30_000,
+  agxStatus: 120_000,
+  changes: 120_000,
+  jevUsage: 300_000,
+  dispatchWarning: 300_000,
+};
 export const OwnerFieldSchema = z.object({
   at: z.number(),
   value: z.unknown(),
@@ -123,10 +131,9 @@ export const RepoSchema = z
     branch: z.string().optional(),
     branchWhy: z.string().optional(),
     workspace: z.string().optional(),
-    add: z.number().optional(),
-    del: z.number().optional(),
   })
   .transform((v) => ({ ...v, branch: v.branch, branchWhy: v.branchWhy }));
+const ChangesSchema = z.object({ add: z.number(), del: z.number() });
 export const CodexCreditMemoSchema = z.object({
   baseline: z.object({ at: z.number(), balance: z.number() }),
   computedAt: z.number(),
@@ -195,6 +202,23 @@ export async function readOwnerState(
     };
   }
   return undefined;
+}
+
+/** The key of the deepest sampled repository holding `cwd`. */
+export function repoKey(
+  snapshot: OwnerState | undefined,
+  prefix: "repo:" | "changes:",
+  cwd: string,
+): string | undefined {
+  const path = resolve(cwd);
+  return Object.keys(snapshot?.fields ?? {})
+    .filter((key) => {
+      const root = key.slice(prefix.length);
+      return (
+        key.startsWith(prefix) && (path === root || path.startsWith(`${root}/`))
+      );
+    })
+    .toSorted((a, b) => b.length - a.length)[0];
 }
 
 /** Discovery is sampled once; rendering accepts only the recorded process generation. */
@@ -270,22 +294,17 @@ export function ownerSources(
         : ((await read("rcState", z.enum(["on", "off", "unknown"]))) ??
           "unknown"),
     repoState: async (cwd) => {
-      const path = resolve(cwd);
-      const key = Object.keys((await pending)?.fields ?? {})
-        .filter(
-          (candidate) =>
-            candidate.startsWith("repo:") &&
-            (path === candidate.slice(5) ||
-              path.startsWith(`${candidate.slice(5)}/`)),
-        )
-        .toSorted((a, b) => b.length - a.length)[0];
+      const key = repoKey(await pending, "repo:", cwd);
       if (key === undefined) return { branch: undefined, branchWhy: undefined };
-      return (
-        (await read(key, RepoSchema)) ?? {
-          branch: undefined,
-          branchWhy: "repository not sampled",
-        }
+      const changes = await read(
+        `changes:${key.slice(5)}`,
+        resultSchema(ChangesSchema.optional()),
       );
+      const repo = (await read(key, RepoSchema)) ?? {
+        branch: undefined,
+        branchWhy: "repository not sampled",
+      };
+      return { ...repo, ...changes?.unwrapOr(undefined) };
     },
     liveAgxJobs: async () => {
       const field = (await pending)?.fields["liveAgxJobs"];

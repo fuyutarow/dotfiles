@@ -13,6 +13,7 @@ export interface AgentSession {
   session_id: string;
   transcript_path: string;
   started_at: string;
+  name?: string | undefined;
 }
 export const AgentSessionSchema = z.object({
   vendor: z.enum(["claude", "codex"]),
@@ -22,6 +23,7 @@ export const AgentSessionSchema = z.object({
   session_id: z.string(),
   transcript_path: z.string(),
   started_at: z.string(),
+  name: z.string().optional(),
 });
 
 const home = () => process.env["HOME"] ?? "";
@@ -304,6 +306,7 @@ async function claudeSession(
     session_id: sessionId,
     transcript_path: transcript,
     started_at: startedAt,
+    name: text(record?.["name"]),
   };
   if (generation !== undefined) session.process_generation = generation;
   return session;

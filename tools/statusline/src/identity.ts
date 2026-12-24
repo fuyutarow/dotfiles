@@ -1,11 +1,10 @@
-import { open, stat, type FileHandle } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { toolFailed, unparsable, type ReadError } from "#src/errors.ts";
 import { jsonOf, jsonText, maybe, z } from "#src/zod.ts";
 import { writeFleetSession } from "@dotfiles/shared/src/fleet-session.ts";
 import {
   execAsyncRenderBounded,
-  execAsyncWithin,
   readJsonAsync,
   writeCacheAsync,
 } from "#src/bounded.ts";
@@ -137,64 +136,12 @@ export type RcState = "on" | "off" | "unknown";
 const RC_PROBE_CACHE = `${HOME}/.cache/claude/statusline-rc-probe.json`;
 const RC_NEEDLE = "process.env.CLAUDE_CODE_BRIDGE_SESSION_ID=";
 
-/** Stream `fd` in 8 MB chunks; a tail carry catches a match straddling two chunks. */
-async function scanFd(
-  fd: FileHandle,
-  pat: Buffer,
-): Promise<boolean | undefined> {
-  const chunk = 8 << 20;
-  const buf = Buffer.alloc(chunk + pat.length);
-  let carry = 0;
-  for (;;) {
-    const read = await fd.read(buf, carry, chunk, null).catch(() => null);
-    if (read === null) return undefined;
-    if (read.bytesRead <= 0) return false;
-    const end = carry + read.bytesRead;
-    if (buf.subarray(0, end).includes(pat)) return true;
-    carry = Math.min(pat.length - 1, end);
-    buf.copy(buf, 0, end - carry, end);
-  }
-}
-/** true/false = scanned; undefined = could not scan (missing, unreadable). */
-async function binaryContains(
-  path: string,
-  needle: string,
-): Promise<boolean | undefined> {
-  const opened = await open(path, "r").catch(() => null);
-  if (opened === null) return undefined;
-  await using handle = opened;
-  return await scanFd(handle, Buffer.from(needle));
-}
-
 const RcProbeCacheSchema = z.record(z.string(), z.boolean());
 /**
  * Keyed by path+size+mtime, and a MAP rather than one slot: sessions on two CLI builds render
  * side by side after an auto-update, and a single slot would make them evict each other and
  * re-scan ~230 MB on every render.
  */
-async function rcProbeValid(): Promise<boolean | undefined> {
-  const exe = process.env["CLAUDE_CODE_EXECPATH"];
-  if (exe === undefined || exe === "") return undefined;
-  const st = await stat(exe).catch(() => null);
-  if (st === null) return undefined;
-  const key = `${exe}\u0000${st.size}\u0000${st.mtimeMs}`;
-  // A cache that is not a plain {key: boolean} map is "no cache": one re-scan rewrites it clean.
-  const cache =
-    (await readJsonAsync(RC_PROBE_CACHE, RcProbeCacheSchema, false)) ?? {};
-  const hit = cache[key];
-  if (hit !== undefined) return hit;
-  const valid = await binaryContains(exe, RC_NEEDLE);
-  if (valid === undefined) return undefined;
-  // The cache is an optimization; a failed write leaves the answer above standing.
-  await writeCacheAsync(RC_PROBE_CACHE, { ...cache, [key]: valid }, false);
-  return valid;
-}
-
-// Sync compatibility probe retained for non-render callers; the renderer uses rcStateAsync.
-export async function rcState(): Promise<RcState> {
-  if ((process.env["CLAUDE_CODE_BRIDGE_SESSION_ID"] ?? "") !== "") return "on";
-  return (await rcProbeValid()) === true ? "off" : "unknown";
-}
 async function binaryContainsAsync(
   path: string,
   needle: string,
@@ -261,21 +208,6 @@ const AgentNameCacheSchema = z.record(z.string(), AgentNameEntrySchema);
 const AgentListSchema = z.array(
   z.object({ sessionId: maybe(z.string()), name: maybe(z.string()) }),
 );
-/** One sampler call resolves all live names, avoiding a process per session. */
-export async function readAgentNamesAsync() {
-  const result = await execAsyncWithin(
-    "claude agents",
-    CLAUDE_BIN,
-    ["agents", "--json"],
-    AGENT_LIST_TIMEOUT_MS,
-  );
-  if (result.isErr())
-    return Result.err(toolFailed("claude agents", result.error.why));
-  const parsed = jsonOf(AgentListSchema).safeParse(result.value);
-  return parsed.success
-    ? Result.ok(parsed.data)
-    : Result.err(unparsable("claude agents output"));
-}
 // Cache-miss refresh: fold `claude agents --json`'s list into the sid->name map, keeping only
 // entries that carry a sessionId. Extracted out of agentName() only to keep its try/for nesting
 // under max-depth; the exactOptionalPropertyTypes name-omission below is unchanged.
@@ -342,7 +274,6 @@ export async function reportToHerdr(
   codexSessionId?: string,
   codexCwd?: string,
 ): Promise<void> {
-  if (_rc === undefined) await rcState();
   const paneId = process.env["HERDR_PANE_ID"];
   const id =
     vendor === "codex" ? codexSessionId : process.env["CLAUDE_CODE_SESSION_ID"];

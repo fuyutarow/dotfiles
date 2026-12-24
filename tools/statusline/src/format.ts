@@ -235,7 +235,7 @@ export function render(
           : joinText(agentLine, workflowText);
     }
   }
-  // Always rendered, one distinct form per state (see rcState()): an absent segment would make
+  // Always rendered, one distinct form per state (see rcStateAsync()): an absent segment would make
   // "disconnected" and "probe broken" look identical, which is the ambiguity this exists to
   // remove. 🔗 stays unstyled — an emoji does not reliably repaint under an fg override.
   if (!codex) {

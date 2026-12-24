@@ -75,6 +75,7 @@ function vramFromState(
     : Result.ok({
         ...reading,
         gpuNow: d.nowPct,
+        measuredAt: state?.lastProbeAt ?? state?.sampledAt,
       });
 }
 // Host RAM. Linux reads /proc/meminfo (instant, no subprocess); MemAvailable (not MemFree) is

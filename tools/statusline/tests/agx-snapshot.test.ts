@@ -323,6 +323,20 @@ test("sampler publishes CLI state once per directory and retains failed collecti
   expect((await readAgxSnapshotAsync(env, env.HOME)).repositoryJudgments).toBe(
     5,
   );
+  // A run inside the interval keeps the stored status instead of asking again.
+  await sample();
+  const statusCalls = (await readFile(env.AGX_CALLS, "utf8"))
+    .split("\n")
+    .filter((line) => line.startsWith('["status"'));
+  expect(statusCalls).toHaveLength(
+    calls.filter((line) => line.startsWith('["status"')).length,
+  );
+  // Age the stored values past every collection interval, so the next run asks again.
+  const stored = await readFile(ownerStatePath(env), "utf8");
+  await writeFile(
+    ownerStatePath(env),
+    stored.replaceAll(/"at":\d+/gu, '"at":0'),
+  );
   await sample({ AGX_STATUS_EXIT: "7" });
   const retained = await readAgxSnapshotAsync(env, env.HOME);
   expect(retained.rows).toStrictEqual(status.runs.rows);

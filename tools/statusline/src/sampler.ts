@@ -13,6 +13,7 @@ import {
   type AgentSession,
 } from "#src/session-discovery.ts";
 import {
+  COLLECT_EVERY_MS,
   ownerStatePath,
   readOwnerState,
   repositoryRoot,
@@ -34,7 +35,7 @@ const FailedSchema = z.object({ error: ErrorWireSchema });
 import type { Dataframe } from "#src/dataframe.ts";
 import type { SessionStatus } from "#src/session-status.ts";
 import { CYAN2, ESC, RST } from "#src/ansi.ts";
-import { readAgentNamesAsync } from "#src/identity.ts";
+import { repoChangesAsync } from "#src/repo-state.ts";
 import { Err, Ok, Result } from "@dotfiles/shared/src/result.ts";
 import { writeUsageSnapshotAsync } from "#src/usage-snapshot.ts";
 import {
@@ -180,12 +181,28 @@ export async function sample(
         value,
       };
     };
-    const save = async (key: string, source: () => Promise<unknown>) => {
+    // A value younger than `everyMs` that carries no error stands for this run too.
+    // A line count that ran out of time waits as well: retrying it every run costs the most.
+    const save = async (
+      key: string,
+      source: () => Promise<unknown>,
+      everyMs = 0,
+    ) => {
+      const prior = previous?.fields[key];
+      if (
+        prior !== undefined &&
+        prior.error === undefined &&
+        (key.startsWith("changes:") ||
+          !FailedSchema.safeParse(prior.value).success) &&
+        Temporal.Now.instant().epochMilliseconds - prior.at < everyMs
+      ) {
+        next.fields[key] = prior;
+        return;
+      }
       const loaded = await source().then(
         (value) => ({ ok: true as const, value }),
         (error: unknown) => ({ ok: false as const, error: thrown(key, error) }),
       );
-      const prior = previous?.fields[key];
       if (!loaded.ok) {
         if (prior !== undefined)
           next.fields[key] = { ...prior, error: wireError(loaded.error) };
@@ -271,25 +288,8 @@ export async function sample(
     }
     // Health refresh has one caller under this lock and the systemd service's singleton.
     await refreshRecoverHealth();
-    const nameIds = new Set([
-      ...sessions.map((session) => session.session_id),
-      ...(payloads ?? []).flatMap((payload) =>
-        payload.sessionId === undefined ? [] : [payload.sessionId],
-      ),
-    ]);
-    if (nameIds.size > 0) {
-      const names = await readAgentNamesAsync();
-      for (const sid of nameIds)
-        await save(`name:${sid}`, () =>
-          Promise.resolve(
-            names.isErr()
-              ? Result.err(names.error)
-              : Result.ok(
-                  names.value.find((row) => row.sessionId === sid)?.name,
-                ),
-          ),
-        );
-    }
+    for (const { session_id, name } of sessions)
+      persist(`name:${session_id}`, { value: name ?? null });
     // History refresh has its own budget and completes before current-rate collection.
     const codexRate = await sampleCodexRate(previous);
     await Promise.all([
@@ -309,11 +309,21 @@ export async function sample(
         save(
           key,
           key === "codexRate" ? () => Promise.resolve(codexRate) : sources[key],
+          key === "liveAgxJobs" ||
+            key === "jevUsage" ||
+            key === "dispatchWarning"
+            ? COLLECT_EVERY_MS[key]
+            : 0,
         ),
       ),
-      ...[...roots].map((root) =>
+      ...[...roots].flatMap((root) => [
         save(`repo:${root}`, () => COLLECTOR_SOURCES.repoState(root)),
-      ),
+        save(
+          `changes:${root}`,
+          () => repoChangesAsync(root),
+          COLLECT_EVERY_MS.changes,
+        ),
+      ]),
       ...[
         ...new Set([
           process.cwd(),
@@ -324,10 +334,16 @@ export async function sample(
           ),
         ]),
       ].map((cwd) =>
-        save(agxStatusKey(cwd), async () => {
-          const result = await collectAgxStatus(cwd);
-          return result.isOk() ? result.value : { error: toWire(result.error) };
-        }),
+        save(
+          agxStatusKey(cwd),
+          async () => {
+            const result = await collectAgxStatus(cwd);
+            return result.isOk()
+              ? result.value
+              : { error: toWire(result.error) };
+          },
+          COLLECT_EVERY_MS.agxStatus,
+        ),
       ),
     ]);
     await Promise.all(

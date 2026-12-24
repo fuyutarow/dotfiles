@@ -529,7 +529,7 @@ describe("statusline resource bounds", () => {
       });
       const text = result.text;
       expect(result.renderMs).toBeLessThan(4000);
-      expect(text).toContain("name n/a (claude agents timeout 3000ms)");
+      expect(text).toContain("name n/a (not listed yet)");
       expect(text).not.toContain("branch n/a");
       expect(text).not.toContain("Job:");
       // nvidia-smi is not a render child any more (O4): its hang costs the render nothing, and the

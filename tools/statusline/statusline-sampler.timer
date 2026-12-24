@@ -1,9 +1,9 @@
 [Unit]
-Description=Refresh statusline state five seconds after each completed sample
+Description=Refresh statusline state twenty seconds after each completed sample
 
 [Timer]
 OnBootSec=15s
-OnUnitInactiveSec=5s
+OnUnitInactiveSec=20s
 AccuracySec=1s
 Unit=statusline-sampler.service
 

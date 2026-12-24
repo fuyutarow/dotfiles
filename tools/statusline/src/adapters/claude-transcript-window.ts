@@ -25,6 +25,8 @@ const stateSchema = z.object({
 type State = z.output<typeof stateSchema>;
 
 function scanLine(state: State, line: Buffer): void {
+  // Parsing every record costs far more than the scan: only these two can matter.
+  if (!state.pending && !line.includes("autocompact")) return;
   const record = jsonOf(recordSchema).safeParse(line.toString("utf8"));
   if (!record.success) return;
   const content = record.data.message.content;
@@ -46,8 +48,7 @@ function scanLine(state: State, line: Buffer): void {
 function scanBytes(state: State, bytes: Buffer): void {
   const data = Buffer.concat([Buffer.from(state.partial, "base64"), bytes]);
   let start = 0;
-  for (let i = 0; i < data.length; i++) {
-    if (data[i] !== 10) continue;
+  for (let i = data.indexOf(10); i !== -1; i = data.indexOf(10, start)) {
     if (!state.skipping && i - start <= LINE_BYTES)
       scanLine(state, data.subarray(start, i));
     state.skipping = false;

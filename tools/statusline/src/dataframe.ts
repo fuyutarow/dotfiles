@@ -33,7 +33,7 @@ export interface Dataframe {
   effort?: string | undefined;
   wfOn: boolean;
   workflowWhy?: string | undefined;
-  /** Remote Control: on / off / unknown — see rcState(). */
+  /** Remote Control: on / off / unknown — see rcStateAsync(). */
   rc: RcState;
   ctx?: string | undefined; // undefined = the payload carried no token count (NOT zero tokens)
   ctxPct?: number | undefined;

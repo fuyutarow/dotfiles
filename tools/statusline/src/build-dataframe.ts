@@ -11,7 +11,12 @@ import { contextLabel, firstNonEmpty, modelName } from "#src/model-context.ts";
 import type { readCodexRate } from "#src/codex-rate.ts";
 import type { readJevUsage } from "#src/jev-usage.ts";
 import type { RecoverHealth } from "#src/recover-health.ts";
-import { ownerSources, type OwnerState } from "#src/owner-state.ts";
+import {
+  COLLECT_EVERY_MS,
+  ownerSources,
+  repoKey,
+  type OwnerState,
+} from "#src/owner-state.ts";
 import type { AgxJobRows } from "#src/agx-job-runs.ts";
 import { readCoreRuns } from "#src/core-runs.ts";
 
@@ -561,16 +566,24 @@ export async function buildDataframe(
       disk: "storage",
       tmp: "tmp",
       codex: "codexRate",
+      diff: repoKey(snapshot, "changes:", cwd) ?? "changes:",
     };
+    const every: Record<string, number> = COLLECT_EVERY_MS;
+    // The GPU is read by its own sampler: its age is that reading's, not this copy's.
+    const gpu = vram instanceof Ok ? vram.value.measuredAt : undefined;
     dataframe.ownerAges = Object.fromEntries(
       Object.entries(keys).flatMap(([field, source]) => {
         const saved = snapshot?.fields[source];
         if (saved === undefined) return [];
         const age = Math.max(
           0,
-          Temporal.Now.instant().epochMilliseconds - saved.at,
+          Temporal.Now.instant().epochMilliseconds -
+            (source === "vram" ? (gpu ?? saved.at) : saved.at),
         );
-        return saved.error !== undefined || age > 30_000 ? [[field, age]] : [];
+        const kind = source.startsWith("changes:") ? "changes" : source;
+        return saved.error !== undefined || age > (every[kind] ?? 0) + 30_000
+          ? [[field, age]]
+          : [];
       }),
     );
   }

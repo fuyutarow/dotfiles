@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.2 — 2026-12-24
+
+- The search for build output writes its cursor once a second instead of after every folder, and a folder removed meanwhile is no failure.
+
 ## 2.0.1 — 2026-12-24
 
 - A path that cannot be looked at is no longer taken for one that is not there.

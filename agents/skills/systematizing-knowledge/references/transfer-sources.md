@@ -88,27 +88,20 @@ source; prohibit its silent promotion into a general schema or target-side suppo
   no target mapping, target prediction, thesis, or test verdict
 ```
 
-Run:
-
-```bash
-bun scripts/check-donor-set.ts path/to/donor-set.md
-```
-
-The checker verifies the shape, stable donor IDs, exact source locators, distinct evidence units,
-single-donor limit, and ownership stop. A locator is either `path/file.md:line` or a DOI/URL paired
+Check the donor set by eye for its shape, stable donor IDs, exact source locators, distinct evidence
+units, single-donor limit, and ownership stop. A locator is either `path/file.md:line` or a DOI/URL paired
 with a page, section, table, figure, or fragment anchor; a bare DOI or page number is not enough.
-It also rejects an explicit positive target mapping, support, prediction, or thesis claim hidden in
+Reject an explicit positive target mapping, support, prediction, or thesis claim hidden in
 `Known` or a donor-record cell. `Missing` and `Handoff` may state the inverse prohibition (for
-example, “no target mapping”) because that is the required ownership boundary. The checker cannot
+example, “no target mapping”) because that is the required ownership boundary. An eye check cannot
 decide whether the extracted relation is correct, whether the sources are independent in a
 scientifically important sense, or whether the relation can survive the target.
 
 ## Handoff semantics
 
 `forging-novel-theses` receives the frozen donor-set path and SHA-256 plus selected donor IDs. Its
-packet declares `Donor set: path=<same path>; sha256=<digest>` and is checked with
-`gate-check.ts --donor-set <path-to-the-same-resolved-artifact> <packet>`, which verifies the digest,
-donor IDs, and each selected record's exact source locator against this artifact. It may return a
+packet declares `Donor set: path=<same path>; sha256=<digest>` and is checked by eye
+against this artifact for the digest, donor IDs, and each selected record's exact source locator. It may return a
 relation-level transfer candidate or `MAPPING-BREAK`. It may not rewrite
 this source record to hide a failed mapping. `directing-research-sections` later preserves every transfer
 attempt in its `TRANSFER DISPOSITION` denominator.

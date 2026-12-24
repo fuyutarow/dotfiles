@@ -29,7 +29,7 @@ bunx textlint --format json path/to/doc.md   # structured findings for an agent 
 
 ## Register profiles — pick the config by the document's register (2026-07-04)
 
-The floor ships THREE JA configs; run all via `scripts/lint-floor.ts` (`LINT_PROSE_CONFIG=<path>`).
+The floor ships THREE JA configs; run each with `textlint -c <path>`, never with `--fix`.
 The choice is not cosmetic: `preset-ja-technical-writing` sets `no-mix-dearu-desumasu` with
 `preferInBody = ですます` by DEFAULT, so the base config **false-positives EVERY である sentence** in
 a dearu-style doc (verified: a pure である体 record → 2 spurious errors; caught by a consuming repo,
@@ -109,7 +109,7 @@ as a SUGGESTION, not a blocker. It does not judge topic-sentence presence; that 
 
 Willpower is not a harness; the floor is only real when it is in the command you actually run.
 
-- Wire `scripts/lint-floor.ts` (never raw `textlint` — the wrapper refuses `--fix`) into the repo's
+- Wire `textlint` (never with `--fix`) into the repo's
   mise task / CI over rendered audience-facing files; exclude design docs, denylist ledgers, and
   orphan drafts (they legitimately contain the banned tokens). Pick the register profile per the
   SKILL.md gate table.
@@ -152,8 +152,8 @@ the implementation. Consequences for this skill:
   never run an autofix over identifiers.
 - The `prh` coinage set runs **detect-only** — it flags, the model applies the fix with the five-slot
   discipline (a human-legible replacement, not a blind swap).
-- **Mechanical enforcement (2026-07-04 review, F2):** run the floor via `scripts/lint-floor.ts`,
-  which REFUSES `--fix` (exit 2). textlint treats prh entries as fixable, and the house dicts'
+- **Mechanical enforcement (2026-07-04 review, F2):** run `textlint` without `--fix`.
+  textlint treats prh entries as fixable, and the house dicts'
   replacement strings are GUIDANCE TEXT — a raw `bunx textlint --fix` injects meta-instructions
   into the document (verified live: `receipt:`/`R2607_016`/`PASS` all "Fixed"). Prose cannot
   enforce detect-only; the wrapper does.
@@ -177,13 +177,10 @@ from common morphemes looks common. Unigram frequency cannot separate coinage fr
 
 **PROVEN — dictionary-membership of the whole compound (MIX).** SudachiPy `SplitMode.C` returns the
 longest *registered* unit. A noun run the text uses as one term but that splits into >1 unit is not a
-dictionary headword → candidate coinage. Bundled as **`scripts/coinage-flag.py`**, run via `uvx`:
+dictionary headword → candidate coinage. Check the candidates by eye in a SudachiPy split of the draft (`SplitMode.C`, run via
+`uvx --with sudachipy --with sudachidict-core`).
 
-```bash
-uvx --with sudachipy --with sudachidict-core python ${CLAUDE_SKILL_DIR}/scripts/coinage-flag.py < doc.md
-```
-
-Proven to fire (self-test): flags `機械床`, `再フレーム`; keeps `機械学習` / `深層学習` /
+Proven to fire on `機械床` and `再フレーム`; keeps `機械学習` / `深層学習` /
 `計算機科学` as known units. **Tier = MIX, empirically:** it also flags `量子計算`, `責務分離`,
 `認識体系` — legit-but-unlisted technical compounds. **High recall, low precision** — Japanese
 technical prose is full of legitimate non-lexicalized compounds. So it is a **review aid for short
@@ -206,7 +203,7 @@ orthography (WIP), not overuse; `textlint-rule-ja-sudachi-synonym-suggestion` nu
 but is a noisy VIBE suggester. House floor (ALWAYS ON since 2026-07-04, consumer repository R2607_021 incident —
 a generated doc hit 15 latin/100字 with "cite する / deliverable である / moat" and the floor was
 green): **prh role 3** in `prh-house.yml` HARD-catches verb calques (`/[a-zA-Z]{2,} ?する/`) and
-exact-equivalent nouns (deliverable/framing/moat); **`scripts/codemix-flag.py`** (zero-dep) flags
+exact-equivalent nouns (deliverable/framing/moat); a by-eye count marks
 paragraphs ≥8 latin/100字 as MIX — the model then classifies each token 3-way: standard domain term
 (keep) / pinned house token (keep, identifier) / gratuitous (violate). This skill is the
 FEEDBACK/detection layer at *deliverable* time; the UPSTREAM cure (the generation guardrail,
@@ -254,13 +251,13 @@ allowlist + MCP --fix loop) is SUBSUMED and exceeded. Verified component by comp
 | `en-ja-translator-find-english` (their code-mixing rule) | **E404 — does not exist** (npm-verified). Replaced by the WORKING impl: `prh-codemix.yml` catch-all `/[A-Za-z…]/` + `textlint-filter-rule-allowlist` (real v4.0.0) in `textlintrc-strict.json` — proven: flags validation/deliverable, allowlists fidelity/CNOT, excludes code spans | **EXCEED** (working impl of their fake package) |
 | `textlint-filter-rule-allowlist` | wired (`textlintrc-strict.json`); `bun add -g textlint-filter-rule-allowlist` | subsumed |
 | `preset-ja-spacing` (real v3.0.2) | OPT-IN, not forced — 和欧間スペース is a per-repo orthography policy (space vs no-space); baking one in false-positives the other (the gairaigo lesson) | consciously per-repo |
-| MCP `--fix` auto-rewrite loop | `lint-floor.ts` **REFUSES `--fix`** — prh replacements are guidance text, `--fix` injects them into the doc (proven) | **EXCEED** (evidence-based safety they lack) |
+| MCP `--fix` auto-rewrite loop | the house floor never passes `--fix` — prh replacements are guidance text, `--fix` injects them into the doc (proven) | **EXCEED** (evidence-based safety they lack) |
 | — (they have none) | **register profiles**: base ですます / research である体 / external insider — their single config false-positives every である sentence | **EXCEED** |
 | — (they have none) | **VIBE layer**: L3 topic-sentence, L4 BLUF/スリカエ, register-export, lifecycle — no textlint config reaches these | **EXCEED** |
-| — (they have none) | **kanji-compound coinage** (機械床): `coinage-flag.py` (SudachiPy) — their config is latin-only | **EXCEED** |
+| — (they have none) | **kanji-compound coinage** (機械床): a SudachiPy split — their config is latin-only | **EXCEED** |
 
 Three code-mixing tiers, effort matched to need: prh role 3 (always-on, catches the common calques
-deliverable/framing/moat/verb-する, no allowlist) → `codemix-flag.py` (MIX density, zero-dep, zero
+deliverable/framing/moat/verb-する, no allowlist) → a by-eye latin density count (MIX density, zero
 allowlist) → `textlintrc-strict.json` (HARD catch-all + allowlist, needs a maintained vocabulary).
 Strict is register-orthogonal — it defaults ですます; a である体 repo copies the research profile's
 `no-mix-dearu-desumasu` override into it (do not ship a strict×dearu combinatorial config).
@@ -281,7 +278,7 @@ The strict catch-all dictionary lives in
 - proselint <https://github.com/amperser/proselint> · slopless <https://github.com/seochecks-ai/slopless>
 - LaTeX: textidote, `misc0110/Paper-Linter` <https://github.com/misc0110/Paper-Linter>
 - Coinage detection (survey 2026-07-04): SudachiPy <https://github.com/WorksApplications/SudachiPy>
-  (SplitMode.C dict-membership → `scripts/coinage-flag.py`) · `wordfreq`
+  (SplitMode.C dict-membership) · `wordfreq`
   <https://github.com/rspeer/wordfreq> (DISPROVEN for compound coinage — estimates from components) ·
   Breen, *Identification of Neologisms in Japanese by Corpus Analysis* (2010) ·
   国立国語研究所「外来語」言い換え提案 <https://www2.ninjal.ac.jp/gairaigo/> (loanword→和語 dict for prh)

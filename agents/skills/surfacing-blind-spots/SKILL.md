@@ -21,7 +21,7 @@ description: >-
 Build order (atomic). Verify:
 
 ```bash
-for f in evidence boundaries; do test -f references/$f.md || echo MISSING $f; done; test -f scripts/blind-spot-check.ts || echo MISSING floor; test -f tests/triggers.md || echo MISSING triggers; test -f tests/forge-verification-ledger.md || echo MISSING ledger
+for f in evidence boundaries; do test -f references/$f.md || echo MISSING $f; done; test -f tests/triggers.md || echo MISSING triggers; test -f tests/forge-verification-ledger.md || echo MISSING ledger
 ```
 
 ## Language and stable tokens
@@ -167,9 +167,9 @@ OPEN — NON-EXHAUSTIVE: [what the typed sweep still cannot claim to cover]
 [DECISION-INSENSITIVE | BUDGET-SPENT | HUMAN-UNAVAILABLE] — [...]
 ```
 
-Run `bun scripts/blind-spot-check.ts <packet.md>` or pipe the packet on stdin. A passing result
-proves only typed coverage, explicit provenance, bounded depth, open residual, and strategic stop.
-It does not prove creativity, completeness, importance, or truth.
+Check the packet by eye for typed coverage, explicit provenance, bounded depth, an open residual, and
+a strategic stop. Those five show structure only; they do not prove creativity, completeness,
+importance, or truth.
 
 ## Deny list
 
@@ -216,6 +216,5 @@ serial.
 |---|---|---|
 | `references/evidence.md` | source observations, design inferences, and limits for `/dig` and the creativity literature | evaluating why a rule exists or making an effectiveness claim |
 | `references/boundaries.md` | SOLE detailed home of sibling cuts and handoff payloads | an ask could plausibly cross into another skill |
-| `scripts/blind-spot-check.ts` | deterministic structural floor; not a semantic creativity test | after every packet and after checker edits |
 | `tests/triggers.md` | fire / no-fire / co-fire desk-check | after any description or boundary edit |
 | `tests/forge-verification-ledger.md` | source grades, forge decisions, red/green proof, and limits | auditing or reforging this skill |

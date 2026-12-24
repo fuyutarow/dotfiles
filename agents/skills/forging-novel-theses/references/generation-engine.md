@@ -114,11 +114,7 @@ Write the correspondence before writing a thesis:
 - Target-side counterexample:
 ```
 
-Run the transfer packet with the exact frozen source artifact:
-
-```bash
-bun scripts/gate-check.ts --donor-set path/to/donor-set.md path/to/transfer-bundle.md
-```
+Check by eye that the transfer packet cites its exact frozen source artifact.
 
 The packet's `Donor set` declaration must be `path=<same path>; sha256=<digest>`; the checker verifies
 the digest and that every selected donor ID is actually present. Do not switch donor files after
@@ -185,10 +181,9 @@ During generation:
 - ignore recipe labels when checking coverage;
 - stop when the declared count/limit is reached.
 
-Run `gate-check.ts` over the complete file. The script auto-detects multiple `## Candidate ...` sections,
-checks each packet, emits the derived matrix, and rejects mechanically collapsed batches. If any
-section is `TRANSFER` or `MAPPING-BREAK`, pass the frozen donor artifact through `--donor-set`.
-This is a pre-dedup floor; it cannot detect semantic paraphrases, relation correctness, or target fit.
+Check by eye over the complete file: each `## Candidate ...` section is one packet, and a section marked
+`TRANSFER` or `MAPPING-BREAK` cites its frozen donor artifact. This check cannot detect semantic
+paraphrases, relation correctness, or target fit.
 
 After return, `directing-research-sections` owns local freezing and semantic deduplication. It returns a coverage-gap
 packet only when the unique batch has collapsed:

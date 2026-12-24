@@ -29,7 +29,7 @@ description: >-
 > reforge #5 (FIX-LOCALITY re-cut with `structuring-documents`: 目標規定文・重点先行(document scale)
 > moved OUT to SD; L4 flags structure only. History: `tests/forge-verification-ledger.md`).
 > **Build order** ATOMIC — verify:
-> `for f in patterns machine-floor; do test -f references/$f.md || echo MISSING $f; done; for a in textlintrc textlintrc-research textlintrc-external textlintrc-strict prh-house prh-external prh-codemix; do test -f assets/$a.* || echo MISSING asset $a; done; for t in forge-verification-ledger.md triggers.md; do test -f tests/$t || echo MISSING $t; done; test -f scripts/lint-floor.ts || echo MISSING lint-floor; test -f scripts/coinage-flag.py || echo MISSING coinage-flag; test -f scripts/codemix-flag.py || echo MISSING codemix-flag; test ! -d ../grounding-prose || echo STALE-DIR`
+> `for f in patterns machine-floor; do test -f references/$f.md || echo MISSING $f; done; for a in textlintrc textlintrc-research textlintrc-external textlintrc-strict prh-house prh-external prh-codemix; do test -f assets/$a.* || echo MISSING asset $a; done; for t in forge-verification-ledger.md triggers.md; do test -f tests/$t || echo MISSING $t; done; test ! -d ../grounding-prose || echo STALE-DIR`
 
 ## The law
 
@@ -67,7 +67,7 @@ external page-equivalent — past the budget, restructure, never extend the tabl
 delete). An English token in Japanese prose is admissible only as a standard domain term or a pinned
 house identifier — never a verb calque (`citeする`) or an exact-equivalent noun (`deliverable`).
 
-**1 · FLOOR (HARD).** Run `bun scripts/lint-floor.ts` (refuses `--fix`; prh is detect-only). Pick the
+**1 · FLOOR (HARD).** Read the draft by eye against the house `prh` rules (detect-only: apply each fix by hand, never `--fix`). Pick the
 config by register — the choice is load-bearing, the base config false-positives every である
 sentence:
 
@@ -83,8 +83,7 @@ profile with `LINT_PROSE_CONFIG` when using the wrapper. Keep prh detect-only an
 maintain the strict allowlist for the project.
 
 JA only. **EN floor is UNSHIPPED** — English prose gets the VIBE pass; do not claim a Vale run
-(status + packaging path: `references/machine-floor.md`). MIX pre-filters when the smell warrants:
-`scripts/coinage-flag.py` (novel kanji compounds), `scripts/codemix-flag.py` (latin density).
+(status + packaging path: `references/machine-floor.md`). MIX checks by eye when the smell warrants: novel kanji compounds, and latin characters per paragraph.
 
 **2 · JUDGMENT (VIBE).** A green floor proves only the listed patterns absent — the taxonomy below
 is where the value lives. Read the rendered page with the reader's eyes; titles-only test first.

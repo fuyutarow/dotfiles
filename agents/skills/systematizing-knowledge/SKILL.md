@@ -20,7 +20,7 @@ Run from this skill directory; success prints nothing:
 for f in framing-and-corpus evidence-ledger taxonomy synthesis ai4s-gates delivery orchestration sources transfer-sources; do
   test -f "references/$f.md" || echo "MISSING references/$f.md"
 done
-for f in scripts/check-ledger.ts scripts/check-donor-set.ts tests/check-ledger.test.ts tests/check-donor-set.test.ts tests/triggers.md tests/forge-verification-ledger.md assets/claim-ledger.example.jsonl; do
+for f in tests/triggers.md tests/forge-verification-ledger.md; do
   test -f "$f" || echo "MISSING $f"
 done
 for stale in genre workflow ledger resolution writing; do
@@ -71,7 +71,7 @@ satisfy the names below.
 | Gate | Decision | Required artifact |
 |---|---|---|
 | **K1 FIT** | What must be learned, and which review design fits? | `review plan`: question, audience/decision, corpus origin, `coverage contract`, conduct, synthesis/appraisal, output, applicable contribution and reporting requirements; see `framing-and-corpus.md` |
-| **K2 TRACE** | Can every load-bearing conclusion be reconstructed without counting claim rows as papers? | separate corpus/evidence records plus a `claim ledger`; run `scripts/check-ledger.ts` for a durable JSONL ledger |
+| **K2 TRACE** | Can every load-bearing conclusion be reconstructed without counting claim rows as papers? | separate corpus/evidence records plus a `claim ledger`; in a durable JSONL ledger, check by eye that each claim row names its source |
 | **K3 CALIBRATE** | Did each method run only where applicable, with unknown and non-comparable states preserved? | method-applicability table plus discrepancy/appraisal records; unsupported claims are not negated |
 | **K4 CHALLENGE** | What counterevidence or alternative interpretation could change the position? | counterevidence attack and adjudication log within the `coverage contract`; a novelty claim also gets an authorized mechanism-synonym kill search |
 | **K5 DONOR (conditional)** | Is the requested output a source-side relation seed rather than a target claim? | one checked `DONOR SET`: stable donor IDs, distinct exactly located evidence units, comparison or explicit `SINGLE-DONOR LIMIT`, and handoff stopping before target mapping |
@@ -156,8 +156,6 @@ The complete fire/no-fire regression set is `tests/triggers.md`.
 | `references/orchestration.md` | synthesis-specific stage map, worker schemas, trust boundary, duplicate work, scale | using subagents/workflows on a corpus |
 | `references/sources.md` | dated primary-method sources, applicability notes, and local adaptations | verifying a method claim; reforging this skill |
 | `references/transfer-sources.md` | target-agnostic donor discovery, multi-source relation comparison, `SINGLE-DONOR LIMIT`, and the frozen `DONOR SET` handoff | a selected frame needs an external relation seed but no target correspondence has been constructed |
-| `scripts/check-ledger.ts` | non-semantic JSONL provenance/reference floor | after editing a durable claim ledger |
-| `scripts/check-donor-set.ts` | non-semantic `DONOR SET` shape, locator, cardinality, and ownership-stop floor | before handing a donor set to `forging-novel-theses` |
 | `assets/claim-ledger.example.jsonl` | copyable valid source-claim and synthesis-claim rows | starting a ledger |
 | `tests/forge-verification-ledger.md` | source grades, audit findings, red/green receipts, maintenance triggers | auditing or reforging this skill |
 

@@ -62,11 +62,7 @@ illustrative fixture, not research evidence. It does not show that the target re
 - Status: CANDIDATE
 ```
 
-Run it only with its referenced, frozen donor artifact:
-
-```bash
-bun scripts/gate-check.ts --donor-set research/donor-set.md path/to/transfer-bundle.md
-```
+Check by eye that it cites its referenced, frozen donor artifact.
 
 The sample digest is intentionally synthetic; it must match the supplied donor file in real use.
 
@@ -131,8 +127,8 @@ irrelevant if their functional coordinates differ.
 ## Batch collapse
 
 Three packets that all use `Transformation target: REPRESENTATION` and the same discriminator have not
-covered the search space merely because their recipe labels differ. `gate-check.ts` rejects this
-mechanical collapse. Semantic paraphrases that survive the floor remain the responsibility of
+covered the search space merely because their recipe labels differ. Check by eye: packets that share
+one target and one discriminator are a mechanical collapse, whatever their recipe labels. Semantic paraphrases that survive the floor remain the responsibility of
 `directing-research-sections`; when its dedup result crosses the collapse rule, this skill gets one targeted
 regeneration and then must say `COVERAGE GAP`.
 

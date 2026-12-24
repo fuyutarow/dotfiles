@@ -76,12 +76,11 @@ The following are deliberately constructed for this skill:
 - K1–K4 gate names and artifacts;
 - the `coverage contract` wording;
 - R/P/S/E/C/Y/Q identifier prefixes;
-- the JSONL claim-ledger schema and `check-ledger.ts`;
+- the JSONL claim-ledger schema;
 - the plain assessment states `supported`, `supported-with-limitations`, `uncertain`,
   `not-comparable`, and `unsupported`;
 - `CITATION-RELAY`, SOLO/FAN-OUT stage assignments, and workload heuristics;
-- `DONOR SET`, its exact fields, `SINGLE-DONOR LIMIT`, target-agnostic stop, and
-  `check-donor-set.ts`.
+- `DONOR SET`, its exact fields, `SINGLE-DONOR LIMIT`, and target-agnostic stop.
 - the optional AI4S status vocabulary `not-applicable`, `low-concern`, `some-concern`,
   `high-risk`, and `not-reported`.
 

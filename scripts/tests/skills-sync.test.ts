@@ -253,13 +253,13 @@ describe("skills:sync", () => {
     const result = run(dotfiles, home, marker, true);
     expect(result.code, result.out).toBe(0);
     for (const base of [".agents/skills", ".claude/skills"]) {
-      const skill = join(home, base, "driving-grok");
+      const skill = join(home, base, "writing-bun-scripts");
       expect(lstatSync(skill).isSymbolicLink()).toBe(false);
       const probe = Bun.spawnSync(
         [
           process.execPath,
           "--no-install",
-          join(skill, "scripts/probe-models.ts"),
+          join(skill, "scripts/script-check.ts"),
           "--help",
         ],
         {

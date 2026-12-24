@@ -7,15 +7,15 @@
 > Every command below was read from the current man pages or the cited page (ledger §1).
 
 Conventions: `<base>` is the integration branch (`alpha` in this house — `config.md`), `<b>` the
-topic branch, `<paths>` an ENUMERATED list. `git-check` = `bun scripts/git-check.ts`.
+topic branch, `<paths>` an ENUMERATED list.
 
 ## 1. Start work in isolation
 
 | Situation | Do | Receipt |
 |---|---|---|
 | Own checkout, new topic | `git fetch origin && git switch -c <b> origin/<base>` | `git status -sb` header shows `## <b>...origin/<base>` |
-| Another session (human or agent) may touch this checkout | `git worktree add ../<name> -b <b> origin/<base>` then work THERE | `git worktree list` shows the path; `git-check state` shows `worktrees=N` |
-| Inspect a commit, no work intended | `git switch --detach <rev>` | `git-check state --allow-detached` |
+| Another session (human or agent) may touch this checkout | `git worktree add ../<name> -b <b> origin/<base>` then work THERE | `git worktree list` shows the path |
+| Inspect a commit, no work intended | `git switch --detach <rev>` | `git status -sb` shows `HEAD (no branch)` |
 | Existing remote branch | `git switch <b>` (`--guess` is the default: a unique remote match becomes a tracking branch) | `git status -sb` |
 
 `switch -c` is transactional: the branch is not created unless the switch succeeds. `-C` resets an
@@ -41,7 +41,7 @@ Prefer a WIP commit on a retained branch for work that must outlive this session
 ```
 git add -p                              # or: git add -- <paths>       (never -A / . / :/)
 git diff --cached --stat                # what is in the index
-bun scripts/git-check.ts staged         # sizes + secret-shaped names; refuses on a flag
+# check by eye before committing: sizes and secret-shaped names
 git commit -m "<subject>" -m "<body>"   # the index is the commit
 git log -1 --stat                       # receipt
 ```
@@ -106,8 +106,8 @@ never the resulting tree (git-merge-tree(1) MISTAKES TO AVOID). Legacy: `merge` 
 
 | Situation | Do | Receipt |
 |---|---|---|
-| Fast-forward push | `bun scripts/git-check.ts push origin <b>` (= `timeout` + never `-q` + tip comparison) | `RECEIPT origin/<b>=<sha> == local` |
-| Rewritten branch, and you know the remote tip you last saw | `bun scripts/git-check.ts push origin <b> --lease <sha>` (= `--force-with-lease=<b>:<sha>`; the explicit expect is what makes a background fetch harmless) | same |
+| Fast-forward push | `timeout <s> git push origin <b>` (never `-q`) | `RECEIPT origin/<b>=<sha> == local` |
+| Rewritten branch, and you know the remote tip you last saw | `timeout <s> git push origin <b> --force-with-lease=<b>:<sha>` (the explicit expect is what makes a background fetch harmless) | same |
 | Rewritten branch, expect unknown | `git push --force-with-lease=<b> --force-if-includes origin <b>` — the bare lease reads `origin/<b>`, so a background fetch could have moved it; `--force-if-includes` then requires that tip to be an ancestor of yours | same |
 | First push of a new branch | `git push -u origin <b>` (or `push.autoSetupRemote=true`) | `git status -sb` shows the upstream |
 
@@ -132,7 +132,7 @@ git bisect reset          # receipt: the first-bad sha printed by run
 ```
 
 Custom terms for non-regression questions: `--term-old=<a> --term-new=<b>`. `bisect` leaves
-`BISECT_LOG` in `.git` — `git-check state` refuses until `reset`.
+`BISECT_LOG` in `.git` — the bisect stays open until `bisect reset`.
 
 ## 11. Find when text or a function changed
 
@@ -218,15 +218,15 @@ The test: `git log --oneline` reads as a lab notebook.
 ## 18. Many sessions, one repository
 
 `shared-checkouts.md` is the whole protocol. Default: one worktree per session. If the checkout
-IS shared, S1–S8 apply. `git-check state` runs before every job that reads tracked files. A
+IS shared, S1–S8 apply. Check `git status -sb` before every job that reads tracked files. A
 paused operation is a global stop. Commits are `-- <paths>` only. A peer's rebase is announced
 before it is finished.
 
 ## 19. Inspect state before acting (G2)
 
-`bun scripts/git-check.ts state` prints one line: branch, HEAD, paused op, dirty/unmerged/untracked/stash,
-ahead/behind, worktree count. Unmerged paths without a paused op may follow a stash-pop conflict.
-It reads `git status --porcelain=v2 --branch` and `git rev-parse --abbrev-ref HEAD`.
+Read `git status -sb` and `git worktree list` by eye: branch, HEAD, any paused operation,
+dirty/unmerged/untracked paths, ahead/behind, and the worktree count. Unmerged paths without a paused
+operation may follow a stash-pop conflict.
 It checks operation sentinels inside `git rev-parse --git-dir`.
 For `git repo info` availability, see `config.md` §1.
 

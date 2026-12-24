@@ -1,5 +1,5 @@
 // bun test characterizing CURRENT behavior of mise-contract.ts (small-trio family:
-// skill-check.ts / mise-contract.ts / lint-floor.ts). This file pins the exact
+// skill-check.ts / mise-contract.ts). This file pins the exact
 // stdout lines and exit codes as the bracket for the upcoming refactor. Every
 // fixture spawns the REAL `mise` binary (no fake) — the contract under test is
 // this repo's `mise tasks ls --json` integration, not a mock of it.

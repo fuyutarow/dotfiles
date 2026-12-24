@@ -24,7 +24,7 @@ description: >-
 ```bash
 for f in \
   references/generation-engine.md references/boundaries.md references/lineage.md \
-  references/case-ledger.md scripts/gate-check.ts tests/gate-check.test.ts \
+  references/case-ledger.md \
   tests/triggers.md tests/forge-verification-ledger.md; do
   test -f "$f" || echo "MISSING $f"
 done
@@ -213,21 +213,13 @@ If this relation-level attempt cannot preserve its invariant, emit this packet i
 `MAPPING-BREAK` contains no thesis claim, prediction, discriminator, selection, or test verdict. It is
 a negative result in the transfer route, not a weak candidate.
 
-Run `bun scripts/gate-check.ts <candidate.md>` for ordinary packets. Every `TRANSFER` candidate or
-`MAPPING-BREAK` must instead run:
-
-```bash
-bun scripts/gate-check.ts --donor-set path/to/donor-set.md path/to/transfer-bundle.md
-```
-
-The declared `Donor set` must resolve to the same frozen artifact as `--donor-set` and carry its SHA-256.
-Every declared `Donor ID` must occur in that artifact.
-The `Source relation / locator` must retain the record's exact source locator.
+Check by eye that every `TRANSFER` candidate or `MAPPING-BREAK` declares a `Donor set` that names the
+frozen artifact it cites, with that artifact's SHA-256. Every declared `Donor ID` must occur in that
+artifact. The `Source relation / locator` must retain the record's exact source locator.
 Validate only against the declared frozen donor set.
 Never substitute a different source behind a valid donor ID.
 
-It validates every candidate in a detected batch and derives the coverage matrix.
-PASS cannot establish novelty, value, feasibility, target fit, or truth.
+A complete packet cannot establish novelty, value, feasibility, target fit, or truth.
 
 ## Batch contract and collapse recovery
 
@@ -246,7 +238,7 @@ Require a grounded control and a premise-breaking anti-default. A precise, justi
 replace the anti-default.
 
 The matrix key is `premise × target × operation × discriminator`. Candidate fields are its sole data
-home. `gate-check.ts` derives the matrix. Recipe labels do not enter the key.
+home. Recipe labels do not enter the key.
 
 `directing-research-sections` owns local semantic deduplication. It sends a coverage-gap packet when either condition
 holds:
@@ -370,7 +362,5 @@ No harness → execute the same cells as serial focused passes.
 | `references/boundaries.md` | a sibling could plausibly own the ask |
 | `references/lineage.md` | checking evidence, provenance, and the limits of analogy/recombination claims |
 | `references/case-ledger.md` | calibrating complete versus fake candidate packets |
-| `scripts/gate-check.ts` | mechanically checking ordinary packets and frozen donor-bound transfer bundles |
-| `tests/gate-check.test.ts` | changing packet grammar, frozen dependency checks, or exit semantics |
 | `tests/triggers.md` | changing this description or a sibling cut |
 | `tests/forge-verification-ledger.md` | auditing the genesis-only reforge |

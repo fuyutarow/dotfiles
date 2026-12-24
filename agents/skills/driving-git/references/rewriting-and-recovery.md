@@ -11,7 +11,8 @@ First inspect publication and sharing evidence:
 ```
 git branch -r --contains <oldest-commit-to-rewrite>     # a hit is evidence of publication
 git branch --contains <oldest-commit-to-rewrite>        # a branch you did not make, or a `+` (other worktree) → SHARED
-git worktree list; bun scripts/git-check.ts state         # worktrees>1, or peers known → SHARED
+git worktree list                                      # worktrees>1, or peers known → SHARED
+git status -sb                                         # paused operation shown → stop
 ```
 
 Remote-tracking refs can be stale or incomplete; an empty result does not prove UNPUBLISHED.
@@ -129,6 +130,6 @@ Handle local object reclamation through `storage-and-cleanup.md`; no automatic r
 | bisect | — | `git bisect reset` |
 | stash pop conflict | resolve → `git add` → `git stash drop` (pop keeps the entry on conflict) | `git restore --staged . && git restore .` ONLY after the stash entry is confirmed still present |
 
-`git-check state` refuses while any of these is paused. "You must edit all merge conflicts" with
+Do not start while any of these is paused, as `git status -sb` shows. "You must edit all merge conflicts" with
 no unmerged paths means a dirty tracked file blocks `--continue`. `git status --short -uno` must
 be empty (submodule lines excepted) before continuing.

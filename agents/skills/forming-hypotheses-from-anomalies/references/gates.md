@@ -49,7 +49,6 @@ A vocabulary-introducing packet with none of the three is `NO-LICENSE`.
 
 `SUCCEEDED` is not the gate failing — it is the common outcome, and usually the correct one.
 The first forge omitted it, which made that branch unrepresentable in its own packet.
-`scripts/hypothesis-check.ts` now carries a clean good-packet case per branch (ledger 2026-09-05).
 
 ### Why a record and not a judgement
 

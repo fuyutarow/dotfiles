@@ -181,25 +181,13 @@ If any answer is no, `not-comparable` may be the correct relation. If aligned re
 use `conflicts` and let `synthesis.md` adjudicate. Do not normalize away the difference during
 extraction.
 
-## 7. Deterministic floor
+## 7. Structural checks by eye
 
-Run:
-
-```bash
-bun scripts/check-ledger.ts path/to/claims.jsonl
-```
-
-The checker validates JSONL shape, allowed enums, unique identifiers, provenance routes,
-load-bearing assessments, resolved references, and acyclic derivations. It does **not** decide
-whether a source supports a claim, whether the locator is accurate, or whether an appraisal is
-scientifically valid. It checks one ledger file per invocation; references resolve inside that
-file.
-
-Exit contract:
-
-- `0`: structural provenance/reference floor clean;
-- `1`: ledger findings;
-- `2`: usage or environment failure.
+Check the JSONL claim-ledger file by eye: each line is one JSON object, enum fields hold allowed
+values, identifiers are unique, every provenance route is present, load-bearing assessments are
+stated, references name claims in the same file, and derivations do not cycle. Eye checks do **not**
+decide whether a source supports a claim, whether the locator is accurate, or whether an appraisal is
+scientifically valid.
 
 After a green floor, a human or source-verification agent must still read the load-bearing loci.
 

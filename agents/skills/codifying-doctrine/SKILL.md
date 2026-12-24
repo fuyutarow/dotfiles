@@ -26,7 +26,7 @@ Run from this skill directory; success prints nothing:
 
 ```bash
 for f in deriving binding testing canon; do test -f "references/$f.md" || echo "MISSING references/$f.md"; done
-for f in scripts/doctrine-check.ts tests/triggers.md tests/forge-verification-ledger.md; do test -f "$f" || echo "MISSING $f"; done
+for f in tests/triggers.md tests/forge-verification-ledger.md; do test -f "$f" || echo "MISSING $f"; done
 :
 ```
 
@@ -136,7 +136,7 @@ draft. **A doctrine that has not been probed is untested, not agreed.**
 11. **Run the DIVERGENCE PROBE and the audit checklist.** → `references/testing.md`
 12. **Ship with front matter**: custodian, review-by, version, and the retirement triggers.
 
-Run `bun scripts/doctrine-check.ts <file>` before any semantic review. It is a floor, not a judge.
+Before any semantic review, check the draft by eye for the same shape: an `A > B` statement, the required columns, no unfalsifiable value word, a bounded set size, and a named custodian and review-by date. Eye checks are a floor, not a judge.
 
 ## Execution model
 
@@ -204,7 +204,6 @@ The complete fire/no-fire regression set is `tests/triggers.md`.
 | `references/binding.md` | the four BINDING SURFACE types, precedence and same-rank tie-break, delegation boundary and default-on-silence, deviation machinery and ADVANCE NON-COMPLIANCE | pipeline steps 6–9; "how do we make this actually bind?" |
 | `references/testing.md` | DIVERGENCE PROBE protocol, the 12 observable tells of a decorative doctrine, red-team lenses, audit of an existing doctrine | pipeline step 11; auditing someone else's doctrine |
 | `references/canon.md` | dated source ledger with grades, the worked doctrine shapes worth copying, and the myth corrections (name-without-a-document cases, laundered numbers, untraceable quotes) | citing any real doctrine; verifying a claim about one; reforging this skill |
-| `scripts/doctrine-check.ts` | non-semantic floor over a doctrine draft: `A > B` shape, required columns, unfalsifiable-value words, set size, missing custodian/review-by | before any semantic review; after editing a doctrine file |
 | `tests/triggers.md` | fire / no-fire / co-fire desk-check set | after any description edit |
 | `tests/forge-verification-ledger.md` | source grades, audit findings, red/green receipts, maintenance triggers | auditing or reforging this skill |
 

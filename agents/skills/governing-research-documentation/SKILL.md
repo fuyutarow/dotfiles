@@ -22,12 +22,11 @@ and forge ledger in one change. Run from this Skill directory; success prints no
 
 ```bash
 for f in SKILL.md \
-  references/admission-and-lifecycle.md references/harness-integration.md \
+  references/admission-and-lifecycle.md \
   references/naming.md references/okf-rd-profile.md references/review-contract.md references/sources.md \
   assets/templates/canonical.template.md assets/templates/evidence.template.md \
   assets/templates/generated-view.template.md assets/templates/review-request.template.md \
   assets/templates/rd-types.template.json \
-  scripts/research-docs-check.ts tests/research-docs-check.test.ts \
   tests/local-failure-corpus.md tests/triggers.md tests/forge-verification-ledger.md; do
   test -f "$f" || echo "MISSING $f"
 done
@@ -182,23 +181,15 @@ Read `references/review-contract.md` when advice, feedback, approval, or handoff
 
 ### D5 · Close the lifecycle transition
 
-Update the reachable bundle index. Deprecate displaced authorities in the same change. Run the
-profile validator, and use Git review for semantic changes. The deterministic floor checks format,
-typed references, digests, and registered type codes. It also checks stable document IDs and
-filename grammar, including base-relative sequence allocation. The floor checks append-only
-evidence, authority uniqueness, review shape, and expiry:
-
-```bash
-research-docs-check \
-  --root research/knowledge --raw-root research/raw --base origin/main
-```
+Update the reachable bundle index. Deprecate displaced authorities in the same change, and use Git
+review for semantic changes. In the diff, check by eye that each displaced authority is deprecated in
+that change and that each evidence file only gained lines.
 
 For a completeness claim, apply `references/admission-and-lifecycle.md`'s reverse lineage check.
 An admitted observation with no domain interpretation, exclusion, or open-question status
 remains an indexed gap. A green validator does not close it.
 
-Use `~/.claude/skills/...` under Claude Code. Read `references/harness-integration.md` before wiring
-repo-local tasks, hooks, permissions, or CI. Do not add a global hook for one repository's policy.
+Use `~/.claude/skills/...` under Claude Code.
 
 ## Execution model
 

@@ -21,7 +21,7 @@ description: >-
 > F3 artifacts: the fire/no-fire table below + `tests/forge-verification-ledger.md`.
 
 ```bash
-test -f references/genre-record.md || echo MISSING genre-record; test -f scripts/tm-check.ts || echo MISSING tm-check; test -f tests/forge-verification-ledger.md || echo MISSING ledger
+test -f references/genre-record.md || echo MISSING genre-record; test -f tests/forge-verification-ledger.md || echo MISSING ledger
 ```
 
 ## THE LAW
@@ -45,12 +45,12 @@ test -f references/genre-record.md || echo MISSING genre-record; test -f scripts
 
 ## The three gates — T1 / T2 / T3
 
-No gate passes on feeling. Each names an artifact `scripts/tm-check.ts` can see, or a decision
+No gate passes on feeling. Each names an artifact a reader can see by eye, or a decision
 written into the cover block.
 
 | Gate | Inverts (the error) | ARTIFACT |
 |---|---|---|
-| **T1 COVER** | body-first drafting: a polished document arrives with nothing scannable on its front, so a reader must open it to learn whether to open it | The cover block below, complete. `bun scripts/tm-check.ts <file>` FAILs on any missing key |
+| **T1 COVER** | body-first drafting: a polished document arrives with nothing scannable on its front, so a reader must open it to learn whether to open it | The cover block below, complete: a reader checks by eye that every key is present |
 | **T2 AUTHORITY** | authority drift: the reader cannot tell whose view this is, so the memo either over-binds (read as policy) or is ignored (read as noise) | An `authority:` line. `personal` is the DEFAULT and needs no signer. `organizational:<name>` requires a named human and a separate signed transmittal — never a self-declared upgrade |
 | **T3 ADDRESSEE + RELEASE** | write-then-wonder-who: the recipient list is invented after the body is done, and release is never decided at all | `to:` (full text) and optional `cc:` (cover only), drafted **before the body is finished**, plus a `release:` marking. Both are cover-block keys; the script FAILs when absent |
 
@@ -219,5 +219,4 @@ fire / no-fire · WRAPPER-vs-BODY · solo / fan-out
 | File | Covers | Read when |
 |---|---|---|
 | `references/genre-record.md` | The grounded record. §1 the archival cover and its fields; §2 the one measured claim; §3 what is NOT regulated, and the retro-attributed templates; §4 currently-published citable norms, with dates; §5 the claim-id map | Before asserting what this genre requires, or when a user asks "is that actually true?" |
-| `scripts/tm-check.ts` | Mechanical floor over a draft's cover block. NOT a semantic check — it sees absence, never wrongness | Before issuing any memo; after editing any cover block |
 | `tests/forge-verification-ledger.md` | F3 artifacts: function map, calibration inversion, source grades, seam contracts, verification findings, open defects | Reforging this skill; auditing whether a rule here is grounded |

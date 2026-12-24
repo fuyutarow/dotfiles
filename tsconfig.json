@@ -29,44 +29,11 @@
       "@dotfiles/serena-foreground/*": ["./tools/serena-foreground/*"],
       "@dotfiles/shared/*": ["./tools/shared/*"],
       "@dotfiles/skill-check/*": ["./tools/skill-check/*"],
-      "@dotfiles/skill-codifying-doctrine/*": [
-        "./agents/skills/codifying-doctrine/*"
-      ],
       "@dotfiles/skill-compiling-latex/*": [
         "./agents/skills/compiling-latex/*"
       ],
       "@dotfiles/skill-continuing-long-running-tasks/*": [
         "./agents/skills/continuing-long-running-tasks/*"
-      ],
-      "@dotfiles/skill-designing-cli-contracts/*": [
-        "./agents/skills/designing-cli-contracts/*"
-      ],
-      "@dotfiles/skill-designing-version-schemes/*": [
-        "./agents/skills/designing-version-schemes/*"
-      ],
-      "@dotfiles/skill-driving-antigravity/*": [
-        "./agents/skills/driving-antigravity/*"
-      ],
-      "@dotfiles/skill-driving-git/*": ["./agents/skills/driving-git/*"],
-      "@dotfiles/skill-driving-grok/*": ["./agents/skills/driving-grok/*"],
-      "@dotfiles/skill-forging-novel-theses/*": [
-        "./agents/skills/forging-novel-theses/*"
-      ],
-      "@dotfiles/skill-forming-hypotheses-from-anomalies/*": [
-        "./agents/skills/forming-hypotheses-from-anomalies/*"
-      ],
-      "@dotfiles/skill-governing-research-documentation/*": [
-        "./agents/skills/governing-research-documentation/*"
-      ],
-      "@dotfiles/skill-issuing-technical-memoranda/*": [
-        "./agents/skills/issuing-technical-memoranda/*"
-      ],
-      "@dotfiles/skill-linting-prose/*": ["./agents/skills/linting-prose/*"],
-      "@dotfiles/skill-surfacing-blind-spots/*": [
-        "./agents/skills/surfacing-blind-spots/*"
-      ],
-      "@dotfiles/skill-systematizing-knowledge/*": [
-        "./agents/skills/systematizing-knowledge/*"
       ],
       "@dotfiles/skill-wiring-mise-tasks/*": [
         "./agents/skills/wiring-mise-tasks/*"

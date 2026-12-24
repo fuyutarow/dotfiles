@@ -207,7 +207,6 @@ bin name has a classification.
 | `wiring-check` | B | A consumer repository checks its own repository wiring. |
 | `continuation-check` | B | A consumer repository validates its own continuation record. |
 | `continuation-checkpoint` | B | A consumer repository checkpoints its own continuation record. |
-| `research-docs-check` | B | A consumer repository checks its own research document rules. |
 | `tex-oracle` | B | A consumer repository's TeX gate uses its pinned oracle helper. |
 | `scope-check` | B | A consumer repository checks its own harness scope. |
 | `gate-diagnostics-check` | B | A consumer repository checks its own gate diagnostics. |

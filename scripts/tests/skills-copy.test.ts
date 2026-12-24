@@ -79,11 +79,11 @@ test("the gate rejects an unbundled 2026-10-24 hooks/zod.ts copy", async () => {
       rmSync(home, { recursive: true, force: true });
     },
   };
-  const source = join(REPO_ROOT, "agents/skills/driving-grok");
+  const source = join(REPO_ROOT, "agents/skills/writing-bun-scripts");
   for (const base of [".claude/skills", ".agents/skills"]) {
-    const target = join(home, base, "driving-grok");
+    const target = join(home, base, "writing-bun-scripts");
     expect((await prepareSkillCopy(source, target)).isOk()).toBe(true);
-    const file = join(target, "scripts/probe-models.ts");
+    const file = join(target, "scripts/script-check.ts");
     // Model a copy that bypassed bundling and restored the missing shared hook dependency.
     writeFileSync(
       file,
@@ -93,7 +93,7 @@ test("the gate rejects an unbundled 2026-10-24 hooks/zod.ts copy", async () => {
     expect(
       failures.some(
         (failure) =>
-          failure.includes("probe-models.ts") &&
+          failure.includes("script-check.ts") &&
           failure.includes("../../../hooks/zod.ts"),
       ),
     ).toBe(true);
@@ -101,7 +101,7 @@ test("the gate rejects an unbundled 2026-10-24 hooks/zod.ts copy", async () => {
   }
   // Repository tests are resources, not deployment entries: their imports stay unchanged.
   expect(
-    readFileSync(join(source, "tests/probe-models.test.ts"), "utf8"),
+    readFileSync(join(source, "tests/script-check.test.ts"), "utf8"),
   ).toContain("bun:test");
 });
 
@@ -112,7 +112,7 @@ test("bundler input digest includes transitive resolved modules and dereferenced
       rmSync(home, { recursive: true, force: true });
     },
   };
-  const source = join(REPO_ROOT, "agents/skills/driving-grok");
+  const source = join(REPO_ROOT, "agents/skills/writing-bun-scripts");
   const built = await prepareSkillCopy(source, join(home, "prepared"));
   expect(built.isOk()).toBe(true);
   if (built.isErr()) return;

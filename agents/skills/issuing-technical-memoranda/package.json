@@ -2,8 +2,5 @@
   "name": "@dotfiles/skill-issuing-technical-memoranda",
   "version": "0.0.0",
   "private": true,
-  "type": "module",
-  "dependencies": {
-    "cleye": "2.7.0"
-  }
+  "type": "module"
 }

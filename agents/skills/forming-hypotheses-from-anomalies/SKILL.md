@@ -24,7 +24,7 @@ description: >-
 > `references/calibration.md`; forge findings and history: `tests/forge-verification-ledger.md`.
 
 ```bash
-for f in gates introduction-types boundaries calibration; do test -f references/$f.md || echo MISSING $f; done; test -f scripts/hypothesis-check.ts || echo MISSING hypothesis-check.ts; test -f tests/triggers.md || echo MISSING triggers; test -f tests/forge-verification-ledger.md || echo MISSING ledger
+for f in gates introduction-types boundaries calibration; do test -f references/$f.md || echo MISSING $f; done; test -f tests/triggers.md || echo MISSING triggers; test -f tests/forge-verification-ledger.md || echo MISSING ledger
 ```
 
 ## Language & stable tokens
@@ -64,8 +64,8 @@ Japanese prose — they are identifiers, not translatable words:
 
 ## The four gates — A1 / A2 / A3 / A4
 
-Each gate is a ROW in the packet. No row → gate un-passed. `scripts/hypothesis-check.ts` owns the
-greppable floor; judgement owns the rest.
+Each gate is a ROW in the packet. No row → gate un-passed. Check by eye that each gate has its row;
+judgement owns the rest.
 
 | Gate | Inverts (the error) | ARTIFACT — the row that must exist |
 |---|---|---|
@@ -97,7 +97,7 @@ earned yet. Which repair applies is keyed on why the floor said so:
 ## The HYPOTHESIS packet
 
 Emit one per explanation; preserve rival IDs rather than force one cause per anomaly.
-Reuse unchanged contrast/supply records by locator. Run `bun scripts/hypothesis-check.ts <file>` before handing off a completed packet.
+Reuse unchanged contrast/supply records by locator. Before handing off a completed packet, check by eye that each explanation has every gate row.
 If no explanation is available, return the failed attempt and next evidence need as unresolved work, never a fabricated completed packet.
 
 ```markdown

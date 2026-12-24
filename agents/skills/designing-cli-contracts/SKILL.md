@@ -82,9 +82,8 @@ location and related evidence, and make errors distinguishable without color alo
 machine diagnostic is needed, define its identifier and compatibility. Test representative success,
 failure, noninteractive and interruption paths on the actual command; a structural check alone
 cannot prove behavior. For a substantial diagnostic, use one `assets/diagnostic-card.md` per failure class; choose the
-recovery mode from evidence and validate exact recovery and its preconditions. Run
-`diagnostic-card-check <card>`
-to check required fields and recovery consistency. This structural floor does not establish truth:
+recovery mode from evidence and validate exact recovery and its preconditions. Check by eye that the card has every required field and that its recovery mode matches its evidence.
+This check does not establish truth:
 execute positive and negative cases and record their command and expected output, exit and channel.
 
 Declare stable, extensible, deprecated or unpromised surfaces as appropriate and verify changes

@@ -20,13 +20,8 @@ description: >-
 ```bash
 test -f assets/versioning-contract.template.md
 test -f references/versioning-semantics.md
-test -f scripts/versioning-contract-check.ts
-test -f tests/versioning-contract-check.test.ts
-test -f tests/fixtures/valid-contract.md
 test -f tests/triggers.md
 test -f tests/forge-verification-ledger.md
-bun test tests/versioning-contract-check.test.ts
-bun scripts/versioning-contract-check.ts tests/fixtures/valid-contract.md
 skill-check .
 ```
 
@@ -136,6 +131,6 @@ and no independent agent produces a target comparator receipt.
 |---|---|---|
 | [versioning-semantics.md](references/versioning-semantics.md) | Dated primary-source position: SemVer obligations, CalVer terminology, custom-hybrid rules, and comparator probes | Selecting a scheme, labeling SemVer/CalVer, or reviewing range behavior. |
 | [versioning-contract.template.md](assets/versioning-contract.template.md) | Required VERSIONING CONTRACT fields and transition cases | Starting a new decision record. |
-| [versioning-contract-check.ts](scripts/versioning-contract-check.ts) | Mechanical field-presence floor; run it, do not read it as semantic proof | After filling or editing a contract. |
+| Field check by eye | Every VERSIONING CONTRACT field from the template is present; this is presence only, not semantic proof | After filling or editing a contract. |
 | [triggers.md](tests/triggers.md) | Fire/no-fire desk-check | Editing the description or sibling cuts. |
 | [forge-verification-ledger.md](tests/forge-verification-ledger.md) | Source grades, calibration, verification receipts, and maintenance triggers | Reforging or challenging a rule. |

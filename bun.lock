@@ -44,9 +44,6 @@
     "agents/skills/codifying-doctrine": {
       "name": "@dotfiles/skill-codifying-doctrine",
       "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
     },
     "agents/skills/compiling-latex": {
       "name": "@dotfiles/skill-compiling-latex",
@@ -73,87 +70,50 @@
     "agents/skills/designing-cli-contracts": {
       "name": "@dotfiles/skill-designing-cli-contracts",
       "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
     },
     "agents/skills/designing-version-schemes": {
       "name": "@dotfiles/skill-designing-version-schemes",
       "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
     },
     "agents/skills/driving-antigravity": {
       "name": "@dotfiles/skill-driving-antigravity",
       "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
     },
     "agents/skills/driving-git": {
       "name": "@dotfiles/skill-driving-git",
       "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
     },
     "agents/skills/driving-grok": {
       "name": "@dotfiles/skill-driving-grok",
       "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
     },
     "agents/skills/forging-novel-theses": {
       "name": "@dotfiles/skill-forging-novel-theses",
       "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
     },
     "agents/skills/forming-hypotheses-from-anomalies": {
       "name": "@dotfiles/skill-forming-hypotheses-from-anomalies",
       "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
     },
     "agents/skills/governing-research-documentation": {
       "name": "@dotfiles/skill-governing-research-documentation",
       "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.7.0",
-        "yaml": "2.9.1",
-      },
     },
     "agents/skills/issuing-technical-memoranda": {
       "name": "@dotfiles/skill-issuing-technical-memoranda",
       "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
     },
     "agents/skills/linting-prose": {
       "name": "@dotfiles/skill-linting-prose",
       "version": "0.0.0",
-      "dependencies": {
-        "type-flag": "4.5.2",
-      },
     },
     "agents/skills/surfacing-blind-spots": {
       "name": "@dotfiles/skill-surfacing-blind-spots",
       "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
     },
     "agents/skills/systematizing-knowledge": {
       "name": "@dotfiles/skill-systematizing-knowledge",
       "version": "0.0.0",
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
     },
     "agents/skills/wiring-mise-tasks": {
       "name": "@dotfiles/skill-wiring-mise-tasks",
@@ -333,7 +293,7 @@
     },
     "tools/repo-retrieve": {
       "name": "@dotfiles/repo-retrieve",
-      "version": "1.17.2",
+      "version": "2.0.0",
       "bin": {
         "rr": "src/repo-retrieve.ts",
         "repo-retrieve": "src/repo-retrieve.ts",

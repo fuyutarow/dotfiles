@@ -21,7 +21,7 @@ description: >-
 > **Durability**: no version number or "experimental" claim in this body — all in `references/config.md`.
 
 ```bash
-for f in jobs rewriting-and-recovery storage-and-cleanup shared-checkouts config; do test -f references/$f.md || echo MISSING $f; done; test -f scripts/git-check.ts || echo MISSING git-check.ts; test -f tests/forge-verification-ledger.md || echo MISSING ledger
+for f in jobs rewriting-and-recovery storage-and-cleanup shared-checkouts config; do test -f references/$f.md || echo MISSING $f; done; test -f tests/forge-verification-ledger.md || echo MISSING ledger
 ```
 
 Resolve bundled `scripts/` paths against the directory of the loaded SKILL.md.
@@ -62,10 +62,10 @@ drop. So the **deny-list and G1/G4 are first-class**, and the feature catalog is
 
 | Gate | Inverts (the error) | ARTIFACT |
 |---|---|---|
-| **G1 SCOPE** | a commit shaped by the working tree — `add -A`, `add .`, `-a`, a pathspec built from `git status`, `--amend --only` re-reading disk | `git diff --cached --stat` and `bun scripts/git-check.ts staged` **in the turn, before `git commit`**; the pathspec is an enumerated list |
-| **G2 STATE** | acting on an assumed tree — wrong branch, detached HEAD, a paused rebase, a peer's checkout | `bun scripts/git-check.ts state` before any mutation and before any job that reads tracked files in a SHARED CHECKOUT; `op=none` and the expected branch |
+| **G1 SCOPE** | a commit shaped by the working tree — `add -A`, `add .`, `-a`, a pathspec built from `git status`, `--amend --only` re-reading disk | `git diff --cached --stat` **in the turn, before `git commit`**, checked by eye for secret-shaped names and large blobs; the pathspec is an enumerated list |
+| **G2 STATE** | acting on an assumed tree — wrong branch, detached HEAD, a paused rebase, a peer's checkout | `git status -sb` checked by eye before any mutation and before any job that reads tracked files in a SHARED CHECKOUT: no paused operation (rebase, merge, cherry-pick, bisect) and the expected branch |
 | **G3 BLAST RADIUS** | rewriting or discarding what others hold, or what nothing else references | publication/sharing evidence → `references/rewriting-and-recovery.md` §1; deletion scope and recovery source → `references/storage-and-cleanup.md` §2. A missing remote-tracking ref does not prove private history |
-| **G4 RECEIPT** | "done" claimed from the absence of an error | commit → `log -1 --stat`; push → `git-check push` with remote-tip equality; rebase → `range-diff`; recovery → recovered sha; cleanup → same-scope before/after size plus preservation checks (`references/storage-and-cleanup.md` §5) |
+| **G4 RECEIPT** | "done" claimed from the absence of an error | commit → `log -1 --stat`; push → remote tip equal to local after the push; rebase → `range-diff`; recovery → recovered sha; cleanup → same-scope before/after size plus preservation checks (`references/storage-and-cleanup.md` §5) |
 
 ## Deny-list — unguarded forms, with the verb that replaces each
 
@@ -75,7 +75,7 @@ drop. So the **deny-list and G1/G4 are first-class**, and the feature catalog is
 | `git add -A` · `add .` · `add :/` · `commit -a` | `git add -p` or `git add -- <paths>`; `git commit -- <paths>` |
 | pathspec from a regex/glob over `git status` | enumerate, then `git diff --cached --stat` |
 | `commit --amend --only -- <paths>` to DROP files | `git rm --cached -- <paths>` then `commit --amend --no-edit`; verify `git ls-tree -r -l HEAD` |
-| `push -f` / `--force` · `push -q` · a push with no timeout | `bun scripts/git-check.ts push origin <b> [--lease <sha>]` |
+| `push -f` / `--force` · `push -q` · a push with no timeout | `timeout <s> git push origin <b>`; after a rewrite add `--force-with-lease=<b>:<sha>` |
 | `reset --hard` · unscoped `clean -f` · `restore .` · `stash drop/clear` · `branch -D` | preserve the actual data at risk; tags do not save uncommitted files. Cleanup uses the preview and scope rules in `references/storage-and-cleanup.md` |
 | `--no-verify` | fix what the hook reports; a wrong hook is its owner's fix |
 | amend / rebase / `switch -C` on a PUBLISHED commit | a new commit, or `git revert`; a rewrite only under G3 |
@@ -85,7 +85,7 @@ drop. So the **deny-list and G1/G4 are first-class**, and the feature catalog is
 | `git config --global` edits, `-c`/`-C` spellings that dodge a permission rule | propose the config to the user (`references/config.md` §2); never dodge |
 | `git submodule update --init`, LFS, hooks, `gitignore` edits as a side effect of another job | say so and stop — each is its own job with its own owner |
 
-The floor: `bun scripts/git-check.ts lint <files>` finds these idioms in scripts, aliases, and hooks.
+When you review scripts, aliases, or hooks, check by eye for these idioms.
 
 ## Jobs — the lookup (SOLE home of the full rows: `references/jobs.md`)
 
@@ -93,16 +93,16 @@ The floor: `bun scripts/git-check.ts lint <files>` finds these idioms in scripts
 |---|---|---|
 | start isolated work | `git fetch origin && git switch -c <b> origin/<base>`; another session may touch this checkout → `git worktree add ../<name> -b <b>` | `git status -sb` header |
 | park WIP | `git stash push -u -m "<why>" -- <paths>`, or a `wip:` commit if it outlives the session | `git stash list` / `log -1` |
-| commit exactly this | `add -p` or `add -- <paths>` → `diff --cached --stat` → `git-check staged` → `commit` | `git log -1 --stat` |
+| commit exactly this | `add -p` or `add -- <paths>` → `diff --cached --stat` checked by eye → `commit` | `git log -1 --stat` |
 | fix an earlier UNPUBLISHED commit | `commit --fixup=<c>` (or `--fixup=reword:<c>`) → `rebase -i --autosquash <base>`; `git absorb` for many | `range-diff` |
 | keep a stack consistent | `rebase --update-refs <base>` | `log --oneline --graph` labels |
 | update onto upstream | `fetch origin && rebase origin/<base>`; conflict → resolve, `add -- <f>`, `--continue` | `log --oneline origin/<base>..HEAD` |
 | preview a merge | `merge-tree --write-tree --name-only <base> <b>` | its exit code + conflicted list |
-| publish | `git-check push origin <b>`; after a rewrite add `--lease <sha-you-last-saw>` | `RECEIPT origin/<b> == local` |
+| publish | `timeout <s> git push origin <b>`; after a rewrite add `--force-with-lease=<b>:<sha-you-last-saw>` | `RECEIPT origin/<b> == local` |
 | prove a rewrite | `range-diff <base> <old> <new>` | `=` rows except the intended `!` |
 | which commit broke it | `bisect start <bad> <good>; bisect run <cmd>; bisect reset` | the first-bad sha |
 | when did text/function change | `log -S'<str>'` · `-G'<re>'` · `-L :<func>:<file>` · `blame -w -C -C -C` | the sha |
-| undo | unstaged `restore -- <p>` · staged `restore --staged -- <p>` · last unpublished `reset --soft HEAD~1` · published `revert <sha>` | `git-check state` |
+| undo | unstaged `restore -- <p>` · staged `restore --staged -- <p>` · last unpublished `reset --soft HEAD~1` · published `revert <sha>` | `git status -sb` |
 | recover lost work | `reflog` → `branch recover/<x> <sha>`; dropped stash → `fsck --lost-found` | the sha under `git log` |
 | remove historical blobs / sensitive data | reason → declared refs → independent clone → reviewed filter → verify → publish | `references/rewriting-and-recovery.md` §3 |
 | reclaim disk / clean branches, worktrees, or LFS | measure → classify → preview → scoped cleanup → remeasure | `references/storage-and-cleanup.md` §1–§3, §5 |
@@ -114,7 +114,7 @@ The floor: `bun scripts/git-check.ts lint <files>` finds these idioms in scripts
 ## The pipeline — per operation
 
 1. **NAME THE JOB** — one row above. No row → it is another skill's job or a plain read; say which.
-2. **G2** — `bun scripts/git-check.ts state`. Refused → finish/abort/wait, never work around.
+2. **G2** — check `git status -sb` by eye. A paused operation → finish/abort/wait, never work around.
 3. **G3** — if the job rewrites or discards: PUBLISHED? SHARED? → the matching row's before-list.
 4. **DO** — the verb from the row, enumerated paths, no deny-list form.
 5. **G4** — the row's receipt, pasted into the turn. A claim of "done" without it is not done.
@@ -199,5 +199,4 @@ MUST NOT fire (with route):
 | `references/storage-and-cleanup.md` | Storage diagnosis, cause/action table, deletion boundaries, LFS and worktree cleanup, client performance, before/after receipts | bloat, disk cleanup, GC/prune, large-repo latency or transfer |
 | `references/shared-checkouts.md` | One-worktree-per-session default, the S1–S8 shared-checkout protocol, the measured incidents, foreign-agent worktrees | a second session or agent can write this repo |
 | `references/config.md` | The ONE dated file: verb status in the current git, the modern-defaults config set with the failure each prevents, house `gitconfig` state and legacy aliases, platform limits, sources | any version / "is X still experimental" / config question; every reforge |
-| `scripts/git-check.ts` | The floor: `state` (G2), `staged` (G1), `push` (G4), `lint` (deny-list in scripts/aliases). Run it, never read it | G1, G2, G4; auditing aliases and hooks |
 | `tests/forge-verification-ledger.md` | Provenance grades, the calibration inversion, proof-of-fire, the F3 desk-check, F4 cost | reforging; disputing any claim here |

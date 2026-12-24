@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { Result } from "#src/result.ts";
+import { fileFailure } from "#src/files.ts";
 
 export const REF_LOCK_STALE_MS = 60_000;
 
@@ -57,8 +58,9 @@ function refLockPaths(gitDir: string): string[] {
 function fdPointsTo(fdPath: string, target: string): boolean {
   const link = Result.try({
     try: () => readlinkSync(fdPath),
-    catch: (e: unknown) => e,
+    catch: fileFailure(fdPath),
   });
+  // A descriptor that closed, or is closed to us, holds nothing of this user's repository.
   if (link.isErr()) return false;
   const held = link.value.replace(/ \(deleted\)$/u, "");
   return resolve(held) === target;
@@ -68,8 +70,9 @@ function processHoldsPath(pidDir: string, target: string): boolean {
   const fds = join(pidDir, "fd");
   const entries = Result.try({
     try: () => readdirSync(fds),
-    catch: (e: unknown) => e,
+    catch: fileFailure(fds),
   });
+  // Unusable is another user's process: counting it as a holder would keep every lock for ever.
   if (entries.isErr()) return false;
   return entries.value.some((fd) => fdPointsTo(join(fds, fd), target));
 }

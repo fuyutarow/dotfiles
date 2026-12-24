@@ -4,11 +4,12 @@ import {
   mkdtempSync,
   mkdirSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { acquire, tryAcquire, type Holder } from "#src/dir-lock.ts";
+import { acquire, isStale, tryAcquire, type Holder } from "#src/dir-lock.ts";
 
 function fixture(): { dir: string; lock: string } {
   const dir = mkdtempSync(join(import.meta.dir, "lock-"));
@@ -68,4 +69,12 @@ describe("directory lock", () => {
     expect(existsSync(lock)).toBe(false);
     rmSync(dir, { recursive: true, force: true });
   });
+});
+
+test("an old lock whose holder cannot be read is not taken over", () => {
+  const { dir, lock } = fixture();
+  mkdirSync(join(lock, "owner.json"), { recursive: true });
+  utimesSync(lock, 0, 0);
+  expect(isStale(lock, hostname(), 1)).toBe(false);
+  rmSync(dir, { recursive: true, force: true });
 });

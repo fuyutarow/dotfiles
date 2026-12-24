@@ -11,7 +11,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
 import {
   assess,
   loadStorageHeadroom,
@@ -738,16 +737,10 @@ describe("enforce-storage-headroom", () => {
   });
 
   test("the first deny advice line points to disk-reclaim", () => {
-    const parsed = Result.try({
-      try: () => Bun.TOML.parse(readFileSync(REAL, "utf8")),
-      catch: (error: unknown) => error,
-    });
-    expect(parsed.isOk()).toBe(true);
-    expect(parsed.isOk()).toBe(true);
-    if (!parsed.isOk()) return;
+    const real: unknown = Bun.TOML.parse(readFileSync(REAL, "utf8"));
     const parsedConfig = decoded(
       z.object({ deny: z.object({ advice: z.string() }) }),
-      parsed.value,
+      real,
     );
     expect(parsedConfig.deny.advice.split("\n")[0]).toContain(
       "disk-reclaim run",

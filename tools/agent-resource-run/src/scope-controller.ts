@@ -5,6 +5,7 @@ import {
   Result,
   TaggedError,
 } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { readFile } from "node:fs/promises";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
@@ -77,16 +78,13 @@ async function main(): Promise<Result<number, ScopeControllerFailed>> {
     const eventsPath = cgroup;
     const events = await Result.tryPromise({
       try: () => readFile(eventsPath, "utf8"),
-      catch: (error: unknown) => error,
+      catch: fileFailure(eventsPath),
     });
     if (events.isErr())
-      return z.object({ code: z.literal("ENOENT") }).safeParse(events.error)
-        .success
+      return events.error._tag === "FileAbsent"
         ? Result.ok(undefined)
         : Result.err(
-            new ScopeCleanupUnconfirmed({
-              message: errorMessage(events.error),
-            }),
+            new ScopeCleanupUnconfirmed({ message: events.error.message }),
           );
     if (!/^populated 0$/mu.test(events.value))
       return Result.err(

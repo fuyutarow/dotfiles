@@ -16,6 +16,7 @@ import {
 } from "#src/agx-snapshot.ts";
 import { ownerStatePath, OwnerStateSchema } from "#src/owner-state.ts";
 import { decodedJson } from "#tests/decode.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 
 /** Convert legacy listing fixtures into the sampler's CLI wire cache. */
 export function seedAgxSnapshot(
@@ -86,7 +87,7 @@ export function seedAgxSnapshot(
   const path = ownerStatePath(env);
   const previous = Result.try({
     try: () => readFileSync(path, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   const parsed = previous.isOk()
     ? jsonOf(OwnerStateSchema).safeParse(previous.value)

@@ -3,7 +3,10 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { waitForRecoveryVerdict } from "#src/lib/recovery-verdict.ts";
+import {
+  readRecoveryVerdict,
+  waitForRecoveryVerdict,
+} from "#src/lib/recovery-verdict.ts";
 
 const verdict = (value: "OK" | "HOLD", emergency = false) =>
   JSON.stringify({
@@ -162,3 +165,12 @@ for (const [signal, code] of [
     reader.releaseLock();
   }, 10000);
 }
+
+test("a verdict file that cannot be read refuses admission instead of counting as missing", async () => {
+  const result = await waitForRecoveryVerdict(0, {
+    read: () => readRecoveryVerdict(import.meta.dir),
+    progress: () => {},
+  });
+  expect(result.kind).toBe("refuse");
+  expect(result.message).toContain("verdict=unreadable");
+});

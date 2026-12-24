@@ -5,6 +5,7 @@ import { mock } from "bun:test";
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 
 const readDirectory = fs.readdir;
 const readFile = fs.readFile;
@@ -34,7 +35,7 @@ await mock.module("node:fs/promises", () => ({
         if (!/^\d+$/u.test(entry)) return null;
         const env = await Result.tryPromise({
           try: () => readFile(`/proc/${entry}/environ`, "utf8"),
-          catch: (error: unknown) => error,
+          catch: fileFailure(`/proc/${entry}/environ`),
         });
         return env.isOk() &&
           env.value.split("\0").includes(`XDG_RUNTIME_DIR=${runtime}`)

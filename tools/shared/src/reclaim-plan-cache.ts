@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Result } from "#src/result.ts";
+import { fileFailure } from "#src/files.ts";
 import { jsonOf, z } from "#src/zod.ts";
 
 const MAX_CACHE_BYTES = 32 * 1024;
@@ -66,11 +67,11 @@ export async function writeReclaimPlanCache(
       });
       await rename(tmp, path);
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (result.isErr())
     process.stderr.write(
-      `disk-reclaim: could not update hook plan cache: ${String(result.error)}\n`,
+      `disk-reclaim: could not update hook plan cache: ${result.error.message}\n`,
     );
 }
 
@@ -85,8 +86,9 @@ export async function readReclaimPlanCache(
       if (file.size > MAX_CACHE_BYTES) return null;
       return jsonOf(Cache).safeParse(await readFile(path, "utf8"));
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
+  // The cache is advice beside a denial: unusable, like absent, names no candidate.
   if (result.isErr() || result.value === null || !result.value.success)
     return [];
   const cached = result.value.data;

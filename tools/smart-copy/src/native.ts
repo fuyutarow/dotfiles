@@ -23,7 +23,25 @@ import {
   desktopInterop,
   repoHelperCommand,
 } from "@dotfiles/shared/src/desktop-interop.ts";
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
+
+class PayloadNotWritten extends TaggedError("PayloadNotWritten")<{
+  message: string;
+}> {}
+
+class ToolNotStarted extends TaggedError("ToolNotStarted")<{
+  message: string;
+}> {}
+
+class OutputNotRead extends TaggedError("OutputNotRead")<{
+  message: string;
+}> {}
+const outputNotRead = (cause: unknown) =>
+  new OutputNotRead({ message: errorMessage(cause) });
 
 export const NATIVE_MS = 5_000;
 const STDERR_GRACE_MS = 200;
@@ -65,12 +83,12 @@ async function readUpTo(
         chunks.push(next.value);
       }
     },
-    catch: (error: unknown) => error,
+    catch: outputNotRead,
   });
   await Promise.race([done, Bun.sleep(graceMs)]);
   await Result.tryPromise({
     try: () => reader.cancel(),
-    catch: (error: unknown) => error,
+    catch: outputNotRead,
   });
   return Buffer.concat(chunks).toString("utf8");
 }
@@ -94,12 +112,13 @@ async function feed(
         signal,
         killSignal: "SIGKILL",
       }),
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new ToolNotStarted({ message: errorMessage(cause) }),
   });
   if (spawned.isErr())
     return {
       ok: false,
-      reason: `cannot run ${tool.name}: ${errorMessage(spawned.error)}`,
+      reason: `cannot run ${tool.name}: ${spawned.error.message}`,
     };
   const proc = spawned.value;
   // A tool that exits without reading everything closes the pipe under us; its exit is the verdict.
@@ -108,7 +127,8 @@ async function feed(
       await proc.stdin.write(payload);
       await proc.stdin.end();
     },
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new PayloadNotWritten({ message: errorMessage(cause) }),
   });
   const code = await proc.exited;
   if (signal.aborted)

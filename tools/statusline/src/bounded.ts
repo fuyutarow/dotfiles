@@ -108,14 +108,12 @@ export async function execAsyncWithin(
         stderr: "pipe",
         signal: timeout,
       }),
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) => {
+      const why = failWhy(cause, tool, boundMs);
+      return new ChildFailed({ why, message: why, stderr: "", ran: true });
+    },
   });
-  if (started.isErr()) {
-    const why = failWhy(started.error, tool, boundMs);
-    return Result.err(
-      new ChildFailed({ why, message: why, stderr: "", ran: true }),
-    );
-  }
+  if (started.isErr()) return Result.err(started.error);
   const child = started.value;
   const completed = Promise.all([
     new Response(child.stdout).text(),

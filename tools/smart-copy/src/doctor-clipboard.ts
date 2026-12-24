@@ -15,9 +15,21 @@ import {
   desktopInterop,
   repoHelperCommand,
 } from "@dotfiles/shared/src/desktop-interop.ts";
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { render, type Finding } from "@dotfiles/shared/src/finding.ts";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
+
+class DoctorNotRun extends TaggedError("DoctorNotRun")<{
+  message: string;
+}> {}
+
+class ClipboardToolNotStarted extends TaggedError("ClipboardToolNotStarted")<{
+  message: string;
+}> {}
 
 const NAME = "clipboard round-trip";
 const READ_MS = 15_000;
@@ -54,10 +66,11 @@ async function runText(
         killSignal: "SIGKILL",
         ...(options.env === undefined ? {} : { env: options.env }),
       }),
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new ClipboardToolNotStarted({ message: errorMessage(cause) }),
   });
   if (spawned.isErr())
-    return { code: 127, out: "", err: errorMessage(spawned.error) };
+    return { code: 127, out: "", err: spawned.error.message };
   const proc = spawned.value;
   const sink = proc.stdin;
   if (options.stdin !== undefined && sink !== undefined) {
@@ -197,10 +210,11 @@ if (import.meta.main) {
         token: () => `dotfiles-doctor-clipboard-${randomUUID()}`,
         settleMs: SETTLE_MS,
       }),
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new DoctorNotRun({ message: errorMessage(cause) }),
   });
   if (result.isErr()) {
-    process.stderr.write(`doctor:clipboard: ${errorMessage(result.error)}\n`);
+    process.stderr.write(`doctor:clipboard: ${result.error.message}\n`);
     process.exitCode = 2;
   } else {
     process.stdout.write(render([result.value]));

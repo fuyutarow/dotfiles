@@ -6,6 +6,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
 const context = new AsyncLocalStorage<DecisionRecord>();
@@ -68,11 +69,11 @@ export async function saveDecision(
       });
       await rename(temporary, path);
     },
-    catch: (error: unknown) => error,
+    catch: fileFailure(decisionPath(record.decision_id)),
   });
   if (saved.isErr())
     process.stderr.write(
-      `ERROR decision record unavailable: ${String(saved.error)}\n`,
+      `ERROR decision record unavailable: ${saved.error.message}\n`,
     );
 }
 
@@ -93,11 +94,18 @@ export const DecisionRecordSchema = z.strictObject({
 export async function readDecision(
   id: string,
 ): Promise<z.output<typeof DecisionRecordSchema> | undefined> {
+  const path = decisionPath(id);
   const read = await Result.tryPromise({
-    try: () => readFile(decisionPath(id), "utf8"),
-    catch: (error: unknown) => error,
+    try: () => readFile(path, "utf8"),
+    catch: fileFailure(path),
   });
-  if (read.isErr()) return undefined;
+  if (read.isErr()) {
+    if (read.error._tag === "FileUnusable")
+      process.stderr.write(
+        `ERROR decision record unreadable: ${read.error.message}\n`,
+      );
+    return undefined;
+  }
   const parsed = jsonOf(DecisionRecordSchema).safeParse(read.value);
   return parsed.success && parsed.data.decision_id === id
     ? parsed.data

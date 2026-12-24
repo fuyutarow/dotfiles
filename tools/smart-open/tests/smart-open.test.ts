@@ -19,7 +19,6 @@ import {
 } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { join, dirname } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
 import {
   ACK_MS,
   fileKey,
@@ -28,6 +27,7 @@ import {
 } from "@dotfiles/shared/src/sockets.ts";
 import pkg from "#root/package.json" with { type: "json" };
 import { entryExists } from "@dotfiles/shared/src/files.ts";
+import { pidAlive } from "@dotfiles/shared/src/dir-lock.ts";
 
 const TOOL = join(REPO_ROOT, "tools/smart-open");
 const RECEIVE = join(TOOL, "src", "receive.ts");
@@ -1627,13 +1627,7 @@ async function pidOf(dir: string, name: string): Promise<number> {
     await Bun.sleep(25);
   return Number((await readFile(file, "utf8")).trim());
 }
-const alive = (pid: number): Promise<boolean> =>
-  Promise.resolve(
-    Result.try({
-      try: () => process.kill(pid, 0),
-      catch: (error: unknown) => error,
-    }).isOk(),
-  );
+const alive = (pid: number): Promise<boolean> => Promise.resolve(pidAlive(pid));
 
 describe("peers that never hang up (the receiver's own end() must release the slot)", () => {
   test("an idle peer that keeps its side open does not hold a slot past --idle-ms", async () => {

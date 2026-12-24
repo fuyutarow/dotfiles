@@ -3,7 +3,11 @@ import { cli as cleyeCli } from "cleye";
 import { mkdir, rename } from "node:fs/promises";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { isAbsolute, join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import cliPackage from "#root/package.json" with { type: "json" };
 import {
@@ -31,6 +35,11 @@ import {
 } from "@dotfiles/shared/src/codex-native-title.ts";
 import { usageLevel } from "@dotfiles/shared/src/usage-level.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
+
+class StreamNotRead extends TaggedError("StreamNotRead")<{
+  message: string;
+}> {}
 
 const argv = process.argv.slice(2);
 const cli = standardCli(cleyeCli, cliPackage, () => argv);
@@ -704,7 +713,8 @@ async function boundedOutput(
         chunks.push(next.value);
       }
     },
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new StreamNotRead({ message: errorMessage(cause) }),
   });
   return result.isOk() ? result.value : undefined;
 }
@@ -1194,11 +1204,11 @@ export async function bindClaudePanes(
         Bun.file(path)
           .slice(0, 128 * 1024)
           .text(),
-      catch: (error: unknown) => error,
+      catch: fileFailure(path),
     });
     if (read.isErr()) {
       process.stderr.write(
-        `herdr-projector: ${agent.pane_id}: read ${path}: ${String(read.error)}\n`,
+        `herdr-projector: ${agent.pane_id}: read ${path}: ${read.error.message}\n`,
       );
       continue;
     }

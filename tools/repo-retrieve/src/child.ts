@@ -4,7 +4,16 @@
 import type { RrFailure } from "#src/failures.ts";
 import { basename } from "node:path";
 import { readonlyCommand } from "@dotfiles/shared/src/readonly-command.ts";
-import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
+import { pidAlive } from "@dotfiles/shared/src/dir-lock.ts";
+
+class SignalNotDelivered extends TaggedError("SignalNotDelivered")<{
+  message: string;
+}> {}
 
 export class ExecutableMissing extends TaggedError("ExecutableMissing")<{
   message: string;
@@ -60,15 +69,9 @@ function signalPid(pid: number, signal: NodeJS.Signals): void {
   // A pid that is already gone is the goal of the signal; the failure carries no information.
   Result.try({
     try: () => process.kill(pid, signal),
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new SignalNotDelivered({ message: errorMessage(cause) }),
   });
-}
-
-function pidAlive(pid: number): boolean {
-  return Result.try({
-    try: () => process.kill(pid, 0),
-    catch: (error: unknown) => error,
-  }).isOk();
 }
 
 async function terminateTree(root: number): Promise<void> {

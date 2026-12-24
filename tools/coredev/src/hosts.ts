@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 import type { HostKind } from "#src/profiles.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 
 export type ApprovedHost = {
   alias: string;
@@ -24,7 +25,7 @@ export async function readApprovedHost(
 ): Promise<Result<ApprovedHost, HostNotApproved>> {
   const read = await Result.tryPromise({
     try: () => readFile(file, "utf8"),
-    catch: (error: unknown) => error,
+    catch: fileFailure(file),
   });
   if (read.isErr())
     return Result.err(

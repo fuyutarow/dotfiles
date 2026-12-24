@@ -1,5 +1,9 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import {
   missing,
   stale,
@@ -9,6 +13,12 @@ import {
 } from "#src/errors.ts";
 import { execAsyncWithin } from "#src/bounded.ts";
 import { jsonOf, z } from "#src/zod.ts";
+
+class TimestampRefused extends TaggedError("TimestampRefused")<{
+  message: string;
+}> {}
+const timestampRefused = (cause: unknown) =>
+  new TimestampRefused({ message: errorMessage(cause) });
 
 const USAGE = z.object({
   schema: z.literal(1),
@@ -80,7 +90,7 @@ export async function readJevUsage(
       to: Temporal.Instant.from(usage.to).epochMilliseconds,
       captured: Temporal.Instant.from(usage.captured_at).epochMilliseconds,
     }),
-    catch: (e: unknown) => e,
+    catch: timestampRefused,
   });
   if (times.isErr())
     return Result.err(

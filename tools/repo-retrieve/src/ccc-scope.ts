@@ -14,6 +14,7 @@ import { readonlyCommand } from "@dotfiles/shared/src/readonly-command.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { cccBackend } from "#src/ccc-entry.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 
 // The owned public entry may be a Bun wrapper; its preserved backend is the uv-tool script whose
 // shebang names the interpreter that can import cocoindex_code.
@@ -24,8 +25,9 @@ export async function cccPython(ccc: string): Promise<string | null> {
         "\n",
         1,
       )[0] ?? "",
-    catch: (error: unknown) => error,
+    catch: fileFailure(ccc),
   });
+  // null is "the scope is unknown", never "nothing is in scope": right for an absent and an unusable ccc alike.
   if (read.isErr()) return null;
   const interpreter = read.value.startsWith("#!/")
     ? read.value.slice(2).trim()

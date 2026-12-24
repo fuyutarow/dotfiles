@@ -59,14 +59,18 @@
 // holds the connection slots makes YOUR `o` answer `busy` too (the client says so and suggests
 // --here). The limits protect the screen you sit at, not the availability of `o`.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { chmod, lstat, mkdir, unlink } from "node:fs/promises";
+import { chmod, mkdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { cli as cleyeCli } from "cleye";
 import { createConsola } from "consola";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import cliPackage from "#root/package.json" with { type: "json" };
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import {
   ACK_MS,
   editorHost,
@@ -75,6 +79,16 @@ import {
 } from "@dotfiles/shared/src/sockets.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { OBSIDIAN_OPEN_MS } from "#src/protocol.ts";
+import { run } from "@dotfiles/shared/src/program.ts";
+import { entryExists } from "@dotfiles/shared/src/files.ts";
+
+class ObsidianHelperNotRun extends TaggedError("ObsidianHelperNotRun")<{
+  message: string;
+}> {}
+
+class OpenerNotStarted extends TaggedError("OpenerNotStarted")<{
+  message: string;
+}> {}
 
 const consola = createConsola({ level: 4 });
 
@@ -188,15 +202,7 @@ async function serve(): Promise<void> {
   const REPORT_MS = 10_000;
   const sock = argv.flags.socket;
   await mkdir(dirname(sock), { recursive: true, mode: 0o700 });
-  if (
-    (
-      await Result.tryPromise({
-        try: () => lstat(sock),
-        catch: (error: unknown) => error,
-      })
-    ).isOk()
-  )
-    await unlink(sock); // our own path; a previous run's bind
+  if (await entryExists(sock)) await unlink(sock); // our own path; a previous run's bind
 
   // Token bucket on the monotonic clock. Time spent FULL earns nothing, so a long quiet spell
   // cannot be cashed in as more than `burst` opens.
@@ -249,7 +255,8 @@ async function serve(): Promise<void> {
           signal: timeout,
           killSignal: "SIGKILL",
         }),
-      catch: (error: unknown) => error,
+      catch: (cause: unknown) =>
+        new OpenerNotStarted({ message: errorMessage(cause) }),
     });
     if (spawned.isErr()) {
       note("opener unavailable");
@@ -299,22 +306,10 @@ async function serve(): Promise<void> {
         : []),
       host,
     ];
-    const spawned = Result.try({
-      try: () =>
-        Bun.spawn(cmd, {
-          stdout: "pipe",
-          stderr: "ignore",
-          signal: AbortSignal.timeout(ms),
-          killSignal: "SIGKILL",
-        }),
-      catch: (error: unknown) => error,
-    });
-    if (spawned.isErr()) return undefined;
-    const [out, code] = await Promise.all([
-      new Response(spawned.value.stdout).text(),
-      spawned.value.exited,
-    ]);
-    if (code !== 0) return undefined;
+    const [program = "", ...args] = cmd;
+    const printed = await run([program, ...args], { timeoutMs: ms });
+    if (printed.isErr()) return undefined;
+    const out = printed.value.stdout;
     const lines = out.split("\n").map((l) => l.trim());
     const value = (key: string) =>
       lines.find((l) => l.startsWith(`${key} `))?.slice(key.length + 1);
@@ -449,7 +444,8 @@ async function serve(): Promise<void> {
         note("Obsidian setup failed");
         return `refused: Obsidian setup failed: ${stderr.slice(0, 2000).replaceAll(/\s+/gu, " ")}`;
       },
-      catch: (error: unknown) => error,
+      catch: (cause: unknown) =>
+        new ObsidianHelperNotRun({ message: errorMessage(cause) }),
     });
     obsidianBusy = false;
     return outcome.isOk()

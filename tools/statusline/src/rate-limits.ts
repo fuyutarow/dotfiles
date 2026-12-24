@@ -1,4 +1,8 @@
-import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import { maybe, z } from "#src/zod.ts";
 import {
   clockHM,
@@ -20,6 +24,12 @@ import {
   type FieldDisplay,
   type FieldState,
 } from "#src/field-state.ts";
+
+class SegmentNotRendered extends TaggedError("SegmentNotRendered")<{
+  message: string;
+}> {}
+const segmentNotRendered = (cause: unknown) =>
+  new SegmentNotRendered({ message: errorMessage(cause) });
 
 const FIVE_HOURS = 5 * 60 * 60;
 const SEVEN_DAYS = 7 * 24 * 60 * 60;
@@ -95,7 +105,7 @@ export function modelWeeklyLimits(
       resetsAt !== undefined && resetsAt !== ""
         ? Result.try({
             try: () => Temporal.Instant.from(resetsAt).epochMilliseconds,
-            catch: (e: unknown) => e,
+            catch: segmentNotRendered,
           }).unwrapOr(undefined)
         : undefined;
     out.push({
@@ -384,7 +394,7 @@ export function rateRow(
           ),
         );
       },
-      catch: (e: unknown) => e,
+      catch: segmentNotRendered,
     }).unwrapOr(undefined);
     if (rendered !== undefined && rendered.trim() !== "") return rendered;
     // A formatting failure has the same keys as a read failure, so it retains prior values.

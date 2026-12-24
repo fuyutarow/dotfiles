@@ -2,9 +2,19 @@ import {
   FleetSessionSchema,
   type FleetSession,
 } from "@dotfiles/shared/src/fleet-session.ts";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import type { Dataframe } from "#src/dataframe.ts";
 import { contextLabel } from "#src/model-context.ts";
+
+class TimestampRefused extends TaggedError("TimestampRefused")<{
+  message: string;
+}> {}
+const timestampRefused = (cause: unknown) =>
+  new TimestampRefused({ message: errorMessage(cause) });
 
 type ClaudeRate = {
   fiveHour: number;
@@ -17,7 +27,7 @@ const instantEpoch = (value: string) =>
   Result.try({
     try: () =>
       Math.floor(Temporal.Instant.from(value).epochMilliseconds / 1000),
-    catch: (e: unknown) => e,
+    catch: timestampRefused,
   });
 
 function resetEpochs(

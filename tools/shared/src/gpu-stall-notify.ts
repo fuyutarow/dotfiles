@@ -6,6 +6,7 @@ import { errorMessage, Result, TaggedError } from "#src/result.ts";
 import { GpuStateSchema, gpuStatePath, MAX_BYTES } from "#src/gpu-samples.ts";
 import { isWslDistro } from "#src/wsl.ts";
 import { jsonOf, z } from "#src/zod.ts";
+import { fileFailure } from "#src/files.ts";
 
 /** This host has no program that can show a desktop notification, so no stall can be announced. */
 export class DesktopNotifierMissing extends TaggedError(
@@ -100,15 +101,12 @@ async function readOptional(
         );
       return Result.ok(await file.text());
     },
-    // The raw cause: an absent file is an answer, any other failure is not.
-    catch: (e: unknown) => e,
+    // An absent file is an answer, any other failure is not.
+    catch: fileFailure(path),
   });
   if (read.isOk()) return read.value;
-  if (z.object({ code: z.literal("ENOENT") }).safeParse(read.error).success)
-    return Result.ok(undefined);
-  return Result.err(
-    new GpuStallStateUnusable({ message: errorMessage(read.error) }),
-  );
+  if (read.error._tag === "FileAbsent") return Result.ok(undefined);
+  return Result.err(new GpuStallStateUnusable({ message: read.error.message }));
 }
 
 type NotifyOptions = {

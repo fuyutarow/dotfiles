@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createConsola } from "consola";
@@ -8,6 +8,7 @@ import {
   TaggedError,
 } from "@dotfiles/shared/src/result.ts";
 import { parseFailures } from "#src/data.ts";
+import { exists } from "@dotfiles/shared/src/files.ts";
 
 const JJ_TIMEOUT = 60_000;
 const TEST_TIMEOUT = 30 * 60_000;
@@ -59,6 +60,9 @@ function jj(args: string[], cwd: string, snapshot = false) {
 }
 
 /** Only owned scratch bytes are deleted; forgetting a workspace does not delete its files. */
+const notRecorded = (cause: unknown) =>
+  new BaselineNotRecorded({ message: errorMessage(cause) });
+
 async function cleanup(
   repo: string,
   name: string,
@@ -66,20 +70,14 @@ async function cleanup(
 ): Promise<Result<void, BaselineNotRecorded>> {
   const forgotten = await Result.tryPromise({
     try: () => jj(["workspace", "forget", name], repo),
-    catch: (error: unknown) => error,
+    catch: notRecorded,
   });
   const removed = await Result.tryPromise({
     try: () => rmOwned(root),
-    catch: (error: unknown) => error,
+    catch: notRecorded,
   });
-  if (removed.isErr())
-    return Result.err(
-      new BaselineNotRecorded({ message: errorMessage(removed.error) }),
-    );
-  if (forgotten.isErr())
-    return Result.err(
-      new BaselineNotRecorded({ message: errorMessage(forgotten.error) }),
-    );
+  if (removed.isErr()) return Result.err(removed.error);
+  if (forgotten.isErr()) return Result.err(forgotten.error);
   if (forgotten.value.exit !== 0)
     return Result.err(
       new BaselineNotRecorded({
@@ -119,12 +117,9 @@ export async function record(
     );
   const made = await Result.tryPromise({
     try: () => mkdtemp(join(tmpdir(), "baseline-record-")),
-    catch: (error: unknown) => error,
+    catch: notRecorded,
   });
-  if (made.isErr())
-    return Result.err(
-      new BaselineNotRecorded({ message: errorMessage(made.error) }),
-    );
+  if (made.isErr()) return Result.err(made.error);
   const root = made.value;
   const workspace = join(root, "checkout");
   const temp = join(root, "tmp");
@@ -204,26 +199,20 @@ export async function record(
         );
       return Result.ok(parsed.value);
     },
-    catch: (error: unknown) => error,
+    catch: notRecorded,
   });
   const workspaceExists =
-    registration.registered ||
-    (
-      await Result.tryPromise({
-        try: () => stat(join(workspace, ".jj")),
-        catch: (error: unknown) => error,
-      })
-    ).isOk();
+    registration.registered || (await exists(join(workspace, ".jj")));
   const cleaned = await Result.tryPromise({
     try: () => (workspaceExists ? cleanup(repo, name, root) : rmOwned(root)),
-    catch: (error: unknown) => error,
+    catch: notRecorded,
   });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     process.off(signal, interrupt);
   if (cleaned.isErr())
     return Result.err(
       new BaselineNotRecorded({
-        message: `cleanup failed: ${errorMessage(cleaned.error)}`,
+        message: `cleanup failed: ${cleaned.error.message}`,
       }),
     );
   if (cleaned.value.isErr())
@@ -234,7 +223,5 @@ export async function record(
     );
   return result.isOk()
     ? result.value
-    : Result.err(
-        new BaselineNotRecorded({ message: errorMessage(result.error) }),
-      );
+    : Result.err(new BaselineNotRecorded({ message: result.error.message }));
 }

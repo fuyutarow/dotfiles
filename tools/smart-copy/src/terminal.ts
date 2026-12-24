@@ -21,6 +21,8 @@
 import { constants } from "node:fs";
 import { access, open, stat } from "node:fs/promises";
 import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { run } from "@dotfiles/shared/src/program.ts";
 
 export const TTY_SEAM = "SMART_COPY_TTY";
 /** One write (open + write) to a terminal device is cut here; a flow-controlled tty can block forever. */
@@ -52,16 +54,16 @@ export async function writeDevice(
           device,
           constants.O_WRONLY | constants.O_NOCTTY | constants.O_APPEND,
         ),
-      catch: (error: unknown) => error,
+      catch: fileFailure(device),
     });
     if (opened.isErr()) return Result.err(opened.error);
     const written = await Result.tryPromise({
       try: () => opened.value.write(text),
-      catch: (error: unknown) => error,
+      catch: fileFailure(device),
     });
     await Result.tryPromise({
       try: () => opened.value.close(),
-      catch: (error: unknown) => error,
+      catch: fileFailure(device),
     });
     return written.isOk() ? Result.ok(undefined) : Result.err(written.error);
   })();
@@ -82,22 +84,11 @@ export async function writeDevice(
 async function psRow(
   pid: number,
 ): Promise<{ ppid: number; tty: string | undefined } | undefined> {
-  const spawned = Result.try({
-    try: () =>
-      Bun.spawn(["ps", "-o", "ppid=,tty=", "-p", String(pid)], {
-        stdout: "pipe",
-        stderr: "ignore",
-        timeout: PS_MS,
-        killSignal: "SIGKILL",
-      }),
-    catch: (error: unknown) => error,
+  const listed = await run(["ps", "-o", "ppid=,tty=", "-p", String(pid)], {
+    timeoutMs: PS_MS,
   });
-  if (spawned.isErr()) return undefined;
-  const [out, code] = await Promise.all([
-    new Response(spawned.value.stdout).text(),
-    spawned.value.exited,
-  ]);
-  if (code !== 0) return undefined;
+  if (listed.isErr()) return undefined;
+  const out = listed.value.stdout;
   const parts = out.trim().split(/\s+/u);
   const ppid = Number(parts[0]);
   if (!Number.isInteger(ppid)) return undefined;
@@ -113,13 +104,14 @@ async function psRow(
 async function writableCharDevice(path: string): Promise<boolean> {
   const info = await Result.tryPromise({
     try: () => stat(path),
-    catch: (error: unknown) => error,
+    catch: fileFailure(path),
   });
+  // Absent or unusable, it is not a terminal to write to; the next ancestor is tried.
   if (info.isErr() || !info.value.isCharacterDevice()) return false;
   return (
     await Result.tryPromise({
       try: () => access(path, constants.W_OK),
-      catch: (error: unknown) => error,
+      catch: fileFailure(path),
     })
   ).isOk();
 }

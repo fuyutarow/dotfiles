@@ -2,7 +2,7 @@
 // Sole nvidia-smi owner. Run this foreground entrypoint under the host's supervisor.
 // Recover a crashed owner only after /proc proves both owner and driver absent.
 // Retired owner directories prevent delayed reclaimers from moving a successor lock.
-import { Result } from "#src/result.ts";
+import { Result, TaggedError, errorMessage } from "#src/result.ts";
 import { z, jsonOf } from "#src/zod.ts";
 import { cli } from "cleye";
 import { randomUUID } from "node:crypto";
@@ -39,6 +39,12 @@ import {
   type DxgEpisodeOptions,
   type DxgEpisodeIo,
 } from "#src/gpu-dxg-episodes.ts";
+import { fileFailure, entryExists } from "#src/files.ts";
+import { run } from "#src/program.ts";
+
+class SampleNotRecorded extends TaggedError("SampleNotRecorded")<{
+  message: string;
+}> {}
 
 const tag = (xml: string, name: string): string | undefined =>
   new RegExp(`<${name}>([^<]*)</${name}>`, "u").exec(xml)?.[1]?.trim();
@@ -118,11 +124,10 @@ export async function hostHasNvidiaSmi(procRoot = "/proc"): Promise<boolean> {
               argv.slice(0, 2).some((arg) => basename(arg) === "nvidia-smi")
             );
           },
-          catch: (e: unknown) => e,
+          catch: fileFailure(join(procRoot, pid)),
         });
         if (observed.isOk()) return observed.value;
-        const error = z.object({ code: z.string() }).safeParse(observed.error);
-        return !error.success || error.data.code !== "ENOENT";
+        return observed.error._tag !== "FileAbsent";
       }),
   );
   return rows.some(Boolean);
@@ -199,11 +204,9 @@ async function ownerPidGone(pid: number): Promise<boolean> {
   if (process.platform !== "linux") return false;
   const result = await Result.tryPromise({
     try: () => access(`/proc/${pid}`),
-    catch: (e: unknown) => e,
+    catch: fileFailure(`/proc/${pid}`),
   });
-  if (result.isOk()) return false;
-  const error = z.object({ code: z.string() }).safeParse(result.error);
-  return error.success && error.data.code === "ENOENT";
+  return result.isErr() && result.error._tag === "FileAbsent";
 }
 async function acquireOwner(
   lock: string,
@@ -321,15 +324,13 @@ export async function gpuSlotHeld(
     };
   const names = await Result.tryPromise({
     try: () => readdir(directory),
-    catch: (e: unknown) => e,
+    catch: fileFailure(directory),
   });
   if (names.isErr()) {
-    const missing = z
-      .object({ code: z.literal("ENOENT") })
-      .safeParse(names.error);
-    return missing.success
+    // ENOTDIR reads as absent, but a file where the slot folder was meant is an inventory nobody can take.
+    return names.error._tag === "FileAbsent" && !(await entryExists(directory))
       ? false
-      : { error: `cannot read ${directory}: ${String(names.error)}` };
+      : { error: `cannot read ${directory}: ${names.error.message}` };
   }
   const slots = new Set(
     names.value
@@ -338,27 +339,20 @@ export async function gpuSlotHeld(
   );
   if (slots.size === 0) return false;
   const binary = options.lslocksPath ?? "lslocks";
-  const childResult = await Result.tryPromise({
-    try: () =>
-      Promise.resolve(
-        Bun.spawn([binary, "--json", "--notruncate", "--output", "PID,PATH"], {
-          stdout: "pipe",
-          stderr: "pipe",
-          timeout: 5000,
-        }),
-      ),
-    catch: (e: unknown) => e,
-  });
-  if (childResult.isErr())
-    return { error: `cannot start ${binary}: ${String(childResult.error)}` };
-  const child = childResult.value;
-  const [stdout, stderr, exit] = await Promise.all([
-    child.stdout.text(),
-    child.stderr.text(),
-    child.exited,
-  ]);
-  if (exit !== 0)
-    return { error: `${binary} exited ${exit}: ${stderr.trim()}` };
+  const listed = await run(
+    [binary, "--json", "--notruncate", "--output", "PID,PATH"],
+    { timeoutMs: 5000 },
+  );
+  if (listed.isErr()) {
+    const { error } = listed;
+    if (error._tag === "ProgramAbsent")
+      return { error: `cannot start ${binary}: ${error.message}` };
+    if (error._tag !== "ProgramFailed") return { error: error.message };
+    return {
+      error: `${binary} exited ${error.exitCode}: ${error.stderr.trim()}`,
+    };
+  }
+  const { stdout } = listed.value;
   const parsed = jsonOf(
     z.object({
       locks: z.array(
@@ -406,10 +400,10 @@ async function inspectProcesses(procRoot: string): Promise<ProcFinding> {
   }
   const inventory = await Result.tryPromise({
     try: () => readdir(procRoot),
-    catch: (e: unknown) => e,
+    catch: fileFailure(procRoot),
   });
   if (inventory.isErr()) {
-    finding.errors.push(`cannot read ${procRoot}: ${String(inventory.error)}`);
+    finding.errors.push(`cannot read ${procRoot}: ${inventory.error.message}`);
     return finding;
   }
   await Promise.all(
@@ -419,13 +413,12 @@ async function inspectProcesses(procRoot: string): Promise<ProcFinding> {
         const pid = Number(pidText);
         const stat = await Result.tryPromise({
           try: () => readFile(join(procRoot, pidText, "stat"), "utf8"),
-          catch: (e: unknown) => e,
+          catch: fileFailure(join(procRoot, pidText, "stat")),
         });
         if (stat.isErr()) {
-          const code = z.object({ code: z.string() }).safeParse(stat.error);
-          if (code.success && code.data.code === "ENOENT") return;
+          if (stat.error._tag === "FileAbsent") return;
           finding.errors.push(
-            `cannot read ${procRoot}/${pidText}/stat: ${String(stat.error)}`,
+            `cannot read ${procRoot}/${pidText}/stat: ${stat.error.message}`,
           );
           return;
         }
@@ -438,15 +431,12 @@ async function inspectProcesses(procRoot: string): Promise<ProcFinding> {
         if (state !== "D") return;
         const waitChannel = await Result.tryPromise({
           try: () => readFile(join(procRoot, pidText, "wchan"), "utf8"),
-          catch: (e: unknown) => e,
+          catch: fileFailure(join(procRoot, pidText, "wchan")),
         });
         if (waitChannel.isErr()) {
-          const code = z
-            .object({ code: z.string() })
-            .safeParse(waitChannel.error);
-          if (!code.success || code.data.code !== "ENOENT")
+          if (waitChannel.error._tag !== "FileAbsent")
             finding.errors.push(
-              `cannot read ${procRoot}/${pidText}/wchan: ${String(waitChannel.error)}`,
+              `cannot read ${procRoot}/${pidText}/wchan: ${waitChannel.error.message}`,
             );
           return;
         }
@@ -721,7 +711,8 @@ export async function runGpuSampler(
       });
       return "sampled";
     },
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) =>
+      new SampleNotRecorded({ message: errorMessage(cause) }),
   });
   return sampled.unwrapOr("unresponsive");
 }
@@ -766,11 +757,12 @@ async function main(): Promise<void> {
   }
   const result = await Result.tryPromise({
     try: () => runGpuSampler(),
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) =>
+      new SampleNotRecorded({ message: errorMessage(cause) }),
   });
   if (result.isOk()) process.stdout.write(`${result.value}\n`);
   else {
-    process.stderr.write(`GPU sampler: ${String(result.error)}\n`);
+    process.stderr.write(`GPU sampler: ${result.error.message}\n`);
     process.exitCode = 1;
   }
 }

@@ -1,7 +1,17 @@
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import { z } from "#src/zod.ts";
 import { actionLine } from "#src/dispatch-display.ts";
 import type { RouteRun } from "#src/dispatch-runs.ts";
+
+class TimestampRefused extends TaggedError("TimestampRefused")<{
+  message: string;
+}> {}
+const timestampRefused = (cause: unknown) =>
+  new TimestampRefused({ message: errorMessage(cause) });
 
 // Consumer projection of released C2 fields, never the private writer's schema.
 const Progress = z.object({
@@ -39,7 +49,7 @@ export function listingProgress(
               .total("seconds"),
           ),
         ),
-      catch: (e: unknown) => e,
+      catch: timestampRefused,
     }).unwrapOr(undefined);
   }
   return {

@@ -1,10 +1,18 @@
 #!/usr/bin/env bun
 import { cli as cleyeCli, command } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import packageJson from "#root/package.json" with { type: "json" };
 import { newFailures, render } from "#src/data.ts";
 import { record } from "#src/record.ts";
+
+class FailureSetUnread extends TaggedError("FailureSetUnread")<{
+  message: string;
+}> {}
 
 const cli = standardCli(cleyeCli, packageJson);
 
@@ -73,10 +81,11 @@ async function main(): Promise<void> {
                   Bun.file(argv._.base).text(),
                   Bun.file(argv._.head).text(),
                 ]),
-              catch: (error: unknown) => error,
+              catch: (cause: unknown) =>
+                new FailureSetUnread({ message: errorMessage(cause) }),
             });
             if (read.isErr()) {
-              fatal(errorMessage(read.error));
+              fatal(read.error.message);
               return;
             }
             const [base, head] = read.value;

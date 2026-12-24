@@ -2,8 +2,13 @@ import { open, stat } from "node:fs/promises";
 import type { BigIntStats } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Result } from "#src/result.ts";
+import { Result, TaggedError } from "#src/result.ts";
 import { jsonOf, z } from "#src/zod.ts";
+import { fileFailure } from "#src/files.ts";
+
+class IndexNotUtf8 extends TaggedError("IndexNotUtf8")<{
+  message: string;
+}> {}
 
 const MAX_INDEX_BYTES = 2 * 1024 * 1024;
 const MAX_TITLE_CODE_POINTS = 512;
@@ -133,7 +138,7 @@ export async function readCodexNativeTitle(
           new TextDecoder("utf-8", { fatal: true }).decode(
             buffer.subarray(0, initialSize),
           ),
-        catch: (e: unknown) => e,
+        catch: () => new IndexNotUtf8({ message: "index is not valid UTF-8" }),
       });
       if (decoded.isErr())
         return unavailable(sessionId, "index is not valid UTF-8");
@@ -163,7 +168,7 @@ export async function readCodexNativeTitle(
         sourceUpdatedAt: timestamp.data,
       };
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (readResult.isErr())
     return unavailable(sessionId, "native index is missing or unreadable");

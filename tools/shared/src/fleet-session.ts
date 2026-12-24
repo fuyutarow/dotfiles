@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { type as osType } from "node:os";
 import { errorMessage, Result, TaggedError } from "#src/result.ts";
 import { jsonOf, z } from "#src/zod.ts";
+import { fileFailure } from "#src/files.ts";
 
 /** The record has no file path: no runtime directory, or a session id that cannot name a file. */
 export class FleetSessionPathRefused extends TaggedError(
@@ -127,10 +128,11 @@ export async function fleetCwdMatches(
     [left, right].map((path) =>
       Result.tryPromise({
         try: () => realpath(path),
-        catch: (e: unknown) => e,
+        catch: fileFailure(path),
       }),
     ),
   );
+  // A folder that cannot be resolved, absent or unusable, is never claimed to be the same one.
   const [a, b] = paths;
   return a?.isOk() === true && b?.isOk() === true && a.value === b.value;
 }
@@ -167,16 +169,13 @@ export async function readFleetSession(
       const read = await handle.read(buffer, 0, buffer.length, 0);
       return buffer.subarray(0, read.bytesRead).toString("utf8");
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(path.value),
   });
   if (text.isErr()) {
-    const missing = z
-      .object({ code: z.literal("ENOENT") })
-      .safeParse(text.error);
-    return missing.success
+    return text.error._tag === "FileAbsent"
       ? unavailable(`fleet session ${sessionId} is missing`, "missing")
       : unavailable(
-          `fleet session ${sessionId} could not be read: ${errorMessage(text.error)}`,
+          `fleet session ${sessionId} could not be read: ${text.error.message}`,
         );
   }
   if (typeof text.value !== "string") return text.value;
@@ -271,7 +270,7 @@ async function writeTransition(
       if (written.isErr()) {
         await Result.tryPromise({
           try: () => unlink(temp),
-          catch: (e: unknown) => e,
+          catch: fileFailure(temp),
         });
         return Result.err(written.error);
       }
@@ -389,7 +388,7 @@ async function rolloutDirectory(
 ): Promise<{ path: string; directory: boolean }[] | undefined> {
   const opened = await Result.tryPromise({
     try: () => opendir(directory),
-    catch: (e: unknown) => e,
+    catch: fileFailure(directory),
   });
   if (opened.isErr()) return undefined;
   const entries: { path: string; directory: boolean }[] = [];
@@ -538,8 +537,8 @@ export async function readCodexNativeSession(
         updated_at: Temporal.Now.instant().toString(),
       };
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
-  if (scanned.isErr()) return unavailable(errorMessage(scanned.error));
+  if (scanned.isErr()) return unavailable(scanned.error.message);
   return scanned.value;
 }

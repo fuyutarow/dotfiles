@@ -12,7 +12,7 @@
 // Tests: tools/smart-open/tests/desktop-interop.test.ts.
 import { REPO_ROOT } from "#src/repo-root.ts";
 import { join } from "node:path";
-import { errorMessage, Result } from "#src/result.ts";
+import { run } from "#src/program.ts";
 
 /** The helper's own budget is 12 s (scripts/wsl-interop-session.ts BUDGET_MS); this is the outer cut. */
 export const HELPER_MS = 15_000;
@@ -37,30 +37,24 @@ export async function desktopInterop(
   command: string[],
   ms = HELPER_MS,
 ): Promise<Interop> {
-  const spawned = Result.try({
-    try: () =>
-      Bun.spawn(command, {
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: ms,
-        killSignal: "SIGKILL",
-      }),
-    catch: (e: unknown) => e,
+  const [program = "", ...args] = command;
+  const ran = await run([program, ...args], { timeoutMs: ms });
+  const ended = ran.match<
+    { stdout: string; stderr: string; exitCode: number | null } | string
+  >({
+    ok: (printed) => ({ ...printed, exitCode: 0 }),
+    err: (error) => {
+      if (error._tag === "ProgramFailed") return error;
+      return error._tag === "ProgramTimedOut"
+        ? error.message
+        : `cannot run ${program}: ${error.message}`;
+    },
   });
-  if (spawned.isErr()) {
-    return {
-      ok: false,
-      reason: `cannot run ${command[0] ?? "the helper"}: ${errorMessage(spawned.error)}`,
-    };
-  }
-  const [out, err, code] = await Promise.all([
-    new Response(spawned.value.stdout).text(),
-    new Response(spawned.value.stderr).text(),
-    spawned.value.exited,
-  ]);
-  const socket = out.trim().split("\n").at(-1) ?? "";
+  if (typeof ended === "string") return { ok: false, reason: ended };
+  const { stdout, stderr, exitCode: code } = ended;
+  const socket = stdout.trim().split("\n").at(-1) ?? "";
   if (code === 0 && socket !== "") return { ok: true, socket };
-  const said = err.trim().split("\n").at(-1) ?? "";
+  const said = stderr.trim().split("\n").at(-1) ?? "";
   if (said !== "")
     return { ok: false, reason: said.replace(/^wsl-interop-session: /u, "") };
   if (code === 0) return { ok: false, reason: "the helper printed no socket" };

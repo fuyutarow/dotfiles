@@ -2,18 +2,11 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { pidAlive } from "@dotfiles/shared/src/dir-lock.ts";
 import { runChild, runChildCaptured } from "#src/child.ts";
 
 function pidFile(): string {
   return join(mkdtempSync(join(tmpdir(), "rr-child-")), "pid");
-}
-
-function alive(pid: number): boolean {
-  return Result.try({
-    try: () => process.kill(pid, 0),
-    catch: (error: unknown) => error,
-  }).isOk();
 }
 
 function recordedPid(file: string): number {
@@ -72,7 +65,7 @@ describe("runChildCaptured deadline", () => {
     expect(result.timedOut).toBe(true);
     expect(performance.now() - startedAt).toBeLessThan(3_000);
     expect(result.stdout).toBe("");
-    expect(alive(recordedPid(file))).toBe(false);
+    expect(pidAlive(recordedPid(file))).toBe(false);
   });
 
   test("a child that ignores SIGTERM is killed after the grace period, never hanging the caller", async () => {
@@ -110,7 +103,7 @@ describe("runChild deadline", () => {
     );
     expect(code).toBe(124);
     expect(performance.now() - startedAt).toBeLessThan(3_000);
-    expect(alive(recordedPid(file))).toBe(false);
+    expect(pidAlive(recordedPid(file))).toBe(false);
   });
 
   test("a child that finishes in time keeps its own exit status", async () => {

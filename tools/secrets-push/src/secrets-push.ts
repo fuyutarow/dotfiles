@@ -8,7 +8,11 @@ import { join } from "node:path";
 import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import cliPackage from "#root/package.json" with { type: "json" };
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { shellQuote } from "@dotfiles/shared/src/shell-text.ts";
 
 const cli = standardCli(cleyeCli, cliPackage);
@@ -391,13 +395,18 @@ async function main(): Promise<void> {
   say(`done: ${results.length} secret(s) verified`);
 }
 
+class SecretsNotPushed extends TaggedError("SecretsNotPushed")<{
+  message: string;
+}> {}
+
 if (import.meta.main) {
   const result = await Result.tryPromise({
     try: main,
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new SecretsNotPushed({ message: errorMessage(cause) }),
   });
   if (result.isErr()) {
-    process.stderr.write(`FATAL: ${errorMessage(result.error)}\n`);
+    process.stderr.write(`FATAL: ${result.error.message}\n`);
     process.exitCode = 2;
   }
 }

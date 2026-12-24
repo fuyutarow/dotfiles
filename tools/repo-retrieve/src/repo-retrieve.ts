@@ -2119,6 +2119,10 @@ async function main(): Promise<Result<number, RrFailure>> {
 
 const ErrnoSchema = z.object({ code: z.string() });
 
+class RouteNotRun extends TaggedError("RouteNotRun")<{
+  message: string;
+}> {}
+
 if (import.meta.main) {
   // Bun reports a closed stdout pipe as a stream error after write() returns, so a
   // try/catch around the RESULT write cannot catch `repo-retrieve files | head -3`.
@@ -2132,7 +2136,8 @@ if (import.meta.main) {
   });
   const execution = await Result.tryPromise({
     try: main,
-    catch: (cause: unknown) => cause,
+    catch: (cause: unknown) =>
+      new RouteNotRun({ message: errorMessage(cause) }),
   });
   execution.match({
     ok: (result) => {
@@ -2152,7 +2157,7 @@ if (import.meta.main) {
     },
     err: (error) => {
       process.stderr.write(
-        `FATAL: ${errorMessage(error)}\nRun 'repo-retrieve --help' for usage.\n`,
+        `FATAL: ${error.message}\nRun 'repo-retrieve --help' for usage.\n`,
       );
       process.exitCode = 2;
     },

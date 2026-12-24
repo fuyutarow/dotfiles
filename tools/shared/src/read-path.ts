@@ -2,6 +2,7 @@
 // spelling: only an explicit coordinator-location prefix can exempt them from repository search.
 import { realpathSync, statSync } from "node:fs";
 import { Result } from "#src/result.ts";
+import { fileFailure } from "#src/files.ts";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { ShellCommand } from "#src/shell-syntax.ts";
@@ -19,7 +20,8 @@ export function insidePath(path: string, root: string): boolean {
 const namesFile = (path: string): boolean =>
   Result.try({
     try: () => statSync(path, { throwIfNoEntry: false }) !== undefined,
-    catch: (error: unknown) => error,
+    catch: fileFailure(path),
+    // Unusable names no file here either: what this user cannot stat, the command cannot reach through.
   }).unwrapOr(false);
 
 /** Resolve existing ancestors as well as existing files, so symlinks cannot hide repo targets. */

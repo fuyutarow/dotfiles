@@ -13,6 +13,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
 export type Snapshot = {
@@ -50,10 +51,12 @@ export async function readSnapshot(
   configPath: string,
   dir: string = stateDir(),
 ): Promise<Snapshot | undefined> {
+  const file = snapshotFile(configPath, dir);
   const text = await Result.tryPromise({
-    try: () => readFile(snapshotFile(configPath, dir), "utf8"),
-    catch: (error: unknown) => error,
+    try: () => readFile(file, "utf8"),
+    catch: fileFailure(file),
   });
+  // Unusable goes the same way as absent: with no snapshot the gate refuses, and the store writes a new one.
   if (text.isErr()) return undefined;
   const parsed = jsonOf(SnapshotFile).safeParse(text.value);
   if (!parsed.success || parsed.data.path !== configPath) return undefined;
@@ -93,11 +96,11 @@ export async function storeSnapshot(
       );
       await rename(temp, file);
     },
-    catch: (error: unknown) => error,
+    catch: fileFailure(file),
   });
   if (written.isErr())
     await Result.tryPromise({
       try: () => rm(temp, { force: true }),
-      catch: (error: unknown) => error,
+      catch: fileFailure(temp),
     });
 }

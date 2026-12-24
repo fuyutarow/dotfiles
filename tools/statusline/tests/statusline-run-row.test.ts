@@ -17,7 +17,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
 // Historical marker strings are fixture inputs only, never a production schema.
 const serializeActiveMarker = (value: unknown) => ({
   success: true,
@@ -39,6 +38,7 @@ import {
   ownResumedMarker,
   unreadableMarker,
 } from "@dotfiles/shared/tests/fixtures/active-markers.ts";
+import { pidAlive } from "@dotfiles/shared/src/dir-lock.ts";
 
 // The legacy enriched Run rows (no "Run:" head; each line starts with its row id): agx's running workers, read from its markers
 // (the released agx-worker command). One line per live worker (row, elapsed time, label), the
@@ -193,10 +193,7 @@ async function render(
               );
               const id = source.run_id ?? name.replace(/\.json$/u, "");
               const pid: number = source.pid;
-              const alive = Result.try({
-                try: () => process.kill(pid, 0),
-                catch: (e: unknown) => e,
-              }).isOk();
+              const alive = pidAlive(pid);
               const progressPath = join(active, `${id}.progress.json`);
               let vendorSession = source.worker_session ?? null;
               let lastProgressPath: string | null = null;

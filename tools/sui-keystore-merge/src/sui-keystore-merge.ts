@@ -13,7 +13,11 @@ import { join, resolve } from "node:path";
 import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import cliPackage from "#root/package.json" with { type: "json" };
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
 const cli = standardCli(cleyeCli, cliPackage);
@@ -352,13 +356,18 @@ async function main(): Promise<void> {
   process.stdout.write(`${counts}\n`);
 }
 
+class KeystoreNotMerged extends TaggedError("KeystoreNotMerged")<{
+  message: string;
+}> {}
+
 if (import.meta.main) {
   const result = await Result.tryPromise({
     try: main,
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new KeystoreNotMerged({ message: errorMessage(cause) }),
   });
   if (result.isErr()) {
-    process.stderr.write(`FATAL: ${errorMessage(result.error)}\n`);
+    process.stderr.write(`FATAL: ${result.error.message}\n`);
     process.exitCode = 2;
   }
 }

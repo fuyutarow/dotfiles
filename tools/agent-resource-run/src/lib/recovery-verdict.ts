@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import { fileFailure, type FileUnusable } from "@dotfiles/shared/src/files.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
 export const RECOVERY_VERDICT_MAX_AGE_MS = 5 * 60 * 1000;
@@ -27,11 +28,21 @@ export type RecoveryVerdictAssessment = {
   recordedAtMs?: number;
 };
 
-/** Missing or stale records are advisory; fresh unsafe records block admission. */
+class RecordedAtRefused extends TaggedError("RecordedAtRefused")<{
+  message: string;
+}> {}
+
+/** Missing or stale records are advisory; fresh unsafe records and a record that cannot be read block admission. */
 export function assessRecoveryVerdict(
-  text: string | undefined,
+  text: string | undefined | FileUnusable,
   nowMs = Temporal.Now.instant().epochMilliseconds,
 ): RecoveryVerdictAssessment {
+  if (typeof text === "object") {
+    return {
+      kind: "refuse",
+      message: `RECOVER_VERDICT verdict=unreadable age=unknown windows_available_mb=unknown: ${text.message}`,
+    };
+  }
   if (text === undefined) {
     return {
       kind: "allow",
@@ -52,7 +63,7 @@ export function assessRecoveryVerdict(
   const verdict = parsed.data;
   const recordedAt = Result.try({
     try: () => Temporal.Instant.from(verdict.recorded_at),
-    catch: (error: unknown) => error,
+    catch: () => new RecordedAtRefused({ message: verdict.recorded_at }),
   });
   const recordedAtMs = recordedAt.isOk()
     ? recordedAt.value.epochMilliseconds
@@ -89,20 +100,20 @@ export function assessRecoveryVerdict(
 
 export async function readRecoveryVerdict(
   path = VERDICT_PATH,
-): Promise<string | undefined> {
-  return (
-    await Result.tryPromise({
-      try: () => readFile(path, "utf8"),
-      catch: (error: unknown) => error,
-    })
-  ).unwrapOr(undefined);
+): Promise<string | undefined | FileUnusable> {
+  const read = await Result.tryPromise({
+    try: () => readFile(path, "utf8"),
+    catch: fileFailure(path),
+  });
+  if (read.isOk()) return read.value;
+  return read.error._tag === "FileAbsent" ? undefined : read.error;
 }
 
 /** Once a HOLD is observed, only a fresh OK can release it. */
 export async function waitForRecoveryVerdict(
   waitSeconds: number,
   options: {
-    read?: () => Promise<string | undefined>;
+    read?: () => Promise<string | undefined | FileUnusable>;
     progress?: (line: string) => void;
     pollMs?: number;
   } = {},

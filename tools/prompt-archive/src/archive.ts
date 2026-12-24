@@ -4,12 +4,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { jsonText, z } from "@dotfiles/shared/src/zod.ts";
+import { fileFailure, entryExists } from "@dotfiles/shared/src/files.ts";
 
 type JsonRecord = Record<string, unknown>;
 type Vendor = "claude" | "codex";
 
 const recordSchema = z.record(z.string(), z.unknown());
-const errorCodeSchema = z.object({ code: z.string() });
 
 type InputRecord = {
   vendor: Vendor;
@@ -104,11 +104,10 @@ async function readJsonLines(
 ): Promise<Result<{ records: unknown[]; skipped: number }, unknown>> {
   const read = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
-    catch: (error: unknown) => error,
+    catch: fileFailure(path),
   });
   if (read.isErr()) {
-    const code = errorCodeSchema.safeParse(read.error);
-    if (code.success && code.data.code === "ENOENT") {
+    if (read.error._tag === "FileAbsent") {
       return Result.ok({ records: [], skipped: 0 });
     }
     return Result.err(read.error);
@@ -137,11 +136,12 @@ function getDataHome(options: ArchiveOptions): string {
 async function readArchives(dir: string): Promise<Result<unknown[], unknown>> {
   const names = await Result.tryPromise({
     try: () => readdir(dir),
-    catch: (error: unknown) => error,
+    catch: fileFailure(dir),
   });
   if (names.isErr()) {
-    const code = errorCodeSchema.safeParse(names.error);
-    if (code.success && code.data.code === "ENOENT") return Result.ok([]);
+    // A file where the archive folder was meant reads as absent (ENOTDIR); it must not count as an empty archive.
+    if (names.error._tag === "FileAbsent" && !(await entryExists(dir)))
+      return Result.ok([]);
     return Result.err(names.error);
   }
   const records: unknown[] = [];

@@ -3,6 +3,7 @@ import { basename, resolve } from "node:path";
 import { createConnection } from "node:net";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 
 // The refusals of `btmp ensure`. Each class is one refused step; btmp prints `message`, and the
 // message is the text the command has always printed.
@@ -460,15 +461,12 @@ export async function ensureBtm(): Promise<Result<void, EnsureRefusal>> {
   const lock = `${resolve(socket)}.btm-ensure.lock`;
   const acquired = await Result.tryPromise({
     try: () => mkdir(lock),
-    catch: (error: unknown) => error,
+    catch: fileFailure(lock),
   });
   if (acquired.isErr()) {
-    if (
-      !z.object({ code: z.literal("EEXIST") }).safeParse(acquired.error).success
-    )
-      return Result.err(
-        new EnsureLockFailed({ message: String(acquired.error) }),
-      );
+    const { error } = acquired;
+    if (error._tag !== "FileUnusable" || error.code !== "EEXIST")
+      return Result.err(new EnsureLockFailed({ message: error.message }));
     const age = await stat(lock).then(
       (info) => Temporal.Now.instant().epochMilliseconds - info.mtimeMs,
       () => 0,

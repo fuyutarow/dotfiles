@@ -11,6 +11,11 @@ import {
   Result,
   TaggedError,
 } from "@dotfiles/shared/src/result.ts";
+import {
+  entryExists,
+  fileFailure,
+  type FileUnusable,
+} from "@dotfiles/shared/src/files.ts";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import {
@@ -45,8 +50,10 @@ class RuntimeDirUnavailable extends TaggedError("RuntimeDirUnavailable")<{
 class StatusUnavailable extends TaggedError("StatusUnavailable")<{
   message: string;
 }> {}
-class FileUnreadable extends TaggedError("FileUnreadable")<{
-  path: string;
+class SupervisorUnobserved extends TaggedError("SupervisorUnobserved")<{
+  message: string;
+}> {}
+class TimestampRefused extends TaggedError("TimestampRefused")<{
   message: string;
 }> {}
 class ScopeCleanupFailed extends TaggedError("ScopeCleanupFailed")<{
@@ -174,20 +181,17 @@ async function output(argv: string[], timeout = 5000) {
   ]);
   return { stdout, stderr, code };
 }
-const missing = (error: unknown) =>
-  z.object({ code: z.literal("ENOENT") }).safeParse(error).success;
 async function optionalText(
   path: string,
-): Promise<Result<string | undefined, FileUnreadable>> {
+): Promise<Result<string | undefined, FileUnusable>> {
   const read = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
-    catch: (error: unknown) => error,
+    catch: fileFailure(path),
   });
   if (read.isOk()) return Result.ok(read.value);
-  if (missing(read.error)) return Result.ok(undefined);
-  return Result.err(
-    new FileUnreadable({ path, message: errorMessage(read.error) }),
-  );
+  return read.error._tag === "FileAbsent"
+    ? Result.ok(undefined)
+    : Result.err(read.error);
 }
 const procState = (stat: string) => /^\d+ \(.*\) ([A-Za-z]) /u.exec(stat)?.[1];
 // /proc/<id>/stat field 22 (starttime) is stable for one task incarnation.
@@ -275,13 +279,16 @@ async function hasGpuTie(
   const fdRoot = join(procRoot, pid, "fd");
   const descriptors = await Result.tryPromise({
     try: () => readdir(fdRoot),
-    catch: (error: unknown) => error,
+    catch: fileFailure(fdRoot),
   });
+  // Another user's descriptors are closed to us, so an unusable table claims no tie: the sampled identity above is the proof.
   if (descriptors.isErr()) return false;
   for (const fd of descriptors.value) {
+    const link = join(fdRoot, fd);
+    // A descriptor that closed or is closed to us proves no tie, for the same reason.
     const target = await Result.tryPromise({
-      try: () => readlink(join(fdRoot, fd)),
-      catch: (error: unknown) => error,
+      try: () => readlink(link),
+      catch: fileFailure(link),
     });
     if (target.isOk() && target.value === "/dev/dxg") return true;
   }
@@ -451,7 +458,7 @@ async function taskGroupDxgRefusal(
   const taskRoot = join(procRoot, leader.tgid, "task");
   const taskDirectory = await Result.tryPromise({
     try: () => opendir(taskRoot),
-    catch: (error: unknown) => error,
+    catch: fileFailure(taskRoot),
   });
   if (taskDirectory.isErr()) {
     const refusal = await taskInventoryRefusal(taskRoot, leader);
@@ -476,7 +483,7 @@ async function taskGroupDxgRefusal(
       }
       return undefined;
     },
-    catch: (error: unknown) => error,
+    catch: fileFailure(taskRoot),
   });
   if (scanned.isErr()) {
     const refusal = await taskInventoryRefusal(taskRoot, leader);
@@ -631,7 +638,7 @@ async function policy() {
     );
   const contents = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
-    catch: (error: unknown) => error,
+    catch: fileFailure(path),
   });
   if (contents.isErr())
     return Result.err(
@@ -639,12 +646,9 @@ async function policy() {
     );
   const toml = Result.try({
     try: () => Bun.TOML.parse(contents.value),
-    catch: (error: unknown) => error,
+    catch: () => new RequestRefused({ message: `invalid policy TOML ${path}` }),
   });
-  if (toml.isErr())
-    return Result.err(
-      new RequestRefused({ message: `invalid policy TOML ${path}` }),
-    );
+  if (toml.isErr()) return Result.err(toml.error);
   const parsed = z
     .object({
       schema: z.literal(1),
@@ -742,7 +746,8 @@ async function cccSupervisor(): Promise<{
   if (timestamp === null || !Number.isSafeInteger(pid) || pid <= 0) return null;
   const started = Result.try({
     try: () => Temporal.Instant.from(`${timestamp[1]}T${timestamp[2]}Z`),
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new TimestampRefused({ message: errorMessage(cause) }),
   });
   if (started.isErr()) return null;
   return { pid, startedAt: started.value.epochMilliseconds };
@@ -797,7 +802,8 @@ async function residentCccWorker(
     return false;
   const supervisor = await Result.tryPromise({
     try: options.cccSupervisor ?? cccSupervisor,
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new SupervisorUnobserved({ message: errorMessage(cause) }),
   });
   if (
     supervisor.isErr() ||
@@ -869,7 +875,7 @@ export async function gpuAdmissionRefusal(
   const initialState = options.state ?? (await readState());
   const procEntries = await Result.tryPromise({
     try: () => readdir(procRoot),
-    catch: (error: unknown) => error,
+    catch: fileFailure(procRoot),
   });
   async function dxgSuspicion(): Promise<string | undefined> {
     const candidates: DStateCandidate[] = [];
@@ -1524,12 +1530,14 @@ async function status(): Promise<
   const slots = join(runtime.value, "slots");
   const names = await Result.tryPromise({
     try: () => readdir(slots),
-    catch: (error: unknown) => error,
+    catch: fileFailure(slots),
   });
-  if (names.isErr() && !missing(names.error))
-    return Result.err(
-      new StatusUnavailable({ message: errorMessage(names.error) }),
-    );
+  // A file where the slot folder was meant reads as absent (ENOTDIR), so the entry itself is asked too.
+  if (
+    names.isErr() &&
+    (names.error._tag !== "FileAbsent" || (await entryExists(slots)))
+  )
+    return Result.err(new StatusUnavailable({ message: names.error.message }));
   const locks = await output([
     "lslocks",
     "--json",
@@ -1620,7 +1628,7 @@ async function main() {
   const path = resolve(parsed.flags.manifest);
   const read = await Result.tryPromise({
     try: () => readFile(path),
-    catch: (error: unknown) => error,
+    catch: fileFailure(path),
   });
   if (read.isErr())
     return Result.err(

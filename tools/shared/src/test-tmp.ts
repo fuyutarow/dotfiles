@@ -30,7 +30,8 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pidAlive } from "#src/dir-lock.ts";
-import { Result } from "#src/result.ts";
+import { errorMessage, Result, TaggedError } from "#src/result.ts";
+import { fileFailure } from "#src/files.ts";
 
 // Signal 0 can only establish liveness inside this PID namespace. Codex sandboxes share /tmp
 // but can each have PID 3: a sweeper must never treat another namespace's live owner as dead.
@@ -60,12 +61,13 @@ function restoreDirectoryAccess(path: string): void {
   // process exit handler runs synchronously
   chmodSync(path, stat.mode | 0o700);
   for (const name of readdirSync(path)) {
-    // One inaccessible entry must not prevent repairing its siblings.
+    // One inaccessible entry must not prevent repairing its siblings; removal reports what is left.
+    const entry = join(path, name);
     Result.try({
       try: () => {
-        restoreDirectoryAccess(join(path, name));
+        restoreDirectoryAccess(entry);
       },
-      catch: (e: unknown) => e,
+      catch: fileFailure(entry),
     });
   }
 }
@@ -76,13 +78,13 @@ export function removeTree(path: string): boolean {
     try: () => {
       restoreDirectoryAccess(path);
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   const removed = Result.try({
     try: () => {
       rmSync(path, { recursive: true, force: true });
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (removed.isOk()) return true;
   process.stderr.write(`WARNING: could not remove test temp path ${path}\n`);
@@ -93,7 +95,7 @@ export function removeTree(path: string): boolean {
 export function sweepStaleRuns(root: string): string[] {
   const listed = Result.try({
     try: () => readdirSync(root),
-    catch: (e: unknown) => e,
+    catch: fileFailure(root),
   });
   if (listed.isErr()) return [];
   const uid = process.getuid?.();
@@ -104,7 +106,7 @@ export function sweepStaleRuns(root: string): string[] {
     const path = join(root, name);
     const stat = Result.try({
       try: () => statSync(path),
-      catch: (e: unknown) => e,
+      catch: fileFailure(path),
     });
     if (stat.isErr() || (uid !== undefined && stat.value.uid !== uid)) continue;
     const old = Temporal.Now.instant().epochMilliseconds - stat.value.mtimeMs;
@@ -157,6 +159,14 @@ export function createTestTmp(
   };
 }
 
+/** A bun:test hook was asked for by a script that is not a test run. */
+class OutsideTestRun extends TaggedError("OutsideTestRun")<{
+  message: string;
+}> {}
+function outsideTestRun(cause: unknown): OutsideTestRun {
+  return new OutsideTestRun({ message: errorMessage(cause) });
+}
+
 /** Install the cleanup at the end of the test run, on exit, and on the terminating signals. */
 export function installTestTmp(
   env: Record<string, string | undefined> = process.env,
@@ -169,7 +179,7 @@ export function installTestTmp(
     try: () => {
       afterAll(tmp.cleanup);
     },
-    catch: (e: unknown) => e,
+    catch: outsideTestRun,
   });
   for (const [signal, number] of Object.entries(SIGNALS)) {
     process.once(signal, () => {
@@ -194,7 +204,7 @@ Result.try({
   try: () => {
     setDefaultTimeout(30_000);
   },
-  catch: (e: unknown) => e,
+  catch: outsideTestRun,
 });
 
 /** Paths are isolated before module evaluation too: several collectors capture HOME on import. */
@@ -235,5 +245,5 @@ Result.try({
       Object.assign(process.env, await isolatedPaths(root));
     });
   },
-  catch: (e: unknown) => e,
+  catch: outsideTestRun,
 });

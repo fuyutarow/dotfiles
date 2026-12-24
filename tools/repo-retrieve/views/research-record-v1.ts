@@ -18,6 +18,7 @@ import {
 } from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 import { plainHelp } from "@dotfiles/shared/src/cli.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 
 export class ViewExportFailed extends TaggedError("ViewExportFailed")<{
   message: string;
@@ -52,20 +53,20 @@ function contains(parent: string, child: string): boolean {
   );
 }
 
+const viewNotExported = (cause: unknown) =>
+  new ViewExportFailed({ message: errorMessage(cause) });
+
 // Resolve even a not-yet-created output through its closest existing ancestor.
 async function resolvedDestination(
   path: string,
 ): Promise<Result<string, ViewExportFailed>> {
   const found = await Result.tryPromise({
     try: () => realpath(path),
-    catch: (error: unknown) => error,
+    catch: fileFailure(path),
   });
   if (found.isOk()) return Result.ok(found.value);
-  const code = z.object({ code: z.literal("ENOENT") }).safeParse(found.error);
-  if (!code.success)
-    return Result.err(
-      new ViewExportFailed({ message: errorMessage(found.error) }),
-    );
+  if (found.error._tag !== "FileAbsent")
+    return Result.err(new ViewExportFailed({ message: found.error.message }));
   const parent = await resolvedDestination(dirname(path));
   return parent.map((value) =>
     join(value, path.slice(dirname(path).length + 1)),
@@ -78,14 +79,10 @@ async function readToml<T>(
 ): Promise<Result<T, ViewExportFailed>> {
   const parsed = await Result.tryPromise({
     try: async () => Bun.TOML.parse(await Bun.file(path).text()),
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new ViewExportFailed({ message: path + ": " + errorMessage(cause) }),
   });
-  if (parsed.isErr())
-    return Result.err(
-      new ViewExportFailed({
-        message: path + ": " + errorMessage(parsed.error),
-      }),
-    );
+  if (parsed.isErr()) return Result.err(parsed.error);
   const checked = schema.safeParse(parsed.value);
   return checked.success
     ? Result.ok(checked.data)
@@ -334,14 +331,10 @@ async function readObject(path: string, hash: string, declared: Set<string>) {
   const raw = await Bun.file(path).text();
   const parsed = Result.try({
     try: () => Bun.TOML.parse(raw),
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new ViewExportFailed({ message: path + ": " + errorMessage(cause) }),
   });
-  if (parsed.isErr())
-    return Result.err(
-      new ViewExportFailed({
-        message: path + ": " + errorMessage(parsed.error),
-      }),
-    );
+  if (parsed.isErr()) return Result.err(parsed.error);
   const checked = objectSchema.safeParse(parsed.value);
   if (!checked.success)
     return Result.err(
@@ -389,13 +382,10 @@ async function writeObject(
       await file.write(markdown, 0, "utf8");
       return 0;
     },
-    catch: (error: unknown) => error,
+    catch: viewNotExported,
   });
   await file.close();
-  if (written.isErr())
-    return Result.err(
-      new ViewExportFailed({ message: errorMessage(written.error) }),
-    );
+  if (written.isErr()) return Result.err(written.error);
   if (written.value === null)
     return Result.err(
       new ViewExportFailed({
@@ -466,11 +456,9 @@ async function main() {
 if (import.meta.main) {
   const called = await Result.tryPromise({
     try: main,
-    catch: (error: unknown) => error,
+    catch: viewNotExported,
   });
-  const result = called.isOk()
-    ? called.value
-    : Result.err(new ViewExportFailed({ message: errorMessage(called.error) }));
+  const result = called.isOk() ? called.value : Result.err(called.error);
   if (result.isErr()) {
     process.stderr.write(`FATAL: ${result.error.message}\n`);
     process.exitCode = 2;

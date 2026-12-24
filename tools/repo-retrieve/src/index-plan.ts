@@ -583,15 +583,12 @@ export async function computeIndexPlan(
         walk: { ccc: installedCcc, files: listing },
       });
     },
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new IndexPlanRefused({
+        message: `index plan refused: ${errorMessage(cause)}`,
+      }),
   });
-  return result.isOk()
-    ? result.value
-    : Result.err(
-        new IndexPlanRefused({
-          message: `index plan refused: ${errorMessage(result.error)}`,
-        }),
-      );
+  return result.isOk() ? result.value : Result.err(result.error);
 }
 
 export function planReport(plan: IndexPlan): string {

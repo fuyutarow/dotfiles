@@ -33,6 +33,7 @@ import {
 } from "#tests/helpers.ts";
 import { decodedJson } from "#tests/decode.ts";
 import { repositoryRoot } from "#src/owner-state.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 
 const STATUSLINE = join(REPO_ROOT, "tools/statusline/src/statusline.ts");
 const ESC = String.fromCodePoint(27); // not a literal \u001b: the pattern then has no control character
@@ -206,9 +207,10 @@ function writeClaudeJson(home: string, body: string): void {
 function cacheFileState(path: string): "missing" | "valid" | "torn" {
   const read = Result.try({
     try: () => readFileSync(path, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
-  if (read.isErr()) return "missing";
+  if (read.isErr())
+    return read.error._tag === "FileAbsent" ? "missing" : "torn";
   return jsonText.safeParse(read.value).success ? "valid" : "torn";
 }
 const SysCacheSchema = z.object({ line: z.string() });

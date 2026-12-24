@@ -14,12 +14,16 @@
 // 2 — usage error, or stdin empty / not UTF-8 / a terminal. Default prints nothing on success;
 // --status prints one stdout line naming each route's result.
 import { cli as cleyeCli } from "cleye";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import pkg from "#root/package.json" with { type: "json" };
 import { copyNative, type NativeResult } from "#src/native.ts";
 import { echoTerminal, osc52, writeTerminal } from "#src/terminal.ts";
 import type { TerminalResult } from "#src/terminal.ts";
+
+class TextNotUtf8 extends TaggedError("TextNotUtf8")<{
+  message: string;
+}> {}
 
 const cli = standardCli(cleyeCli, pkg);
 
@@ -116,7 +120,7 @@ if (import.meta.main) {
   if (bytes.length === 0) die("stdin is empty; nothing to copy");
   const decoded = Result.try({
     try: () => new TextDecoder("utf-8", { fatal: true }).decode(bytes),
-    catch: (error: unknown) => error,
+    catch: () => new TextNotUtf8({ message: "stdin is not valid UTF-8" }),
   });
   if (decoded.isErr()) die("stdin is not valid UTF-8");
   const text = decoded.isOk() ? decoded.value : "";

@@ -1,8 +1,14 @@
 import { open, opendir, stat, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { jsonOf, z } from "#src/zod.ts";
-import { Result } from "#src/result.ts";
+import { Result, TaggedError, errorMessage } from "#src/result.ts";
 import type { SubscriptionUsageWindow } from "#src/subscription-usage.ts";
+
+class TimestampRefused extends TaggedError("TimestampRefused")<{
+  message: string;
+}> {}
+const timestampRefused = (cause: unknown) =>
+  new TimestampRefused({ message: errorMessage(cause) });
 
 const Window = z.object({
   used_percent: z.number(),
@@ -93,7 +99,7 @@ function fromLine(
       ? Math.floor(mtimeMs)
       : Result.try({
           try: () => Temporal.Instant.from(timestamp).epochMilliseconds,
-          catch: (e: unknown) => e,
+          catch: timestampRefused,
         }).unwrapOr(undefined);
   if (eventTime === undefined || eventTime > nowMs) return undefined;
   const measuredAt = Math.min(Math.floor(mtimeMs), eventTime);
@@ -350,7 +356,7 @@ async function creditRolloutsForDay(
                 Temporal.Instant.from(
                   `${stamp[1]}T${stamp[2]}:${stamp[3]}:${stamp[4]}Z`,
                 ).epochMilliseconds,
-              catch: (e: unknown) => e,
+              catch: timestampRefused,
             }).unwrapOr(dayStartMs);
       return info !== null && info.isFile()
         ? {
@@ -383,7 +389,7 @@ function creditSampleFromLine(
       : undefined;
   const at = Result.try({
     try: () => Temporal.Instant.from(parsed.data.timestamp).epochMilliseconds,
-    catch: (e: unknown) => e,
+    catch: timestampRefused,
   }).unwrapOr(undefined);
   if (
     at === undefined ||

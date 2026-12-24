@@ -12,7 +12,8 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { jsonOf, z } from "#src/zod.ts";
-import { Result } from "#src/result.ts";
+import { Result, TaggedError, errorMessage } from "#src/result.ts";
+import { fileFailure } from "#src/files.ts";
 
 const HolderSchema = z.looseObject({
   pid: z.number().int(),
@@ -24,12 +25,20 @@ export type Holder = z.output<typeof HolderSchema>;
 
 const ownerFile = (lock: string): string => join(lock, "owner.json");
 
-/** The holder recorded in `lock`, or undefined (none, or still being written). */
-export function holderOf(lock: string): Holder | undefined {
-  const text = Result.try({
+class ProbeRefused extends TaggedError("ProbeRefused")<{
+  code: string;
+  message: string;
+}> {}
+
+const readOwner = (lock: string) =>
+  Result.try({
     try: () => readFileSync(ownerFile(lock), "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(ownerFile(lock)),
   });
+
+/** The holder recorded in `lock`, or undefined (none, unusable, or still being written). */
+export function holderOf(lock: string): Holder | undefined {
+  const text = readOwner(lock);
   if (text.isErr()) return undefined;
   const parsed = jsonOf(HolderSchema).safeParse(text.value);
   return parsed.success ? parsed.data : undefined;
@@ -39,21 +48,25 @@ export function holderOf(lock: string): Holder | undefined {
 export function pidAlive(pid: number): boolean {
   const probe = Result.try({
     try: () => process.kill(pid, 0),
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) =>
+      new ProbeRefused({
+        code: z.object({ code: z.string() }).safeParse(cause).data?.code ?? "",
+        message: errorMessage(cause),
+      }),
   });
-  if (probe.isOk()) return true;
-  const parsed = z.object({ code: z.string() }).safeParse(probe.error);
-  return parsed.success && parsed.data.code === "EPERM";
+  return probe.isOk() || probe.error.code === "EPERM";
 }
 
-/** A lock whose holder is dead (same host), or that has had no holder for `graceMs`. */
+/** A lock whose holder is dead (same host), or that has had no holder for `graceMs`; never one whose holder cannot be read. */
 export function isStale(lock: string, host: string, graceMs: number): boolean {
   const holder = holderOf(lock);
   if (holder !== undefined)
     return holder.host === host && !pidAlive(holder.pid);
+  const owner = readOwner(lock);
+  if (owner.isErr() && owner.error._tag === "FileUnusable") return false;
   const stat = Result.try({
     try: () => statSync(lock),
-    catch: (e: unknown) => e,
+    catch: fileFailure(lock),
   });
   return (
     stat.isOk() &&
@@ -78,7 +91,7 @@ export function tryAcquire(
     try: () => {
       mkdirSync(lock, { mode: 0o700 });
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(lock),
   });
   if (made.isErr()) return { ok: false, holder: holderOf(lock) };
   writeFileSync(ownerFile(lock), `${JSON.stringify(me)}\n`, { mode: 0o600 });

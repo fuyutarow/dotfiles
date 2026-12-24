@@ -46,7 +46,11 @@ import { readReclaimPlanCache } from "@dotfiles/shared/src/reclaim-plan-cache.ts
 import { mkdir, readFile, stat, statfs, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import {
   type ShellCommand,
@@ -64,7 +68,7 @@ import {
   str,
   strAt,
 } from "@dotfiles/shared/src/narrow.ts";
-import { exists } from "@dotfiles/shared/src/files.ts";
+import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
 
 const GiB = 1024 ** 3;
 const MAX_SCRATCHPAD_WRITE_BYTES = 64 * 1024;
@@ -375,18 +379,22 @@ function validate(
 
 type Loaded = { config: Config | null; errors: string[] };
 
+class ConfigNotToml extends TaggedError("ConfigNotToml")<{
+  message: string;
+}> {}
+
 // One rule set for the live file and for its stored copy: a snapshot is trusted only as far as
 // it still passes the validation that admitted it.
 function configFromText(text: string, label: string): Loaded {
   const parsed = Result.try({
     try: () => Bun.TOML.parse(text),
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new ConfigNotToml({
+        message: `${label} is not valid TOML: ${errorMessage(cause)}`,
+      }),
   });
   if (parsed.isErr()) {
-    return {
-      config: null,
-      errors: [`${label} is not valid TOML: ${errorMessage(parsed.error)}`],
-    };
+    return { config: null, errors: [parsed.error.message] };
   }
   const loaded = validateStorageHeadroom(parsed.value);
   return validate(parsed.value, loaded.drives, loaded.errors, loaded.tmp);
@@ -398,12 +406,12 @@ function configFromText(text: string, label: string): Loaded {
 async function loadConfig(): Promise<Loaded & { warning?: string }> {
   const read = await Result.tryPromise({
     try: () => readFile(CONFIG_PATH, "utf8"),
-    catch: (error: unknown) => error,
+    catch: fileFailure(CONFIG_PATH),
   });
   if (read.isErr())
     return {
       config: null,
-      errors: [`cannot read ${CONFIG_PATH}: ${errorMessage(read.error)}`],
+      errors: [`cannot read ${CONFIG_PATH}: ${read.error.message}`],
     };
   const live = configFromText(read.value, CONFIG_PATH);
   if (live.config !== null) {
@@ -728,27 +736,36 @@ async function space(path: string): Promise<Space | null> {
             }
           : null;
       },
-      catch: (error: unknown) => error,
+      catch: fileFailure(cacheFile),
     })
-  ).unwrapOr(null);
+  )
+    // A cache that is absent or unusable only costs a measure.
+    .unwrapOr(null);
   if (cached !== null) return cached;
 
-  const measuredSpace = (
-    await Result.tryPromise({
-      try: async () => {
-        const s = await statfs(path);
-        return {
-          free: s.bavail * s.bsize,
-          total: s.blocks * s.bsize,
-          type: s.type,
-          files: s.files,
-          ffree: s.ffree,
-        };
-      },
-      catch: (error: unknown) => error,
-    })
-  ).unwrapOr(null);
-  if (measuredSpace === null) return null;
+  const stats = await Result.tryPromise({
+    try: async () => {
+      const s = await statfs(path);
+      return {
+        free: s.bavail * s.bsize,
+        total: s.blocks * s.bsize,
+        type: s.type,
+        files: s.files,
+        ffree: s.ffree,
+      };
+    },
+    catch: fileFailure(path),
+  });
+  if (stats.isErr()) {
+    // Reported, not denied: denying on one drive's measure would refuse every tool call of every session.
+    if (stats.error._tag === "FileUnusable")
+      process.stderr.write(
+        `storage-headroom: WARNING cannot measure ${path}: ${stats.error.message}\n`,
+      );
+    return null;
+  }
+  const measuredSpace = stats.value;
+  // An unwritable cache only costs a measure next time.
   await Result.tryPromise({
     try: async () => {
       await mkdir(cacheDir, { recursive: true });
@@ -760,7 +777,7 @@ async function space(path: string): Promise<Space | null> {
         }),
       );
     },
-    catch: (error: unknown) => error,
+    catch: fileFailure(cacheFile),
   });
   return measuredSpace;
 }
@@ -778,7 +795,7 @@ async function requestRecovery(): Promise<string> {
   const mtimeMs = (
     await Result.tryPromise({
       try: async () => (await stat(stamp)).mtimeMs,
-      catch: (error: unknown) => error,
+      catch: fileFailure(stamp),
     })
   ).unwrapOr(null);
   if (
@@ -792,7 +809,7 @@ async function requestRecovery(): Promise<string> {
       await mkdir(dirname(stamp), { recursive: true });
       await writeFile(stamp, `${Temporal.Now.instant().epochMilliseconds}\n`);
     },
-    catch: (error: unknown) => error,
+    catch: fileFailure(stamp),
   });
   // bounded: GNU timeout caps this non-blocking systemd recovery request at three seconds.
   const result = Bun.spawn(
@@ -849,7 +866,7 @@ async function measured(
   const cached = (
     await Result.tryPromise({
       try: async () => parseSize(parseJson(await readFile(cacheFile, "utf8"))),
-      catch: (error: unknown) => error,
+      catch: fileFailure(cacheFile),
     })
   ).unwrapOr(null);
   if (
@@ -878,7 +895,7 @@ async function measured(
       await mkdir(cacheDir, { recursive: true });
       await writeFile(cacheFile, JSON.stringify(size));
     },
-    catch: (error: unknown) => error,
+    catch: fileFailure(cacheFile),
   });
   return size;
 }

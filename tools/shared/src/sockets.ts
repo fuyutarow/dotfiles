@@ -10,6 +10,7 @@ import { lstatSync, readdirSync, unlinkSync, type Stats } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { Result } from "#src/result.ts";
+import { fileFailure } from "#src/files.ts";
 
 // Bun supports the same missing-entry option on async lstat as on lstatSync.
 const missingEntryOptions = { bigint: false as const, throwIfNoEntry: false };
@@ -116,7 +117,7 @@ export function unlinkIfSame(path: string, seen: FileKey): Promise<boolean> {
     try: () => {
       unlinkSync(path);
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   return Promise.resolve(removed.isOk());
 }

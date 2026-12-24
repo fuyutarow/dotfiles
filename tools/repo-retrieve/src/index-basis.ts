@@ -16,6 +16,7 @@ import {
   type IncrementalBasis,
   type Walk,
 } from "#src/index-plan.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 
 export class EmbedderSettingsUnreadable extends TaggedError(
   "EmbedderSettingsUnreadable",
@@ -119,8 +120,9 @@ async function memoStorePresent(dbDir: string): Promise<boolean> {
       await stat(join(dbDir, "target_sqlite.db"));
       return (await readdir(join(dbDir, "cocoindex.db"))).length > 0;
     },
-    catch: (cause: unknown) => cause,
+    catch: fileFailure(dbDir),
   });
+  // Absent or unusable, the store cannot be built on: the full build is the branch the plan shows and admits.
   return present.isOk() && present.value;
 }
 
@@ -139,7 +141,7 @@ export async function incrementalBasis(
     );
   const text = await Result.tryPromise({
     try: () => file.text(),
-    catch: (cause: unknown) => cause,
+    catch: fileFailure(file.name ?? MANIFEST_BASENAME),
   });
   const manifest = text.isOk()
     ? jsonOf(ManifestSchema).safeParse(text.value)

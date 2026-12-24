@@ -12,6 +12,7 @@ import {
 } from "#src/shell-syntax.ts";
 import { jsonOf, z } from "#src/zod.ts";
 import { Result } from "#src/result.ts";
+import { fileFailure } from "#src/files.ts";
 
 const GiB = 1024 ** 3;
 
@@ -309,8 +310,9 @@ export function measureStorageUncached(
 ): StorageMeasurement | null {
   const result = Result.try({
     try: () => statfsSync(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
+  // null is "not measured", for an absent and an unusable path alike; it is never zero free space.
   if (result.isErr()) return null;
   return {
     free: result.value.bavail * result.value.bsize,
@@ -346,8 +348,9 @@ export function measureStorage(path: string): StorageMeasurement | null {
         ? { free: parsed.data.free, total: parsed.data.total }
         : null;
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(cacheFile),
   });
+  // A cache that is absent or unusable only costs a measure.
   if (cached.isOk() && cached.value !== null) return cached.value;
   const measured = measureStorageUncached(path);
   if (measured === null) return null;
@@ -356,7 +359,7 @@ export function measureStorage(path: string): StorageMeasurement | null {
       mkdirSync(cacheDir, { recursive: true });
       writeFileSync(cacheFile, JSON.stringify({ ...measured, at: now }));
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(cacheFile),
   });
   return measured;
 }

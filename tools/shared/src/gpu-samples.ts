@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { Result } from "#src/result.ts";
 import { jsonOf, z } from "#src/zod.ts";
+import { fileFailure } from "#src/files.ts";
 export const RETAIN_MS = 2 * 60 * 60_000;
 const MAX_SAMPLES = 721;
 export const MAX_BYTES = 1024 * 1024;
@@ -139,8 +140,9 @@ export async function readGpuState(
       const parsed = jsonOf(GpuStateSchema).safeParse(text);
       return parsed.success ? parsed.data : undefined;
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
+  // Unusable reads as absent here: both are "sampler state unavailable", which no gate passes.
   return state.unwrapOr(undefined);
 }
 export function gpuStateFailure(

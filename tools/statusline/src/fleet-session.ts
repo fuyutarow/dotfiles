@@ -1,4 +1,8 @@
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import {
   writeFleetSession,
   type FleetSession,
@@ -7,6 +11,10 @@ import {
 import type { SessionStatus } from "#src/session-status.ts";
 import type { ShellScan } from "#src/shells.ts";
 import { agentNameAsync } from "#src/identity.ts";
+
+class SessionNotPublished extends TaggedError("SessionNotPublished")<{
+  message: string;
+}> {}
 
 type Vendor = FleetSession["vendor"];
 
@@ -187,6 +195,7 @@ export async function writeStatuslineFleetSession(
       };
       await writeFleetSession(record);
     },
-    catch: (e: unknown) => e,
+    catch: (cause: unknown) =>
+      new SessionNotPublished({ message: errorMessage(cause) }),
   });
 }

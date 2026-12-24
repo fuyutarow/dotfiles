@@ -53,7 +53,11 @@ import { join, resolve } from "node:path";
 import { cli as cleyeCli } from "cleye";
 import { createConsola } from "consola";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import {
   ACK_MS,
   editorHost,
@@ -69,7 +73,11 @@ import { z } from "@dotfiles/shared/src/zod.ts";
 import pkg from "#root/package.json" with { type: "json" };
 import { desktopInterop, helperCommand } from "#src/desktop-interop.ts";
 import { OBSIDIAN_ACK_MS } from "#src/protocol.ts";
-import { exists } from "@dotfiles/shared/src/files.ts";
+import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
+
+class OpenCommandNotStarted extends TaggedError("OpenCommandNotStarted")<{
+  message: string;
+}> {}
 
 const consola = createConsola({ level: 4 });
 const progress = createConsola({ level: 4, stdout: process.stderr });
@@ -481,12 +489,11 @@ async function openHere(target: string): Promise<boolean> {
         signal: deadline,
         killSignal: "SIGKILL",
       }),
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new OpenCommandNotStarted({ message: errorMessage(cause) }),
   });
   if (spawned.isErr()) {
-    consola.error(
-      `smart-open: cannot run ${cmd[0]}: ${errorMessage(spawned.error)}`,
-    );
+    consola.error(`smart-open: cannot run ${cmd[0]}: ${spawned.error.message}`);
     return false;
   }
   const {
@@ -518,8 +525,12 @@ async function openOne(raw: string): Promise<boolean> {
   if (argv.flags.app === "obsidian") {
     const directory = await Result.tryPromise({
       try: async () => (await stat(resolve(raw))).isDirectory(),
-      catch: (error: unknown) => error,
+      catch: fileFailure(resolve(raw)),
     });
+    if (directory.isErr() && directory.error._tag === "FileUnusable") {
+      consola.error(`smart-open: ${directory.error.message}`);
+      return false;
+    }
     if (isUrl(raw) || directory.isErr() || !directory.value) {
       consola.error(`smart-open: --app obsidian requires a directory: ${raw}`);
       return false;

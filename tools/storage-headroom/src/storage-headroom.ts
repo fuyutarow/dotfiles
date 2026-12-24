@@ -2,7 +2,11 @@
 import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import cliPackage from "#root/package.json" with { type: "json" };
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { headroom } from "#src/headroom.ts";
 import type { StorageMeasurement } from "@dotfiles/shared/src/storage-headroom.ts";
 
@@ -60,15 +64,18 @@ export async function main(
   return result.exit;
 }
 
+class HeadroomUnjudged extends TaggedError("HeadroomUnjudged")<{
+  message: string;
+}> {}
+
 if (import.meta.main) {
   const result = await Result.tryPromise({
     try: () => main(),
-    catch: (error: unknown) => error,
+    catch: (cause: unknown) =>
+      new HeadroomUnjudged({ message: errorMessage(cause) }),
   });
   if (result.isErr()) {
-    process.stderr.write(
-      `storage-headroom: ${result.error instanceof Error ? result.error.message : String(result.error)}\n`,
-    );
+    process.stderr.write(`storage-headroom: ${result.error.message}\n`);
     process.exit(2);
   }
   process.exit(result.value);

@@ -19,10 +19,20 @@ import { listingProgress } from "#src/dispatch-state.ts";
 import type { RouteRun } from "#src/dispatch-runs.ts";
 import { sysRow } from "#src/host-display.ts";
 import { fieldDisplay, observed, type FieldDisplay } from "#src/field-state.ts";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import { renderRows, type DisplayRows } from "#src/row-state.ts";
 import { version } from "#root/package.json";
 import { statuslineColumns, wrapThroughSys } from "#src/wrap.ts";
+
+class SegmentNotRendered extends TaggedError("SegmentNotRendered")<{
+  message: string;
+}> {}
+const segmentNotRendered = (cause: unknown) =>
+  new SegmentNotRendered({ message: errorMessage(cause) });
 
 const SEP = ` ${DIM}|${RST} `;
 const BR = "⎇";
@@ -79,7 +89,7 @@ function liveRouteRuns(
   return rows.map((row) => {
     const startMs = Result.try({
       try: () => Temporal.Instant.from(row.started_at ?? "").epochMilliseconds,
-      catch: (e: unknown) => e,
+      catch: segmentNotRendered,
     }).unwrapOr(undefined);
     const seconds =
       startMs === undefined
@@ -138,7 +148,7 @@ export function render(
   const line1 = coloredHead(
     Result.try({
       try: () => promptParts(df.cwd),
-      catch: (e: unknown) => e,
+      catch: segmentNotRendered,
     }).unwrapOr(undefined),
     field,
   );

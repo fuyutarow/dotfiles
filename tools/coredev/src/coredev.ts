@@ -51,6 +51,9 @@ function currentHostKind(): HostKind {
   return isWslDistro() ? "wsl" : "linux";
 }
 
+const targetUnread = (cause: unknown) =>
+  new TargetRefused({ message: errorMessage(cause) });
+
 async function targetKind(
   target: string,
 ): Promise<Result<HostKind, TargetRefused | HostNotApproved>> {
@@ -63,12 +66,9 @@ async function targetKind(
     );
   const loaded = await Result.tryPromise({
     try: () => readApprovedHost(target),
-    catch: (error: unknown) => error,
+    catch: targetUnread,
   });
-  if (loaded.isErr())
-    return Result.err(
-      new TargetRefused({ message: errorMessage(loaded.error) }),
-    );
+  if (loaded.isErr()) return Result.err(loaded.error);
   return loaded.value.map((approved) => approved.kind);
 }
 
@@ -139,8 +139,13 @@ async function main(): Promise<void> {
   if (executed.isErr()) fail(executed.error.message);
 }
 
+class CoredevNotRun extends TaggedError("CoredevNotRun")<{
+  message: string;
+}> {}
+
 const result = await Result.tryPromise({
   try: main,
-  catch: (error: unknown) => error,
+  catch: (cause: unknown) =>
+    new CoredevNotRun({ message: errorMessage(cause) }),
 });
-if (result.isErr()) fail(errorMessage(result.error));
+if (result.isErr()) fail(result.error.message);

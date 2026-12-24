@@ -11,7 +11,6 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
 import { osc52 } from "#src/terminal.ts";
 
 const SMART_COPY = join(REPO_ROOT, "tools/smart-copy/src/smart-copy.ts");
@@ -106,10 +105,11 @@ async function run(
 }
 
 /** True when the stub recorded a run (its stdin file exists). */
-const ran = async (read: () => Promise<Buffer>): Promise<boolean> =>
-  (
-    await Result.tryPromise({ try: read, catch: (error: unknown) => error })
-  ).isOk();
+const ran = (read: () => Promise<Buffer>): Promise<boolean> =>
+  read().then(
+    () => true,
+    () => false,
+  );
 
 const TEXT = "日本語 és — line 1\nline 2";
 const BYTES = Buffer.from(TEXT, "utf8");

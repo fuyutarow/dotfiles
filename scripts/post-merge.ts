@@ -28,6 +28,11 @@ export const STEPS: Step[] = [
     args: ["scripts/skills-sync.ts", "--in-house-only"],
     boundMs: 120_000,
   },
+  {
+    name: "preset:stale",
+    args: ["standard-presets/src/cli.ts", "stale"],
+    boundMs: 10_000,
+  },
 ];
 
 export async function runSteps(

@@ -49,7 +49,7 @@ Most dotfiles configure a shell. Two things here are less usual:
 
 Retrospectives live in [`~/Workspace/retrospectives/register.toml`](~/Workspace/retrospectives/register.toml). Write new retrospectives there and search the register before acting on new owner feedback.
 
-Repositories that hold a copy of a preset are listed in `standard-presets/consumers.toml`. A copy changes only when its
+`mise run pull` names the repositories whose copy of a preset is old. A copy changes only when its
 repository syncs, and that repository's own checks judge the change.
 
 ## Toolbox

@@ -203,3 +203,27 @@ test.each([
       );
   },
 );
+
+test("stale names the repositories with an old copy, once for the publisher, and no others", async () => {
+  const folder = await mkdtemp(join(scratch, "workspace-"));
+  for (const [name, kind] of [
+    ["current", "publishing"],
+    ["old", "publishing"],
+    ["level", "typescript"],
+  ] as const) {
+    await mkdir(join(folder, name));
+    await preset("apply", kind, "--to", join(folder, name));
+  }
+  await mkdir(join(folder, "none"));
+  await Bun.write(join(folder, "old/.publishing/publish.ts"), "// old\n");
+  await Bun.write(join(folder, "level/.oxlintrc.json"), "{}\n"); // its own
+  const told = await preset("stale", "--to", folder);
+  expect(told.exit).toBe(0);
+  expect(told.text).toBe(
+    `stale copy: old publishing; tell its owner: mise run preset -- diff publishing --to ${join(folder, "old")}\n`,
+  );
+  expect(await preset("stale", "--to", join(folder, "absent"))).toStrictEqual({
+    text: "",
+    exit: 0,
+  });
+});

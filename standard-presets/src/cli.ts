@@ -1,12 +1,14 @@
 // `mise run preset`: put a language's shared configuration into a repository, or show how its copy differs.
-// Consumer: a person or an agent setting up or updating a repository. Exit: 0 done or equal; 1 differs; 2 usage.
+// Consumer: a person or an agent setting up or updating a repository; `stale` runs after every pull here (scripts/post-merge.ts).
+// Exit: 0 done or equal; 1 differs; 2 usage. `stale` tells and exits 0: whether to take a change is the repository's decision.
 import {
   fileFailure,
   type FileUnusable,
   isLink,
 } from "@dotfiles/shared/src/files.ts";
 import { createHash } from "node:crypto";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir, readdir, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { cli } from "cleye";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
@@ -171,6 +173,54 @@ async function differs(target: string, files: Copy[]): Promise<boolean> {
   return found;
 }
 
+/** The presets that keep checksums in a repository, one for each such file. */
+function checkedPresets(presets: Preset[]): Map<string, Preset> {
+  // Several presets carry the publisher; the one that is nothing else speaks for it.
+  const owners = new Map<string, Preset>();
+  for (const preset of presets)
+    if (
+      preset.checksums !== undefined &&
+      (!owners.has(preset.checksums) ||
+        preset.files.every((file) => file.createOnly !== true))
+    )
+      owners.set(preset.checksums, preset);
+  return owners;
+}
+
+async function isStale(
+  repository: string,
+  checksums: string,
+  preset: Preset,
+): Promise<boolean> {
+  if ((await current(join(repository, checksums))) === undefined) return false;
+  const owned = (await copies(preset)).filter((file) => !file.createOnly);
+  const now = await Promise.all(
+    owned.map(({ path }) => current(join(repository, path))),
+  );
+  return owned.some(({ content }, index) => now[index] !== content);
+}
+
+/** One line for each repository directly below `folder` whose copy of a preset is not the present one. */
+async function stale(folder: string, presets: Preset[]): Promise<void> {
+  const entries = await readdir(folder, { withFileTypes: true });
+  const pairs = entries
+    .filter((entry) => entry.isDirectory())
+    .flatMap(({ name }) =>
+      [...checkedPresets(presets)].map(([sums, preset]) => ({
+        name,
+        sums,
+        preset,
+      })),
+    );
+  for (const { name, sums, preset } of pairs) {
+    const repository = join(folder, name);
+    if (await isStale(repository, sums, preset))
+      say(
+        `stale copy: ${name} ${preset.name}; tell its owner: mise run preset -- diff ${preset.name} --to ${repository}`,
+      );
+  }
+}
+
 async function run(
   action: string,
   name: string | undefined,
@@ -185,8 +235,19 @@ async function run(
       say(`${preset.name}\t${preset.description}`);
     return Result.ok(0);
   }
+  if (action === "stale") {
+    const folder = resolve(to ?? join(homedir(), "Workspace"));
+    const readable = await Result.tryPromise({
+      try: () => stale(folder, catalog.presets),
+      catch: fileFailure(folder),
+    });
+    // A machine without that folder holds no copies.
+    if (readable.isErr() && readable.error._tag === "FileUnusable")
+      return Result.err(readable.error);
+    return Result.ok(0);
+  }
   if (action !== "apply" && action !== "diff")
-    return refused(`unknown action ${action}: list, apply or diff`);
+    return refused(`unknown action ${action}: list, apply, diff or stale`);
   const preset = catalog.presets.find((entry) => entry.name === name);
   if (preset === undefined)
     return refused(`unknown preset ${name ?? "(none)"}: see list`);
@@ -224,7 +285,7 @@ const parsed = cli({
   parameters: ["<action>", "[preset]"],
   help: {
     description:
-      "list the presets; apply one to a repository (its own files are kept); diff a repository's copy, exit 1 when it differs.",
+      "list the presets; apply one to a repository (its own files are kept); diff a repository's copy, exit 1 when it differs; stale names the repositories below ~/Workspace (or --to) with an old copy.",
   },
   flags: { to: { type: String, description: "The repository" } },
 });

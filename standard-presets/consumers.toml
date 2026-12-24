@@ -1,4 +1,0 @@
-# Repositories that hold a copy of a preset, for `mise run preset -- diff typescript --to <root>` after a change here.
-[[consumers]]
-name = "agx"
-root = "~/Workspace/agx"

@@ -898,15 +898,6 @@ const OTHER: readonly Surface[] = [
   {
     kind: "in-place",
     when: "all",
-    sources: ["standard-presets/consumers.toml"],
-    deployed: "the checkout",
-    consumer: "a person or agent comparing copies after a preset change",
-    writer: "human, in the repo",
-    verify: "bun test standard-presets",
-  },
-  {
-    kind: "in-place",
-    when: "all",
     sources: ["agents/skills.thirdparty.toml"],
     deployed: "the checkout",
     consumer: "skills:add, skills:sync, skills-doctor and provenance lints",

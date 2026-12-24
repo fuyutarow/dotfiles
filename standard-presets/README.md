@@ -18,7 +18,8 @@ clone, without this checkout:
 shasum -a 256 --check --quiet .oxlint/SHA256SUMS
 ```
 
-After a change to a preset, run `diff` for the repositories in `consumers.toml` and apply it there.
+After a change to a preset, `mise run pull` in dotfiles names every repository in `~/Workspace` whose copy is old
+(`mise run preset -- stale`). Tell its owner; whoever works there applies it, and that repository's checks judge the change.
 
 ## Publishing
 

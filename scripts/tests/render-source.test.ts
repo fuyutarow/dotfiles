@@ -90,8 +90,8 @@ test("offline restore uses the operator cache with a scratch HOME and preserves 
     script,
     `
     import { restoreRenderDependencies } from ${JSON.stringify(RESTORE)};
-    const error = await restoreRenderDependencies(${JSON.stringify(scratch)});
-    if (error !== undefined) { process.stderr.write(error.message); process.exitCode = 1; }
+    const restored = await restoreRenderDependencies(${JSON.stringify(scratch)});
+    if (restored.isErr()) { process.stderr.write(restored.error.message); process.exitCode = 1; }
   `,
   );
   const child = Bun.spawn([process.execPath, script], {
@@ -133,8 +133,8 @@ test("an empty explicit cache fails offline without downloading dependencies", a
     script,
     `
     import { restoreRenderDependencies } from ${JSON.stringify(RESTORE)};
-    const error = await restoreRenderDependencies(${JSON.stringify(scratch)});
-    if (error !== undefined) { process.stderr.write(error.message); process.exitCode = 1; }
+    const restored = await restoreRenderDependencies(${JSON.stringify(scratch)});
+    if (restored.isErr()) { process.stderr.write(restored.error.message); process.exitCode = 1; }
   `,
   );
   const child = Bun.spawn([process.execPath, script], {

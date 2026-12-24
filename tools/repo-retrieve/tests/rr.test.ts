@@ -58,11 +58,16 @@ async function repository(options: { indexed?: boolean; rows?: Row[] } = {}) {
   await Bun.write(
     engine,
     `#!${process.execPath}
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(join(home, "calls"))}, args.join(" ") + "\\n");
 if (args[0] === "search") {
   if (existsSync(${JSON.stringify(join(home, "stuck"))})) await Bun.sleep(30_000);
+  if (existsSync(${JSON.stringify(join(home, "leaving"))})) {
+    unlinkSync(${JSON.stringify(join(home, "leaving"))});
+    process.stdout.write(JSON.stringify({ success: false, message: "Connection to daemon lost during search" }) + "\\n");
+    process.exit(1);
+  }
   process.stdout.write(JSON.stringify({ success: true, results: ${JSON.stringify(rows)} }) + "\\n");
 }
 if (args[0] === "index") { mkdirSync(${JSON.stringify(db)}, { recursive: true }); writeFileSync(${JSON.stringify(join(db, "target_sqlite.db"))}, "new"); }
@@ -169,6 +174,14 @@ test("an engine that does not answer in time is busy, not empty", async () => {
   const said = await rr("about", "x", "--timeout-ms", "500");
   expect(said.exit).toBe(75);
   expect(said.err).toContain("BUSY");
+});
+
+test("a question that meets the daemon's restart is asked once more", async () => {
+  const { home, rr } = await repository();
+  await Bun.write(join(home, "leaving"), "");
+  const said = await rr("about", "x");
+  expect(said.exit, said.err).toBe(0);
+  expect(said.out).toContain("src/a.ts");
 });
 
 test("without an index there is no answer, and none is made by asking", async () => {

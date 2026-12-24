@@ -314,21 +314,12 @@ async function withReasonNetwork(
 }
 
 async function main(): Promise<number> {
-  const prepared = await Result.tryPromise({
-    try: () =>
-      prepareRenderSource(
-        liveDotfiles,
-        process.env["DOTFILES_RENDER_FROM_WORKING_COPY"] === "1",
-        process.env["DOTFILES_RENDER_REV"],
-      ),
-    catch: (cause: unknown) =>
-      new RenderRefused({
-        lines: [`FATAL: render inputs: ${errorMessage(cause)}`],
-      }),
-  });
-  if (!prepared.isOk()) return refuse(...prepared.error.lines);
-  if (prepared.value instanceof Error)
-    return refuse(`warn: ${prepared.value.message}`);
+  const prepared = await prepareRenderSource(
+    liveDotfiles,
+    process.env["DOTFILES_RENDER_FROM_WORKING_COPY"] === "1",
+    process.env["DOTFILES_RENDER_REV"],
+  );
+  if (prepared.isErr()) return refuse(`warn: ${prepared.error.message}`);
   const source = prepared.value;
   // `source.release` removes the scratch copy on every return path, as the disposer below.
   await using _source = { [Symbol.asyncDispose]: source.release };

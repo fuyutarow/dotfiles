@@ -26,7 +26,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   chmodSync,
-  existsSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -39,7 +38,6 @@ import {
 } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import {
-  access,
   mkdir,
   readFile,
   readdir,
@@ -49,18 +47,39 @@ import {
 } from "node:fs/promises";
 import { hostname, homedir } from "node:os";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { cli } from "cleye";
 import {
   Result,
   TaggedError,
   errorMessage,
 } from "@dotfiles/shared/src/result.ts";
-import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { entry } from "@dotfiles/shared/src/entry.ts";
+import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
+import {
+  hasSystemd,
+  launchctl,
+  systemctl,
+  type Ask,
+} from "@dotfiles/shared/src/service-manager.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
-import { deployCccDaemon } from "@dotfiles/cocoindex/deploy-daemon.ts";
+import {
+  deployCccDaemon,
+  type DaemonNotDeployed,
+} from "@dotfiles/cocoindex/deploy-daemon.ts";
 import { STALE_DRIVE_MOUNT_REPAIR } from "@dotfiles/wsl/drive-mount.ts";
-import { renderRefusal } from "#root/render-source.ts";
+import {
+  renderRefusal,
+  type RenderSourceRefused,
+} from "#root/render-source.ts";
 import {
   ETC_LINKS,
   LINKS,
@@ -80,7 +99,7 @@ export type Ctx = {
   drift: string[];
   changedLinks?: Set<string>;
   unreachable?: Set<string>;
-  failures?: Error[];
+  failures?: LinkRefused[];
   stateHome?: string;
 };
 
@@ -111,10 +130,15 @@ const linkRefused =
     });
   };
 
-/** The run ended on a failure no step caught. */
+/** A step refused, and the run stops there; the message says how to repair it. */
 class LinkRunStopped extends TaggedError("LinkRunStopped")<{
   message: string;
 }> {}
+
+type Step = Promise<Result<void, LinkRunStopped>>;
+
+const stop = (message: string) => Result.err(new LinkRunStopped({ message }));
+const REPAIR = "repair: mise run link:dots";
 
 /** A stale optional filesystem must not prevent unrelated links or units from deploying. */
 function withReachablePath(ctx: Ctx, path: string, apply: () => void): void {
@@ -184,10 +208,13 @@ function isDir(p: string): boolean {
   return statSync(p, { throwIfNoEntry: false })?.isDirectory() === true;
 }
 
+/** Whether the path leads to something; one that cannot be looked at throws to withReachablePath. */
+function leads(p: string): boolean {
+  return statSync(p, { throwIfNoEntry: false }) !== undefined;
+}
+
 function whatIs(p: string): string {
-  const target = readLink(p);
-  if (target !== null) return target;
-  return existsSync(p) ? "a real file" : "nothing";
+  return readLink(p) ?? (leads(p) ? "a real file" : "nothing");
 }
 
 const WHEN: Record<When, readonly Os[]> = {
@@ -206,7 +233,7 @@ export function applies(when: When, os: Os): boolean {
 export function link(ctx: Ctx, rel: string, dst: string): void {
   withReachablePath(ctx, dst, () => {
     const src = join(ctx.dotfiles, rel);
-    if (!existsSync(src)) {
+    if (!leads(src)) {
       say(`skip (missing): ${src}`);
       return;
     }
@@ -360,16 +387,16 @@ async function cachedWslDriveTargets(
       unsearched = true;
     }
     if (listed.isErr()) continue;
-    const directories = listed.value.filter((entry) => entry.isDirectory());
-    const target = directories.find((entry) => entry.name === "Personal-Drive");
+    const directories = listed.value.filter((child) => child.isDirectory());
+    const target = directories.find((child) => child.name === "Personal-Drive");
     if (target !== undefined) {
       personal = join(current.dir, target.name);
       break;
     }
     if (current.depth < DRIVE_MAX_DEPTH)
       pending.push(
-        ...directories.map((entry) => ({
-          dir: join(current.dir, entry.name),
+        ...directories.map((child) => ({
+          dir: join(current.dir, child.name),
           depth: current.depth + 1,
         })),
       );
@@ -397,7 +424,7 @@ export async function googleDriveTargets(
   let root: string | undefined;
   if (os === "mac") {
     const cloud = join(home, "Library/CloudStorage");
-    const matches = existsSync(cloud)
+    const matches = isDir(cloud)
       ? readdirSync(cloud)
           .filter((name) => name.startsWith("GoogleDrive-"))
           .map((name) => join(cloud, name))
@@ -428,11 +455,11 @@ export async function googleDriveTargets(
     if (!listed.isOk() && listed.error._tag === "FileUnusable")
       say(`could not search ${dir}: ${listed.error.message}`);
     if (!listed.isOk()) return;
-    for (const entry of listed.value) {
-      if (!entry.isDirectory()) continue;
-      const child = join(dir, entry.name);
-      if (entry.name === "Personal-Drive") found.push(child);
-      else await visit(child, depth + 1);
+    for (const child of listed.value) {
+      if (!child.isDirectory()) continue;
+      const path = join(dir, child.name);
+      if (child.name === "Personal-Drive") found.push(path);
+      else await visit(path, depth + 1);
     }
   };
   if (isDir(myDrive)) await visit(myDrive, 0);
@@ -558,12 +585,29 @@ function ensureSshDir(ctx: Ctx): void {
   chmodSync(dir, 0o700);
 }
 
-/** Real path of a unit the table declares; null when it declares none by that name or the file
- * is missing. Callers already report null as "not the declared link". */
-async function declaredUnit(ctx: Ctx, name: string): Promise<string | null> {
-  const rel = unitSource(name);
-  if (rel === undefined) return null;
-  return realpath(join(ctx.dotfiles, rel)).catch(() => null);
+/** The real path of the declared source `path` leads to; a refusal when it leads elsewhere or nowhere. */
+async function declaredLink(
+  ctx: Ctx,
+  path: string,
+  source = unitSource(basename(path)),
+): Promise<Result<string, LinkRunStopped>> {
+  const name = basename(path);
+  if (source === undefined) return stop(`${name} is not declared; ${REPAIR}`);
+  const ends = await Result.tryPromise({
+    try: () =>
+      Promise.all([realpath(path), realpath(join(ctx.dotfiles, source))]),
+    catch: fileFailure(path),
+  });
+  if (ends.isErr())
+    return stop(
+      `${name} is not the declared link: ${ends.error.message}; ${REPAIR}`,
+    );
+  const [target, wanted] = ends.value;
+  return target === wanted
+    ? Result.ok(wanted)
+    : stop(
+        `${name} is not the declared link: it leads to ${target}; ${REPAIR}`,
+      );
 }
 
 function linkEtc(ctx: Ctx, rel: string, dst: string, apply: string): void {
@@ -594,10 +638,7 @@ function linkEtc(ctx: Ctx, rel: string, dst: string, apply: string): void {
 // each is a function of several declarations plus machine facts, and a symlink can point at only
 // one of them. scripts/render-home.ts is zero-dependency (it runs before `mise run deps` on a fresh
 // machine) and all-or-nothing (a bad input leaves every deployed file as it was).
-async function renderHome(
-  ctx: Ctx,
-  fromWorkingCopy: boolean,
-): Promise<Error | undefined> {
+async function renderHome(ctx: Ctx, fromWorkingCopy: boolean): Step {
   const r = Bun.spawn(
     [process.execPath, join(ctx.dotfiles, "scripts/render-home.ts")],
     {
@@ -612,25 +653,9 @@ async function renderHome(
       },
     },
   );
-  if ((await r.exited) !== 0)
-    return new Error("render-home failed; link:dots did not complete");
-  return undefined;
-}
-
-type LaunchctlResult = { exitCode: number; stdout: string };
-type LaunchctlRunner = (args: string[]) => Promise<LaunchctlResult>;
-
-async function runLaunchctl(args: string[]): Promise<LaunchctlResult> {
-  const proc = Bun.spawn(["launchctl", ...args], {
-    stdout: "pipe",
-    stderr: "ignore",
-    timeout: 10_000,
-  });
-  const [stdout, exitCode] = await Promise.all([
-    proc.stdout.text(),
-    proc.exited,
-  ]);
-  return { exitCode, stdout };
+  return (await r.exited) === 0
+    ? Result.ok()
+    : stop("render-home failed; link:dots did not complete");
 }
 
 function plistProgramArguments(xml: string): string[] | undefined {
@@ -660,7 +685,7 @@ function loadedProgramArguments(output: string): string[] | undefined {
 
 export async function loadSmartOpenReceiver(
   ctx: Ctx,
-  run: LaunchctlRunner = runLaunchctl,
+  ask: Ask = launchctl,
 ): Promise<void> {
   if (ctx.os !== "mac") return;
   const uid = process.getuid?.();
@@ -668,29 +693,34 @@ export async function loadSmartOpenReceiver(
   const label = "dotfiles.smart-open-receiver";
   const plist = join(ctx.home, "Library/LaunchAgents", `${label}.plist`);
   const domain = `gui/${uid}`;
-  const loaded = await run(["print", `${domain}/${label}`]);
+  const loaded = await ask(["print", `${domain}/${label}`]);
   const linkChanged = ctx.changedLinks?.has(plist) === true;
-  const expected = (await access(plist).then(
-    () => true,
-    () => false,
-  ))
-    ? plistProgramArguments(await readFile(plist, "utf8"))
+  const declared = await Result.tryPromise({
+    try: () => readFile(plist, "utf8"),
+    catch: fileFailure(plist),
+  });
+  if (declared.isErr() && declared.error._tag === "FileUnusable") {
+    say(`warn: cannot read ${plist}: ${declared.error.message}`);
+    return;
+  }
+  const expected = declared.isOk()
+    ? plistProgramArguments(declared.value)
     : undefined;
-  const actual = loadedProgramArguments(loaded.stdout);
+  const actual = loadedProgramArguments(loaded.out);
   const argumentsChanged =
-    loaded.exitCode === 0 &&
+    loaded.code === 0 &&
     expected !== undefined &&
     (actual === undefined ||
       JSON.stringify(actual) !== JSON.stringify(expected));
 
-  if (loaded.exitCode === 0 && (linkChanged || argumentsChanged)) {
-    const bootout = await run(["bootout", `${domain}/${label}`]);
-    if (bootout.exitCode !== 0) {
-      say(`warn: launchctl bootout ${label} failed (exit ${bootout.exitCode})`);
+  if (loaded.code === 0 && (linkChanged || argumentsChanged)) {
+    const bootout = await ask(["bootout", `${domain}/${label}`]);
+    if (bootout.code !== 0) {
+      say(`warn: launchctl bootout ${label} failed (exit ${bootout.code})`);
       return;
     }
-    const r = await run(["bootstrap", domain, plist]);
-    if (r.exitCode === 0) {
+    const r = await ask(["bootstrap", domain, plist]);
+    if (r.code === 0) {
       const why = [
         linkChanged ? "plist link target changed" : undefined,
         argumentsChanged ? "program arguments changed" : undefined,
@@ -700,24 +730,24 @@ export async function loadSmartOpenReceiver(
       say(`reloaded: ${label} (launchd; ${why})`);
     } else {
       say(
-        `warn: launchctl bootstrap ${label} failed after reload (exit ${r.exitCode})`,
+        `warn: launchctl bootstrap ${label} failed after reload (exit ${r.code})`,
       );
     }
     return;
   }
-  if (loaded.exitCode === 0) return;
-  const r = await run(["bootstrap", domain, plist]);
+  if (loaded.code === 0) return;
+  const r = await ask(["bootstrap", domain, plist]);
   say(
-    r.exitCode === 0
+    r.code === 0
       ? `loaded: ${label} (launchd)`
-      : `warn: launchctl bootstrap ${label} failed (exit ${r.exitCode})`,
+      : `warn: launchctl bootstrap ${label} failed (exit ${r.code})`,
   );
 }
 
 function pruneOne(ctx: Ctx, p: string, retired: boolean): void {
   const target = readLink(p);
   if (target === null || !target.startsWith(`${ctx.dotfiles}/`)) return;
-  if (!retired && existsSync(p)) return;
+  if (!retired && leads(p)) return;
   const why = retired
     ? "retired: no longer declared (see RETIRED)"
     : "dangling link into the repo";
@@ -749,31 +779,22 @@ export function prune(ctx: Ctx): void {
 // Every prune decision is "a dangling link whose target starts with <dotfiles>/", so the root must
 // be THIS checkout, absolute — a relative or foreign DOTFILES would aim the prune at the wrong tree.
 // Checked before anything is touched.
-export async function assertRoots(
-  home: string,
-  dotfiles: string,
-): Promise<Error | undefined> {
-  if (!isAbsolute(home)) return new Error(`HOME is not absolute: "${home}"`);
+export async function assertRoots(home: string, dotfiles: string): Step {
+  if (!isAbsolute(home)) return stop(`HOME is not absolute: "${home}"`);
   if (!isAbsolute(dotfiles))
-    return new Error(`DOTFILES is not absolute: "${dotfiles}"`);
-  if (
-    !(await access(join(dotfiles, "scripts/link-dots.ts")).then(
-      () => true,
-      () => false,
-    ))
-  ) {
-    return new Error(
-      `DOTFILES is not a dotfiles checkout (no scripts/link-dots.ts): ${dotfiles}`,
-    );
-  }
-  return undefined;
+    return stop(`DOTFILES is not absolute: "${dotfiles}"`);
+  return (await exists(join(dotfiles, "scripts/link-dots.ts")))
+    ? Result.ok()
+    : stop(
+        `DOTFILES is not a dotfiles checkout (no scripts/link-dots.ts): ${dotfiles}`,
+      );
 }
 
-function detectOs(): Os | Error {
-  if (process.platform === "darwin") return "mac";
+function detectOs(): Result<Os, LinkRunStopped> {
+  if (process.platform === "darwin") return Result.ok("mac");
   if (process.platform !== "linux")
-    return new Error(`unsupported platform: ${process.platform}`);
-  return isWslDistro() ? "wsl" : "linux";
+    return stop(`unsupported platform: ${process.platform}`);
+  return Result.ok(isWslDistro() ? "wsl" : "linux");
 }
 
 export async function linkAll(ctx: Ctx, sshV: string): Promise<void> {
@@ -848,35 +869,29 @@ export function captureDeclaredTriggers(ctx: Ctx) {
   );
 }
 
+const refusedBy = (
+  args: string[],
+  { code, out }: { code: number; out: string },
+) =>
+  stop(
+    `systemctl --user ${args.join(" ")} failed (exit ${code}): ${out === "" ? "no output" : out}; ${REPAIR}`,
+  );
+
+async function told(ask: Ask, args: string[]): Step {
+  const answer = await ask(args);
+  return answer.code === 0 ? Result.ok() : refusedBy(args, answer);
+}
+
 /** Enable declared triggers; recorded starts preserve subsequent intentional stops. */
 export async function deployDeclaredTriggers(
   ctx: Ctx,
   triggers: Awaited<ReturnType<typeof captureDeclaredTriggers>>,
-  probe = async (args: string[]) => {
-    const child = Bun.spawn(["systemctl", "--user", ...args], {
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 10_000,
-    });
-    const [out, err, code] = await Promise.all([
-      child.stdout.text(),
-      child.stderr.text(),
-      child.exited,
-    ]);
-    return { code, out: `${out}${err}`.trim() };
-  },
+  ask: Ask = systemctl,
   available?: boolean,
   report: (line: string) => void = say,
-): Promise<Error | undefined> {
-  if (ctx.os === "mac" || ctx.mode === "check") return undefined;
-  const systemd =
-    available ??
-    (Bun.which("systemctl") !== null &&
-      (await access("/run/systemd/system").then(
-        () => true,
-        () => false,
-      )));
-  if (!systemd) return undefined;
+): Step {
+  if (ctx.os === "mac" || ctx.mode === "check") return Result.ok();
+  if (!(available ?? (await hasSystemd()))) return Result.ok();
   const recordPath = join(
     ctx.stateHome ?? join(ctx.home, ".local/state"),
     "dotfiles/deploy-started-triggers.json",
@@ -889,63 +904,52 @@ export async function deployDeclaredTriggers(
   if (record.isOk()) {
     const parsed = jsonOf(z.array(z.string())).safeParse(record.value);
     if (!parsed.success)
-      return new Error(`invalid deploy start record: ${recordPath}`);
+      return stop(`invalid deploy start record: ${recordPath}`);
     for (const unit of parsed.data) started.add(unit);
   } else if (record.error._tag === "FileUnusable") {
-    return new Error(`cannot read ${recordPath}: ${record.error.message}`);
+    return stop(`cannot read ${recordPath}: ${record.error.message}`);
   }
-  const save = async (): Promise<Error | undefined> => {
-    const result = await Result.tryPromise({
-      try: async () => {
-        await mkdir(dirname(recordPath), { recursive: true });
-        const temp = `${recordPath}.${randomUUID()}.tmp`;
-        await Bun.write(temp, `${JSON.stringify([...started].toSorted())}\n`, {
-          mode: 0o600,
-        });
-        await rename(temp, recordPath);
-      },
-      catch: fileFailure(recordPath),
-    });
-    return result.isOk()
-      ? undefined
-      : new Error(`cannot save ${recordPath}: ${errorMessage(result.error)}`);
-  };
-  const run = async (args: string[]) => {
-    const result = await probe(args);
-    return result.code === 0
-      ? undefined
-      : new Error(
-          `systemctl --user ${args.join(" ")} failed (exit ${result.code}): ${result.out}; repair: mise run link:dots`,
-        );
-  };
-  const reloadError = await run(["daemon-reload"]);
-  if (reloadError !== undefined) return reloadError;
+  const save = async (): Step =>
+    (
+      await Result.tryPromise({
+        try: async () => {
+          await mkdir(dirname(recordPath), { recursive: true });
+          const temp = `${recordPath}.${randomUUID()}.tmp`;
+          await Bun.write(
+            temp,
+            `${JSON.stringify([...started].toSorted())}\n`,
+            { mode: 0o600 },
+          );
+          await rename(temp, recordPath);
+        },
+        catch: fileFailure(recordPath),
+      })
+    ).mapError(
+      ({ message }) =>
+        new LinkRunStopped({
+          message: `cannot save ${recordPath}: ${message}`,
+        }),
+    );
+  const reloaded = await told(ask, ["daemon-reload"]);
+  if (reloaded.isErr()) return reloaded;
   const inactive: typeof triggers = [];
   for (const trigger of triggers) {
-    const source = await realpath(join(ctx.dotfiles, trigger.source)).catch(
-      () => null,
-    );
-    const target = await realpath(trigger.path).catch(() => null);
-    if (source === null || target !== source)
-      return new Error(
-        `${trigger.unit} is not the declared link; repair: mise run link:dots`,
-      );
-    const enableError = await run(["enable", trigger.unit]);
-    if (enableError !== undefined) return enableError;
-    const active = await probe(["is-active", trigger.unit]);
+    const linked = await declaredLink(ctx, trigger.path, trigger.source);
+    if (linked.isErr()) return Result.err(linked.error);
+    const enabled = await told(ask, ["enable", trigger.unit]);
+    if (enabled.isErr()) return enabled;
+    const active = await ask(["is-active", trigger.unit]);
     if (active.code === 0) {
       // Bootstrap existing installations before any starts; later stops stay stopped.
       started.add(trigger.unit);
       continue;
     }
     if (active.code !== 3)
-      return new Error(
-        `systemctl --user is-active ${trigger.unit} failed (exit ${active.code}): ${active.out}`,
-      );
+      return refusedBy(["is-active", trigger.unit], active);
     inactive.push(trigger);
   }
-  const seedError = await save();
-  if (seedError !== undefined) return seedError;
+  const seeded = await save();
+  if (seeded.isErr()) return seeded;
   for (const trigger of inactive) {
     if (started.has(trigger.unit)) {
       report(
@@ -953,146 +957,123 @@ export async function deployDeclaredTriggers(
       );
       continue;
     }
-    const startError = await run(["start", trigger.unit]);
-    if (startError !== undefined) return startError;
+    const start = await told(ask, ["start", trigger.unit]);
+    if (start.isErr()) return start;
     started.add(trigger.unit);
-    const saveError = await save();
-    if (saveError !== undefined) return saveError;
+    const saved = await save();
+    if (saved.isErr()) return saved;
     report(`started: ${trigger.unit} (first deploy start)`);
   }
-  return undefined;
+  return Result.ok();
 }
 
-/** Enable the registry-linked timer; activation belongs to deployDeclaredTriggers. */
-export async function deployWsGc(
+/** Timers of one owner. `retired` units may still be loaded after linkAll removed their links, so they are stopped. */
+type TimerOwner = {
+  name: string;
+  units: readonly string[];
+  retired: readonly string[];
+  cadence: string;
+};
+export const WS_GC: TimerOwner = {
+  name: "ws-gc",
+  units: ["ws-gc.service", "ws-gc.timer"],
+  retired: [],
+  cadence: "once a night",
+};
+export const GPU_SAMPLER: TimerOwner = {
+  name: "gpu-sampler",
+  units: ["gpu-sampler.service", "gpu-sampler.timer"],
+  retired: [],
+  cadence: "60s after completion and after boot",
+};
+export const STATUSLINE: TimerOwner = {
+  name: "statusline owners",
+  units: [
+    "statusline-sampler.service",
+    "statusline-sampler.timer",
+    "agx-doctor.service",
+    "agx-doctor.timer",
+  ],
+  retired: ["agx-doctor.path", "gpu-stall-notify.path"],
+  cadence: "20s and 60s after completion",
+};
+
+/** Enable an owner's linked timers; activation belongs to deployDeclaredTriggers. */
+export async function deployTimers(
   ctx: Ctx,
-  probe = async (args: string[]) => {
-    const child = Bun.spawn(["systemctl", "--user", ...args], {
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 10_000,
-    });
-    const [out, err, code] = await Promise.all([
-      child.stdout.text(),
-      child.stderr.text(),
-      child.exited,
-    ]);
-    return { code, out: `${out}${err}`.trim() };
-  },
+  owner: TimerOwner,
+  ask: Ask = systemctl,
   available?: boolean,
-): Promise<Error | undefined> {
-  if (ctx.os === "mac" || ctx.mode === "check") return undefined;
-  const systemd =
-    available ??
-    (Bun.which("systemctl") !== null &&
-      (await access("/run/systemd/system").then(
-        () => true,
-        () => false,
-      )));
-  if (!systemd) {
-    say("skip: ws-gc (no systemd on this host)");
-    return undefined;
+): Step {
+  if (ctx.os === "mac" || ctx.mode === "check") return Result.ok();
+  if (!(available ?? (await hasSystemd()))) {
+    say(`skip: ${owner.name} (no systemd on this host)`);
+    return Result.ok();
   }
-  for (const unit of ["ws-gc.service", "ws-gc.timer"]) {
-    const target = await realpath(
+  for (const unit of owner.units) {
+    const linked = await declaredLink(
+      ctx,
       join(ctx.home, ".config/systemd/user", unit),
-    ).catch(() => null);
-    const source = await declaredUnit(ctx, unit);
-    if (source === null || target !== source)
-      return new Error(
-        `${unit} is not the declared link; repair: mise run link:dots`,
-      );
-  }
-  for (const args of [["daemon-reload"], ["enable", "ws-gc.timer"]]) {
-    const result = await probe(args);
-    if (result.code !== 0)
-      return new Error(
-        `systemctl --user ${args.join(" ")} failed: ${result.out}; repair: mise run link:dots`,
-      );
-  }
-  say("enabled: ws-gc.timer (once a night)");
-  return undefined;
-}
-
-/** Enable the registry-linked timer; --check never talks to the user manager. */
-export async function deployGpuSampler(
-  ctx: Ctx,
-  probe = async (args: string[]) => {
-    const child = Bun.spawn(["systemctl", "--user", ...args], {
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 10_000,
-    });
-    const [out, err, code] = await Promise.all([
-      child.stdout.text(),
-      child.stderr.text(),
-      child.exited,
-    ]);
-    return { code, out: `${out}${err}`.trim() };
-  },
-  available?: boolean,
-): Promise<Error | undefined> {
-  if (ctx.os === "mac" || ctx.mode === "check") return undefined;
-  const systemd =
-    available ??
-    (Bun.which("systemctl") !== null &&
-      (await access("/run/systemd/system").then(
-        () => true,
-        () => false,
-      )));
-  if (!systemd) {
-    say("skip: gpu-sampler (no systemd on this host)");
-    return undefined;
-  }
-  for (const unit of ["gpu-sampler.service", "gpu-sampler.timer"]) {
-    const target = await realpath(
-      join(ctx.home, ".config/systemd/user", unit),
-    ).catch(() => null);
-    const source = await declaredUnit(ctx, unit);
-    if (source === null || target !== source)
-      return new Error(
-        `${unit} is not the declared link; repair: mise run link:dots`,
-      );
-  }
-  for (const args of [["daemon-reload"], ["enable", "gpu-sampler.timer"]]) {
-    const result = await probe(args);
-    if (result.code !== 0)
-      return new Error(
-        `systemctl --user ${args.join(" ")} failed: ${result.out}; repair: mise run link:dots`,
-      );
-  }
-  say("enabled: gpu-sampler.timer (60s after completion and after boot)");
-  return undefined;
-}
-
-export async function deployMacStatusline(
-  ctx: Ctx,
-  probe: (args: string[]) => Promise<{ code: number; out: string }>,
-  name = "statusline-sampler",
-): Promise<Error | undefined> {
-  const plist = join(ctx.home, `Library/LaunchAgents/${name}.plist`);
-  const target = await realpath(plist).catch(() => null);
-  const source = await declaredUnit(ctx, `${name}.plist`);
-  if (source === null || target !== source)
-    return new Error(
-      `${name}.plist is not the declared link; repair: mise run link:dots`,
     );
+    if (linked.isErr()) return Result.err(linked.error);
+  }
+  // Inspected before daemon-reload, so an active private-file watch is stopped too. RETIRED removed its links;
+  // `disable --now` would fail, because its source no longer exists.
+  const stops: string[][] = [];
+  for (const unit of owner.retired) {
+    const show = [
+      "show",
+      unit,
+      "--property=LoadState",
+      "--property=ActiveState",
+    ];
+    const old = await ask(show);
+    if (old.code !== 0) return refusedBy(show, old);
+    const lines = old.out.split("\n");
+    if (
+      !lines.includes("LoadState=not-found") ||
+      !lines.includes("ActiveState=inactive")
+    )
+      stops.push(["stop", unit]);
+  }
+  const timers = owner.units.filter((unit) => unit.endsWith(".timer"));
+  for (const args of [
+    ...stops,
+    ["daemon-reload"],
+    ...timers.map((timer) => ["enable", timer]),
+  ]) {
+    const done = await told(ask, args);
+    if (done.isErr()) return done;
+  }
+  say(`enabled: ${timers.join(", ")} (${owner.cadence})`);
+  return Result.ok();
+}
+
+/** Load a linked launchd agent, again when its definition changed. */
+export async function deployMacAgent(
+  ctx: Ctx,
+  name: string,
+  ask: Ask = launchctl,
+): Step {
+  if (ctx.mode === "check") return Result.ok();
+  const plist = join(ctx.home, `Library/LaunchAgents/${name}.plist`);
+  const linked = await declaredLink(ctx, plist);
+  if (linked.isErr()) return Result.err(linked.error);
   const domain = `gui/${process.getuid?.()}`;
   const label = `${domain}/${name}`;
   const hash = createHash("sha256")
-    .update(new Uint8Array(await Bun.file(source).arrayBuffer()))
+    .update(new Uint8Array(await Bun.file(linked.value).arrayBuffer()))
     .digest("hex");
   const state = join(
     ctx.stateHome ?? join(ctx.home, ".local/state"),
     "dotfiles/launchd",
     `${name}.sha256`,
   );
-  const loaded = await probe(["print", label]);
-  const stateFile = Bun.file(state);
-  const recorded = (await stateFile.exists())
-    ? (await stateFile.text()).trim()
+  const loaded = await ask(["print", label]);
+  const recorded = (await exists(state))
+    ? (await readFile(state, "utf8")).trim()
     : undefined;
-  if (loaded.code === 0 && recorded === hash) return undefined;
+  if (loaded.code === 0 && recorded === hash) return Result.ok();
   await mkdir(dirname(state), { recursive: true });
   const writeState = async (value: string) => {
     const temporary = `${state}.${randomUUID()}.tmp`;
@@ -1102,125 +1083,28 @@ export async function deployMacStatusline(
   // Invalidate before changing launchd so an interrupted reload cannot certify old state.
   await writeState("");
   if (loaded.code === 0) {
-    const stopped = await probe(["bootout", label]);
+    const stopped = await ask(["bootout", label]);
     if (stopped.code !== 0)
-      return new Error(
-        `launchctl bootout failed: ${stopped.out}; repair: mise run link:dots`,
-      );
+      return stop(`launchctl bootout failed: ${stopped.out}; ${REPAIR}`);
   }
-  let result = await probe(["bootstrap", domain, plist]);
+  let result = await ask(["bootstrap", domain, plist]);
   if (result.code !== 0 && /Bootstrap failed:\s*5\b/u.test(result.out))
-    result = await probe(["bootstrap", domain, plist]);
+    result = await ask(["bootstrap", domain, plist]);
   if (result.code !== 0)
-    return new Error(
-      `launchctl bootstrap failed: ${result.out}; repair: mise run link:dots`,
-    );
+    return stop(`launchctl bootstrap failed: ${result.out}; ${REPAIR}`);
   await writeState(`${hash}\n`);
   say(`loaded: ${name} launchd agent`);
-  return undefined;
+  return Result.ok();
 }
 
-/** Enable registry-linked triggers; activation belongs to deployDeclaredTriggers. */
-export async function deployStatuslineOwners(
-  ctx: Ctx,
-  probe = async (args: string[]) => {
-    const child = Bun.spawn(["systemctl", "--user", ...args], {
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 10_000,
-    });
-    const [out, err, code] = await Promise.all([
-      child.stdout.text(),
-      child.stderr.text(),
-      child.exited,
-    ]);
-    return { code, out: `${out}${err}`.trim() };
-  },
-  available?: boolean,
-  launchProbe = async (args: string[]) => {
-    const child = Bun.spawn(["launchctl", ...args], {
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 10_000,
-    });
-    const [out, err, code] = await Promise.all([
-      child.stdout.text(),
-      child.stderr.text(),
-      child.exited,
-    ]);
-    return { code, out: `${out}${err}`.trim() };
-  },
-): Promise<Error | undefined> {
-  if (ctx.mode === "check") return undefined;
-  if (ctx.os === "mac") return deployMacStatusline(ctx, launchProbe);
-  const systemd =
-    available ??
-    (Bun.which("systemctl") !== null &&
-      (await access("/run/systemd/system").then(
-        () => true,
-        () => false,
-      )));
-  if (!systemd) {
-    say("skip: statusline owners (no systemd on this host)");
-    return undefined;
-  }
-  for (const unit of [
-    "statusline-sampler.service",
-    "statusline-sampler.timer",
-    "agx-doctor.service",
-    "agx-doctor.timer",
-  ]) {
-    const target = await realpath(
-      join(ctx.home, ".config/systemd/user", unit),
-    ).catch(() => null);
-    const source = await declaredUnit(ctx, unit);
-    if (source === null || target !== source)
-      return new Error(
-        `${unit} is not the declared link; repair: mise run link:dots`,
-      );
-  }
-  // An old unit may still be loaded after linkAll prunes its retired links.
-  // Inspect before daemon-reload so an active private-file watch is stopped too.
-  // RETIRED removes its unit and enablement links (disabling it). Explicitly stop
-  // the loaded unit: disable --now fails when its removed source no longer exists.
-  const stops: string[][] = [];
-  for (const unit of ["agx-doctor.path", "gpu-stall-notify.path"]) {
-    const old = await probe([
-      "show",
-      unit,
-      "--property=LoadState",
-      "--property=ActiveState",
-    ]);
-    if (old.code !== 0)
-      return new Error(
-        `cannot inspect retired ${unit} (exit ${old.code}): ${old.out === "" ? "no output (systemctl may have timed out)" : old.out}; repair: mise run link:dots`,
-      );
-    const lines = old.out.split("\n");
-    if (
-      !lines.includes("LoadState=not-found") ||
-      !lines.includes("ActiveState=inactive")
-    )
-      stops.push(["stop", unit]);
-  }
-  for (const args of [
-    ...stops,
-    ["daemon-reload"],
-    ["enable", "statusline-sampler.timer"],
-    ["enable", "agx-doctor.timer"],
-  ]) {
-    const result = await probe(args);
-    if (result.code !== 0)
-      return new Error(
-        `systemctl --user ${args.join(" ")} failed (exit ${result.code}): ${result.out === "" ? "no output (systemctl may have timed out)" : result.out}; repair: mise run link:dots`,
-      );
-  }
-  say(
-    "enabled: statusline-sampler.timer (20s after completion), agx-doctor.timer (60s after completion)",
-  );
-  return undefined;
-}
+const USAGE = "Usage: bun scripts/link-dots.ts [--force | --check]";
 
-async function main(): Promise<Error | void> {
+async function main(): Promise<
+  Result<
+    number,
+    LinkRefused | LinkRunStopped | DaemonNotDeployed | RenderSourceRefused
+  >
+> {
   const parsed = cli({
     name: "link-dots.ts",
     strictFlags: true,
@@ -1250,20 +1134,20 @@ async function main(): Promise<Error | void> {
     },
   });
   if (parsed._.length > 0)
-    return new Error(`unexpected positional argument: ${parsed._[0]}`);
+    return stop(`unexpected positional argument: ${parsed._[0]}\n${USAGE}`);
   if (parsed.flags.force && parsed.flags.check)
-    return new Error("--force and --check are mutually exclusive");
+    return stop(`--force and --check are mutually exclusive\n${USAGE}`);
   const home = process.env["HOME"] ?? homedir();
   // Empty counts as unset. Resolve the declaring checkout from the script, including workspaces.
   const envDotfiles = process.env["DOTFILES"];
   const mode: Mode = parsed.flags.check ? "check" : "safe";
   const detectedOs = detectOs();
-  if (detectedOs instanceof Error) return detectedOs;
+  if (detectedOs.isErr()) return Result.err(detectedOs.error);
   const ctx: Ctx = {
     home,
     dotfiles:
       envDotfiles === undefined || envDotfiles === "" ? REPO_ROOT : envDotfiles,
-    os: detectedOs,
+    os: detectedOs.value,
     mode: parsed.flags.force ? "force" : mode,
     drift: [],
     changedLinks: new Set(),
@@ -1272,89 +1156,43 @@ async function main(): Promise<Error | void> {
       ? {}
       : { stateHome: process.env["XDG_STATE_HOME"] }),
   };
-  const rootsError = await assertRoots(ctx.home, ctx.dotfiles);
-  if (rootsError !== undefined) return rootsError;
+  const roots = await assertRoots(ctx.home, ctx.dotfiles);
+  if (roots.isErr()) return Result.err(roots.error);
   if (ctx.mode !== "check") {
     const refused = await renderRefusal(
       ctx.dotfiles,
       parsed.flags.fromWorkingCopy,
       process.env["DOTFILES_RENDER_REV"],
     );
-    if (refused !== undefined) return refused;
+    if (refused.isErr()) return Result.err(refused.error);
   }
   const triggers = await captureDeclaredTriggers(ctx);
-  // Each check reads ctx.failures again: a step can add a failure, and TypeScript keeps a
-  // narrowing of a property across no call, so the second read goes through a function.
-  const firstFailure = (): Error | undefined => ctx.failures?.[0];
-  const beforeLink = firstFailure();
-  if (beforeLink !== undefined) return beforeLink;
   await linkAll(ctx, await sshVersion());
-  const afterLink = firstFailure();
-  if (afterLink !== undefined) return afterLink;
+  const [refusedLink] = ctx.failures ?? [];
+  if (refusedLink !== undefined) return Result.err(refusedLink);
   if (ctx.mode === "check") {
     say(`check: ${ctx.drift.length} drift(s)`);
-    process.exitCode = ctx.drift.length > 0 ? 1 : 0;
-    return;
+    return Result.ok(ctx.drift.length > 0 ? 1 : 0);
   }
-  const renderError = await renderHome(ctx, parsed.flags.fromWorkingCopy);
-  if (renderError !== undefined) return renderError;
-  const gcError = await deployWsGc(ctx);
-  if (gcError !== undefined) return gcError;
-  const gpuSamplerError = await deployGpuSampler(ctx);
-  if (gpuSamplerError !== undefined) return gpuSamplerError;
-  const ownersError = await deployStatuslineOwners(ctx);
-  if (ownersError !== undefined) return ownersError;
-  if (ctx.os === "mac") {
-    const agentCpuError = await deployMacStatusline(
-      ctx,
-      async (args) => {
-        const child = Bun.spawn(["launchctl", ...args], {
-          stdout: "pipe",
-          stderr: "pipe",
-          timeout: 10_000,
-        });
-        const [out, err, code] = await Promise.all([
-          child.stdout.text(),
-          child.stderr.text(),
-          child.exited,
-        ]);
-        return { code, out: `${out}${err}`.trim() };
-      },
-      "agent-cpu",
-    );
-    if (agentCpuError !== undefined) return agentCpuError;
+  const mac = ctx.os === "mac";
+  for (const step of [
+    () => renderHome(ctx, parsed.flags.fromWorkingCopy),
+    ...[WS_GC, GPU_SAMPLER, STATUSLINE].map(
+      (owner) => () => deployTimers(ctx, owner),
+    ),
+    ...(mac ? ["statusline-sampler", "agent-cpu"] : []).map(
+      (name) => () => deployMacAgent(ctx, name),
+    ),
+    () => deployCccDaemon(ctx),
+    () => deployDeclaredTriggers(ctx, triggers),
+  ]) {
+    const done = await step();
+    if (done.isErr()) return Result.err(done.error);
   }
-  const daemonError = await deployCccDaemon(ctx);
-  if (daemonError !== undefined) return daemonError;
-  const triggersError = await deployDeclaredTriggers(ctx, triggers);
-  if (triggersError !== undefined) return triggersError;
-  if (ctx.os === "mac") await loadSmartOpenReceiver(ctx);
+  if (mac) await loadSmartOpenReceiver(ctx);
   const skipped = ctx.unreachable?.size ?? 0;
   say(skipped === 0 ? "done." : `done with ${skipped} unreachable path(s).`);
-  process.exitCode = skipped > 0 ? 1 : 0;
+  return Result.ok(skipped > 0 ? 1 : 0);
 }
 
-if (import.meta.main) {
-  const r = await Result.tryPromise({
-    try: main,
-    catch: (cause: unknown) =>
-      new LinkRunStopped({ message: errorMessage(cause) }),
-  });
-  if (!r.isOk()) {
-    const msg = r.error.message;
-    process.stderr.write(`FATAL: ${msg}\n`);
-    process.exitCode = 2;
-  } else if (r.value instanceof Error) {
-    const msg = r.value.message;
-    const usage =
-      msg.startsWith("unknown flag(s):") ||
-      msg.startsWith("unexpected positional") ||
-      msg === "--force and --check are mutually exclusive";
-    process.stderr.write(
-      usage
-        ? `${msg}\nUsage: bun scripts/link-dots.ts [--force | --check]\n`
-        : `FATAL: ${msg}\n`,
-    );
-    process.exitCode = 2;
-  }
-}
+if (import.meta.main) await entry(main);

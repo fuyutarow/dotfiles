@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { produce, run } from "#src/agent-cpu.ts";
 import { vendorOf, type Options } from "#src/agents.ts";
-import { deployMacStatusline } from "@dotfiles/scripts/link-dots.ts";
+import { deployMacAgent } from "@dotfiles/scripts/link-dots.ts";
 
 const id = "12345678-1234-4234-8234-123456789abc";
 async function fixture(mode = "ok", codexCommand = "codex\0") {
@@ -365,7 +365,7 @@ test("macOS deploy bootstraps the declared agent-cpu plist", async () => {
   const plist = join(dir, "agent-cpu.plist");
   await symlink(join(root, "tools/agent-cpu/agent-cpu.plist"), plist);
   const calls: string[][] = [];
-  const result = await deployMacStatusline(
+  const result = await deployMacAgent(
     {
       home: f.options.home,
       dotfiles: root,
@@ -373,13 +373,13 @@ test("macOS deploy bootstraps the declared agent-cpu plist", async () => {
       mode: "safe",
       drift: [],
     },
+    "agent-cpu",
     (args) => {
       calls.push(args);
       return Promise.resolve({ code: 0, out: "" });
     },
-    "agent-cpu",
   );
-  expect(result).toBeUndefined();
+  expect(result.isOk()).toBe(true);
   expect(calls.map((args) => args[0])).toStrictEqual([
     "print",
     "bootout",

@@ -1,10 +1,10 @@
 // Immutable render inputs, shared by link:dots, render-home and doctor's reference render.
 // No live checkout dependencies or node_modules links enter an immutable export.
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { run } from "@dotfiles/shared/src/program.ts";
 import { z } from "@dotfiles/hooks/zod.ts";
@@ -35,30 +35,43 @@ export const RENDER_INPUTS = [
   "scripts/core-tools.ts",
 ];
 
-async function jj(root: string, args: string[]): Promise<string | Error> {
+/** The declarations of one revision cannot be had, so nothing is rendered. */
+export class RenderSourceRefused extends TaggedError("RenderSourceRefused")<{
+  message: string;
+}> {}
+
+const refuse = (message: string) =>
+  Result.err(new RenderSourceRefused({ message }));
+
+async function jj(
+  root: string,
+  args: string[],
+): Promise<Result<string, RenderSourceRefused>> {
   const result = await run(["jj", "--no-pager", "--color", "never", ...args], {
     timeoutMs: 10_000,
     cwd: root,
   });
   if (result.isErr())
-    return new Error(
+    return refuse(
       `render source: jj ${args[0]} failed: ${result.error.message}`,
     );
   const { stdout, stderr } = result.value;
   return stderr.includes("Refused to snapshot")
-    ? new Error(`render source: jj ${args[0]} failed: ${stderr.trim()}`)
-    : stdout;
+    ? refuse(`render source: jj ${args[0]} failed: ${stderr.trim()}`)
+    : Result.ok(stdout);
 }
 
-async function hasJj(root: string): Promise<boolean | Error> {
+async function hasJj(
+  root: string,
+): Promise<Result<boolean, RenderSourceRefused>> {
   const result = await Result.tryPromise({
     try: () => stat(join(root, ".jj")),
     catch: fileFailure(join(root, ".jj")),
   });
-  if (result.isOk()) return true;
+  if (result.isOk()) return Result.ok(true);
   return result.error._tag === "FileAbsent"
-    ? false
-    : new Error(result.error.message);
+    ? Result.ok(false)
+    : refuse(result.error.message);
 }
 
 /** Check before link:dots changes any home path. Explicit working-copy rendering is local only. */
@@ -66,18 +79,18 @@ export async function renderRefusal(
   root: string,
   fromWorkingCopy = false,
   revision?: string,
-): Promise<Error | undefined> {
+): Promise<Result<void, RenderSourceRefused>> {
   if (fromWorkingCopy && revision !== undefined)
-    return new Error(
+    return refuse(
       "--from-working-copy cannot be combined with a deployment render revision",
     );
   const committed = await hasJj(root);
-  if (committed instanceof Error) return committed;
-  if (fromWorkingCopy || !committed) return undefined;
+  if (committed.isErr()) return Result.err(committed.error);
+  if (fromWorkingCopy || !committed.value) return Result.ok();
   // jj's first run in a copied checkout creates its per-repo config and exits 1; the second works.
   const first = await jj(root, ["status"]);
-  const snapped = first instanceof Error ? await jj(root, ["status"]) : first;
-  if (snapped instanceof Error) return snapped;
+  const snapped = first.isErr() ? await jj(root, ["status"]) : first;
+  if (snapped.isErr()) return Result.err(snapped.error);
   const dirty = await jj(root, [
     "--ignore-working-copy",
     "diff",
@@ -90,10 +103,10 @@ export async function renderRefusal(
     "--",
     ...RENDER_INPUTS,
   ]);
-  if (dirty instanceof Error) return dirty;
-  const paths = dirty.split("\0").filter(Boolean);
-  if (paths.length === 0) return undefined;
-  return new Error(
+  if (dirty.isErr()) return Result.err(dirty.error);
+  const paths = dirty.value.split("\0").filter(Boolean);
+  if (paths.length === 0) return Result.ok();
+  return refuse(
     `uncommitted render inputs: ${JSON.stringify(paths)}; refusing to render $HOME. Commit them first, or use mise run link:dots -- --from-working-copy for an explicit local render\nDOTFILES_RENDER_REFUSAL_V1=${JSON.stringify({ reason: "foreign-wip", paths })}`,
   );
 }
@@ -102,7 +115,7 @@ export async function renderRefusal(
  * Callers own cleanup and must not pass the real checkout. No network or lifecycle scripts. */
 export async function restoreRenderDependencies(
   root: string,
-): Promise<Error | undefined> {
+): Promise<Result<void, RenderSourceRefused>> {
   const installed = await run(
     [
       process.execPath,
@@ -128,9 +141,9 @@ export async function restoreRenderDependencies(
       },
     },
   );
-  if (installed.isOk()) return undefined;
+  if (installed.isOk()) return Result.ok();
   const failure = installed.error;
-  return new Error(
+  return refuse(
     failure._tag === "ProgramFailed"
       ? `render dependencies: frozen install exited ${failure.exitCode}: ${(failure.stderr + failure.stdout).slice(0, 4000)}`
       : `render dependencies: ${failure.message}`,
@@ -246,13 +259,17 @@ export async function prepareRenderSource(
   root: string,
   fromWorkingCopy = false,
   revision?: string,
-): Promise<RenderSource | Error> {
+): Promise<Result<RenderSource, RenderSourceRefused>> {
   const refused = await renderRefusal(root, fromWorkingCopy, revision);
-  if (refused !== undefined) return refused;
+  if (refused.isErr()) return Result.err(refused.error);
   const committed = await hasJj(root);
-  if (committed instanceof Error) return committed;
-  if (fromWorkingCopy || (!committed && revision === undefined))
-    return { root, description: "working copy", release: async () => {} };
+  if (committed.isErr()) return Result.err(committed.error);
+  if (fromWorkingCopy || (!committed.value && revision === undefined))
+    return Result.ok({
+      root,
+      description: "working copy",
+      release: async () => {},
+    });
   const id = await jj(root, [
     "--ignore-working-copy",
     "log",
@@ -262,10 +279,10 @@ export async function prepareRenderSource(
     "-T",
     "commit_id",
   ]);
-  if (id instanceof Error) return id;
-  const commit = id.trim();
+  if (id.isErr()) return Result.err(id.error);
+  const commit = id.value.trim();
   if (!/^[0-9a-f]{40,64}$/u.test(commit))
-    return new Error("render revision must resolve to exactly one commit");
+    return refuse("render revision must resolve to exactly one commit");
   const listed = await jj(root, [
     "--ignore-working-copy",
     "file",
@@ -277,47 +294,39 @@ export async function prepareRenderSource(
     "--",
     ...RENDER_INPUTS,
   ]);
-  if (listed instanceof Error) return listed;
+  if (listed.isErr()) return Result.err(listed.error);
   const scratch = await mkdtemp(join(tmpdir(), "dotfiles-render-"));
   const release = () => rm(scratch, { recursive: true, force: true });
-  const paths = listed.split("\0").filter(Boolean);
+  const paths = listed.value.split("\0").filter(Boolean);
   // Bound parallel jj readers; no full checkout, workspace registration or live-input copying.
-  const copied = await Result.tryPromise({
-    try: async () => {
-      for (let offset = 0; offset < paths.length; offset += 8) {
-        const results = await Promise.all(
-          paths.slice(offset, offset + 8).map(async (path) => {
-            const text = await jj(root, [
-              "--ignore-working-copy",
-              "file",
-              "show",
-              "-r",
-              commit,
-              "--",
-              `root-file:${JSON.stringify(path)}`,
-            ]);
-            if (text instanceof Error) return text;
-            const dest = join(scratch, path);
-            await mkdir(dirname(dest), { recursive: true });
-            await Bun.write(dest, text);
-            return true;
-          }),
-        );
-        const failure = results.find((value) => value instanceof Error);
-        if (failure !== undefined) {
-          return failure;
-        }
-      }
-      return true;
-    },
-    catch: fileFailure(scratch),
-  });
-  const failure = copied.isOk()
-    ? copied.value
-    : new Error(copied.error.message);
-  if (failure instanceof Error) {
-    await release();
-    return failure;
+  const copyOne = async (
+    path: string,
+  ): Promise<Result<void, RenderSourceRefused>> => {
+    const text = await jj(root, [
+      "--ignore-working-copy",
+      "file",
+      "show",
+      "-r",
+      commit,
+      "--",
+      `root-file:${JSON.stringify(path)}`,
+    ]);
+    if (text.isErr()) return Result.err(text.error);
+    const written = await Result.tryPromise({
+      try: () => Bun.write(join(scratch, path), text.value),
+      catch: fileFailure(join(scratch, path)),
+    });
+    return written.isOk() ? Result.ok() : refuse(written.error.message);
+  };
+  for (let offset = 0; offset < paths.length; offset += 8) {
+    const copies = await Promise.all(
+      paths.slice(offset, offset + 8).map((path) => copyOne(path)),
+    );
+    const failed = copies.find((copy) => copy.isErr());
+    if (failed?.isErr() === true) {
+      await release();
+      return Result.err(failed.error);
+    }
   }
   // Restore only dependencies actually imported by this revision's renderer.
   if (
@@ -325,11 +334,15 @@ export async function prepareRenderSource(
     paths.includes("bun.lock") &&
     (await renderNeedsDependencies(scratch))
   ) {
-    const dependencyError = await restoreRenderDependencies(scratch);
-    if (dependencyError !== undefined) {
+    const restored = await restoreRenderDependencies(scratch);
+    if (restored.isErr()) {
       await release();
-      return dependencyError;
+      return Result.err(restored.error);
     }
   }
-  return { root: scratch, description: `commit ${commit}`, release };
+  return Result.ok({
+    root: scratch,
+    description: `commit ${commit}`,
+    release,
+  });
 }

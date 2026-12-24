@@ -4,8 +4,9 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LINKS, unitSource } from "#root/config-registry.ts";
-import { deployStatuslineOwners, link, type Ctx } from "#root/link-dots.ts";
+import { deployTimers, link, STATUSLINE, type Ctx } from "#root/link-dots.ts";
 import { checkStatuslineOwners, type Ctx as DoctorCtx } from "#root/doctor.ts";
+import { refusal } from "#root/tests/refusal.ts";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -61,7 +62,9 @@ test("registry links all owner units; owner deployment enables triggers without 
     calls.push(args);
     return Promise.resolve({ code: 0, out: "" });
   };
-  expect(await deployStatuslineOwners(ctx, probe, true)).toBeUndefined();
+  expect(
+    refusal(await deployTimers(ctx, STATUSLINE, probe, true)),
+  ).toBeUndefined();
   expect(calls).toStrictEqual([
     [
       "show",
@@ -83,7 +86,9 @@ test("registry links all owner units; owner deployment enables triggers without 
   ]);
   calls.length = 0;
   expect(
-    await deployStatuslineOwners({ ...ctx, mode: "check" }, probe, true),
+    refusal(
+      await deployTimers({ ...ctx, mode: "check" }, STATUSLINE, probe, true),
+    ),
   ).toBeUndefined();
   expect(calls).toStrictEqual([]);
   const timer = await readFile(

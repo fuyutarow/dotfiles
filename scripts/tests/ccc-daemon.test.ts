@@ -16,6 +16,7 @@ import { deployCccDaemon } from "@dotfiles/cocoindex/deploy-daemon.ts";
 import { checkCccDaemon } from "#root/doctor.ts";
 import { z } from "@dotfiles/hooks/zod.ts";
 import { exists } from "@dotfiles/shared/src/files.ts";
+import { refusal } from "#root/tests/refusal.ts";
 
 const deploy = (...args: Parameters<typeof deployCccDaemon>) =>
   deployCccDaemon(...args);
@@ -86,7 +87,7 @@ test("deploy migrates the suffix alias, enables default.target without activatio
   );
   await f.enableEdge();
   expect((await f.doctor()).verdict).toBe("FAIL");
-  expect(await deploy(f.ctx, f.run, true)).toBeUndefined();
+  expect(refusal(await deploy(f.ctx, f.run, true))).toBeUndefined();
   if (
     !(await f.exists(
       join(
@@ -102,7 +103,7 @@ test("deploy migrates the suffix alias, enables default.target without activatio
   const firstDoctor = await f.doctor();
   expect(firstDoctor.verdict).toBe("PASS");
   const inode = (await lstat(unit)).ino;
-  expect(await deploy(f.ctx, f.run, true)).toBeUndefined();
+  expect(refusal(await deploy(f.ctx, f.run, true))).toBeUndefined();
   expect((await lstat(unit)).ino).toBe(inode);
   const calls = f.calls.join("\n");
   expect(calls).not.toMatch(/--user start /u);
@@ -115,7 +116,9 @@ test.each(["linux", "wsl"])(
   async (os) => {
     const f = await fixture("disabled", "active");
     await f.enableEdge();
-    expect(await deploy({ ...f.ctx, os }, f.run, true)).toBeUndefined();
+    expect(
+      refusal(await deploy({ ...f.ctx, os }, f.run, true)),
+    ).toBeUndefined();
     expect((await f.doctor()).verdict).toBe("PASS");
     expect(f.calls.join("\n")).not.toMatch(/\b(start|stop|restart)\b/u);
   },
@@ -138,7 +141,7 @@ test("an old enable edge pointing directly at the repo declaration migrates to t
     }
     return result;
   };
-  expect(await deploy(f.ctx, run, true)).toBeUndefined();
+  expect(refusal(await deploy(f.ctx, run, true))).toBeUndefined();
   expect(await readlink(join(dir, "ccc-daemon.service"))).toBe(
     "../ccc-daemon.service",
   );
@@ -148,7 +151,7 @@ test("an old enable edge pointing directly at the repo declaration migrates to t
 test("doctor passes the GPU path and rejects CPU-only isolation", async () => {
   const f = await fixture("enabled", "active");
   await f.enableEdge();
-  expect(await deploy(f.ctx, f.run, true)).toBeUndefined();
+  expect(refusal(await deploy(f.ctx, f.run, true))).toBeUndefined();
   expect((await f.doctor()).detail).toContain("GPU-only indexing");
   const unit = join(f.home, ".config/systemd/user/ccc-daemon.service");
   await writeFile(
@@ -163,7 +166,7 @@ test.each(["CCC_GPU_BATCH_SIZE", "COCOINDEX_RUN_GPU_IN_SUBPROCESS"])(
   async (key) => {
     const f = await fixture("enabled", "active");
     await f.enableEdge();
-    expect(await deploy(f.ctx, f.run, true)).toBeUndefined();
+    expect(refusal(await deploy(f.ctx, f.run, true))).toBeUndefined();
     const unit = join(f.home, ".config/systemd/user/ccc-daemon.service");
     const lines = (await readFile(unit, "utf8")).split("\n");
     await writeFile(
@@ -191,7 +194,7 @@ test("doctor rejects a missing default.target edge and reports a preserved stop"
   const f = await fixture("enabled", "active");
   await f.enableEdge();
   expect((await f.doctor()).verdict).toBe("FAIL");
-  expect(await deploy(f.ctx, f.run, true)).toBeUndefined();
+  expect(refusal(await deploy(f.ctx, f.run, true))).toBeUndefined();
   f.state.active = "inactive";
   expect((await f.doctor()).verdict).toBe("WARN");
   expect((await f.doctor()).detail).toContain("Deploy preserves stops");
@@ -205,7 +208,7 @@ test("macOS, check mode and hosts without systemd skip without writes or command
   ]) {
     const f = await fixture();
     expect(
-      await deploy({ ...f.ctx, ...variant }, f.run, variant.available),
+      refusal(await deploy({ ...f.ctx, ...variant }, f.run, variant.available)),
     ).toBeUndefined();
     expect(f.calls).toStrictEqual([]);
     expect(await f.exists(join(f.home, ".config"))).toBe(false);
@@ -220,7 +223,7 @@ test.each(["daemon-reload", "enable"])(
       args[0] === verb
         ? Promise.resolve({ code: 9, out: "fixture failure" })
         : f.run(args);
-    const error = await deploy(f.ctx, run, true);
+    const error = refusal(await deploy(f.ctx, run, true));
     expect(error?.message).toContain("mise run link:dots");
   },
   20_000,
@@ -232,8 +235,8 @@ test.each(["inactive", "failed", "activating", "deactivating"])(
   "deploy preserves %s across repeated deployments",
   async (active) => {
     const f = await fixture("enabled", active);
-    expect(await deploy(f.ctx, f.run, true)).toBeUndefined();
-    expect(await deploy(f.ctx, f.run, true)).toBeUndefined();
+    expect(refusal(await deploy(f.ctx, f.run, true))).toBeUndefined();
+    expect(refusal(await deploy(f.ctx, f.run, true))).toBeUndefined();
     expect(f.state.active).toBe(active);
     expect(f.calls.join("\n")).not.toMatch(/\b(start|stop|restart)\b/u);
   },

@@ -24,7 +24,9 @@ import {
   applies,
   assertRoots,
   type Ctx,
-  deployStatuslineOwners,
+  deployMacAgent,
+  deployTimers,
+  STATUSLINE,
   ensureToolOwned,
   link,
   loadSmartOpenReceiver,
@@ -34,6 +36,7 @@ import {
   prune,
   sshSupportsAttachMatch,
 } from "#root/link-dots.ts";
+import { refusal } from "#root/tests/refusal.ts";
 
 const SCRIPT = join(REPO_ROOT, "scripts/link-dots.ts");
 // What bun itself creates under a fresh HOME (its caches): macOS Library/ and .cache/, Linux .bun/.
@@ -96,7 +99,7 @@ test("mac sampler agent is linked, bootstrapped idempotently, and check is read-
     return Promise.resolve({ code: 0, out: "" });
   };
   expect(
-    await deployStatuslineOwners(ctx, undefined, undefined, launch),
+    refusal(await deployMacAgent(ctx, "statusline-sampler", launch)),
   ).toBeUndefined();
   expect(calls.map((args) => args[0])).toStrictEqual([
     "print",
@@ -106,16 +109,17 @@ test("mac sampler agent is linked, bootstrapped idempotently, and check is read-
   expect(calls[2]?.[2]).toBe(plist);
   calls.length = 0;
   expect(
-    await deployStatuslineOwners(ctx, undefined, undefined, launch),
+    refusal(await deployMacAgent(ctx, "statusline-sampler", launch)),
   ).toBeUndefined();
   expect(calls.map(([verb]) => verb)).toStrictEqual(["print"]);
   calls.length = 0;
   expect(
-    await deployStatuslineOwners(
-      { ...ctx, mode: "check" },
-      undefined,
-      undefined,
-      launch,
+    refusal(
+      await deployMacAgent(
+        { ...ctx, mode: "check" },
+        "statusline-sampler",
+        launch,
+      ),
     ),
   ).toBeUndefined();
   expect(calls).toStrictEqual([]);
@@ -149,7 +153,7 @@ test("mac sampler reloads changed definitions and bootstraps unloaded agents", a
     });
   };
   expect(
-    await deployStatuslineOwners(ctx, undefined, undefined, launch),
+    refusal(await deployMacAgent(ctx, "statusline-sampler", launch)),
   ).toBeUndefined();
   expect(calls.map(([verb]) => verb)).toStrictEqual(["print", "bootstrap"]);
   const state = join(
@@ -161,7 +165,7 @@ test("mac sampler reloads changed definitions and bootstraps unloaded agents", a
   writeFileSync(source, "changed");
   calls.length = 0;
   expect(
-    await deployStatuslineOwners(ctx, undefined, undefined, launch),
+    refusal(await deployMacAgent(ctx, "statusline-sampler", launch)),
   ).toBeUndefined();
   expect(calls.map(([verb]) => verb)).toStrictEqual([
     "print",
@@ -179,15 +183,13 @@ test("mac sampler reports bootstrap failure", async () => {
     join(REPO_ROOT, "tools/statusline/statusline-sampler.plist"),
     join(dir, "statusline-sampler.plist"),
   );
-  const error = await deployStatuslineOwners(
-    ctx,
-    undefined,
-    undefined,
-    (args) =>
+  const error = refusal(
+    await deployMacAgent(ctx, "statusline-sampler", (args) =>
       Promise.resolve({
         code: 1,
         out: args[0] === "bootstrap" ? "denied" : "not loaded",
       }),
+    ),
   );
   expect(error?.message).toContain("denied");
 });
@@ -202,11 +204,8 @@ test("mac sampler retries bootstrap error 5 after booting out a loaded agent", a
   );
   const calls: string[][] = [];
   let bootstraps = 0;
-  const error = await deployStatuslineOwners(
-    ctx,
-    undefined,
-    undefined,
-    (args) => {
+  const error = refusal(
+    await deployMacAgent(ctx, "statusline-sampler", (args) => {
       calls.push(args);
       if (args[0] === "bootstrap" && bootstraps++ === 0)
         return Promise.resolve({
@@ -214,7 +213,7 @@ test("mac sampler retries bootstrap error 5 after booting out a loaded agent", a
           out: "Bootstrap failed: 5: Input/output error",
         });
       return Promise.resolve({ code: 0, out: "" });
-    },
+    }),
   );
   expect(error).toBeUndefined();
   expect(calls.map(([verb]) => verb)).toStrictEqual([
@@ -227,18 +226,21 @@ test("mac sampler retries bootstrap error 5 after booting out a loaded agent", a
 
 test("doctor refresh deployment enables its timer without starting a collector", async () => {
   const calls: string[][] = [];
-  const result = await deployStatuslineOwners(
-    await ownerFixture(),
-    (args) => {
-      calls.push(args);
-      // Collector activation belongs to the timer, not the linking operation.
-      return Promise.resolve(
-        args[0] === "start" && !args.includes("--no-block")
-          ? { code: 137, out: "" }
-          : { code: 0, out: "" },
-      );
-    },
-    true,
+  const result = refusal(
+    await deployTimers(
+      await ownerFixture(),
+      STATUSLINE,
+      (args) => {
+        calls.push(args);
+        // Collector activation belongs to the timer, not the linking operation.
+        return Promise.resolve(
+          args[0] === "start" && !args.includes("--no-block")
+            ? { code: 137, out: "" }
+            : { code: 0, out: "" },
+        );
+      },
+      true,
+    ),
   );
   expect(result).toBeUndefined();
   expect(calls).toContainEqual(["stop", "agx-doctor.path"]);
@@ -259,10 +261,13 @@ test.each([
 ])(
   "owner deployment reports systemctl exit $code and its output",
   async (failure) => {
-    const result = await deployStatuslineOwners(
-      await ownerFixture(),
-      () => Promise.resolve(failure),
-      true,
+    const result = refusal(
+      await deployTimers(
+        await ownerFixture(),
+        STATUSLINE,
+        () => Promise.resolve(failure),
+        true,
+      ),
     );
     expect(result?.message).toContain(`exit ${failure.code}`);
     expect(result?.message).toContain(
@@ -275,36 +280,42 @@ test("fresh deployment skips the absent retired path; failed retirement stops de
   const ctx = await ownerFixture();
   const calls: string[][] = [];
   expect(
-    await deployStatuslineOwners(
-      ctx,
-      (args) => {
-        calls.push(args);
-        return Promise.resolve({
-          code: 0,
-          out:
-            args[0] === "show"
-              ? "LoadState=not-found\nActiveState=inactive\n"
-              : "",
-        });
-      },
-      true,
+    refusal(
+      await deployTimers(
+        ctx,
+        STATUSLINE,
+        (args) => {
+          calls.push(args);
+          return Promise.resolve({
+            code: 0,
+            out:
+              args[0] === "show"
+                ? "LoadState=not-found\nActiveState=inactive\n"
+                : "",
+          });
+        },
+        true,
+      ),
     ),
   ).toBeUndefined();
   expect(calls.some((args) => args[0] === "stop")).toBe(false);
   expect(calls).toContainEqual(["enable", "agx-doctor.timer"]);
 
   calls.length = 0;
-  const failure = await deployStatuslineOwners(
-    ctx,
-    (args) => {
-      calls.push(args);
-      return Promise.resolve(
-        args[0] === "stop"
-          ? { code: 1, out: "retirement failed" }
-          : { code: 0, out: "LoadState=loaded\nActiveState=active\n" },
-      );
-    },
-    true,
+  const failure = refusal(
+    await deployTimers(
+      ctx,
+      STATUSLINE,
+      (args) => {
+        calls.push(args);
+        return Promise.resolve(
+          args[0] === "stop"
+            ? { code: 1, out: "retirement failed" }
+            : { code: 0, out: "LoadState=loaded\nActiveState=active\n" },
+        );
+      },
+      true,
+    ),
   );
   expect(failure?.message).toContain("retirement failed");
   expect(calls.some((args) => args[0] === "enable")).toBe(false);
@@ -604,10 +615,10 @@ describe("loadSmartOpenReceiver", () => {
       return Promise.resolve(
         args[0] === "print"
           ? {
-              exitCode: 0,
-              stdout: `arguments = {\n    /bin/zsh\n    -lc\n    exec bun "$HOME/dotfiles/smart-open/smart-open.ts"\n}\n`,
+              code: 0,
+              out: `arguments = {\n    /bin/zsh\n    -lc\n    exec bun "$HOME/dotfiles/smart-open/smart-open.ts"\n}\n`,
             }
-          : { exitCode: 0, stdout: "" },
+          : { code: 0, out: "" },
       );
     });
     expect(calls.map(([verb]) => verb)).toStrictEqual([
@@ -623,8 +634,8 @@ describe("loadSmartOpenReceiver", () => {
     await loadSmartOpenReceiver(ctx, (args) => {
       calls.push(args);
       return Promise.resolve({
-        exitCode: 0,
-        stdout: `arguments = {\n    /bin/zsh\n    -lc\n    exec bun "$HOME/dotfiles/tools/smart-open/src/receive.ts"\n}\n`,
+        code: 0,
+        out: `arguments = {\n    /bin/zsh\n    -lc\n    exec bun "$HOME/dotfiles/tools/smart-open/src/receive.ts"\n}\n`,
       });
     });
     expect(calls.map(([verb]) => verb)).toStrictEqual(["print"]);
@@ -641,8 +652,8 @@ describe("loadSmartOpenReceiver", () => {
     await loadSmartOpenReceiver(ctx, (args) => {
       calls.push(args);
       return Promise.resolve({
-        exitCode: 0,
-        stdout: `arguments = {\n    /bin/zsh\n    -lc\n    exec bun "$HOME/dotfiles/tools/smart-open/src/receive.ts"\n}\n`,
+        code: 0,
+        out: `arguments = {\n    /bin/zsh\n    -lc\n    exec bun "$HOME/dotfiles/tools/smart-open/src/receive.ts"\n}\n`,
       });
     });
     expect(calls.map(([verb]) => verb)).toStrictEqual([
@@ -667,7 +678,7 @@ test.each(["ENODEV", "ENOTCONN", "EIO", "ESTALE"])(
       import { spyOn } from "bun:test";
       import * as fs from "node:fs";
       import assert from "node:assert/strict";
-      import { linkGoogleDrive, link, deployStatuslineOwners } from ${JSON.stringify(SCRIPT)};
+      import { linkGoogleDrive, link, deployTimers, STATUSLINE } from ${JSON.stringify(SCRIPT)};
       const ctx = ${JSON.stringify(ctx)};
       const original = fs.statSync;
       spyOn(fs, "statSync").mockImplementation((...args) => {
@@ -679,11 +690,11 @@ test.each(["ENODEV", "ENOTCONN", "EIO", "ESTALE"])(
       await linkGoogleDrive(ctx);
       link(ctx, "config/zsh/zshenv", ctx.home + "/.zshenv");
       const calls = [];
-      const error = await deployStatuslineOwners(ctx, async (args) => {
+      const done = await deployTimers(ctx, STATUSLINE, async (args) => {
         calls.push(args);
         return { code: 0, out: "" };
       }, true);
-      assert.equal(error, undefined);
+      assert(done.isOk());
       assert(calls.some(args => args.includes("statusline-sampler.timer")));
       assert.deepEqual([...ctx.unreachable], ["/mnt/g"]);
     `,
@@ -782,16 +793,16 @@ test.each(["mac", "wsl", "linux"] as const)(
 
 test("assertRoots: relative or foreign roots are refused before any mutation", async () => {
   const foreign = tmp("not-a-repo-");
-  expect((await assertRoots("/h", "dotfiles"))?.message).toContain(
+  expect(refusal(await assertRoots("/h", "dotfiles"))?.message).toContain(
     "DOTFILES is not absolute",
   );
-  expect((await assertRoots("h", REPO_ROOT))?.message).toContain(
+  expect(refusal(await assertRoots("h", REPO_ROOT))?.message).toContain(
     "HOME is not absolute",
   );
-  expect((await assertRoots("/h", foreign))?.message).toContain(
+  expect(refusal(await assertRoots("/h", foreign))?.message).toContain(
     "not a dotfiles checkout",
   );
-  expect(await assertRoots("/h", REPO_ROOT)).toBeUndefined();
+  expect(refusal(await assertRoots("/h", REPO_ROOT))).toBeUndefined();
 });
 
 function cli(

@@ -23,6 +23,7 @@ import {
   skillFiles,
 } from "#root/skills-declaration.ts";
 import { targetSkillNames } from "#root/skills-install.ts";
+import { refusal } from "#root/tests/refusal.ts";
 
 async function scratch(): Promise<string> {
   return mkdtemp(join(tmpdir(), "unreadable-"));
@@ -103,10 +104,12 @@ test("a unit that cannot be inspected is not overwritten", async () => {
     "[Unit]\n",
   );
   await loop(units);
-  const failure = await deployCccDaemon(
-    { home: root, dotfiles: root, os: "linux", mode: "apply" },
-    () => Promise.resolve({ code: 0, out: "" }),
-    true,
+  const failure = refusal(
+    await deployCccDaemon(
+      { home: root, dotfiles: root, os: "linux", mode: "apply" },
+      () => Promise.resolve({ code: 0, out: "" }),
+      true,
+    ),
   );
   expect(failure?.message).toContain("cannot inspect");
   expect(await readlink(units)).toBe(units);

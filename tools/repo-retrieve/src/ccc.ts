@@ -98,25 +98,38 @@ export type Filter = {
   timeoutMs: number;
 };
 
+const daemonLeft = (
+  answered: Result<string, ProgramFailure | Unanswered>,
+): boolean =>
+  answered
+    .match({
+      ok: (said) => said,
+      err: (error) =>
+        error._tag === "ProgramFailed" ? error.stdout + error.stderr : "",
+    })
+    .includes("Connection to daemon lost");
+
 export async function searchMeaning(
   project: string,
   query: string,
   filter: Filter,
 ): Promise<Result<Row[], Unanswered>> {
-  const answered = await ask(
-    project,
-    [
-      "search",
-      "--json",
-      `--limit=${filter.limit}`,
-      `--offset=${filter.offset}`,
-      ...filter.lang.map((lang) => `--lang=${lang}`),
-      ...(filter.path === undefined ? [] : [`--path=${filter.path}`]),
-      "--",
-      query,
-    ],
-    filter.timeoutMs,
-  );
+  const search = [
+    "search",
+    "--json",
+    `--limit=${filter.limit}`,
+    `--offset=${filter.offset}`,
+    ...filter.lang.map((lang) => `--lang=${lang}`),
+    ...(filter.path === undefined ? [] : [`--path=${filter.path}`]),
+    "--",
+    query,
+  ];
+  const first = await ask(project, search, filter.timeoutMs);
+  // The daemon leaves to read changed settings, or after an idle time, and systemd starts it again: the question that met
+  // that moment is asked once more.
+  const answered = daemonLeft(first)
+    ? await ask(project, search, filter.timeoutMs)
+    : first;
   if (answered.isErr()) {
     const { error } = answered;
     if (error._tag === "ProgramTimedOut")

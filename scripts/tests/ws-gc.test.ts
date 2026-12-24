@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkWsGc } from "#root/doctor.ts";
 import { LINKS, unitSource } from "#root/config-registry.ts";
-import { deployWsGc, link, type Ctx } from "#root/link-dots.ts";
+import { deployTimers, link, WS_GC, type Ctx } from "#root/link-dots.ts";
+import { refusal } from "#root/tests/refusal.ts";
 
 const scratch: string[] = [];
 afterEach(async () => {
@@ -139,7 +140,9 @@ test("WS-GC-TIMER: registry links both units and the only service command uses s
   expect(timer).toMatch(/^OnCalendar=\*-\*-\* \d\d:\d\d$/mu);
   expect(timer).not.toContain("OnUnitActiveSec");
   expect(timer).toContain("Unit=ws-gc.service");
-  expect(await deployWsGc(f.ctx, f.probe, true)).toBeUndefined();
+  expect(
+    refusal(await deployTimers(f.ctx, WS_GC, f.probe, true)),
+  ).toBeUndefined();
   expect(await Bun.file(f.calls).text()).toBe(
     "--user daemon-reload\n--user enable ws-gc.timer\n",
   );
@@ -171,18 +174,24 @@ test("WS-GC-TIMER: doctor CLI fails on an inactive timer and on last-run failure
 test("WS-GC-TIMER: check mode, macOS and hosts without systemd do not enable a timer", async () => {
   const f = await fixture();
   expect(
-    await deployWsGc({ ...f.ctx, mode: "check" }, f.probe, true),
+    refusal(
+      await deployTimers({ ...f.ctx, mode: "check" }, WS_GC, f.probe, true),
+    ),
   ).toBeUndefined();
   expect(
-    await deployWsGc({ ...f.ctx, os: "mac" }, f.probe, true),
+    refusal(await deployTimers({ ...f.ctx, os: "mac" }, WS_GC, f.probe, true)),
   ).toBeUndefined();
-  expect(await deployWsGc(f.ctx, f.probe, false)).toBeUndefined();
+  expect(
+    refusal(await deployTimers(f.ctx, WS_GC, f.probe, false)),
+  ).toBeUndefined();
   expect(await Bun.file(f.calls).exists()).toBe(false);
 });
 
 test("WS-GC-TIMER: deployment refuses undeclared units and reports enable failure", async () => {
   const f = await fixture();
-  expect(await deployWsGc(f.ctx, f.probe, true)).toBeInstanceOf(Error);
+  expect(
+    refusal(await deployTimers(f.ctx, WS_GC, f.probe, true)),
+  ).toBeInstanceOf(Error);
   expect(await Bun.file(f.calls).exists()).toBe(false);
   for (const unit of ["ws-gc.service", "ws-gc.timer"])
     link(
@@ -191,9 +200,9 @@ test("WS-GC-TIMER: deployment refuses undeclared units and reports enable failur
       join(f.home, ".config/systemd/user", unit),
     );
   await f.writeState("inactive", "success", 0, "enable");
-  expect((await deployWsGc(f.ctx, f.probe, true))?.message).toContain(
-    "enable ws-gc.timer failed",
-  );
+  expect(
+    refusal(await deployTimers(f.ctx, WS_GC, f.probe, true))?.message,
+  ).toContain("enable ws-gc.timer failed");
 });
 
 test("WS-GC-TIMER: an agx that would remove a nested repository collects nothing", async () => {

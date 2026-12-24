@@ -6,7 +6,7 @@ import cliPackage from "#root/package.json" with { type: "json" };
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { resolve } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 import {
   actPlannedPath,
@@ -1065,10 +1065,14 @@ export async function main(
   process.removeListener("SIGTERM", terminate);
   return cancelledWith ?? result.exit;
 }
+/** The command stopped before it could return an exit status. */
+class CommandBroke extends TaggedError("CommandBroke")<{
+  message: string;
+}> {}
 if (import.meta.main) {
   const result = await Result.tryPromise({
     try: () => main(),
-    catch: (e: unknown) => e,
+    catch: (cause) => new CommandBroke({ message: errorMessage(cause) }),
   });
   if (result.isErr())
     process.stderr.write(`reclaim: ${errorMessage(result.error)}\n`);

@@ -1,3 +1,5 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { run } from "@dotfiles/shared/src/program.ts";
 import { exists, lstat, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -21,102 +23,103 @@ export type ProtectionOptions = {
   processes?: { openPaths: (path: string) => OpenPaths } | undefined;
 };
 
-let brewPrefix: Promise<string | null> | undefined;
-function brewPrefixOnce(): Promise<string | null> {
-  brewPrefix ??= (async () => {
-    const brew = await Result.tryPromise({
-      try: async () => {
-        const child = Bun.spawn(["brew", "--prefix"], {
-          stdout: "pipe",
-          stderr: "ignore",
-        });
-        const [exitCode, output] = await Promise.all([
-          child.exited,
-          new Response(child.stdout).text(),
-        ]);
-        return { exitCode, output };
-      },
-      catch: (e: unknown) => e,
-    });
-    const prefix =
-      brew.isOk() && brew.value.exitCode === 0 ? brew.value.output.trim() : "";
-    return isAbsolute(prefix) ? resolve(prefix) : null;
-  })();
+let brewPrefix: ReturnType<typeof askBrewPrefix> | undefined;
+async function askBrewPrefix() {
+  const brew = await run(["brew", "--prefix"], { timeoutMs: 30_000 });
+  if (brew.isErr())
+    return brew.error._tag === "ProgramAbsent"
+      ? Result.ok(null)
+      : Result.err(brew.error);
+  const prefix = brew.value.stdout.trim();
+  return Result.ok(isAbsolute(prefix) ? resolve(prefix) : null);
+}
+function brewPrefixOnce() {
+  brewPrefix ??= askBrewPrefix();
   return brewPrefix;
 }
 
 const within = (path: string, root: string): boolean =>
   path === root || path.startsWith(`${root}/`);
 const normalized = (path: string): string => resolve(path);
-const real = async (path: string): Promise<string> =>
-  (
-    await Result.tryPromise({
-      try: () => realpath(path),
-      catch: (e: unknown) => e,
-    })
-  ).unwrapOr(normalized(path));
-
-async function repoRoots(
-  configured: string[],
-  home: string,
-): Promise<string[]> {
-  const roots = await Promise.all(
-    configured.map(async (entry) => {
-      const path = entry.replace(/^~(?=\/|$)/u, home);
-      if (!path.includes("*")) return [normalized(path)];
-      const prefix = path.slice(0, path.indexOf("*"));
-      const parent = dirname(
-        prefix.endsWith("/") ? prefix.slice(0, -1) : prefix,
-      );
-      const entries = await Result.tryPromise({
-        try: () => readdir(parent, { withFileTypes: true }),
-        catch: (e: unknown) => e,
-      });
-      return entries.isErr()
-        ? []
-        : entries.value
-            .filter((item) => item.isDirectory())
-            .map((item) => join(parent, item.name));
-    }),
-  );
-  return roots.flat();
-}
-
-async function hasDirectory(path: string): Promise<boolean> {
-  const result = await Result.tryPromise({
-    try: () => lstat(path),
-    catch: (e: unknown) => e,
+// A link that leads nowhere protects its own path; one that cannot be followed leaves the roots unknown.
+const real = async (path: string) => {
+  const followed = await Result.tryPromise({
+    try: () => realpath(path),
+    catch: fileFailure(path),
   });
-  return result.isOk() && result.value.isDirectory();
+  if (followed.isOk()) return Result.ok(followed.value);
+  return followed.error._tag === "FileAbsent"
+    ? Result.ok(normalized(path))
+    : Result.err(followed.error);
+};
+
+async function repoRoots(configured: string[], home: string) {
+  const roots: string[] = [];
+  for (const entry of configured) {
+    const path = entry.replace(/^~(?=\/|$)/u, home);
+    if (!path.includes("*")) {
+      roots.push(normalized(path));
+      continue;
+    }
+    const prefix = path.slice(0, path.indexOf("*"));
+    const parent = dirname(prefix.endsWith("/") ? prefix.slice(0, -1) : prefix);
+    const entries = await Result.tryPromise({
+      try: () => readdir(parent, { withFileTypes: true }),
+      catch: fileFailure(parent),
+    });
+    if (entries.isOk())
+      roots.push(
+        ...entries.value
+          .filter((item) => item.isDirectory())
+          .map((item) => join(parent, item.name)),
+      );
+    else if (entries.error._tag === "FileUnusable")
+      return Result.err(entries.error);
+  }
+  return Result.ok(roots);
 }
 
-async function linksInDir(dir: string): Promise<string[]> {
+async function entryAt(path: string) {
+  const found = await Result.tryPromise({
+    try: () => lstat(path),
+    catch: fileFailure(path),
+  });
+  if (found.isOk()) return Result.ok(found.value);
+  return found.error._tag === "FileAbsent"
+    ? Result.ok(null)
+    : Result.err(found.error);
+}
+
+async function linksInDir(dir: string) {
   const entries = await Result.tryPromise({
     try: () => readdir(dir),
-    catch: (e: unknown) => e,
+    catch: fileFailure(dir),
   });
-  if (entries.isErr()) return [];
-  const links = await Promise.all(
-    entries.value.map(async (name) => {
-      const link = join(dir, name);
-      const stat = await Result.tryPromise({
-        try: () => lstat(link),
-        catch: (e: unknown) => e,
-      });
-      return stat.isOk() && stat.value.isSymbolicLink()
-        ? [await real(link)]
-        : [];
-    }),
-  );
-  return links.flat();
+  if (entries.isErr())
+    return entries.error._tag === "FileAbsent"
+      ? Result.ok([])
+      : Result.err(entries.error);
+  const links: string[] = [];
+  for (const name of entries.value) {
+    const link = join(dir, name);
+    const stat = await entryAt(link);
+    if (stat.isErr()) return Result.err(stat.error);
+    if (stat.value?.isSymbolicLink() !== true) continue;
+    const target = await real(link);
+    if (target.isErr()) return Result.err(target.error);
+    links.push(target.value);
+  }
+  return Result.ok(links);
 }
 
-async function linkResolvedRoots(home: string): Promise<string[]> {
-  return (
-    await Promise.all(
-      [`${home}/.bun/bin`, `${home}/.local/bin`].map((dir) => linksInDir(dir)),
-    )
-  ).flat();
+async function linkResolvedRoots(home: string) {
+  const roots: string[] = [];
+  for (const dir of [`${home}/.bun/bin`, `${home}/.local/bin`]) {
+    const links = await linksInDir(dir);
+    if (links.isErr()) return links;
+    roots.push(...links.value);
+  }
+  return Result.ok(roots);
 }
 
 async function repoEnvironmentProtection(
@@ -155,15 +158,19 @@ async function repoProtection(
 // Home- and config-derived root lists (symlink targets of the bin dirs, expanded repo roots) are
 // read from disk. Under a stage's one process snapshot they are read once per stage, not once per
 // candidate; without a snapshot every call reads fresh.
-const stageRootLists = new WeakMap<object, Map<string, Promise<string[]>>>();
+const stageRootLists = new WeakMap<
+  object,
+  Map<string, ReturnType<typeof repoRoots>>
+>();
 function perStage(
   snapshot: object | undefined,
   key: string,
-  compute: () => Promise<string[]>,
-): Promise<string[]> {
+  compute: () => ReturnType<typeof repoRoots>,
+): ReturnType<typeof repoRoots> {
   if (snapshot === undefined) return compute();
   const lists =
-    stageRootLists.get(snapshot) ?? new Map<string, Promise<string[]>>();
+    stageRootLists.get(snapshot) ??
+    new Map<string, ReturnType<typeof repoRoots>>();
   stageRootLists.set(snapshot, lists);
   const known = lists.get(key);
   if (known !== undefined) return known;
@@ -222,39 +229,40 @@ export async function protectedReason(
     path.split("/").includes("target")
   )
     return "owned by rust target";
-  if (
-    options.ownerTarget !== "rust" &&
-    options.ownerTarget !== "delete" &&
-    (await hasDirectory(join(path, "target")))
-  )
-    return "contains Rust target owned by rust target";
+  if (options.ownerTarget !== "rust" && options.ownerTarget !== "delete") {
+    const target = await entryAt(join(path, "target"));
+    if (target.isErr())
+      return `cannot look for a Rust target: ${target.error.message}`;
+    if (target.value?.isDirectory() === true)
+      return "contains Rust target owned by rust target";
+  }
 
   const prefix =
     options.brewPrefix === undefined
       ? await brewPrefixOnce()
-      : options.brewPrefix;
-  if (prefix !== null) protectedRoots.push(prefix);
+      : Result.ok(options.brewPrefix);
+  if (prefix.isErr())
+    return `Homebrew prefix is unknown: ${prefix.error.message}`;
+  if (prefix.value !== null) protectedRoots.push(prefix.value);
   if (protectedRoots.some((root) => within(path, root) || within(root, path)))
     return "tool installation root";
   if (options.ownerTarget === "toolchains" && path === rustupToolchains)
     return "tool installation root";
-  if (
-    (
-      await perStage(options.processes, `links:${homePath}`, () =>
-        linkResolvedRoots(homePath),
-      )
-    ).some((root) => within(path, root) || within(root, path))
-  )
+  const linked = await perStage(options.processes, `links:${homePath}`, () =>
+    linkResolvedRoots(homePath),
+  );
+  if (linked.isErr())
+    return `tool bin links are unknown: ${linked.error.message}`;
+  if (linked.value.some((root) => within(path, root) || within(root, path)))
     return "resolves into tool bin symlink";
 
-  const repoRule = await repoProtection(
-    path,
-    await perStage(
-      options.processes,
-      `repos:${homePath}:${JSON.stringify(options.repoRoots ?? [])}`,
-      () => repoRoots(options.repoRoots ?? [], homePath),
-    ),
+  const repos = await perStage(
+    options.processes,
+    `repos:${homePath}:${JSON.stringify(options.repoRoots ?? [])}`,
+    () => repoRoots(options.repoRoots ?? [], homePath),
   );
+  if (repos.isErr()) return `repo roots are unknown: ${repos.error.message}`;
+  const repoRule = await repoProtection(path, repos.value);
   if (repoRule !== null) return repoRule;
   const processes = (
     options.processes ??

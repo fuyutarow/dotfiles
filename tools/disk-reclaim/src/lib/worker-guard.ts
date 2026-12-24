@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, relative, resolve, sep } from "node:path";
@@ -16,9 +17,10 @@ const isWithin = (path: string, parent: string): boolean => {
   );
 };
 
+// Unresolved, the spelling tmpdir() gives is still matched below.
 const realTmpdir = Result.try({
   try: () => realpathSync(tmpdir()),
-  catch: (e: unknown) => e,
+  catch: fileFailure(tmpdir()),
 }).unwrapOr(resolve(tmpdir()));
 const isSystemTmp = (path: string): boolean =>
   [tmpdir(), realTmpdir, "/tmp", "/private/tmp"].some((root) =>

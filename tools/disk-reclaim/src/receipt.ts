@@ -1,3 +1,5 @@
+import { fileFailure, type FileFailure } from "@dotfiles/shared/src/files.ts";
+import { ProgramAbsent } from "@dotfiles/shared/src/program.ts";
 import {
   appendFileSync,
   existsSync,
@@ -15,7 +17,7 @@ import {
 } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { join, resolve } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { acquire, pidAlive } from "@dotfiles/shared/src/dir-lock.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import {
@@ -61,27 +63,39 @@ export async function registerForegroundWaiter(
     await rm(file, { force: true });
   };
 }
+/** A forwarded command could not be run through to its receipt. */
+class OwnerRunUnrecorded extends TaggedError("OwnerRunUnrecorded")<{
+  message: string;
+}> {}
+function maybeWaiting(failure: FileFailure): boolean {
+  if (failure._tag === "FileAbsent") return false;
+  process.stderr.write(`disk-reclaim: waiter unknown: ${failure.message}\n`);
+  return true;
+}
 export async function hasForegroundWaiter(dir = stateDir()): Promise<boolean> {
   const listed = await Result.tryPromise({
     try: () => readdir(waiterDir(dir)),
-    catch: (e: unknown) => e,
+    catch: fileFailure(waiterDir(dir)),
   });
-  if (listed.isErr()) return false;
+  // Waiters that cannot be read may be waiting, so the caller yields.
+  if (listed.isErr()) return maybeWaiting(listed.error);
   for (const name of listed.value) {
     const file = join(waiterDir(dir), name);
     const contents = await Result.tryPromise({
       try: () => readFile(file, "utf8"),
-      catch: (e: unknown) => e,
+      catch: fileFailure(file),
     });
+    if (contents.isErr() && maybeWaiting(contents.error)) return true;
     if (contents.isErr()) continue;
     const parsed = jsonOf(Waiter).safeParse(contents.value);
     if (!parsed.success) continue;
     const waiter = parsed.data;
     if (waiter.host === hostname() && pidAlive(waiter.pid)) return true;
+    // A dead waiter left behind is skipped again next time.
     if (waiter.host === hostname())
       await Result.tryPromise({
         try: () => rm(file, { force: true }),
-        catch: (e: unknown) => e,
+        catch: fileFailure(file),
       });
   }
   return false;
@@ -239,7 +253,11 @@ export async function wrap(
             stdout: interactive ? "inherit" : "pipe",
             stderr: interactive ? "inherit" : "pipe",
           }),
-        catch: (e: unknown) => e,
+        catch: (cause) =>
+          new ProgramAbsent({
+            program: command[0] ?? "",
+            message: errorMessage(cause),
+          }),
       });
       let exit = 1;
       const tee = async (
@@ -288,7 +306,7 @@ export async function wrap(
       finalLine(receipt, writeReceipt(receipt, dir));
       return exit;
     },
-    catch: (e: unknown) => e,
+    catch: (cause) => new OwnerRunUnrecorded({ message: errorMessage(cause) }),
   });
   if (result.isErr()) {
     process.stderr.write(`disk-reclaim: ${errorMessage(result.error)}\n`);

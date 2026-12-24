@@ -1,3 +1,5 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { run } from "@dotfiles/shared/src/program.ts";
 import { statfs } from "node:fs/promises";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
@@ -15,42 +17,30 @@ export async function wslStorageSnapshot(): Promise<WslStorageSnapshot | null> {
         hostCFree: host.bavail * host.bsize,
       };
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure("/mnt/c"),
   });
+  // The snapshot only reports; without it nothing is compared.
   return result.isOk() ? result.value : null;
 }
 
 export async function trimWslGuest(): Promise<{ ok: boolean; detail: string }> {
-  const result = await Result.tryPromise({
-    try: async () => {
-      const signal = AbortSignal.timeout(120_000);
-      const child = Bun.spawn(["sudo", "-n", "fstrim", "-v", "/"], {
-        stdout: "pipe",
-        stderr: "pipe",
-        signal,
-      });
-      const [out, err, code] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-      ]);
-      let detail = `${out}${err}`.trim();
-      if (signal.aborted) detail = "fstrim timed out after 120 seconds";
-      else if (detail.length === 0) detail = `fstrim exited ${code}`;
-      return {
-        ok: code === 0 && !signal.aborted,
-        detail,
-      };
-    },
-    catch: (e: unknown) => e,
+  const trimmed = await run(["sudo", "-n", "fstrim", "-v", "/"], {
+    timeoutMs: 120_000,
   });
-  return result.match({
-    ok: (value) => value,
-    err: (error) => ({
-      ok: false,
-      detail: error instanceof Error ? error.message : String(error),
-    }),
-  });
+  if (trimmed.isOk()) {
+    const detail = `${trimmed.value.stdout}${trimmed.value.stderr}`.trim();
+    return { ok: true, detail: detail === "" ? "fstrim exited 0" : detail };
+  }
+  const failure = trimmed.error;
+  if (failure._tag === "ProgramTimedOut")
+    return { ok: false, detail: "fstrim timed out after 120 seconds" };
+  if (failure._tag !== "ProgramFailed")
+    return { ok: false, detail: failure.message };
+  const printed = `${failure.stdout}${failure.stderr}`.trim();
+  return {
+    ok: false,
+    detail: printed === "" ? `fstrim exited ${failure.exitCode}` : printed,
+  };
 }
 
 export async function sampleWslReturn(

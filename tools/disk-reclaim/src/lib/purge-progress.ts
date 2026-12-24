@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { readdir } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { join } from "node:path";
@@ -11,8 +12,9 @@ export async function countEntries(dir: string): Promise<number> {
     if (d === undefined) continue;
     const result = await Result.tryPromise({
       try: () => readdir(d, { withFileTypes: true }),
-      catch: (e: unknown) => e,
+      catch: fileFailure(d),
     });
+    // Only a progress count: an unreadable folder counts as empty.
     if (result.isErr()) continue;
     const ents: Dirent[] = result.value;
     n += ents.length;

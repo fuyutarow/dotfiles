@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { statfs } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
@@ -5,7 +6,6 @@ import {
   Result,
   TaggedError,
 } from "@dotfiles/shared/src/result.ts";
-import { z } from "@dotfiles/shared/src/zod.ts";
 import {
   type CollectionPolicyUnusable,
   loadCollectionPolicy,
@@ -23,11 +23,6 @@ export class GraveyardAgePolicyRefused extends TaggedError(
   "GraveyardAgePolicyRefused",
 )<{ message: string }> {}
 
-const errorCode = (error: unknown): string | undefined => {
-  const parsed = z.object({ code: z.string().optional() }).safeParse(error);
-  return parsed.success ? parsed.data.code : undefined;
-};
-
 async function filesystemAvailableBytes(
   path: string,
 ): Promise<Result<number, GraveyardAgePolicyRefused>> {
@@ -36,22 +31,21 @@ async function filesystemAvailableBytes(
     const currentPath = probePath;
     const measured = await Result.tryPromise({
       try: () => statfs(currentPath),
-      catch: (e: unknown) => e,
+      catch: fileFailure(currentPath),
     });
     if (measured.isOk())
       return Result.ok(measured.value.bavail * measured.value.bsize);
-    const code = errorCode(measured.error);
-    if (code !== "ENOENT" && code !== "ENOTDIR")
+    if (measured.error._tag !== "FileAbsent")
       return Result.err(
         new GraveyardAgePolicyRefused({
-          message: errorMessage(measured.error),
+          message: measured.error.message,
         }),
       );
     const parent = dirname(probePath);
     if (parent === probePath)
       return Result.err(
         new GraveyardAgePolicyRefused({
-          message: errorMessage(measured.error),
+          message: measured.error.message,
         }),
       );
     probePath = parent;

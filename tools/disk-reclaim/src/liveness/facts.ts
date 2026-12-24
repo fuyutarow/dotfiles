@@ -1,7 +1,12 @@
-import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
+import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve, isAbsolute, sep } from "node:path";
 import { homedir } from "node:os";
-import { Result, errorMessage } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  errorMessage,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import {
   collectProcesses,
@@ -54,10 +59,14 @@ const fail = (error: unknown): Probe<never> => ({
   ok: false,
   error: errorMessage(error),
 });
+/** A liveness probe could not read what it looks at. */
+class ProbeUnreadable extends TaggedError("ProbeUnreadable")<{
+  message: string;
+}> {}
 const capture = <T>(operation: () => Awaited<T>): Probe<T> => {
-  const result = Result.try<T, string>({
+  const result = Result.try<T, ProbeUnreadable>({
     try: () => operation(),
-    catch: errorMessage,
+    catch: (cause) => new ProbeUnreadable({ message: errorMessage(cause) }),
   });
   return result.isOk() ? ok(result.value) : fail(result.error);
 };
@@ -125,11 +134,17 @@ export function scanOpenPaths(
 }
 
 export function statTranscript(path: string): Probe<TranscriptFact> {
-  if (!existsSync(path)) return ok({ exists: false });
-  const stat = capture(() => lstatSync(path));
-  if (!stat.ok) return stat;
-  if (!stat.value.isFile()) return fail("transcript is not a regular file");
-  return ok({ exists: true, mtimeMs: stat.value.mtimeMs });
+  const inspected = Result.try({
+    try: () => lstatSync(path),
+    catch: fileFailure(path),
+  });
+  if (inspected.isErr())
+    return inspected.error._tag === "FileAbsent"
+      ? ok({ exists: false })
+      : fail(inspected.error);
+  const stat = inspected.value;
+  if (!stat.isFile()) return fail("transcript is not a regular file");
+  return ok({ exists: true, mtimeMs: stat.mtimeMs });
 }
 
 export const defaultLivenessProbes: LivenessProbes = {

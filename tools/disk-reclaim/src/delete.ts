@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import assert from "node:assert/strict";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { lstat, readdir, statfs } from "node:fs/promises";
@@ -83,13 +84,11 @@ const bytesAt = async (path: string): Promise<number> => {
   for (const entry of entries) total += await bytesAt(join(path, entry));
   return total;
 };
-const lstatOrNull = async (path: string) =>
-  (
-    await Result.tryPromise({
-      try: () => lstat(path),
-      catch: (e: unknown) => e,
-    })
-  ).match({ ok: (stat) => stat, err: () => null });
+const lstatResult = (path: string) =>
+  Result.tryPromise({
+    try: () => lstat(path),
+    catch: fileFailure(path),
+  });
 function configuredRoot(path: string, roots: string[]): boolean {
   return roots.some((pattern) => {
     const root = resolve(pattern);
@@ -116,9 +115,10 @@ async function symlinkPath(path: string): Promise<string | null> {
     cursor = dirname(cursor);
   }
   for (const part of parts) {
-    const stat = await lstatOrNull(part);
-    if (stat === null) return null;
-    if (stat.isSymbolicLink()) return part;
+    const stat = await lstatResult(part);
+    if (stat.isErr())
+      return stat.error._tag === "FileAbsent" ? null : `cannot inspect ${part}`;
+    if (stat.value.isSymbolicLink()) return part;
   }
   return null;
 }
@@ -139,10 +139,16 @@ async function evaluate(
     absolute ? "path is absolute" : "path must be absolute",
   );
   if (!absolute) return { path: input, bytes: null, checks, allowed: false };
-  const targetStat = await lstatOrNull(path);
-  const exists = targetStat !== null;
-  add("exists", exists, exists ? "path exists" : "path does not exist");
-  if (!exists) return { path, bytes: null, checks, allowed: false };
+  const inspected = await lstatResult(path);
+  let existsDetail = "path exists";
+  if (inspected.isErr())
+    existsDetail =
+      inspected.error._tag === "FileAbsent"
+        ? "path does not exist"
+        : `cannot inspect: ${inspected.error.message}`;
+  add("exists", inspected.isOk(), existsDetail);
+  if (inspected.isErr()) return { path, bytes: null, checks, allowed: false };
+  const targetStat = inspected.value;
   const escaped = await symlinkPath(path);
   add(
     "no-symlink-escape",
@@ -192,7 +198,7 @@ async function evaluate(
     targetStat.isDirectory()
       ? await Result.tryPromise({
           try: () => directoryProtection(path),
-          catch: (e: unknown) => e,
+          catch: fileFailure(path),
         })
       : null;
   let protectionReason: string | null = null;
@@ -239,7 +245,7 @@ async function evaluate(
     return { path, bytes: null, checks, allowed: false };
   const bytes = await Result.tryPromise({
     try: () => bytesAt(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   return {
     path,

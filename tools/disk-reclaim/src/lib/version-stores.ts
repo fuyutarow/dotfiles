@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { readlink, readdir, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
@@ -25,11 +26,12 @@ export type Release = {
   readonly path: string;
   readonly mtimeSec: number;
 };
+// Whatever cannot be read here lists no release or names no current one, so nothing is removed.
 const real = async (path: string): Promise<string | undefined> => {
   return (
     await Result.tryPromise({
       try: () => realpath(path),
-      catch: (e: unknown) => e,
+      catch: fileFailure(path),
     })
   ).unwrapOr(undefined);
 };
@@ -41,7 +43,7 @@ export async function readStore(
   const names = (
     await Result.tryPromise({
       try: () => readdir(dir),
-      catch: (e: unknown) => e,
+      catch: fileFailure(dir),
     })
   )
     .map((entries) => entries.toSorted((a, b) => a.localeCompare(b)))
@@ -52,7 +54,7 @@ export async function readStore(
         const path = join(dir, name);
         const info = await Result.tryPromise({
           try: () => stat(path),
-          catch: (e: unknown) => e,
+          catch: fileFailure(path),
         });
         return info.isOk()
           ? [{ name, path, mtimeSec: Math.floor(info.value.mtimeMs / 1000) }]
@@ -78,7 +80,7 @@ export async function liveExecutables(
 ): Promise<string[] | undefined> {
   const pids = await Result.tryPromise({
     try: () => readdir(procDir),
-    catch: (e: unknown) => e,
+    catch: fileFailure(procDir),
   });
   if (pids.isErr()) return undefined;
   return (
@@ -86,9 +88,10 @@ export async function liveExecutables(
       pids.value
         .filter((p) => /^\d+$/u.test(p))
         .map(async (pid) => {
+          // A process this user may not inspect is another user's and runs nothing from this home.
           const executable = await Result.tryPromise({
             try: () => readlink(join(procDir, pid, "exe")),
-            catch: (e: unknown) => e,
+            catch: fileFailure(join(procDir, pid, "exe")),
           });
           return executable
             .map((path) => [path.replace(/ \(deleted\)$/u, "")])

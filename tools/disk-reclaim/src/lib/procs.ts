@@ -7,7 +7,7 @@ import {
 } from "node:fs";
 import { consola } from "consola";
 import { basename, join, resolve } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 
 export type Probe<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -64,10 +64,16 @@ const gone = (error: unknown): boolean =>
   ["ENOENT", "ESRCH"].includes(errorCode(error) ?? "");
 const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+/** A /proc read was refused; the code tells an ended process from a hidden one. */
+class ProcReadRefused extends TaggedError("ProcReadRefused")<{
+  code: string | undefined;
+  message: string;
+}> {}
 const procResult = <T>(operation: () => Awaited<T> | Error): ProcResult<T> => {
   const result = Result.try<T | Error, unknown>({
     try: () => operation(),
-    catch: (e: unknown) => e,
+    catch: (cause) =>
+      new ProcReadRefused({ code: errorCode(cause), message: message(cause) }),
   });
   if (result.isErr()) return { ok: false, error: result.error };
   return result.value instanceof Error

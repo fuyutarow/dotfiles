@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import {
   existsSync,
   lstatSync,
@@ -8,7 +9,11 @@ import {
 import { homedir } from "node:os";
 import { lstat, readdir } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 
 export type Graveyard = { readonly label: string; readonly path: string };
 export type RipRecord = {
@@ -105,26 +110,32 @@ export function graveyardCandidates(
 export function existingGraveyards(
   candidates: Graveyard[],
   isDir: (path: string) => boolean = (path) =>
+    // A graveyard that cannot be inspected is left alone: nothing in it is removed.
     Result.try({
       try: () => lstatSync(path).isDirectory(),
-      catch: (e: unknown) => e,
+      catch: fileFailure(path),
     }).unwrapOr(false),
 ): Graveyard[] {
   return candidates.filter((g) => isDir(g.path));
 }
 
 export function graveyardEntries(path: string): string[] {
-  return Result.try({ try: () => readdirSync(path), catch: (e: unknown) => e })
+  // Entries that cannot be listed are not offered for removal.
+  return Result.try({ try: () => readdirSync(path), catch: fileFailure(path) })
     .map((names) => names.map((name) => join(path, name)))
     .unwrapOr([]);
 }
 
 // rm-improved writes local ctime text; newer writers may use ISO instants.
 // Interpret the former in the machine's zone, just as rip does when restoring.
+/** A burial timestamp is not a time. */
+class RipTimeUnreadable extends TaggedError("RipTimeUnreadable")<{
+  message: string;
+}> {}
 function ripTime(timestamp: string): number | undefined {
   const iso = Result.try({
     try: () => Temporal.Instant.from(timestamp.trim()).epochMilliseconds,
-    catch: (e: unknown) => e,
+    catch: (cause) => new RipTimeUnreadable({ message: errorMessage(cause) }),
   });
   if (iso.isOk()) return iso.value;
   const fields = timestamp
@@ -160,15 +171,21 @@ function ripTime(timestamp: string): number | undefined {
         },
         { overflow: "reject" },
       ).toZonedDateTime(Temporal.Now.timeZoneId()).epochMilliseconds,
-    catch: (e: unknown) => e,
+    catch: (cause) => new RipTimeUnreadable({ message: errorMessage(cause) }),
   }).unwrapOr(undefined);
 }
 
-export function ripRecords(path: string): RipRecord[] {
-  const contents = Result.try({
-    try: () => readFileSync(join(path, ".record"), "utf8"),
-    catch: (e: unknown) => e,
+function readRecord(path: string) {
+  const record = join(path, ".record");
+  return Result.try({
+    try: () => readFileSync(record, "utf8"),
+    catch: fileFailure(record),
   });
+}
+
+export function ripRecords(path: string): RipRecord[] {
+  const contents = readRecord(path);
+  // No rows means burial is unknown; ripBurial must then not estimate over an unreadable record.
   if (contents.isErr()) return [];
   return contents.value.split(/\r?\n/u).flatMap((line) => {
     const [timestamp, original, destination] = line.split("\t");
@@ -269,7 +286,7 @@ export async function ripCtimeEstimate(
     return undefined;
   const stat = await Result.tryPromise({
     try: () => lstat(entry),
-    catch: (e: unknown) => e,
+    catch: fileFailure(entry),
   });
   if (stat.isErr() || stat.value.isSymbolicLink()) return undefined;
   const ctime = Math.floor(stat.value.ctimeMs);
@@ -280,6 +297,9 @@ async function estimatedBurial(
   root: string,
   path: string,
 ): Promise<RipBurial | undefined> {
+  // A record that cannot be read may name a later burial below this entry.
+  const record = readRecord(root);
+  if (record.isErr() && record.error._tag === "FileUnusable") return undefined;
   const estimate = await ripCtimeEstimate(root, path);
   return estimate === undefined
     ? undefined

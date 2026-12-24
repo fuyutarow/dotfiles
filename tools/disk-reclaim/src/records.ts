@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { lstat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
@@ -66,10 +67,11 @@ export async function recordsFromPlan(plan: Plan): Promise<ReclaimRecord[]> {
             ? null
             : await Result.tryPromise({
                 try: () => fingerprint(path),
-                catch: (e: unknown) => e,
+                catch: fileFailure(path),
               }).then((result) =>
                 result.match({ ok: (value) => value, err: () => null }),
               );
+          // Unfingerprinted, for any reason, means not proposed and so never applied.
           if (!remoteHostPath && localFingerprint === null) return null;
           const trashItem =
             target.name === "purge" && candidate.id.startsWith("XDG trash:")
@@ -129,11 +131,12 @@ export type ApplyOptions = {
   }>;
 };
 
+// Without a fingerprint nothing is applied, whatever the reason it could not be taken.
 const currentFingerprint = async (path: string) =>
   (
     await Result.tryPromise({
       try: () => fingerprint(path),
-      catch: (e: unknown) => e,
+      catch: fileFailure(path),
     })
   ).match({ ok: (value) => value, err: () => null });
 const sameFingerprint = (

@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import {
   closeSync,
   ftruncateSync,
@@ -74,9 +75,10 @@ export async function acquirePlanLock(
         },
       };
     }
+    // The pid only names the holder; the flock has already refused.
     const pidResult = await Result.tryPromise({
       try: () => readFile(path, "utf8"),
-      catch: (e: unknown) => e,
+      catch: fileFailure(path),
     });
     const pidText = pidResult.isOk() ? pidResult.value.trim() : null;
     if (

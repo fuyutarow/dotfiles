@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
@@ -12,8 +13,9 @@ export async function resumeCandidateOrder(
   if (path === undefined) return order;
   const stored = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
+  // The cursor only rotates the order; without it every candidate is still visited.
   if (stored.isErr()) return order;
   const parsed = jsonOf(z.object({ after: z.string() })).safeParse(
     stored.value,
@@ -42,7 +44,7 @@ export async function checkpointCandidate(
       await writeFile(pending, JSON.stringify({ after: id }), { mode: 0o600 });
       await rename(pending, path);
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
-  return saved.isErr() ? String(saved.error) : null;
+  return saved.isErr() ? saved.error.message : null;
 }

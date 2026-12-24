@@ -1,7 +1,8 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 // Consumer: owner shell and machine callers; one versioned JSON result, stderr progress.
 import { lstat, realpath, statfs } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { match } from "ts-pattern";
 import { z } from "@dotfiles/shared/src/zod.ts";
 import type { Holder } from "@dotfiles/shared/src/dir-lock.ts";
@@ -34,6 +35,11 @@ const size = z
   .regex(
     /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*(?:KiB|MiB|GiB|TiB|KB|MB|GB|TB)$/u,
   );
+/** The run that frees space stopped before its end. */
+class FreeRunBroke extends TaggedError("FreeRunBroke")<{
+  message: string;
+}> {}
+
 export function requestedBytes(input: string | undefined): number | null {
   const parsed = size.safeParse(input);
   if (!parsed.success) return null;
@@ -230,19 +236,22 @@ export async function freeGraveyard(
   let before: number | undefined;
   const attempt = await Result.tryPromise({
     try: async () => {
-      let location = await Result.tryPromise({
-        try: () => lstat(filesystemPath),
-        catch: (e: unknown) => e,
-      });
-      const inspectLocation = () => lstat(filesystemPath);
+      const inspectLocation = () =>
+        Result.tryPromise({
+          try: () => lstat(filesystemPath),
+          catch: fileFailure(filesystemPath),
+        });
+      let location = await inspectLocation();
       const rootExists = location.isOk();
-      while (location.isErr() && dirname(filesystemPath) !== filesystemPath) {
+      // Only a missing folder is climbed past; an unreadable one fails the run.
+      while (
+        location.isErr() &&
+        location.error._tag === "FileAbsent" &&
+        dirname(filesystemPath) !== filesystemPath
+      ) {
         check();
         filesystemPath = dirname(filesystemPath);
-        location = await Result.tryPromise({
-          try: () => inspectLocation(),
-          catch: (e: unknown) => e,
-        });
+        location = await inspectLocation();
       }
       if (location.isErr()) {
         result.outcome = "failed";
@@ -401,7 +410,7 @@ export async function freeGraveyard(
       const tryAct = async (row: Payload): Promise<void> => {
         const acted = await Result.tryPromise({
           try: () => act(row),
-          catch: (e: unknown) => e,
+          catch: fileFailure(row.candidate.path ?? root),
         });
         if (acted.isOk()) return;
         signal.throwIfAborted();
@@ -418,7 +427,7 @@ export async function freeGraveyard(
         await tryAct(row);
       }
     },
-    catch: (e: unknown) => e,
+    catch: (cause) => new FreeRunBroke({ message: errorMessage(cause) }),
   });
   if (attempt.isErr()) {
     result.u_protected_bytes_complete = false;
@@ -434,7 +443,7 @@ export async function freeGraveyard(
   if (before !== undefined) {
     const after = await Result.tryPromise({
       try: () => freeAt(filesystemPath),
-      catch: (e: unknown) => e,
+      catch: fileFailure(filesystemPath),
     });
     if (after.isOk()) result.free_delta_bytes = after.value - before;
     else {

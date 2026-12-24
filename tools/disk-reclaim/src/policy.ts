@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -65,25 +66,23 @@ export async function loadCollectionPolicy(
 ): Promise<Result<CollectionPolicy, CollectionPolicyUnusable>> {
   const file = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (!file.isOk())
     return Result.err(
       new CollectionPolicyUnusable({
-        message: `collection policy: cannot read ${path}: ${errorMessage(file.error)}`,
+        message: `collection policy: cannot read ${path}: ${file.error.message}`,
       }),
     );
 
   const toml = Result.try({
     try: (): unknown => Bun.TOML.parse(file.value),
-    catch: (e: unknown) => e,
-  });
-  if (!toml.isOk())
-    return Result.err(
+    catch: (cause) =>
       new CollectionPolicyUnusable({
-        message: `collection policy: invalid TOML in ${path}: ${errorMessage(toml.error)}`,
+        message: `collection policy: invalid TOML in ${path}: ${errorMessage(cause)}`,
       }),
-    );
+  });
+  if (toml.isErr()) return Result.err(toml.error);
 
   const parsed = ReclaimConfig.safeParse(toml.value);
   if (!parsed.success) {

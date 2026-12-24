@@ -2,7 +2,7 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus, homedir, hostname } from "node:os";
 import { join } from "node:path";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { z } from "@dotfiles/shared/src/zod.ts";
 import { readHeadroom } from "#src/storage.ts";
 import { protectedReason } from "#src/lib/protected.ts";
@@ -45,13 +45,33 @@ const expand = (p: string) =>
     .replace(/^~(?=\/|$)/u, homedir())
     .replaceAll("{uid}", String(process.getuid?.() ?? 0));
 
+/** The configuration could not be read or parsed. */
+class ConfigUnusable extends TaggedError("ConfigUnusable")<{
+  message: string;
+}> {}
+/** A target could not say whether it is available. */
+class TargetAvailabilityThrew extends TaggedError("TargetAvailabilityThrew")<{
+  message: string;
+}> {}
+/** A target could not list its candidates. */
+class TargetPlanThrew extends TaggedError("TargetPlanThrew")<{
+  message: string;
+}> {}
+/** A target failed while acting on a candidate. */
+class TargetActThrew extends TaggedError("TargetActThrew")<{
+  message: string;
+}> {}
+/** The locked run stopped before its end. */
+class RunBroke extends TaggedError("RunBroke")<{
+  message: string;
+}> {}
 export function loadConfig(
   path = process.env["RECLAIM_CONFIG"] ??
     join(REPO_ROOT, "tools/disk-reclaim/reclaim.toml"),
 ) {
   const raw = Result.try({
     try: (): unknown => Bun.TOML.parse(readFileSync(path, "utf8")),
-    catch: (e: unknown) => e,
+    catch: (cause) => new ConfigUnusable({ message: errorMessage(cause) }),
   });
   if (raw.isErr())
     return { config: null, error: `${path}: ${errorMessage(raw.error)}` };
@@ -280,7 +300,7 @@ async function planTarget(
   }
   const planned = await Result.tryPromise({
     try: async () => withScanSignal(ctx.signal, () => target.plan(ctx)),
-    catch: (e: unknown) => e,
+    catch: (cause) => new TargetPlanThrew({ message: errorMessage(cause) }),
   });
   clearInterval(heartbeat);
   return planned;
@@ -404,7 +424,8 @@ async function planUnlocked(
       } satisfies Context;
       const available = await Result.tryPromise({
         try: async () => target.available(ctx),
-        catch: (e: unknown) => e,
+        catch: (cause) =>
+          new TargetAvailabilityThrew({ message: errorMessage(cause) }),
       });
       if (available.isErr()) {
         failTarget(index, target, errorMessage(available.error));
@@ -533,7 +554,7 @@ async function recheckAndAct(
       const one = await target.recheck(original, freshContext);
       return one === null ? [] : [one];
     },
-    catch: (e: unknown) => e,
+    catch: (cause) => new TargetPlanThrew({ message: errorMessage(cause) }),
   });
   check("candidate recheck");
   if (isAborted(ctx.signal)) return 0;
@@ -598,7 +619,7 @@ async function recheckAndAct(
   check("action");
   const acted = await Result.tryPromise({
     try: async () => target.act(found, freshContext),
-    catch: (e: unknown) => e,
+    catch: (cause) => new TargetActThrew({ message: errorMessage(cause) }),
   });
   const validated = acted.isOk() ? ActionResult.safeParse(acted.value) : null;
   let result: ActionResult = {
@@ -634,7 +655,8 @@ export async function actPlannedPath(
   };
   const availability = await Result.tryPromise({
     try: async () => target.available(freshContext),
-    catch: (e: unknown) => e,
+    catch: (cause) =>
+      new TargetAvailabilityThrew({ message: errorMessage(cause) }),
   });
   if (availability.isErr())
     return {
@@ -650,7 +672,7 @@ export async function actPlannedPath(
     };
   const planned = await Result.tryPromise({
     try: async () => target.plan(freshContext),
-    catch: (e: unknown) => e,
+    catch: (cause) => new TargetPlanThrew({ message: errorMessage(cause) }),
   });
   if (planned.isErr())
     return { ok: false, bytes_freed: null, error: errorMessage(planned.error) };
@@ -680,7 +702,7 @@ export async function actPlannedPath(
     return { ok: false, bytes_freed: null, error: protection };
   const acted = await Result.tryPromise({
     try: async () => target.act(candidate, freshContext),
-    catch: (e: unknown) => e,
+    catch: (cause) => new TargetActThrew({ message: errorMessage(cause) }),
   });
   if (acted.isErr())
     return { ok: false, bytes_freed: null, error: errorMessage(acted.error) };
@@ -860,7 +882,8 @@ async function executeTarget(
   ctx.reportProgress?.(target.name, target.name, 0, 0, false, "delete");
   const availability = await Result.tryPromise({
     try: async () => target.available(ctx),
-    catch: (e: unknown) => e,
+    catch: (cause) =>
+      new TargetAvailabilityThrew({ message: errorMessage(cause) }),
   });
   check("target plan");
   if (availability.isErr() || !availability.value.available) {
@@ -884,7 +907,7 @@ async function executeTarget(
     };
     const fresh = await Result.tryPromise({
       try: async () => target.plan(stageCtx),
-      catch: (e: unknown) => e,
+      catch: (cause) => new TargetPlanThrew({ message: errorMessage(cause) }),
     });
     check("target plan");
     const parsed = fresh.isOk()
@@ -1115,7 +1138,10 @@ export async function run(
   using _deadline = { [Symbol.dispose]: cancelDeadline };
   const execute = await Result.tryPromise({
     try: async () => executeLocked(targets, lockedOptions, dir),
-    catch: (e: unknown) => e,
+    catch: (cause) =>
+      cause instanceof RunDeadline
+        ? cause
+        : new RunBroke({ message: errorMessage(cause) }),
   });
   if (execute.isOk()) return execute.value;
   if (execute.error instanceof RunDeadline) {

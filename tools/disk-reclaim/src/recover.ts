@@ -1,7 +1,8 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { lstat, mkdir, realpath, statfs, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { hostname } from "node:os";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { enumerateRipPayloads } from "#src/targets/rip-expire.ts";
 import {
   loadGraveyardAgePolicy,
@@ -91,8 +92,9 @@ async function unchanged(
         burial !== undefined && burial === row.time && now - burial >= undoMs
       );
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
+  // A row that cannot be checked is not deleted.
   // A lock holder may remove this snapshot row while recover waits for the lock.
   return checked.isOk() && checked.value;
 }
@@ -161,19 +163,24 @@ async function saveReceipt(context: RecoveryContext): Promise<void> {
   );
 }
 
-async function locateFilesystem(
-  path: string,
-): Promise<{ path: string; stat: Awaited<ReturnType<typeof lstat>> } | null> {
+/** The recovery stopped before its end. */
+class RecoveryBroke extends TaggedError("RecoveryBroke")<{
+  message: string;
+}> {}
+
+async function locateFilesystem(path: string) {
   let candidate = path;
   for (;;) {
     const inspectPath = candidate;
     const inspected = await Result.tryPromise({
       try: () => lstat(inspectPath),
-      catch: (e: unknown) => e,
+      catch: fileFailure(inspectPath),
     });
-    if (inspected.isOk()) return { path: candidate, stat: inspected.value };
+    if (inspected.isOk())
+      return Result.ok({ path: inspectPath, stat: inspected.value });
     const parent = dirname(candidate);
-    if (parent === candidate) return null;
+    if (inspected.error._tag !== "FileAbsent" || parent === candidate)
+      return Result.err(inspected.error);
     candidate = parent;
   }
 }
@@ -185,10 +192,16 @@ async function snapshotCandidates(
   const { root, now, result } = context;
   const inspected = await Result.tryPromise({
     try: () => lstat(root),
-    catch: (e: unknown) => e,
+    catch: fileFailure(root),
   });
   if (inspected.isErr())
-    return { rootStat: null, canonicalRoot: root, rows: [], error: null };
+    return {
+      rootStat: null,
+      canonicalRoot: root,
+      rows: [],
+      error:
+        inspected.error._tag === "FileAbsent" ? null : inspected.error.message,
+    };
   const rootStat = inspected.value;
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink())
     return {
@@ -311,13 +324,15 @@ async function executeRecovery(
   const { options, root, goal, result, log, deadline, clock, fsStat, signal } =
     context;
   const location = await locateFilesystem(options.path ?? root);
-  if (location === null) {
+  if (location.isErr()) {
     result.outcome = "unknown";
-    result.errors.push("cannot locate a filesystem for the requested path");
+    result.errors.push(
+      `cannot locate a filesystem for the requested path: ${location.error.message}`,
+    );
     await saveReceipt(context);
     return result;
   }
-  const filesystemPath = location.path;
+  const filesystemPath = location.value.path;
   result.filesystem = filesystemPath;
   const before = await fsStat(filesystemPath);
   result.available_before = before.bavail * before.bsize;
@@ -328,13 +343,15 @@ async function executeRecovery(
     return result;
   }
   const graveyardLocation = await locateFilesystem(root);
-  if (graveyardLocation === null) {
+  if (graveyardLocation.isErr()) {
     result.outcome = "unknown";
-    result.errors.push("cannot locate a filesystem for the graveyard");
+    result.errors.push(
+      `cannot locate a filesystem for the graveyard: ${graveyardLocation.error.message}`,
+    );
     await saveReceipt(context);
     return result;
   }
-  const agePolicy = await loadGraveyardAgePolicy(graveyardLocation.path, {
+  const agePolicy = await loadGraveyardAgePolicy(graveyardLocation.value.path, {
     availableBytes: async (path) => {
       const filesystem = await fsStat(path);
       return filesystem.bavail * filesystem.bsize;
@@ -451,18 +468,21 @@ export async function recoverGraveyard(
   };
   const operation = await Result.tryPromise({
     try: () => executeRecovery(context),
-    catch: (e: unknown) => e,
+    catch: (cause) =>
+      new RecoveryBroke({
+        message:
+          cause instanceof Error
+            ? `${cause.name}: ${errorMessage(cause)}`
+            : errorMessage(cause),
+      }),
   });
   if (operation.isOk()) return operation.value;
   context.result.outcome = "unknown";
-  context.result.errors.push(
-    operation.error instanceof Error
-      ? `${operation.error.name}: ${errorMessage(operation.error)}`
-      : errorMessage(operation.error),
-  );
+  context.result.errors.push(operation.error.message);
+  // The result already says unknown, with its cause; a lost receipt adds nothing to decide.
   await Result.tryPromise({
     try: () => saveReceipt(context),
-    catch: (e: unknown) => e,
+    catch: fileFailure(context.root),
   });
   return context.result;
 }

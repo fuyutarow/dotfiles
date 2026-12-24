@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
@@ -64,20 +65,21 @@ export function scanCache(
   extraPaths: string[] = [],
 ) {
   const enabled = ctx?.mode === "plan";
+  // A cache: whatever cannot be read, written or evicted is scanned again.
   const currentKey = () =>
     JSON.stringify([
       changeKey(path, ctx?.onProbe),
       ...extraPaths.map((extra) =>
         Result.try({
           try: () => changeKey(extra),
-          catch: (e: unknown) => e,
+          catch: fileFailure(extra),
         }).unwrapOr(null),
       ),
     ]);
   const key = enabled
     ? Result.try({
         try: () => currentKey(),
-        catch: (e: unknown) => e,
+        catch: fileFailure(path),
       }).unwrapOr(null)
     : null;
   const cacheRoot = ctx?.scanCacheDir ?? defaultScanCacheDir();
@@ -93,7 +95,7 @@ export function scanCache(
       ? null
       : Result.try({
           try: () => readFileSync(file, "utf8"),
-          catch: (e: unknown) => e,
+          catch: fileFailure(file),
         }).unwrapOr(null);
   const entry = read === null ? null : jsonOf(Entry).safeParse(read);
   const value =
@@ -120,10 +122,10 @@ export function scanCache(
           renameSync(temporary, file);
           evictOldEntries(dir);
         },
-        catch: (e: unknown) => e,
+        catch: fileFailure(file),
       });
       if (written.isErr())
-        ctx?.log(`scan cache unavailable: ${String(written.error)}`);
+        ctx?.log(`scan cache unavailable: ${written.error.message}`);
     },
   };
 }
@@ -134,7 +136,7 @@ function evictOldEntries(dir: string): void {
       readdirSync(dir, { withFileTypes: true }).filter(
         (entry) => entry.isFile() && entry.name.endsWith(".json"),
       ),
-    catch: (e: unknown) => e,
+    catch: fileFailure(dir),
   });
   if (entries.isErr() || entries.value.length <= MAX_SCAN_CACHE_ENTRIES) return;
   const sorted = Result.try({
@@ -149,7 +151,7 @@ function evictOldEntries(dir: string): void {
             return left.path.localeCompare(right.path);
           return left.mtimeMs < right.mtimeMs ? -1 : 1;
         }),
-    catch: (e: unknown) => e,
+    catch: fileFailure(dir),
   });
   if (sorted.isErr()) return;
   const keep = Math.floor(MAX_SCAN_CACHE_ENTRIES * 0.75);
@@ -158,7 +160,7 @@ function evictOldEntries(dir: string): void {
       try: () => {
         rmSync(entry.path, { force: true });
       },
-      catch: (e: unknown) => e,
+      catch: fileFailure(entry.path),
     });
 }
 

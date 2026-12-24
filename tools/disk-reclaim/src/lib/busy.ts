@@ -1,3 +1,4 @@
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
 
 /** Exact process-name probe; missing pgrep mirrors the shell's false condition. */
@@ -11,9 +12,11 @@ export function processBusy(
         stdout: comm === "bun" ? "pipe" : "ignore",
         stderr: "ignore",
       }),
-    catch: (e: unknown) => e,
+    catch: fileFailure("pgrep"),
   });
-  if (result.isErr() || result.value.exitCode !== 0) return false;
+  // No pgrep means nothing is busy; a pgrep that cannot be started leaves it unknown, so assume busy.
+  if (result.isErr()) return result.error._tag === "FileUnusable";
+  if (result.value.exitCode !== 0) return false;
   if (comm !== "bun") return true;
   const output = result.value.stdout?.toString() ?? "";
   if (output.trim() === "") return true;

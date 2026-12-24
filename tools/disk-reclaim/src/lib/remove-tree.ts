@@ -1,8 +1,10 @@
+import { run } from "@dotfiles/shared/src/program.ts";
+import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import {
   constants,
-  existsSync,
   lstatSync,
   statfsSync,
+  statSync,
   type Stats,
 } from "node:fs";
 import {
@@ -13,9 +15,12 @@ import {
   rmdir as removeDir,
   unlink as unlinkFile,
 } from "node:fs/promises";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  Result,
+  TaggedError,
+  errorMessage,
+} from "@dotfiles/shared/src/result.ts";
 import { userInfo } from "node:os";
-import { execFileSync } from "node:child_process";
 import { dirname, join, resolve, sep } from "node:path";
 import { dlopen, FFIType, ptr, read } from "bun:ffi";
 import { listWorkspaces, storeOf } from "#src/jj/discover.ts";
@@ -98,18 +103,27 @@ type ContextProgress = (
   totalBytes?: number,
 ) => void;
 
+/** The system has no name for the current user. */
+class UserUnnamed extends TaggedError("UserUnnamed")<{
+  message: string;
+}> {}
 function nameForUid(uid: number): string {
-  return Result.try({ try: () => userInfo(), catch: (e: unknown) => e }).match({
+  // The name is only printed; the uid stands in for it.
+  return Result.try({
+    try: () => userInfo(),
+    catch: (cause) => new UserUnnamed({ message: errorMessage(cause) }),
+  }).match({
     ok: (user) => (user.uid === uid ? user.username : String(uid)),
     err: () => String(uid),
   });
 }
 
+// Only sizes the progress total, so an entry that cannot be read counts as nothing.
 const estimatedBytes = async (path: string): Promise<number> => {
   const stat = (
     await Result.tryPromise({
       try: () => lstat(path),
-      catch: (e: unknown) => e,
+      catch: fileFailure(path),
     })
   ).unwrapOr(null);
   if (stat === null) return 0;
@@ -117,7 +131,7 @@ const estimatedBytes = async (path: string): Promise<number> => {
   const names = (
     await Result.tryPromise({
       try: () => readdir(path),
-      catch: (e: unknown) => e,
+      catch: fileFailure(path),
     })
   ).unwrapOr([]);
   let total = stat.blocks * 512;
@@ -165,21 +179,26 @@ export async function removeTreeProgress(
   };
 }
 
+const markerAt = (path: string, stat: (path: string) => Stats) =>
+  Result.try({ try: () => stat(path), catch: fileFailure(path) });
+
 /** Check one directory only; callers walk their target without following symlinks. */
 export async function directoryProtection(
   path: string,
   forgottenCommit?: string,
 ): Promise<string | null> {
-  if (
-    existsSync(join(path, ".jj", "repo", "store")) ||
-    (existsSync(join(path, ".git")) &&
-      lstatSync(join(path, ".git")).isDirectory())
-  )
+  const jj = markerAt(join(path, ".jj", "repo", "store"), statSync);
+  const git = markerAt(join(path, ".git"), lstatSync);
+  // A marker that cannot be looked at may be a store, so the folder is kept.
+  for (const marker of [jj, git])
+    if (marker.isErr() && marker.error._tag === "FileUnusable")
+      return `cannot inspect repo store: ${marker.error.message}`;
+  if (jj.isOk() || (git.isOk() && git.value.isDirectory()))
     return "repo store holder";
   const store = storeOf(path);
   if (store === null) return null;
-  const run = await runProtection(store, path, forgottenCommit);
-  if (run !== null) return run;
+  const active = await runProtection(store, path, forgottenCommit);
+  if (active !== null) return active;
   const result = listWorkspaces(store);
   if (result.listed === null)
     return `cannot inspect jj workspace store: ${result.error ?? "jj failed"}`;
@@ -192,6 +211,10 @@ export async function directoryProtection(
   return `listed jj workspace ${workspace.name}: run jj workspace forget first (or use the workspaces target)`;
 }
 
+/** libc could not be loaded, so attributes cannot be read. */
+class LibcUnavailable extends TaggedError("LibcUnavailable")<{
+  message: string;
+}> {}
 const linuxLibc =
   process.platform === "linux"
     ? Result.try({
@@ -203,7 +226,7 @@ const linuxLibc =
             },
             __errno_location: { args: [], returns: FFIType.ptr },
           }),
-        catch: (e: unknown) => e,
+        catch: (cause) => new LibcUnavailable({ message: errorMessage(cause) }),
       })
     : null;
 
@@ -237,7 +260,7 @@ async function linuxAttributesAt(path: string): Promise<boolean | null> {
       );
       return readLinuxFlags(file.fd);
     },
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   if (result.isErr() || result.value.kind === "unknown") return null;
   if (result.value.kind === "unsupported") return false;
@@ -247,30 +270,18 @@ async function linuxAttributesAt(path: string): Promise<boolean | null> {
 async function attributesAt(path: string): Promise<boolean | null> {
   if (process.platform === "linux") return linuxAttributesAt(path);
   if (process.platform === "darwin") {
-    const output = Result.try({
-      try: () =>
-        execFileSync("/usr/bin/stat", ["-f", "%Sf", path], {
-          encoding: "utf8",
-          stdio: ["ignore", "pipe", "ignore"],
-        }),
-      catch: (e: unknown) => e,
+    const output = await run(["/usr/bin/stat", "-f", "%Sf", path], {
+      timeoutMs: 10_000,
     });
     if (output.isErr()) return null;
-    const flags = output.value.trim();
+    const flags = output.value.stdout.trim();
     if (flags === "-") return false;
     if (flags === "") return null;
     return /(?:^|,)(?:uchg|schg|uappnd|sappnd|sunlnk)(?:,|$)/u.test(flags);
   }
-  const output = Result.try({
-    try: () =>
-      execFileSync("lsattr", ["-d", "--", path], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      }),
-    catch: (e: unknown) => e,
-  });
+  const output = await run(["lsattr", "-d", "--", path], { timeoutMs: 10_000 });
   if (output.isErr()) return null;
-  const attributes = output.value.trim().split(/\s+/u)[0];
+  const attributes = output.value.stdout.trim().split(/\s+/u)[0];
   if (
     attributes === undefined ||
     attributes.length === 0 ||
@@ -329,7 +340,7 @@ export async function removeTree(
   };
   const rootResult = Result.try({
     try: () => lstatSync(path),
-    catch: (e: unknown) => e,
+    catch: fileFailure(path),
   });
   const rootStat = rootResult.match({
     ok: (stat) => stat,
@@ -379,8 +390,9 @@ export async function removeTree(
   );
   const parent = dirname(path);
   const measureFilesystem = options.measureFilesystem !== false;
+  // Free space is only reported; unmeasured reads as nothing freed.
   const before = measureFilesystem
-    ? Result.try({ try: () => statfsSync(parent), catch: (e: unknown) => e })
+    ? Result.try({ try: () => statfsSync(parent), catch: fileFailure(parent) })
         .map((stat) => stat.bavail * stat.bsize)
         .unwrapOr(null)
     : null;
@@ -415,7 +427,7 @@ export async function removeTree(
     return (
       await Result.tryPromise({
         try: () => chmod(entry, mode | 0o700),
-        catch: (e: unknown) => e,
+        catch: fileFailure(entry),
       })
     ).match({
       ok: () => null,
@@ -436,7 +448,7 @@ export async function removeTree(
         if (entry.stat.isDirectory()) await removeDir(entry.path);
         else await unlinkFile(entry.path);
       },
-      catch: (e: unknown) => e,
+      catch: fileFailure(entry.path),
     });
     if (removed.isErr()) {
       errors.push({ path: entry.path, error: message(removed.error) });
@@ -492,7 +504,7 @@ export async function removeTree(
     if (inspected % 128 === 0 && !(await checkpoint())) return false;
     const statResult = await Result.tryPromise({
       try: () => lstat(entry),
-      catch: (e: unknown) => e,
+      catch: fileFailure(entry),
     });
     if (statResult.isErr()) {
       errors.push({ path: entry, error: message(statResult.error) });
@@ -504,7 +516,7 @@ export async function removeTree(
     ) {
       const owner = Result.try({
         try: () => getOwner(entry),
-        catch: (e: unknown) => e,
+        catch: fileFailure(entry),
       }).unwrapOr({
         uid: stat.uid,
         name: String(stat.uid),
@@ -514,7 +526,7 @@ export async function removeTree(
     }
     const ownerResult = Result.try({
       try: () => getOwner(entry),
-      catch: (e: unknown) => e,
+      catch: fileFailure(entry),
     });
     if (ownerResult.isErr()) {
       errors.push({
@@ -542,7 +554,7 @@ export async function removeTree(
       : (
           await Result.tryPromise({
             try: async () => checkAttribute(entry),
-            catch: (e: unknown) => e,
+            catch: fileFailure(entry),
           })
         ).unwrapOr(null);
     if (immutable === null) {
@@ -564,7 +576,7 @@ export async function removeTree(
           : (
               await Result.tryPromise({
                 try: () => directoryProtection(entry, forgottenCommit),
-                catch: (e: unknown) => e,
+                catch: fileFailure(entry),
               })
             ).match({
               ok: (reason) => reason,
@@ -582,7 +594,7 @@ export async function removeTree(
       }
       const children = await Result.tryPromise({
         try: () => readdir(entry),
-        catch: (e: unknown) => e,
+        catch: fileFailure(entry),
       });
       if (children.isErr()) {
         errors.push({ path: entry, error: message(children.error) });
@@ -658,7 +670,7 @@ export async function removeTree(
       error: "tree removal cancelled",
     });
   const after = measureFilesystem
-    ? Result.try({ try: () => statfsSync(parent), catch: (e: unknown) => e })
+    ? Result.try({ try: () => statfsSync(parent), catch: fileFailure(parent) })
         .map((stat) => stat.bavail * stat.bsize)
         .unwrapOr(null)
     : null;

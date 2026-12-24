@@ -1,6 +1,7 @@
 // Bounded subprocess calls and atomic cache files, shared by the statusline and host-load.ts.
 // Split out of the former Claude statusline (2026-10-06); the render budget below starts when this module
 // is first loaded, which is process start for both consumers — the same moment as before.
+import { ageMs } from "@dotfiles/shared/src/clock.ts";
 import { run } from "@dotfiles/shared/src/program.ts";
 import { discard, peek } from "@dotfiles/shared/src/peek.ts";
 import { mkdir, rename } from "node:fs/promises";
@@ -61,12 +62,9 @@ export function execError(e: unknown): z.output<typeof ExecErrorSchema> {
 // performance.now(): monotonic, immune to a clock step, and defined on a bun without Temporal
 // (the floor check at the bottom must still get to print its message).
 export const RENDER_BUDGET_MS = 4000;
-let renderStartedAt = performance.now();
+const renderStartedAt = performance.now();
 /** performance.now() at the start of this render. */
 export const renderStart = (): number => renderStartedAt;
-export function resetRenderBudget(): void {
-  renderStartedAt = performance.now();
-}
 /** A bounded child that gave no usable output: it never started, hit its bound, or exited non-zero. */
 export class ChildFailed extends TaggedError("ChildFailed")<{
   why: string; // the n/a reason, in the few words that tell a human what to fix; the same text as message
@@ -169,8 +167,7 @@ export async function writeCacheAsync(
       await discard(tmp);
     });
 }
-// A timestamp is "within" a window only if it is not in the future: a clock stepped backwards
-// (WSL2 time sync after sleep) must not keep an old entry fresh for hours or print a negative age.
+// A time far ahead has no age: a clock set back after sleep must not keep an old entry fresh for hours.
 export function within(at: number, now: number, windowMs: number): boolean {
-  return now - at >= 0 && now - at < windowMs;
+  return (ageMs(at, now) ?? Number.POSITIVE_INFINITY) < windowMs;
 }

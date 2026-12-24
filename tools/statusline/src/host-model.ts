@@ -1,12 +1,10 @@
 import { z } from "#src/zod.ts";
-import { CccIndexSchema } from "#src/ccc-model.ts";
 
 export const MemReadingSchema = z.object({
   frac: z.string(), // e.g. "16.2/54.9G"
   pct: z.number(), // used/total*100, unrounded — pctFmt() rounds at render time
   gpuNow: z.number().optional(),
   measuredAt: z.number().optional(),
-  cccIndexing: CccIndexSchema.optional(),
   // Set only when this is the last GOOD sample served because the fresh one failed (VRAM only):
   // how old it is and why the fresh one failed. render() prints it, so an old number is never
   // shown as if it were current.

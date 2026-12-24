@@ -26,10 +26,7 @@ import {
   hashSettingsPrefix,
   readCodexSettingsEvents,
 } from "#src/adapters/codex-settings-stream.ts";
-import {
-  readCodexThreadStatus,
-  readCodexPinnedSessionStatus,
-} from "#src/adapters/codex-rollout.ts";
+import { readCodexThreadStatus } from "#src/adapters/codex-rollout.ts";
 
 const roots: string[] = [];
 const fixtureDir = join(import.meta.dir, "fixtures");
@@ -228,7 +225,6 @@ test("current schema survives a >512 KiB gap without a legacy model", async () =
   );
   for (const result of [
     await readCodexThreadStatus("long-thread", root),
-    await readCodexPinnedSessionStatus("long-thread", root),
     await readCodexSessionStatus("long-thread", "/fixture/settings", root),
   ]) {
     expect(result).toMatchObject({

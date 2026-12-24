@@ -18,7 +18,6 @@ import {
 } from "#src/storage.ts";
 import { cgroupMemory } from "#src/cgroup-memory.ts";
 import { z } from "#src/zod.ts";
-import { sampleCccIndexing } from "#src/ccc-indexing.ts";
 import {
   gpuReadFromState,
   readGpuState,
@@ -294,15 +293,6 @@ export async function readHostLoadAsync(): Promise<Omit<HostLoad, "disks">> {
   ]);
   return { cpuPct: cpu, ram, vram, tmp };
 }
-async function vramFracAsync(): Promise<Result<MemReading, ReadError>> {
-  const state = await readGpuState();
-  const reading = vramFromState(state);
-  if (reading.isErr()) return reading;
-  const cccIndexing = await sampleCccIndexing({
-    cachePath: `${HOME}/.cache/claude/statusline-ccc.json`,
-  });
-  return Result.ok({ ...reading.value, cccIndexing });
-}
 async function vramGatedAsync(): Promise<
   Result<MemReading, ReadError> | undefined
 > {
@@ -313,7 +303,7 @@ async function vramGatedAsync(): Promise<
     )
   )
     return undefined;
-  return vramFracAsync();
+  return vramFromState(await readGpuState());
 }
 export function gpuSamplingSupported(
   platform: string,

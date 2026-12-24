@@ -11,8 +11,6 @@ Run with Bun 1.4 or newer:
 ```sh
 printf '%s' '{}' | bun tools/statusline/src/statusline.ts
 statusline
-statusline sessions --cwd . --json
-statusline payload <session-id>
 CODEX_SESSION_ID=<session-id> statusline --codex --cwd "$HOME/dotfiles"
 statusline --codex --thread 01a1291d-5a63-76d3-a760-021ebaabf5f2
 statusline --codex
@@ -82,27 +80,15 @@ usage to the same file; updates are serialized and retain the latest observation
 
 ## Codex display contract
 
-| Invocation                                              | Behavior                                                                                                             |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `statusline --codex` on a TTY                           | Live in-place refresh every 5 seconds; `q` or Ctrl+C exits.                                                          |
-| `statusline --codex` without a TTY                      | One snapshot, preserving the existing output bytes.                                                                  |
-| `statusline --codex --once`                             | One snapshot with a trailing newline.                                                                                |
-| `statusline --codex --watch [--interval N]`             | Explicit live display; `--watch` requires TTY stdout. Interval is finite 1–3600 seconds and only valid in live mode. |
-| `--watch --once`, or Codex-only flags without `--codex` | Usage error (exit 2).                                                                                                |
-
-Live mode selects an exact thread, then rereads that session ID on every frame. It never switches to a newer same-directory session. The display uses the alternate screen and hides the cursor while active, then restores terminal state on exit or signal. Its footer describes display redraw frequency; sampler observation ages are independent.
+`statusline --codex` draws the Codex session once. To keep it on a screen, use `watch --color statusline --codex`.
 
 The Claude adapter parses Claude Code statusline JSON on stdin and normalizes it to the provider-neutral
 `SessionStatus` contract; stdout retains the existing ANSI rows and graceful invalid-input messages.
 With empty stdin or a terminal, `statusline` discovers live Claude Code and Codex processes in the
 current directory and renders one location line, one line per session, then shared Rate, Sys,
 agx and worker lines once. `--session ID` selects one live session; `--session stdin`
-uses Claude's supplied session payload. `statusline sessions --cwd DIR
---json` emits one JSON record per session; `statusline payload SESSION_ID` emits the renderer
-payload for that live session. When no session is present, host and
-dispatch rows still render with `no agent session in <cwd>`. `--watch [SECONDS]` redraws discovered
-sessions in place (default five seconds); `--interval N` remains an equivalent interval option
-(1–3600 seconds). Non-empty piped payloads
+uses Claude's supplied session payload. When no session is present, host and
+dispatch rows still render with `no agent session in <cwd>`. Non-empty piped payloads
 use the same location/session/shared layout.
 On Linux, `statusline-sampler.timer` owns collection and refreshes 20 seconds after
 each completed sample. It publishes `~/.local/state/statusline/owner.json`
@@ -123,7 +109,7 @@ The legacy enriched progress reader still resolves agx state until its separate
 `agx worker ls --json` / `last_progress_path` migration.
 On first use, the full renderer reads the owner file, transcripts and the selected
 PIDs under `/proc`. It never launches a collector or fetches a rate. Standalone discovery uses the sampler's live session inventory;
-`statusline sessions` explicitly performs discovery when requested. The sampler removes
+The sampler removes
 the retired `fields/`, `renders/` and `sources/` directories and old temporary files.
 `STATUSLINE_OWNER_STATE`, `STATUSLINE_CACHE_ROOT` and `STATUSLINE_DISK_RATE_STATE` allow
 isolated sampler probes without changing deployed host files.
@@ -153,13 +139,9 @@ Codex CLI has no command-driven statusline setting, so tmux renders the Codex ad
 TUI. `--codex` requires `CODEX_SESSION_ID` unless `--thread` supplies the exact identity;
 `--cwd` constrains that identity to the supplied directory and `--pid` reads that constraint
 through `/proc`. Neither cwd nor PID alone selects a session. `--thread` selects the
-rollout whose filename ends in the supplied thread ID. `--thread` implies `--codex`:
-`statusline --watch --thread <id>` and `statusline --thread <id>` refresh that thread in a terminal
-until interrupted; `--once` or redirected stdout renders one snapshot. Explicit `--watch` requires
-a terminal on stdout. A thread cannot be combined with `--cwd`, `--pid`, `--session`, `--json`,
-or a subcommand; invalid combinations exit 2 with a diagnostic. Exact thread selection accepts
-`codex-tui` and `Codex Desktop` rollouts, skipping `codex_exec` workers. A snapshot selection with no match prints one dim line and exits; live
-`--watch` keeps polling until it finds a session. Codex
+rollout whose filename ends in the supplied thread ID. `--thread` implies `--codex`.
+A thread cannot be combined with `--cwd`, `--pid` or `--session`; invalid combinations exit 2 with a diagnostic. Exact thread selection accepts
+`codex-tui` and `Codex Desktop` rollouts, skipping `codex_exec` workers. Codex
 output omits Claude-only identity, rate-window, diff and cost fields. An unknown thread ID prints
 one error line naming that ID and exits non-zero. The adapter reads bounded
 metadata and event tails, normalizes them to `SessionStatus`, and leaves missing Codex context or

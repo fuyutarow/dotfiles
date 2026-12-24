@@ -9,7 +9,6 @@ import cliPackage from "#root/package.json" with { type: "json" };
 const { version } = cliPackage;
 import { realpath } from "node:fs/promises";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
-import { resetRenderBudget } from "#src/bounded.ts";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import { cli as cleyeCli } from "cleye";
 import { jsonText, z } from "#src/zod.ts";
@@ -24,48 +23,14 @@ import { buildDataframe } from "#src/build-dataframe.ts";
 import { writeStatuslineFleetSession } from "#src/fleet-session.ts";
 import { writeUsageSnapshotAsync } from "#src/usage-snapshot.ts";
 import { leave } from "@dotfiles/shared/src/leave.ts";
-import { runLive, type LiveFrame } from "#src/live.ts";
 import { readRenderSessions, readOwnerState } from "#src/owner-state.ts";
-import {
-  AgentSessionSchema,
-  discoverSessions,
-  payloadForSession,
-  statusForSession,
-  sessionFromId,
-} from "#src/session-discovery.ts";
+import { statusForSession } from "#src/session-discovery.ts";
 
 /** A selector flag combination the Codex reader cannot honour; the message names the cause. */
 class CodexSelectorFailed extends TaggedError("CodexSelectorFailed")<{
   message: string;
 }> {}
 
-async function listSessions(cwd: string): Promise<void> {
-  for (const session of await discoverSessions(cwd))
-    process.stdout.write(`${JSON.stringify(session)}\n`);
-}
-async function emitPayloads(): Promise<void> {
-  const input = await Bun.stdin.text();
-  for (const line of input.split("\n")) {
-    const parsed = jsonText.safeParse(line);
-    if (!parsed.success) continue;
-    const session = AgentSessionSchema.safeParse(parsed.data);
-    if (!session.success) continue;
-    process.stdout.write(
-      `${JSON.stringify(await payloadForSession(session.data))}\n`,
-    );
-  }
-}
-async function emitPayloadById(sessionId: string): Promise<number> {
-  const session = await sessionFromId(sessionId);
-  if (session === undefined) {
-    process.stderr.write(
-      `FATAL: no live agent session found for ${sessionId}\n`,
-    );
-    return 1;
-  }
-  process.stdout.write(`${JSON.stringify(await payloadForSession(session))}\n`);
-  return 0;
-}
 async function renderDiscovered(
   cwd: string,
   sessionId?: string,
@@ -256,7 +221,7 @@ function parseArguments(argv: string[]) {
   return cli(
     {
       name: "statusline",
-      parameters: ["[command]", "[session]"],
+      parameters: [],
       strictFlags: true,
 
       flags: {
@@ -282,19 +247,6 @@ function parseArguments(argv: string[]) {
           type: String,
           description: "Render one discovered session and shared host facts",
         },
-        once: { type: Boolean, description: "Render one snapshot and exit" },
-        watch: {
-          type: Boolean,
-          description: "Explicitly refresh in a terminal",
-        },
-        interval: {
-          type: String,
-          description: "Live refresh interval in seconds (1–3600)",
-        },
-        json: {
-          type: Boolean,
-          description: "Emit newline-delimited JSON records",
-        },
       },
     },
     undefined,
@@ -310,10 +262,6 @@ const emptyFlags: Awaited<ReturnType<typeof parseArguments>>["flags"] = {
   cwd: undefined,
   thread: undefined,
   session: undefined,
-  once: undefined,
-  watch: undefined,
-  interval: undefined,
-  json: undefined,
 };
 
 /** Runs one statusline invocation and returns its exit code. */
@@ -321,53 +269,24 @@ async function main(): Promise<number> {
   const argv = process.argv.slice(2);
   const args =
     argv.length === 0
-      ? {
-          flags: emptyFlags,
-          _: { command: undefined, session: undefined, length: 0 },
-        }
+      ? { flags: emptyFlags, _: { length: 0 } }
       : parseArguments(argv);
-  if (args._.length > 2) {
-    process.stderr.write(
-      "FATAL: statusline accepts at most a command and session ID\n",
-    );
+  if (args._.length > 0) {
+    process.stderr.write("FATAL: statusline takes options only\n");
     return 2;
   }
-  const watchSeconds =
-    (args.flags.watch ?? false) &&
-    args._.command !== undefined &&
-    /^\d+(?:\.\d+)?$/u.test(args._.command)
-      ? args._.command
-      : undefined;
-  const subcommand = watchSeconds === undefined ? args._.command : undefined;
-  // A thread identifies Codex even without --codex. Validate selectors before dispatch:
-  // generic watch and machine subcommands must never silently ignore a supplied thread.
+  // A thread identifies Codex even without --codex.
   const threadMode = args.flags.thread !== undefined;
   if (
     threadMode &&
     (args.flags.thread?.trim() === "" ||
       args.flags.pid !== undefined ||
       args.flags.cwd !== undefined ||
-      args.flags.session !== undefined ||
-      args.flags.json === true ||
-      subcommand !== undefined)
+      args.flags.session !== undefined)
   ) {
     process.stderr.write(
-      "FATAL: --thread requires a non-empty ID and cannot be combined with --pid, --cwd, --session, --json or a command\n",
+      "FATAL: --thread requires a non-empty ID and cannot be combined with --pid, --cwd or --session\n",
     );
-    return 2;
-  }
-  if (subcommand === "sessions") {
-    await listSessions(args.flags.cwd ?? process.cwd());
-    return 0;
-  }
-  if (subcommand === "payload") {
-    const sessionId = args._.session;
-    if (sessionId !== undefined) return emitPayloadById(sessionId);
-    await emitPayloads();
-    return 0;
-  }
-  if (subcommand !== undefined) {
-    process.stderr.write(`FATAL: unknown statusline command ${subcommand}\n`);
     return 2;
   }
   const codexMode = args.flags.codex === true || threadMode;
@@ -375,42 +294,6 @@ async function main(): Promise<number> {
     process.stderr.write(
       "FATAL: --codex cannot be combined with --session; use --thread ID\n",
     );
-    return 2;
-  }
-  const onceMode = args.flags.once ?? false;
-  const watchMode = args.flags.watch ?? false;
-  const intervalText = args.flags.interval ?? watchSeconds;
-  const intervalSeconds = intervalText === undefined ? 5 : Number(intervalText);
-  // Boolean(): a non-terminal stdout may report isTTY as undefined at runtime.
-  const stdoutTty: boolean = process.stdout.isTTY;
-  const liveMode = codexMode && (watchMode || (!onceMode && stdoutTty));
-  if (watchMode && onceMode) {
-    process.stderr.write("FATAL: --watch cannot be combined with --once\n");
-    return 2;
-  }
-  if (!codexMode && (onceMode || (intervalText !== undefined && !watchMode))) {
-    process.stderr.write(
-      "FATAL: --once requires --codex; --interval requires --watch or --codex\n",
-    );
-    return 2;
-  }
-  if (
-    intervalText !== undefined &&
-    (!Number.isFinite(intervalSeconds) ||
-      intervalSeconds < 1 ||
-      intervalSeconds > 3600)
-  ) {
-    process.stderr.write(
-      "FATAL: --interval must be a finite number from 1 to 3600 seconds\n",
-    );
-    return 2;
-  }
-  if (watchMode && !stdoutTty) {
-    process.stderr.write("FATAL: --watch requires a TTY on stdout\n");
-    return 2;
-  }
-  if (intervalText !== undefined && !liveMode && !watchMode) {
-    process.stderr.write("FATAL: --interval requires live mode\n");
     return 2;
   }
   // --- entry: read stdin JSON, build the dataframe, render, write. Graceful: an invalid/missing
@@ -426,13 +309,6 @@ async function main(): Promise<number> {
         `${DIM}— which bun: ${Bun.which("bun") ?? "?"} · mise run doctor${RST}`,
     );
     return 0;
-  }
-  if (!codexMode && watchMode) {
-    return runLive({
-      intervalSeconds,
-      frame: async () =>
-        renderDiscovered(args.flags.cwd ?? process.cwd(), args.flags.session),
-    });
   }
   let session: SessionStatus | undefined;
   if (codexMode) {
@@ -495,52 +371,6 @@ async function main(): Promise<number> {
       return 2;
     }
   }
-  const selectedSession = session;
-  if (liveMode) {
-    let firstFrame = true;
-    let pinnedSession = selectedSession;
-    return runLive({
-      intervalSeconds,
-      frame: async (): Promise<LiveFrame> => {
-        resetRenderBudget();
-        let current: SessionStatus | undefined;
-        if (firstFrame) {
-          current = pinnedSession;
-        } else if (pinnedSession === undefined) {
-          const reselected = await codexSessionFromFlags(args.flags);
-          if (reselected.isErr()) {
-            process.stderr.write(`FATAL: ${reselected.error.message}\n`);
-            return 2;
-          }
-          current = reselected.value;
-        } else {
-          const pinnedId = pinnedSession.sessionId;
-          if (pinnedId === undefined || pinnedId === "") {
-            process.stderr.write(
-              "FATAL: live Codex status requires a session with a stable session ID\n",
-            );
-            return 2;
-          }
-          const { readCodexPinnedSessionStatus } =
-            await import("#src/adapters/codex-rollout.ts");
-          current = await readCodexPinnedSessionStatus(pinnedId);
-        }
-        firstFrame = false;
-        if (current === undefined)
-          return `${DIM}Codex: no interactive session for ${args.flags.cwd ?? process.env["PWD"] ?? process.cwd()}${RST}`;
-        if (current.sessionId === undefined || current.sessionId === "") {
-          process.stderr.write(
-            "FATAL: live Codex status requires a session with a stable session ID\n",
-          );
-          return 2;
-        }
-        pinnedSession ??= current;
-        await writeStatuslineFleetSession(current, "codex");
-        const frame = await buildDataframe(current, { codex: true });
-        return render(frame, { codex: true, layout: "block" });
-      },
-    });
-  }
   const current = session ?? {};
   const df = await buildDataframe(current, { codex: codexMode });
   if (!codexMode && session !== undefined)
@@ -567,11 +397,9 @@ async function main(): Promise<number> {
       codexMode ? undefined : df.sessionName,
       codexMode ? undefined : df.shells,
     );
-  process.stdout.write(
-    `${render(df, { codex: codexMode, layout: "block" })}${codexMode && onceMode ? "\n" : ""}`,
-  );
+  process.stdout.write(render(df, { codex: codexMode, layout: "block" }));
   return 0;
 }
 
-// A closed live view, and a field that lost its time limit, leave their lookups running.
+// A field that lost its time limit leaves its lookup running.
 await leave(await main());

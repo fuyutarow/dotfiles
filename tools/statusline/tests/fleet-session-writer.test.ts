@@ -234,7 +234,6 @@ test("Codex rollout selection writes its session handoff on the entrypoint", asy
       "--codex",
       "--thread",
       sessionId,
-      "--once",
     ],
     {
       env: isolatedStatuslineEnv({

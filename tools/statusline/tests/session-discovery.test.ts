@@ -17,7 +17,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  AgentSessionSchema,
   discoverSessions,
   darwinProcessSource,
   payloadForSession,
@@ -92,10 +91,7 @@ import { z } from "#src/zod.ts";
 import { ESC } from "#src/ansi.ts";
 import { encodePresentation, presentation } from "#src/presentation.ts";
 import { version } from "#root/package.json";
-import {
-  readCodexPinnedSessionStatus,
-  readCodexThreadStatus,
-} from "#src/adapters/codex-rollout.ts";
+import { readCodexThreadStatus } from "#src/adapters/codex-rollout.ts";
 
 const roots: string[] = [];
 const previousHome = process.env["HOME"];
@@ -314,35 +310,6 @@ test("finds Claude and Codex only in the selected cwd and builds recorded payloa
     STATUSLINE_PROC_ROOT: proc,
     STATUSLINE_OWNER_STATE: ownerPath,
   };
-  const listed = Bun.spawnSync(
-    [process.execPath, script, "sessions", "--cwd", cwd, "--json"],
-    { cwd, env },
-  );
-  const rows = listed.stdout
-    .toString()
-    .trim()
-    .split("\n")
-    .map((line) => decodedJson(AgentSessionSchema, line));
-  expect(listed.exitCode, listed.stderr.toString()).toBe(0);
-  expect(rows.map((row) => row.vendor)).toStrictEqual(["codex", "claude"]);
-  expect(Object.keys(rows[0] ?? {}).toSorted()).toStrictEqual([
-    "cwd",
-    "pid",
-    "process_generation",
-    "session_id",
-    "started_at",
-    "transcript_path",
-    "vendor",
-  ]);
-  const emitted = Bun.spawnSync(
-    [process.execPath, script, "payload", claudeId],
-    { cwd, env },
-  );
-  expect(emitted.exitCode, emitted.stderr.toString()).toBe(0);
-  expect(
-    decodedJson(z.object({ session_id: z.string() }), emitted.stdout.toString())
-      .session_id,
-  ).toBe(claudeId);
   const automatic = Bun.spawnSync([process.execPath, script], { cwd, env });
   expect(automatic.exitCode, automatic.stderr.toString()).toBe(0);
   expect(automatic.stdout.toString()).toContain("Opus 4.8");
@@ -651,13 +618,11 @@ test("exact Desktop identity survives a newer auxiliary rollout and same-cwd ses
         .join("\n") + "\n",
     );
   }
-  for (const read of [readCodexThreadStatus, readCodexPinnedSessionStatus]) {
-    const selected = await read("desktop-owner", root);
-    expect(selected?.sessionId).toBe("desktop-owner");
-    expect(selected?.model?.name).toBe("gpt-6.1-sol");
-    expect(selected?.context?.inputTokens).toBe(21000);
-    expect(selected?.context?.usedPercent).toBe(10.5);
-  }
+  const selected = await readCodexThreadStatus("desktop-owner", root);
+  expect(selected?.sessionId).toBe("desktop-owner");
+  expect(selected?.model?.name).toBe("gpt-6.1-sol");
+  expect(selected?.context?.inputTokens).toBe(21000);
+  expect(selected?.context?.usedPercent).toBe(10.5);
   expect(await readCodexSessionStatus("", cwd, root)).toBeUndefined();
   expect(
     (await readCodexSessionStatus("desktop-owner", cwd, root))?.sessionId,

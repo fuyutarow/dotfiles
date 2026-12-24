@@ -661,10 +661,3 @@ export async function statusForSession(
           },
   };
 }
-
-export async function sessionFromId(
-  sessionId: string,
-): Promise<AgentSession | undefined> {
-  const sessions = await discoverSessions(process.cwd(), true);
-  return sessions.find((session) => session.session_id === sessionId);
-}

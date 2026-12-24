@@ -17,7 +17,6 @@ import type { DiskEntry, TmpEntry, TmpfsReading } from "#src/storage.ts";
 import { diskSegment, tmpSegment } from "#src/storage-display.ts";
 import type { MemReading } from "#src/host-model.ts";
 import type { ReadError } from "#src/errors.ts";
-import { cccBadge } from "#src/ccc-model.ts";
 export const STALE_SHOW_S = 60;
 
 function gpuSegment(m: MemReading): string {
@@ -35,12 +34,6 @@ export function memSegment(
   const { text: pct, col } = pctFmt(m.pct);
   let seg = `${roles.label(label)} ${roles.value(`${pct}%`, col)} ${roles.secondary(`(${m.frac})`)}`;
   if (includeGpu && m.gpuNow !== undefined) seg += ` ${gpuSegment(m)}`;
-  const badge = cccBadge(
-    m.cccIndexing,
-    Temporal.Now.instant().epochMilliseconds,
-  );
-  if (label === "VRAM" && badge !== undefined)
-    seg += ` ${roles.secondary(badge)}`;
   // A number old enough to mislead carries supporting detail: `stale`, its age, and why.
   // Under STALE_SHOW_S it is not marked (owner ruling 2026-10-05): with the bar refreshing every 5 s
   // and one session sampling for all, a reading tens of seconds old is the normal case, and the

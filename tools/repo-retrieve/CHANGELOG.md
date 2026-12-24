@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.0 — 2026-12-24
+
+- The search hook refuses a search from a folder down in a registered repository; reading named files and filtering output passes
+
 ## 2.1.0 — 2026-12-24
 
 - The research-record-v1 Markdown view exporter (views/research-record-v1.ts) is removed

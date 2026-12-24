@@ -987,6 +987,21 @@ async function includedFiles(root: string, include: string): Promise<string[]> {
     include.includes("*") ? include : `${include}/**/*.toml`,
   );
 }
+/** The included paths of this repository that are not there: mise says nothing and leaves their tasks out. */
+async function missingIncludes(
+  root: string,
+  includes: readonly string[],
+): Promise<string[]> {
+  // A remote include, a template and a pattern name no one path below the root.
+  const local = includes.filter(
+    (include) => !/^~|^\w+::|:\/\/|\{\{|\*/u.test(include),
+  );
+  const present = await Promise.all(
+    local.map((include) => exists(resolve(root, include))),
+  );
+  return local.filter((_, index) => present[index] !== true);
+}
+
 async function taskSources(
   root: string,
   includes: string[],
@@ -1258,6 +1273,15 @@ async function check(
     const parsedConfig = toolConfigSchema.safeParse(Bun.TOML.parse(source));
     if (!parsedConfig.success) return { failures: 0, environmentFailure: true };
     const config = parsedConfig.data;
+    for (const include of await missingIncludes(
+      root,
+      config.task_config.includes,
+    )) {
+      process.stdout.write(
+        `FAIL  includes: ${include} is not there, and mise leaves its tasks out without a word; restore the file or remove the line from [task_config] in mise.toml\n`,
+      );
+      failures += 1;
+    }
     const bodies = taskBodies(source);
     for (const file of await taskSources(root, config.task_config.includes)) {
       bodies.push(

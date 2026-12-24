@@ -1,7 +1,7 @@
 name = "rust"
 description = "Cargo workspace with a first crate, lints and profiles, mise tasks, and commit/push/check"
 # Yours after the first apply: every file but the publisher; a removed starter crate is not written again.
-# Owned here: .publishing/publish.ts; apply overwrites it, and .publishing/SHA256SUMS lets the repository refuse an edited copy.
+# Owned here: the two files in .publishing/; apply overwrites them, and .publishing/SHA256SUMS lets the repository refuse an edited copy.
 files = [
   { source = "Cargo.toml", destination = "Cargo.toml", createOnly = true },
   { source = "crate/Cargo.toml", destination = "crates/app/Cargo.toml", createOnly = true },
@@ -12,5 +12,6 @@ files = [
   { source = "gitignore", destination = ".gitignore", createOnly = true },
   { source = "mise.toml", destination = "mise.toml", createOnly = true },
   { source = "publish.ts", destination = ".publishing/publish.ts" },
+  { source = "publishing-tasks.toml", destination = ".publishing/tasks.toml" },
 ]
 checksums = ".publishing/SHA256SUMS"

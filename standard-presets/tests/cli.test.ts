@@ -266,3 +266,18 @@ test("whoever installs the publisher is told which tasks are still to be written
   const { text } = await preset("apply", "publishing", "--to", repo);
   expect(text).toContain("tasks still missing here: pull\n");
 });
+
+test.each(["rust", "python", "julia"])(
+  "a new %s repository lacks no required task",
+  async (language) => {
+    const repo = await mkdtemp(join(scratch, `new-${language}-`));
+    await mkdir(join(repo, ".jj/repo/store"), { recursive: true });
+    const { text } = await preset("apply", language, "--to", repo);
+    expect(text).toContain("wrote .publishing/tasks.toml");
+    expect(text).not.toContain("missing");
+    expect(text).not.toContain("could not be listed");
+    await run(repo, "mise", "trust", "--quiet");
+    const pull = await run(repo, "mise", "tasks", "info", "pull", "--json");
+    expect(pull.text).toContain("jj git fetch");
+  },
+);

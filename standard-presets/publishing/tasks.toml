@@ -1,0 +1,26 @@
+# A copy that dotfiles owns, like publish.ts beside it. The repository reads it with
+#   [task_config]
+#   includes = [".publishing/tasks.toml"]   # first: a later file, and mise.toml itself, may replace a task
+# and writes push:check, check:parts and the other tasks whose content is its own.
+
+[commit]
+description = "Record exactly the named files locally; moves nothing that others share: mise run commit -- -m <message> -- <path>..."
+run = "bun .publishing/publish.ts commit"
+
+[pull]
+description = "Fetch origin and rebase this checkout onto its shared branch"
+run = ["jj git fetch --remote origin", "jj rebase -b @ -d 'trunk()'"]
+
+[push]
+description = "Put the commits onto the shared branch after push:check passed on the tree that leaves"
+run = "bun .publishing/publish.ts push"
+
+[check]
+alias = "c"
+description = "Run check:parts on the content of a revision and record that it passed"
+run = "bun .publishing/publish.ts check"
+
+["lint:publishing"]
+description = "Refuse an edited copy of the files in .publishing; a dependency of lint"
+hide = true
+run = "shasum -a 256 --check --quiet .publishing/SHA256SUMS"

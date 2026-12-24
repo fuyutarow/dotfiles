@@ -3,6 +3,10 @@
 bun = "1.5.0"
 uv = "0.13"
 
+[task_config]
+# commit, pull, push, check and lint:publishing. With includes mise reads no mise-tasks folder unless it is listed here too.
+includes = [".publishing/tasks.toml"]
+
 [tasks.setup]
 alias = "i"
 description = "Create .venv from uv.lock; commit the uv.lock it writes the first time"
@@ -23,11 +27,6 @@ depends = ["lint:publishing", "lint:ruff"]
 hide = true
 run = "uv run ruff check"
 
-[tasks."lint:publishing"]
-description = "Refuse an edited copy of .publishing/publish.ts"
-hide = true
-run = "shasum -a 256 --check --quiet .publishing/SHA256SUMS"
-
 [tasks.test]
 alias = "t"
 run = "uv run pytest"
@@ -39,20 +38,6 @@ run = '''
 uv lock --upgrade
 uv sync
 '''
-
-[tasks.commit]
-run = "bun .publishing/publish.ts commit"
-
-[tasks.pull]
-description = "Fetch origin and rebase this checkout onto its shared branch"
-run = ["jj git fetch --remote origin", "jj rebase -b @ -d 'trunk()'"]
-
-[tasks.push]
-run = "bun .publishing/publish.ts push"
-
-[tasks.check]
-alias = "c"
-run = "bun .publishing/publish.ts check"
 
 # The checkout is new: --locked refuses a uv.lock that is missing or behind pyproject.toml.
 [tasks."push:check"]

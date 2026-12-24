@@ -1,6 +1,9 @@
 name = "publishing"
 description = "commit and push for a jj repository whose alpha several sessions share; needs Bun, jj and mise"
-# Tasks to add: commit = "bun .publishing/publish.ts commit", push = "bun .publishing/publish.ts push", push:check, and in lint
-# "shasum -a 256 --check --quiet .publishing/SHA256SUMS". A difference goes to push:check or push:release, never into the copy.
-files = [{ source = "publish.ts", destination = ".publishing/publish.ts" }]
+# The repository includes tasks.toml and adds push:check, check:parts and what they run. A difference goes there or to push:release,
+# never into a copy.
+files = [
+  { source = "publish.ts", destination = ".publishing/publish.ts" },
+  { source = "tasks.toml", destination = ".publishing/tasks.toml" },
+]
 checksums = ".publishing/SHA256SUMS"

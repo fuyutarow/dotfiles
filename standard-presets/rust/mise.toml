@@ -4,6 +4,10 @@
 bun = "1.5.0"
 rust = "1.100"
 
+[task_config]
+# commit, pull, push, check and lint:publishing. With includes mise reads no mise-tasks folder unless it is listed here too.
+includes = [".publishing/tasks.toml"]
+
 [tasks.fmt]
 alias = "f"
 run = "cargo fmt --all"
@@ -19,11 +23,6 @@ depends = ["lint:publishing", "lint:clippy"]
 [tasks."lint:clippy"]
 hide = true
 run = "cargo clippy --workspace --all-targets"
-
-[tasks."lint:publishing"]
-description = "Refuse an edited copy of .publishing/publish.ts"
-hide = true
-run = "shasum -a 256 --check --quiet .publishing/SHA256SUMS"
 
 [tasks.test]
 alias = "t"
@@ -44,20 +43,6 @@ run = '''
 command -v cargo-upgrade >/dev/null 2>&1 || cargo install cargo-edit
 cargo upgrade --incompatible allow --dry-run
 '''
-
-[tasks.commit]
-run = "bun .publishing/publish.ts commit"
-
-[tasks.pull]
-description = "Fetch origin and rebase this checkout onto its shared branch"
-run = ["jj git fetch --remote origin", "jj rebase -b @ -d 'trunk()'"]
-
-[tasks.push]
-run = "bun .publishing/publish.ts push"
-
-[tasks.check]
-alias = "c"
-run = "bun .publishing/publish.ts check"
 
 [tasks."push:check"]
 hide = true

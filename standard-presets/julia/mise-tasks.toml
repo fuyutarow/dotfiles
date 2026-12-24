@@ -4,6 +4,10 @@ bun = "1.5.0"
 julia = "1.13"
 rumdl = "0.2"
 
+[task_config]
+# commit, pull, push, check and lint:publishing. With includes mise reads no mise-tasks folder unless it is listed here too.
+includes = [".publishing/tasks.toml"]
+
 [tasks.setup]
 alias = "i"
 description = "Make the package skeleton real, install Runic, instantiate and precompile"
@@ -54,11 +58,6 @@ depends = ["lint:publishing", "lint:md"]
 hide = true
 run = "rumdl check ."
 
-[tasks."lint:publishing"]
-description = "Refuse an edited copy of .publishing/publish.ts"
-hide = true
-run = "shasum -a 256 --check --quiet .publishing/SHA256SUMS"
-
 [tasks.test]
 alias = "t"
 run = "julia --project=. -e 'using Pkg; Pkg.test()'"
@@ -67,20 +66,6 @@ run = "julia --project=. -e 'using Pkg; Pkg.test()'"
 alias = "u"
 description = "Update dependencies within [compat]; rewrites Manifest.toml"
 run = "julia --project=. -e 'using Pkg; Pkg.update()'"
-
-[tasks.commit]
-run = "bun .publishing/publish.ts commit"
-
-[tasks.pull]
-description = "Fetch origin and rebase this checkout onto its shared branch"
-run = ["jj git fetch --remote origin", "jj rebase -b @ -d 'trunk()'"]
-
-[tasks.push]
-run = "bun .publishing/publish.ts push"
-
-[tasks.check]
-alias = "c"
-run = "bun .publishing/publish.ts check"
 
 [tasks."push:check"]
 hide = true

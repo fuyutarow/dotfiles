@@ -23,20 +23,24 @@ After a change to a preset, `mise run pull` in dotfiles names every repository i
 
 ## Publishing
 
-`commit`, `push` and `check` for a jj repository whose `alpha` several sessions share: one file that needs only Bun, jj and
-mise. `apply` writes `.publishing/publish.ts` and `.publishing/SHA256SUMS`; the repository adds:
+`commit`, `pull`, `push` and `check` for a jj repository whose `alpha` several sessions share. It needs only Bun, jj and mise.
+`apply` writes `.publishing/`: `publish.ts`, `tasks.toml` with those tasks and `lint:publishing`, and `SHA256SUMS`. The repository
+includes the tasks and adds what only it can know:
 
 ```toml
+[task_config]
+includes = [".publishing/tasks.toml"]   # first
+
 [tasks]
-commit = "bun .publishing/publish.ts commit"
-push = "bun .publishing/publish.ts push"
-pull = ["jj git fetch --remote origin", "jj rebase -b @ -d 'trunk()'"]
-check = "bun .publishing/publish.ts check"
 "push:check" = ["bun install --frozen-lockfile", { tasks = ["fmt:check", "lint"] }]   # seconds; the checkout is new
 "check:parts" = { depends = ["fmt:check", "lint", "test"] }
+lint = { depends = ["lint:publishing", "lint:ts"] }
 test = 'bun test --parallel ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"}'
-"lint:publishing" = "shasum -a 256 --check --quiet .publishing/SHA256SUMS"            # a dependency of lint
 ```
+
+- To replace one of the shared tasks, write it in `mise.toml`, or in a file included after `.publishing/tasks.toml`: the later wins.
+- With `includes` mise no longer reads `mise-tasks`, `.mise/tasks` or `mise/tasks` by itself: list the ones the repository uses.
+  It is silent about an included file that is not there; `mise-contract` refuses that.
 
 - Keep the copy out of the repository's formatter and linter (`ignorePatterns` in `.oxlintrc.json`, `.prettierignore`):
   `bun fmt` would rewrite it, and the checksum would no longer match.
@@ -44,7 +48,7 @@ test = 'bun test --parallel ${CHECK_REPORT:+--retry=1 --reporter=junit --reporte
 - A test that failed and passed on its second try does not stop a check; the record names it, and `require` prints it.
 - A deploy starts with `bun .publishing/publish.ts require <revision>`, which refuses a content that `check` has not passed.
 
-The `julia`, `rust` and `python` presets already hold the publisher and declare these tasks; nothing is added by hand.
+The `julia`, `rust` and `python` presets already hold the publisher and include its tasks; nothing is added by hand.
 
 ## Julia, Rust and Python
 
@@ -54,7 +58,7 @@ cd <that directory> && jj git init --colocate && mise trust && mise run setup   
 ```
 
 Each gives `mise.toml` with `fmt`, `lint`, `test`, `up`, `commit`, `pull`, `push` and `check`, and the files those tasks read.
-All of them belong to the repository after the first `apply`, except `.publishing/publish.ts`.
+All of them belong to the repository after the first `apply`, except the files in `.publishing/`.
 `push` also needs a remote named `origin` with an `alpha` bookmark.
 
 ## Several languages in one repository

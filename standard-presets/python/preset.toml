@@ -1,7 +1,7 @@
 name = "python"
 description = "uv project with Ruff and strict Pyright settings, a first test, mise tasks, and commit/push/check"
 # Yours after the first apply: every file but the publisher. Run `mise run setup` once and commit uv.lock.
-# Owned here: .publishing/publish.ts; apply overwrites it, and .publishing/SHA256SUMS lets the repository refuse an edited copy.
+# Owned here: the two files in .publishing/; apply overwrites them, and .publishing/SHA256SUMS lets the repository refuse an edited copy.
 files = [
   { source = "pyproject.toml", destination = "pyproject.toml", createOnly = true },
   { source = ".pre-commit-config.yaml", destination = ".pre-commit-config.yaml", createOnly = true },
@@ -11,5 +11,6 @@ files = [
   { source = "examples/pyproject-pytorch.toml", destination = "examples/pyproject-pytorch.toml", createOnly = true },
   { source = "examples/script.py", destination = "examples/script.py", createOnly = true },
   { source = "publish.ts", destination = ".publishing/publish.ts" },
+  { source = "publishing-tasks.toml", destination = ".publishing/tasks.toml" },
 ]
 checksums = ".publishing/SHA256SUMS"

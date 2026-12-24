@@ -208,9 +208,13 @@ async function isStale(
 }
 
 /** The tasks that the contract requires and this repository lacks, as mise-contract says it; undefined when it could not be asked. */
-async function missingTasks(repository: string): Promise<string[] | undefined> {
+async function missingTasks(
+  repository: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string[] | undefined> {
   const asked = await ending([process.execPath, CONTRACT, repository], {
     cwd: repository,
+    env,
     timeoutMs: 30_000,
   });
   // 0: nothing is missing; 1: the lines say what is; else mise could not list the tasks.
@@ -221,7 +225,12 @@ async function missingTasks(repository: string): Promise<string[] | undefined> {
 }
 
 async function tellMissing(repository: string): Promise<void> {
-  const missing = await missingTasks(repository);
+  // mise lists the tasks of a configuration with includes only when it is trusted, and nobody has run a task here yet. This
+  // trusts it for the one question.
+  const missing = await missingTasks(repository, {
+    ...process.env,
+    MISE_TRUSTED_CONFIG_PATHS: repository,
+  });
   if (missing === undefined)
     say(
       "the tasks could not be listed (mise trust?): run mise-contract here when they can",

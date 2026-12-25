@@ -18,7 +18,7 @@ description: >-
 
 # Configuring TypeScript projects
 
-> **Version**: v2612.5.0 (2026-12-25)
+> **Version**: v2612.5.1 (2026-12-25)
 
 **Every difference between a repository's checks and the shared level is written in that repository, with a reason.**
 The linter, its file format and the kind of project may change; this does not. It applies `base-usecase-grounding`
@@ -67,6 +67,8 @@ there or in `declined.toml` beside it. Then break the gates this change touched 
   not copy the list into the config. After an upgrade, look only at the difference between the two lists.
 - **A rule or gate of your own** costs maintenance: first show that no type and no ready-made rule refuses the case.
   Read [adding a lint rule](references/adding-a-lint-rule.md) before writing one.
+- **A relaxation** is found, not guessed: install the shared copy alone, run lint, and write only the pairs of file and rule that it
+  reports, by name (`"house/no-try": "off"`). research-record-v3 had relaxed three files by four rules each and needed one or two.
 - **House policy** such as the bans on `try` and `throw` is not a TypeScript norm. Do not carry it into someone else's
   repository unasked.
 - **One type checker.** Two disagree. Which one is the repository's choice; another than the shared one is a difference with a

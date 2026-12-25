@@ -159,8 +159,8 @@ run = "bun tools/repo/lint-bun.ts"
 # skill boundary. try/finally is banned too: cleanup goes through using / await using /
 # DisposableStack or promise.finally(), so the tree has no `try` at all.
 # Same mechanism as Coral-dpp's .oxlintrc.json:
-# oxlint's native rules cannot ban a syntax SHAPE, but the oxlint-plugin-eslint JS plugin carries
-# ESLint's no-restricted-syntax with esquery selectors. This replaced the hand-rolled oxc-parser
+# oxlint's native rules cannot ban a syntax SHAPE, but a JS plugin can listen to esquery selectors
+# (standard-presets/typescript/house-plugin.js, one named rule for each shape). This replaced the hand-rolled oxc-parser
 # walker scripts/lint-no-try-catch.ts (2026-09-12), whose reason to exist was "oxlint cannot
 # express this" — true of the native rules, false once jsPlugins landed.
 # NO OVERRIDES, NO OPT-OUT: an earlier draft scoped the try/catch ban to the repository's own programs only (the

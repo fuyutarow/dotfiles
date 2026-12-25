@@ -1,13 +1,20 @@
 // The house's own rules. Copied into other repositories, where it is linted like any file: it imports nothing, names no path, and
-// says every refusal as a selector.
+// says every refusal as a selector. Each prohibition is a rule with a name, never an entry of one no-restricted-* list: whoever
+// relaxes one entry of a list for a path has to copy the others, and a copy misses what is added later.
 
 /**
  * A rule that reports every node its selectors match.
  * @param {string} message
  * @param {string[]} selectors
  */
-const ban = (message, ...selectors) => ({
-  meta: { type: "problem", schema: [], messages: { banned: message } },
+export const ban = (message, ...selectors) => ({
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: { banned: message },
+    // What lint-level compares: the forms themselves, whichever name or list another repository keeps them under.
+    docs: { refuses: selectors },
+  },
   /** @param {{ report: (found: { node: unknown; messageId: string }) => void }} context */
   create: (context) =>
     Object.fromEntries(
@@ -37,6 +44,71 @@ const LIMIT_FIRST =
 export default {
   meta: { name: "house" },
   rules: {
+    "no-switch": ban(
+      "switch is banned: use an if/else chain or a lookup table, which work in every file; ts-pattern's match(..).exhaustive() is equally fine in a file that already imports an npm package.",
+      "SwitchStatement",
+    ),
+    "no-nested-ternary": ban(
+      "nested ternaries are banned: one level max; beyond that ts-pattern's match(), an if/else chain, or early returns.",
+      "ConditionalExpression ConditionalExpression",
+    ),
+    "no-try": ban(
+      'try is banned (catch AND finally): errors as values — better-result\'s Result.try({ try, catch }) / Result.tryPromise({ try, catch }), always with catch so the error keeps its meaning (in dotfiles import Result from tools/shared/src/result.ts, which works before bun install; elsewhere and in a self-contained skill script, import it from "better-result"); cleanup via using / await using / DisposableStack, or promise.finally().',
+      "TryStatement",
+    ),
+    "no-throw": ban(
+      "throw is banned: no-try left nothing to catch it, so a throw is a crash path no type shows. Return the failure as a value the caller cannot mistake for success — better-result's Result.err(...) (Result.ok(...) for success), with a TaggedError class when callers must tell failures apart; an async function returns Promise<Result<T, E>>. Never return a default or the input itself in place of the failure. A lookup that finds nothing is absence, not failure: return undefined. The entry point matches the result, prints the message and sets process.exitCode. Code that throws (a library, JSON.parse) is wrapped once with Result.try/Result.tryPromise.",
+      "ThrowStatement",
+    ),
+    "no-promise-reject": ban(
+      "Promise.reject is a throw by another name (no-throw): return Promise<Result<T, E>> holding better-result's Result.err(...).",
+      "CallExpression[callee.object.name='Promise'][callee.property.name='reject']",
+    ),
+    "no-stdin-listener": ban(
+      "a listener on process.stdin keeps the process alive after it has its answer: reclaim-purge printed '✅ purge 完了' and then hung (2026-10-06). Read one line with prompt() (null on EOF), all of stdin with Bun.stdin.text() (hooks: readStdinJson).",
+      "CallExpression[callee.object.object.name='process'][callee.object.property.name='stdin'][callee.property.name=/^(on|once|addListener|prependListener|prependOnceListener)$/]",
+    ),
+    "no-type-predicate": ban(
+      "hand-written `x is T` guard is banned (writing-typescript): parse the value with a zod schema (safeParse) and use the parsed output; a guard drifts from the type it guards.",
+      "TSTypePredicate",
+    ),
+    "no-in-probe": ban(
+      "the `in` operator is banned (writing-typescript): a key probe is an unchecked shape claim. Parse the value with a zod schema (safeParse); for your own union use a discriminant tag; for a record's own key, Object.hasOwn(record, key).",
+      "BinaryExpression[operator='in']",
+    ),
+    "no-as-cast": ban(
+      "`as` cast is banned (writing-typescript): it asserts a type the compiler cannot verify. Parse with a zod schema, or use `satisfies` / inference. (`as const` is allowed.)",
+      "TSAsExpression:not([typeAnnotation.typeName.name='const'])",
+    ),
+    "no-angle-cast": ban(
+      "`<T>value` cast is banned (writing-typescript): parse with a zod schema, or use `satisfies` / inference.",
+      "TSTypeAssertion",
+    ),
+    "no-json-parse": ban(
+      "JSON.parse is banned (zod first). Decode JSON text with zod in one step: `jsonOf(Schema).safeParse(text)` — jsonOf/jsonText from the repo's zod module (dotfiles: agents/hooks/zod.ts; another repo: its copy from standard-presets/typescript/zod.ts). It returns the typed value, or a zod error that covers both bad JSON (code invalid_format) and the wrong shape: no try, no `unknown` round-trip, no annotation. For the raw JSON value use `jsonText` from the same module.",
+      "CallExpression[callee.object.name='JSON'][callee.property.name='parse']:not(CallExpression[callee.object.name='z'][callee.property.name='codec'] *)",
+    ),
+    "no-throwing-parse": ban(
+      "a throwing `.parse(...)` is banned (zod first): use `.safeParse(...)` and handle the failure as a value — `jsonOf(Schema).safeParse(text)` for JSON text, `Schema.safeParse(value)` otherwise. `jsonText.parse` and `jsonOf(..).parse` are the same throw. The one exemption is Bun's own text parsers (Bun.TOML.parse, Bun.YAML.parse — no safe variant): call one inside attempt() and pass its value to Schema.safeParse.",
+      "CallExpression[callee.property.name='parse']:not([callee.object.name='JSON']):not([callee.object.object.name='Bun'])",
+    ),
+    "no-untyped-json-body": ban(
+      "`.json()` returns `any` (zod first): read `.text()` and decode it with `jsonOf(Schema).safeParse(text)` (the repo's zod module: dotfiles agents/hooks/zod.ts, elsewhere standard-presets/typescript/zod.ts), so the body is validated where it enters.",
+      "CallExpression[callee.property.name='json'][arguments.length=0]:not([callee.object.name='z'])",
+    ),
+    "no-zod-any": ban(
+      "z.any() switches the type check off: use z.unknown(), or a precise schema.",
+      "CallExpression[callee.object.name='z'][callee.property.name='any']",
+    ),
+    "no-bun-env": ban(
+      "Read process.env: one name for the environment.",
+      "MemberExpression[object.name='Bun'][property.name='env']",
+    ),
+    "no-bun-std-write": ban(
+      "Bun.write to Bun.stdout or Bun.stderr writes from the start of a redirected file, over the lines before it: use process.stdout.write or process.stderr.write.",
+      "MemberExpression[object.name='Bun'][property.name='stdout']",
+      "MemberExpression[object.name='Bun'][property.name='stderr']",
+    ),
     // An imported class is not judged, since its declaration is not in view: throw is banned, so a class that extends Error has no
     // use here but this one.
     "no-untagged-failure": ban(

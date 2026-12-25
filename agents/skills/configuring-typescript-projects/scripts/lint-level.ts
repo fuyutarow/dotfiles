@@ -77,6 +77,10 @@ const ImportLists = z.object({
   patterns: z.array(z.unknown()).default([]),
 });
 /** The single refusals of a no-restricted-* rule: each is one prohibition, whichever plugin's copy of the rule holds it. */
+const PropertyBan = z.object({ object: z.string(), property: z.string() });
+const syntaxRefusal = (selector: string): string =>
+  `no-restricted-syntax ${canonicalValue({ selector })}`;
+
 function refusals(name: string, options: readonly unknown[]): string[] {
   return options
     .flat()
@@ -86,13 +90,88 @@ function refusals(name: string, options: readonly unknown[]): string[] {
         ? lists.data.paths.concat(lists.data.patterns)
         : [option];
     })
-    .map((option) => `${name} ${canonicalValue(option)}`);
+    .map((option) => {
+      const ban = PropertyBan.safeParse(option);
+      return name === "no-restricted-properties" && ban.success
+        ? syntaxRefusal(
+            `MemberExpression[object.name='${ban.data.object}'][property.name='${ban.data.property}']`,
+          )
+        : `${name} ${canonicalValue(option)}`;
+    });
+}
+
+const unreadable = (file: string, message: string) =>
+  Result.err(new ConfigUnreadable({ file, message }));
+
+type OwnPlugin = { name: string; file: string | undefined };
+
+const ownedBy = (plugins: readonly OwnPlugin[], rule: string): boolean =>
+  plugins.some(({ name }) => rule.startsWith(`${name}/`));
+
+/** What an own rule does, read from its plugin: the forms it says it refuses, and the nodes it listens to. */
+type Judgement = { refuses: string[]; listens: string };
+type Judgements = ReadonlyMap<string, Judgement>;
+
+const PluginModule = z.object({
+  default: z.object({
+    rules: z.record(
+      z.string(),
+      z.looseObject({
+        create: z.unknown(),
+        meta: z
+          .looseObject({
+            docs: z
+              .looseObject({ refuses: z.array(z.string()).default([]) })
+              .optional(),
+          })
+          .optional(),
+      }),
+    ),
+  }),
+});
+
+/** The rules of a plugin that lies in the repository, by the name that its configuration gives them. */
+async function judgementsOf(
+  plugin: OwnPlugin,
+): Promise<Result<[string, Judgement][], ConfigUnreadable>> {
+  if (plugin.file === undefined) return Result.ok([]);
+  const { file } = plugin;
+  const loaded = await Result.tryPromise({
+    try: async (): Promise<unknown> => import(file),
+    catch: (cause) =>
+      new ConfigUnreadable({ file, message: errorMessage(cause) }),
+  });
+  if (loaded.isErr()) return Result.err(loaded.error);
+  const module = PluginModule.safeParse(loaded.value);
+  if (!module.success) return unreadable(file, module.error.message);
+  return Result.ok(
+    Object.entries(module.data.default.rules).map(
+      ([name, { create, meta }]) => {
+        const context = { report: Boolean, sourceCode: { text: "" } };
+        const handlers: unknown =
+          typeof create === "function"
+            ? Reflect.apply(create, undefined, [context])
+            : {};
+        const listened = z.record(z.string(), z.unknown()).safeParse(handlers);
+        return [
+          `${plugin.name}/${name}`,
+          {
+            refuses: meta?.docs?.refuses ?? [],
+            listens: Object.keys(listened.data ?? {})
+              .toSorted()
+              .join("; "),
+          },
+        ];
+      },
+    ),
+  );
 }
 
 export type Level = {
   /** Every enabled rule and its options; an own rule goes by its name without the plugin's, which each repository chooses. */
   rules: Map<string, string>;
-  own: Set<string>;
+  /** An own rule by its name without the plugin's, and the nodes it listens to. */
+  own: Map<string, string>;
   refusals: Set<string>;
 };
 
@@ -102,6 +181,7 @@ function enable(
   rule: string,
   setting: Rules[string],
   isOwn: boolean,
+  judgements: Judgements,
 ): void {
   const [first, ...options] = [setting].flat();
   const severity = Severity.safeParse(first);
@@ -113,26 +193,26 @@ function enable(
   }
   const name = isOwn ? base : canonicalName(rule);
   level.rules.set(name, canonicalValue(options.flat()));
-  if (isOwn) level.own.add(name);
+  if (!isOwn) return;
+  const judgement = judgements.get(rule);
+  level.own.set(name, judgement?.listens ?? "");
+  for (const selector of judgement?.refuses ?? [])
+    level.refusals.add(syntaxRefusal(selector));
 }
 
 /** The level that several sets of rules make together: a rule counts when one of them enables it. */
 export function levelOf(
   parts: readonly Rules[],
-  plugins: readonly string[],
+  plugins: readonly OwnPlugin[],
+  judgements: Judgements,
 ): Level {
   const level: Level = {
     rules: new Map(),
-    own: new Set(),
+    own: new Map(),
     refusals: new Set(),
   };
   for (const [rule, setting] of parts.flatMap((part) => Object.entries(part)))
-    enable(
-      level,
-      rule,
-      setting,
-      plugins.some((plugin) => rule.startsWith(`${plugin}/`)),
-    );
+    enable(level, rule, setting, ownedBy(plugins, rule), judgements);
   return level;
 }
 
@@ -141,7 +221,20 @@ export type Difference = {
   missingOwn: string[];
   missingRefusals: string[];
   otherOptions: { rule: string; reference: string; target: string }[];
+  /** Own rules of one name that listen to different nodes: they cannot judge alike. */
+  otherJudgement: { rule: string; reference: string; target: string }[];
 };
+
+const unlike = (
+  wanted: ReadonlyMap<string, string>,
+  present: ReadonlyMap<string, string>,
+): { rule: string; reference: string; target: string }[] =>
+  [...wanted].flatMap(([rule, reference]) => {
+    const target = present.get(rule);
+    return target === undefined || target === reference
+      ? []
+      : [{ rule, reference, target }];
+  });
 
 export function difference(wanted: Level, present: Level): Difference {
   const missing = [...wanted.rules.keys()]
@@ -153,12 +246,8 @@ export function difference(wanted: Level, present: Level): Difference {
     missingRefusals: [
       ...wanted.refusals.difference(present.refusals),
     ].toSorted(),
-    otherOptions: [...wanted.rules].flatMap(([rule, reference]) => {
-      const target = present.rules.get(rule);
-      return target === undefined || target === reference
-        ? []
-        : [{ rule, reference, target }];
-    }),
+    otherOptions: unlike(wanted.rules, present.rules),
+    otherJudgement: unlike(wanted.own, present.own),
   };
 }
 
@@ -169,15 +258,37 @@ const above = (file: string, name: string): string | undefined => {
   }
 };
 
-const pluginName = (plugin: z.output<typeof Plugin>): string =>
-  typeof plugin === "string"
-    ? baseName(plugin).replace(/^(?:oxlint|eslint)-plugin-/u, "")
-    : plugin.name;
+/** A plugin under the name its rules go by, with its file when it lies in the repository. */
+const ownPlugin = (
+  plugin: z.output<typeof Plugin>,
+  directory: string,
+): OwnPlugin => {
+  const { name, specifier } =
+    typeof plugin === "string"
+      ? {
+          name: baseName(plugin).replace(/^(?:oxlint|eslint)-plugin-/u, ""),
+          specifier: plugin,
+        }
+      : plugin;
+  return {
+    name,
+    file: specifier.startsWith(".") ? resolve(directory, specifier) : undefined,
+  };
+};
+/** Every judgement of the plugins, by rule. */
+async function allJudgements(
+  plugins: readonly OwnPlugin[],
+): Promise<Result<Judgements, ConfigUnreadable>> {
+  const all = new Map<string, Judgement>();
+  for (const plugin of plugins) {
+    const read = await judgementsOf(plugin);
+    if (read.isErr()) return Result.err(read.error);
+    for (const [rule, judgement] of read.value) all.set(rule, judgement);
+  }
+  return Result.ok(all);
+}
 
-const unreadable = (file: string, message: string) =>
-  Result.err(new ConfigUnreadable({ file, message }));
-
-type Written = { parts: Rules[]; plugins: string[] };
+type Written = { parts: Rules[]; plugins: OwnPlugin[] };
 
 /** The parts of the configuration files that hold for one file, in the order in which oxlint applies them; every part without a file. */
 async function written(
@@ -217,7 +328,9 @@ async function written(
   ]) {
     all.parts.push(part.rules);
     all.plugins.push(
-      ...(part.jsPlugins ?? []).map((plugin) => pluginName(plugin)),
+      ...(part.jsPlugins ?? []).map((plugin) =>
+        ownPlugin(plugin, dirname(config)),
+      ),
     );
   }
   return Result.ok(all);
@@ -233,11 +346,15 @@ const Declined = z.object({
   ),
 });
 
+/** Declined has a reason written for it; named is anything the shared file says of a rule. */
+type Accounted = { named: Set<string>; declined: Set<string> };
+
 /** What the shared file answers for: every rule and refusal it names, on or off, and those in declined.toml beside it, where `react/*` is every rule of a plugin. */
 async function accountedFor(
   shared: string | undefined,
-): Promise<Result<Set<string>, ConfigUnreadable>> {
-  if (shared === undefined) return Result.ok(new Set());
+): Promise<Result<Accounted, ConfigUnreadable>> {
+  if (shared === undefined)
+    return Result.ok({ named: new Set(), declined: new Set() });
   const config = await written(resolve(shared), undefined);
   if (config.isErr()) return Result.err(config.error);
   const list = join(dirname(resolve(shared)), "declined.toml");
@@ -245,21 +362,21 @@ async function accountedFor(
   const declined = Declined.safeParse(Bun.TOML.parse(text));
   if (!declined.success) return unreadable(list, declined.error.message);
   const { parts, plugins } = config.value;
-  return Result.ok(
-    new Set([
+  const judgements = await allJudgements(plugins);
+  if (judgements.isErr()) return Result.err(judgements.error);
+  return Result.ok({
+    named: new Set([
       ...parts
         .flatMap((part) => Object.keys(part))
         .map((rule) =>
-          plugins.some((plugin) => rule.startsWith(`${plugin}/`))
-            ? baseName(rule)
-            : canonicalName(rule),
+          ownedBy(plugins, rule) ? baseName(rule) : canonicalName(rule),
         ),
-      ...levelOf(parts, plugins).refusals,
-      ...declined.data.declined.flatMap((one) =>
-        one.rules.concat(one.refusals),
-      ),
+      ...levelOf(parts, plugins, judgements.value).refusals,
     ]),
-  );
+    declined: new Set(
+      declined.data.declined.flatMap((one) => one.rules.concat(one.refusals)),
+    ),
+  });
 }
 
 async function readLevel(
@@ -298,13 +415,13 @@ async function readLevel(
       : await written(config, only);
   if (files.isErr()) return Result.err(files.error);
   const { parts, plugins } = files.value;
+  const judgements = await allJudgements(plugins);
+  if (judgements.isErr()) return Result.err(judgements.error);
   // For one file a later part overrides an earlier one; for all files a rule counts where any part enables it.
   const own = Object.fromEntries(
     parts
       .flatMap((part) => Object.entries(part))
-      .filter(([rule]) =>
-        plugins.some((plugin) => rule.startsWith(`${plugin}/`)),
-      ),
+      .filter(([rule]) => ownedBy(plugins, rule)),
   );
   return Result.ok(
     levelOf(
@@ -313,6 +430,7 @@ async function readLevel(
         { ...printed.data.rules, ...bunfig.data.lint.rules },
       ],
       plugins,
+      judgements.value,
     ),
   );
 }
@@ -331,7 +449,7 @@ if (import.meta.main) {
     },
     help: {
       description:
-        "List what lint refuses in a file of the reference repository and not in a file of another: ready-made rules, own rules (by name), the single entries of no-restricted-*, and options that differ. Pick two files of the same kind (source with source, test with test). Two own rules of one name count as the same; whether they judge alike is not checked.",
+        "List what lint refuses in a file of the reference repository and not in a file of another: ready-made rules, own rules (by name), the single entries of no-restricted-*, and options that differ. Pick two files of the same kind (source with source, test with test). Own rules of one name are the same only when they listen to the same nodes; a rule that names the forms it refuses is compared with entries of no-restricted-syntax by those forms.",
     },
   });
   const { unaccounted } = argv.flags;
@@ -353,16 +471,21 @@ if (import.meta.main) {
     const { wanted, present, accounted } = all.value;
     const lacks = difference(wanted, present);
     const more = difference(present, wanted);
+    const isDeclined = (name: string): boolean =>
+      accounted.declined.has(name) ||
+      accounted.declined.has(`${name.split("/", 1).join("")}/*`);
     const open = [
-      ...lacks.missing,
-      ...lacks.missingOwn,
-      ...lacks.missingRefusals,
-      ...lacks.otherOptions.map(({ rule }) => rule),
-    ].filter(
-      (name) =>
-        !accounted.has(name) &&
-        !accounted.has(`${name.split("/", 1).join("")}/*`),
-    );
+      ...[
+        ...lacks.missing,
+        ...lacks.missingOwn,
+        ...lacks.missingRefusals,
+        ...lacks.otherOptions.map(({ rule }) => rule),
+      ].filter((name) => !accounted.named.has(name) && !isDeclined(name)),
+      // The name is there and judges otherwise: only a written reason answers for that.
+      ...lacks.otherJudgement
+        .map(({ rule }) => rule)
+        .filter((name) => !isDeclined(name)),
+    ];
     process.stdout.write(
       `${JSON.stringify({ reference: wanted.rules.size, target: present.rules.size, ...lacks, extra: [...more.missing, ...more.missingOwn], extraRefusals: more.missingRefusals, ...(unaccounted === undefined ? {} : { unaccounted: open }) })}\n`,
     );

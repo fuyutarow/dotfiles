@@ -10,11 +10,10 @@ its exception file and its tests in the same change.
   `ExportNamedDeclaration`, `ExportAllDeclaration`, `ImportExpression` (all with `source.value`)
   and `TSImportType` (`import("x").T`, also `source.value`); a rule that names only the first
   lets the others through.
-- **One plugin alias per group you may switch off.** An override that names a rule key replaces
-  the root's options for that key; it does not merge. Give each separately exempted group its
-  own alias — a one-line `export { default } from "oxlint-plugin-eslint"` registered in
-  `jsPlugins` of `.oxlintrc.json`, or `plugins` of `bunfig.toml` `[lint]` — so turning one group
-  off for some files keeps every other group in force there.
-- **Prove each entry.** In dotfiles, add a `fixtures.json` row per entry: `scope` (the alias), `entry`
-  (its index), `bad` snippets that must hit it exactly once, and `good` near-misses that must not.
-  `standard-presets/tests/oxlint-custom.test.ts` also fails when an entry has no row.
+- **One name for each prohibition.** An override that names a rule key replaces the root's options for that key; it does not merge. So
+  a list in `no-restricted-syntax` has to be copied to relax one entry, and the copy misses what is added later, without a word. Write
+  each prohibition as a rule of a small plugin (`ban(message, ...selectors)` in `house-plugin.js`); whoever relaxes it writes
+  `"house/no-try": "off"` for those files and nothing else changes.
+- **Prove each rule.** `bad` snippets that must hit it exactly once and `good` near-misses that must not: in dotfiles
+  `standard-presets/tests/house-syntax-cases.json` for the shared rules, `tools/repo/tests/dotfiles-rules.json` for its own. The tests
+  fail when a rule has no case.

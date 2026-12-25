@@ -23,6 +23,10 @@ rules = ["spawn-needs-timeout"]
 reason = "In a test the time limit of Bun 1.5.0 ends the child, started with spawn or spawnSync (tried 2026-12-25). Outside tests an interactive or long-lived child has no limit to state."
 
 [[declined]]
+rules = ["no-untagged-failure"]
+reason = "The shared rule of this name judges by selectors alone, since it is copied without a tree to read: it follows no alias of Result and does not know whether an imported class has a tag. coralbase and dotfiles read their classes and keep their own."
+
+[[declined]]
 rules = ["no-network-name-branch", "no-failure-reason-on-page"]
 reason = "They name coralbase's networks and its page."
 

@@ -5,6 +5,7 @@ import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
+import house from "#typescript/house-plugin.js";
 
 const PRESET = join(REPO_ROOT, "standard-presets/typescript");
 const scratch = await mkdtemp(join(tmpdir(), "house-rules-"));
@@ -88,7 +89,21 @@ const CASES: Record<string, { bad: string[]; good: string[] }> = {
   },
 };
 
-const files = Object.entries(CASES).flatMap(([rule, { bad, good }]) =>
+const Cases = jsonOf(
+  z.record(
+    z.string(),
+    z.object({ bad: z.array(z.string()), good: z.array(z.string()) }),
+  ),
+);
+const syntax = Cases.safeParse(
+  await Bun.file(
+    join(REPO_ROOT, "standard-presets/tests/house-syntax-cases.json"),
+  ).text(),
+);
+if (!syntax.success) expect.unreachable(syntax.error.message);
+const ALL = { ...syntax.data, ...CASES };
+
+const files = Object.entries(ALL).flatMap(([rule, { bad, good }]) =>
   [
     ...bad.map((text) => ({ text, is: "bad" })),
     ...good.map((text) => ({ text, is: "good" })),
@@ -100,6 +115,7 @@ const files = Object.entries(CASES).flatMap(([rule, { bad, good }]) =>
   })),
 );
 const inTest = "src/tests/unwrap.ts";
+const onDate = { bad: "src/date-global.ts", good: "src/date-local.ts" };
 await Promise.all([
   ...["house.oxlintrc.json", "house-plugin.js"].map((name) =>
     cp(join(PRESET, name), join(scratch, ".oxlint", name)),
@@ -115,6 +131,11 @@ await Promise.all([
   ),
   Bun.write(join(scratch, inTest), CASES["no-unwrap"]?.bad[0] ?? ""),
   ...files.map(({ path, text }) => Bun.write(join(scratch, path), text)),
+  Bun.write(join(scratch, onDate.bad), "export const t = Date.now();\n"),
+  Bun.write(
+    join(scratch, onDate.good),
+    "export const f = (Date: { now: () => number }): number => Date.now();\n",
+  ),
 ]);
 const child = Bun.spawn([process.execPath, "lint", "--format=json", "src"], {
   cwd: scratch,
@@ -143,6 +164,64 @@ test.each(files.map(({ rule, is, path }) => [rule, is, path] as const))(
     expect(reported(rule, path)).toBe(is === "bad" ? 1 : 0);
   },
 );
+
+test("every rule of the plugin has its cases and is on in the shared file", async () => {
+  const names = Object.keys(house.rules).toSorted();
+  expect(Object.keys(ALL).toSorted()).toStrictEqual(names);
+  const shared = await Bun.file(join(PRESET, "house.oxlintrc.json")).text();
+  for (const name of names)
+    expect(shared).toContain(`"house/${name}": "error"`);
+});
+
+const dateHits = (path: string): number =>
+  report.data.diagnostics.filter(
+    (one) =>
+      one.code === "eslint-js(no-restricted-globals)" &&
+      one.filename.endsWith(path),
+  ).length;
+
+test("the global Date is refused, a parameter of that name is not", () => {
+  expect(dateHits(onDate.bad)).toBe(1);
+  expect(dateHits(onDate.good)).toBe(0);
+});
+
+test("relaxing one prohibition for a file leaves every other in force there", async () => {
+  const at = join(scratch, "relaxed");
+  await cp(join(scratch, ".oxlint"), join(at, ".oxlint"), { recursive: true });
+  await cp(join(scratch, "node_modules"), join(at, "node_modules"), {
+    recursive: true,
+  });
+  const both =
+    "declare function g(): void;\nexport function f(): void {\n  try {\n    g();\n  } finally {\n    throw new TypeError();\n  }\n}\n";
+  await Promise.all([
+    Bun.write(
+      join(at, ".oxlintrc.json"),
+      JSON.stringify({
+        extends: ["./.oxlint/house.oxlintrc.json"],
+        overrides: [{ files: ["src/a.ts"], rules: { "house/no-try": "off" } }],
+      }),
+    ),
+    Bun.write(join(at, "src/a.ts"), both),
+    Bun.write(join(at, "src/b.ts"), both),
+  ]);
+  const lint = Bun.spawnSync(
+    [process.execPath, "lint", "--format=unix", "src"],
+    { cwd: at, timeout: 60_000 },
+  );
+  const told = lint.stdout
+    .toString()
+    .split("\n")
+    .flatMap((line) => {
+      const [, file = "", rule = ""] =
+        /src\/(\w)\.ts:.*house\((no-try|no-throw)\)/u.exec(line) ?? [];
+      return file === "" ? [] : [`${file} ${rule}`];
+    });
+  expect(told.toSorted()).toStrictEqual([
+    "a no-throw",
+    "b no-throw",
+    "b no-try",
+  ]);
+});
 
 test("a test may unwrap", () => {
   expect(reported("no-unwrap", inTest)).toBe(0);

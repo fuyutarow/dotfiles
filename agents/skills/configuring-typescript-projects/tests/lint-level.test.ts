@@ -124,6 +124,51 @@ test("an override holds only for the files it names", async () => {
   ).toContain('"missingOwn":["no-guess"]');
 });
 
+const named = (selector: string) =>
+  `export default { meta: { name: "x" }, rules: { "no-guess": { create: () => ({}) }, "no-attempt": { meta: { docs: { refuses: [${JSON.stringify(selector)}] } }, create: () => ({ [${JSON.stringify(selector)}]: () => undefined }) } } };\n`;
+
+test("a form that a named rule refuses matches the entry of a list, and only that form", async () => {
+  const a = await repository("list-a", {
+    rules: { "eslint/no-restricted-syntax": syntax("TryStatement") },
+  });
+  const config = {
+    jsPlugins: [{ name: "mine", specifier: "./plugin.js" }],
+    rules: { "mine/no-attempt": "error" },
+  };
+  const b = await repository("list-b", config);
+  await Bun.write(join(b, "plugin.js"), named("TryStatement"));
+  expect((await compare(join(a, "src/a.ts"), join(b, "src/a.ts"))).code).toBe(
+    0,
+  );
+  const c = await repository("list-c", config);
+  await Bun.write(join(c, "plugin.js"), named("CatchClause"));
+  const other = await compare(join(a, "src/a.ts"), join(c, "src/a.ts"));
+  expect(other.code).toBe(1);
+  expect(other.out).toContain("TryStatement");
+  // One name over other forms is told too.
+  const names = await compare(join(b, "src/a.ts"), join(c, "src/a.ts"));
+  expect(names.code).toBe(1);
+  expect(names.out).toContain('"otherJudgement":[{"rule":"no-attempt"');
+  // Nor does the name in the shared file answer for it.
+  await Bun.write(
+    join(c, "shared/level.json"),
+    JSON.stringify({
+      ...config,
+      jsPlugins: [{ name: "mine", specifier: "../plugin.js" }],
+    }),
+  );
+  const audit = Bun.spawnSync([
+    process.execPath,
+    LEVEL,
+    "--unaccounted",
+    join(c, "shared/level.json"),
+    join(b, "src/a.ts"),
+    join(c, "src/a.ts"),
+  ]);
+  expect(audit.stdout.toString()).toContain('"no-attempt"]}');
+  expect(audit.exitCode).toBe(1);
+});
+
 test("a shared file that is not there ends with 2, not with no difference", async () => {
   const a = await repository("gone-a", house);
   const b = await repository("gone-b", { extends: ["./shared/none.json"] });

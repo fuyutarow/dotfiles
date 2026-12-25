@@ -112,24 +112,6 @@
     "unicorn/prefer-modern-math-apis": "error",
     "unicorn/prefer-number-properties": "error",
     "unicorn/prefer-structured-clone": "error",
-    "eslint/no-restricted-properties": [
-      "error",
-      {
-        "object": "Bun",
-        "property": "env",
-        "message": "Read process.env: one name for the environment."
-      },
-      {
-        "object": "Bun",
-        "property": "stdout",
-        "message": "Bun.write to Bun.stdout writes from the start of a redirected file, over the lines before it: use process.stdout.write."
-      },
-      {
-        "object": "Bun",
-        "property": "stderr",
-        "message": "Bun.write to Bun.stderr writes from the start of a redirected file, over the lines before it: use process.stderr.write."
-      }
-    ],
     "bun/axios-no-unbounded-requests": "error",
     "bun/consistent-directive-prefix": "error",
     "bun/fast-check-no-unseeded-random": "error",
@@ -154,6 +136,22 @@
     "unicorn/prefer-node-protocol": "error",
     "typescript/prefer-find": "error",
     // The house's own rules (house-plugin.js). A repository with findings turns one off with the number left, and works it down.
+    "house/no-switch": "error",
+    "house/no-nested-ternary": "error",
+    "house/no-try": "error",
+    "house/no-throw": "error",
+    "house/no-promise-reject": "error",
+    "house/no-stdin-listener": "error",
+    "house/no-type-predicate": "error",
+    "house/no-in-probe": "error",
+    "house/no-as-cast": "error",
+    "house/no-angle-cast": "error",
+    "house/no-json-parse": "error",
+    "house/no-throwing-parse": "error",
+    "house/no-untyped-json-body": "error",
+    "house/no-zod-any": "error",
+    "house/no-bun-env": "error",
+    "house/no-bun-std-write": "error",
     "house/no-untagged-failure": "error",
     "house/no-zod-custom": "error",
     "house/no-computed-import": "error",
@@ -285,66 +283,7 @@
     // (name no failure), import/no-duplicates (a type import beside a value import), bun/no-useless-spread-fallback
     // (style), zod-prefer-lazy-schema (saves 0.04 to 0.08 ms for each schema at start).
     // Narrow nullable values explicitly so missing data cannot hide behind an assertion.
-    "typescript/no-non-null-assertion": "error",
-    "eslint-js/no-restricted-syntax": [
-      "error",
-      {
-        "selector": "SwitchStatement",
-        "message": "switch is banned: use an if/else chain or a lookup table, which work in every file; ts-pattern's match(..).exhaustive() is equally fine in a file that already imports an npm package."
-      },
-      {
-        "selector": "ConditionalExpression ConditionalExpression",
-        "message": "nested ternaries are banned: one level max; beyond that ts-pattern's match(), an if/else chain, or early returns."
-      },
-      {
-        "selector": "TryStatement",
-        "message": "try is banned (catch AND finally): errors as values — better-result's Result.try({ try, catch }) / Result.tryPromise({ try, catch }), always with catch so the error keeps its meaning (in dotfiles import Result from tools/shared/src/result.ts, which works before bun install; elsewhere and in a self-contained skill script, import it from \"better-result\"); cleanup via using / await using / DisposableStack, or promise.finally()."
-      },
-      {
-        "selector": "ThrowStatement",
-        "message": "throw is banned: no-try left nothing to catch it, so a throw is a crash path no type shows. Return the failure as a value the caller cannot mistake for success — better-result's Result.err(...) (Result.ok(...) for success), with a TaggedError class when callers must tell failures apart; an async function returns Promise<Result<T, E>>. Never return a default or the input itself in place of the failure. A lookup that finds nothing is absence, not failure: return undefined. The entry point matches the result, prints the message and sets process.exitCode. Code that throws (a library, JSON.parse) is wrapped once with Result.try/Result.tryPromise."
-      },
-      {
-        "selector": "CallExpression[callee.object.name='Promise'][callee.property.name='reject']",
-        "message": "Promise.reject is a throw by another name (no-throw): return Promise<Result<T, E>> holding better-result's Result.err(...)."
-      },
-      {
-        "selector": "CallExpression[callee.object.object.name='process'][callee.object.property.name='stdin'][callee.property.name=/^(on|once|addListener|prependListener|prependOnceListener)$/]",
-        "message": "a listener on process.stdin keeps the process alive after it has its answer: reclaim-purge printed '✅ purge 完了' and then hung (2026-10-06). Read one line with prompt() (null on EOF), all of stdin with Bun.stdin.text() (hooks: readStdinJson)."
-      },
-      {
-        "selector": "TSTypePredicate",
-        "message": "hand-written `x is T` guard is banned (writing-typescript): parse the value with a zod schema (safeParse) and use the parsed output; a guard drifts from the type it guards."
-      },
-      {
-        "selector": "BinaryExpression[operator='in']",
-        "message": "the `in` operator is banned (writing-typescript): a key probe is an unchecked shape claim. Parse the value with a zod schema (safeParse); for your own union use a discriminant tag; for a record's own key, Object.hasOwn(record, key)."
-      },
-      {
-        "selector": "TSAsExpression:not([typeAnnotation.typeName.name='const'])",
-        "message": "`as` cast is banned (writing-typescript): it asserts a type the compiler cannot verify. Parse with a zod schema, or use `satisfies` / inference. (`as const` is allowed.)"
-      },
-      {
-        "selector": "TSTypeAssertion",
-        "message": "`<T>value` cast is banned (writing-typescript): parse with a zod schema, or use `satisfies` / inference."
-      },
-      {
-        "selector": "CallExpression[callee.object.name='JSON'][callee.property.name='parse']:not(CallExpression[callee.object.name='z'][callee.property.name='codec'] *)",
-        "message": "JSON.parse is banned (zod first). Decode JSON text with zod in one step: `jsonOf(Schema).safeParse(text)` — jsonOf/jsonText from the repo's zod module (dotfiles: agents/hooks/zod.ts; another repo: its copy from standard-presets/typescript/zod.ts). It returns the typed value, or a zod error that covers both bad JSON (code invalid_format) and the wrong shape: no try, no `unknown` round-trip, no annotation. For the raw JSON value use `jsonText` from the same module."
-      },
-      {
-        "selector": "CallExpression[callee.property.name='parse']:not([callee.object.name='JSON']):not([callee.object.object.name='Bun'])",
-        "message": "a throwing `.parse(...)` is banned (zod first): use `.safeParse(...)` and handle the failure as a value — `jsonOf(Schema).safeParse(text)` for JSON text, `Schema.safeParse(value)` otherwise. `jsonText.parse` and `jsonOf(..).parse` are the same throw. The one exemption is Bun's own text parsers (Bun.TOML.parse, Bun.YAML.parse — no safe variant): call one inside attempt() and pass its value to Schema.safeParse."
-      },
-      {
-        "selector": "CallExpression[callee.property.name='json'][arguments.length=0]:not([callee.object.name='z'])",
-        "message": "`.json()` returns `any` (zod first): read `.text()` and decode it with `jsonOf(Schema).safeParse(text)` (the repo's zod module: dotfiles agents/hooks/zod.ts, elsewhere standard-presets/typescript/zod.ts), so the body is validated where it enters."
-      },
-      {
-        "selector": "CallExpression[callee.object.name='z'][callee.property.name='any']",
-        "message": "z.any() switches the type check off: use z.unknown(), or a precise schema."
-      }
-    ]
+    "typescript/no-non-null-assertion": "error"
   },
   "overrides": [
     {

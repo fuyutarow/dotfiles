@@ -23,26 +23,27 @@ After a change to a preset, `mise run pull` in dotfiles names every repository i
 
 ## Publishing
 
-`commit`, `pull`, `push` and `check` for a jj repository whose `alpha` several sessions share. It needs only Bun, jj and mise.
-`apply` writes `.publishing/`: `publish.ts`, `tasks.toml` with those tasks and `lint:publishing`, and `SHA256SUMS`. The repository
-includes the tasks and adds what only it can know:
+`commit`, `pull`, `push`, `check`, `lint` and `gc` for a jj repository whose `alpha` several sessions share. It needs only Bun, jj
+and mise. `apply` writes `.publishing/`: `publish.ts`, `tasks.toml` with those tasks, and `SHA256SUMS`. The `typescript` preset adds
+`.oxlint/tasks.toml` with `setup`, `fmt`, `fix`, `test`, `up` and the parts of `lint`. A repository includes them and writes only what
+is its own:
 
 ```toml
 [task_config]
-includes = [".publishing/tasks.toml"]   # first
+includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]   # in this order, before the repository's own files
 
 [tasks]
-"push:check" = ["bun install --frozen-lockfile", { tasks = ["fmt:check", "lint"] }]   # seconds; the checkout is new
-"check:parts" = { depends = ["fmt:check", "lint", "test"] }
-lint = { depends = ["lint:publishing", "lint:ts"] }
-test = 'bun test --parallel ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"}'
+"lint:data" = "bun tools/check-data.ts"   # every lint:<name> is part of lint, and so of push and check
 ```
 
-- To replace one of the shared tasks, write it in `mise.toml` **with a `run`**, or in a file included after `.publishing/tasks.toml`.
-  A task in `mise.toml` that has only `depends` does not replace the shared one: mise 2026.12 joins the two field by field, so an old
-  `check = { depends = [...] }` would run its parts and the publisher. Name that one `check:parts`. `mise-contract` refuses the joined form.
+- No shared command names a path. What a repository leaves out is in `ignorePatterns` of `.oxlintrc.json`, `[fmt] ignorePatterns` of
+  `bunfig.toml` and `knip.jsonc`. Name no `tools/*.ts` as an entry of knip: it finds the programs in the tasks.
+- `lint:<a>:<b>` is not part of `lint`. Formatters of other languages: `lint:fmt-rust` to verify, `fmt = { depends = ["fmt:rust"] }` to
+  write, which mise joins with the shared `fmt`.
+- `push` and `check` refuse a gate (`commit`, `push`, `check`, `lint`, `fmt:check` and their parts) that is not read from the copy.
+  A replacement needs a line in its file: `# replaces <task> -- <reason>`. A gate with only `depends` in `mise.toml` adds to the
+  shared one; `commit`, `pull`, `push` and `check` may not be added to (`mise-contract`).
 - With `includes` mise no longer reads `mise-tasks`, `.mise/tasks` or `mise/tasks` by itself: list the ones the repository uses.
-  It is silent about an included file that is not there; `mise-contract` refuses that.
 
 - Keep the copy out of the repository's formatter and linter (`ignorePatterns` in `.oxlintrc.json`, `.prettierignore`):
   `bun fmt` would rewrite it, and the checksum would no longer match.

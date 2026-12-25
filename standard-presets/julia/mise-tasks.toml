@@ -5,7 +5,7 @@ julia = "1.13"
 rumdl = "0.2"
 
 [task_config]
-# commit, pull, push, check and lint:publishing. With includes mise reads no mise-tasks folder unless it is listed here too.
+# commit, pull, push, check, gc and lint, which runs every lint:<name>. With includes mise reads no mise-tasks folder unless it is listed here too.
 includes = [".publishing/tasks.toml"]
 
 [tasks.setup]
@@ -49,11 +49,7 @@ run = "julia --project=@runic -m Runic --check ."
 hide = true
 run = "rumdl fmt --check ."
 
-# Add Aqua, ExplicitImports and JET here once the package has code for them to read.
-[tasks.lint]
-alias = "l"
-depends = ["lint:publishing", "lint:md"]
-
+# Add Aqua, ExplicitImports and JET as lint:<name> once the package has code for them to read.
 [tasks."lint:md"]
 hide = true
 run = "rumdl check ."
@@ -66,11 +62,3 @@ run = "julia --project=. -e 'using Pkg; Pkg.test()'"
 alias = "u"
 description = "Update dependencies within [compat]; rewrites Manifest.toml"
 run = "julia --project=. -e 'using Pkg; Pkg.update()'"
-
-[tasks."push:check"]
-hide = true
-depends = ["fmt:check", "lint"]
-
-[tasks."check:parts"]
-hide = true
-depends = ["fmt:check", "lint", "test"]

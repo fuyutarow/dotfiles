@@ -17,7 +17,7 @@
       "specifier": "oxlint-plugin-eslint"
     }
   ],
-  "options": { "typeAware": true },
+  "options": { "typeAware": true, "denyWarnings": true },
   "categories": {
     "correctness": "error",
     "suspicious": "error",

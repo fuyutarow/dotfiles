@@ -1,0 +1,54 @@
+# A copy that dotfiles owns, like the lint level beside it. Read it after the shared tasks:
+#   [task_config]
+#   includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]
+# No command names a path: what a repository leaves out is in ignorePatterns of .oxlintrc.json, [fmt] of bunfig.toml and knip.jsonc.
+
+[setup]
+alias = "i"
+run = "bun install --frozen-lockfile"
+
+[fmt]
+alias = "f"
+description = "Format TypeScript, JSON and Markdown in place"
+run = "bun fmt"
+
+["fmt:check"]
+run = "bun fmt --check"
+
+[fix]
+description = "Apply the fixes that lint offers, then format"
+run = ["bun lint --fix", "bun fmt"]
+
+["lint:level"]
+description = "Refuse an edited copy of the shared level; a difference of this repository goes to .oxlintrc.json with its reason"
+hide = true
+run = "shasum -a 256 --check --quiet .oxlint/SHA256SUMS"
+
+# The level itself is in .oxlint/house.oxlintrc.json. Only this flag is here: Bun 1.5.0 ignores reportUnusedDisableDirectives in a file
+# that is reached through extends. standard-presets/tests/refused-mistakes.test.ts in dotfiles tells when that has changed.
+["lint:ts"]
+hide = true
+run = "bun lint --report-unused-disable-directives-severity=error"
+
+["lint:types"]
+hide = true
+run = "bun check"
+
+# --bun: or it starts whatever node the machine has.
+["lint:unused"]
+description = "Files, exports and packages that nothing reaches; knip finds the programs in the tasks"
+hide = true
+run = "bun --bun knip"
+
+[test]
+alias = "t"
+run = 'bun test --parallel ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"}'
+
+[up]
+alias = "u"
+description = "Raise the tools of mise.toml and the packages to their newest releases; Bun excepted"
+run = [
+  "mise upgrade --bump --exclude bun",
+  "bun update --latest",
+  "echo \"up: Bun stays at $(bun --version); dotfiles raises it for every repository\"",
+]

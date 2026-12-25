@@ -20,12 +20,13 @@
 // Exit: 0 done, or nothing to push; 1 refused, the shared branch untouched; 2 usage.
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { $ } from "bun";
 
 const ATTEMPTS = 3;
-const REMOTE = "alpha@origin";
+const BRANCH = "alpha";
+const REMOTE = `${BRANCH}@origin`;
 
 /** A refusal is a value with a tag; a jj that fails where it has nothing to refuse is a defect and throws. */
 type Refused<Tag extends string> = { ok: false; tag: Tag; message: string };
@@ -314,18 +315,22 @@ async function publish(
       seen,
       "bookmark",
       "set",
-      "alpha",
+      BRANCH,
       "-r",
       target,
       "--allow-backwards",
     ]);
     const moved = (await operations(root)).find(
-      ({ title }) => title.includes("bookmark alpha") && title.includes(target),
+      ({ title }) =>
+        title.includes(`bookmark ${BRANCH}`) && title.includes(target),
     );
     if (moved === undefined)
-      return refuse("RemoteRefused", "jj kept no operation that moves alpha");
+      return refuse(
+        "RemoteRefused",
+        `jj kept no operation that moves ${BRANCH}`,
+      );
     const pushed =
-      await $`jj --at-op ${moved.id} git push --remote origin --bookmark alpha`
+      await $`jj --at-op ${moved.id} git push --remote origin --bookmark ${BRANCH}`
         .cwd(root)
         .nothrow()
         .quiet();
@@ -336,7 +341,7 @@ async function publish(
   await jj(root, [
     "bookmark",
     "set",
-    "alpha",
+    BRANCH,
     "-r",
     REMOTE,
     "--allow-backwards",
@@ -437,6 +442,84 @@ const inTree = (tree: string) => ({
   MISE_TRUSTED_CONFIG_PATHS: tree,
 });
 
+/** The copied task files. What a gate of theirs refuses, a repository may not quietly stop refusing. */
+const TASK_COPIES = [".publishing/tasks.toml", ".oxlint/tasks.toml"];
+const GATE = /^(?:commit|push|check|lint|fmt:check)(?::|$)/u;
+
+type TaskCopy = { copy: string; path: string; gates: string[] };
+async function taskCopies(tree: string): Promise<TaskCopy[]> {
+  const copies = [];
+  for (const copy of TASK_COPIES) {
+    const file = Bun.file(join(tree, copy));
+    if (!(await file.exists())) continue;
+    copies.push({
+      copy,
+      path: await realpath(join(tree, copy)),
+      gates: Object.keys(Bun.TOML.parse(await file.text())).filter((name) =>
+        GATE.test(name),
+      ),
+    });
+  }
+  return copies;
+}
+
+const field = (task: string, name: string): string =>
+  new RegExp(`^ {4}"${name}": "(.*)",?$`, "mu").exec(task)?.[1] ?? "";
+
+/** The file that defines each task here. Text that is not as expected leaves tasks out, and a gate that is left out is refused. */
+async function taskSources(tree: string): Promise<Map<string, string>> {
+  const listed = await $`mise tasks ls --json --hidden`
+    .cwd(tree)
+    .env(inTree(tree))
+    .quiet()
+    .text();
+  return new Map(
+    listed
+      .split("\n  }")
+      .map((task) => [field(task, "name"), field(task, "source")]),
+  );
+}
+
+async function givesReason(file: string, task: string): Promise<boolean> {
+  const mark = `# replaces ${task} -- `;
+  return (await Bun.file(file).text())
+    .split("\n")
+    .some((line) => line.startsWith(mark) && line.trim().length > mark.length);
+}
+
+/**
+ * The gates of the copies that this tree does not run as they were copied: not included, or replaced by a task of its own without a
+ * line `# replaces <task> -- <reason>` in the file that replaces it. Asked before any task runs, so that no replaced task can answer.
+ */
+export async function replacedGates(tree: string): Promise<string[]> {
+  const copies = await taskCopies(tree);
+  if (copies.length === 0) return [];
+  const sources = await taskSources(tree);
+  const paths = new Set(copies.map(({ path }) => path));
+  const judged = await Promise.all(
+    copies.flatMap(({ copy, gates }) =>
+      gates.map(async (gate) => {
+        const source = sources.get(gate) ?? "";
+        if (source === "")
+          return [`${gate}: mise.toml does not include ${copy}`];
+        if (paths.has(await realpath(source))) return [];
+        if (await givesReason(source, gate)) return [];
+        return [
+          `${gate}: ${relative(tree, source)} replaces the task of ${copy}; remove it, or write beside it: # replaces ${gate} -- <reason>`,
+        ];
+      }),
+    ),
+  );
+  return judged.flat();
+}
+
+/** Says which gates are replaced; true when none is. */
+async function gatesHold(tree: string): Promise<boolean> {
+  const replaced = await replacedGates(tree);
+  for (const line of replaced) process.stderr.write(`${line}\n`);
+  return replaced.length === 0;
+}
+
 /** The repository's own tasks, in a checkout that holds nothing but the tree that leaves. */
 const declared: Steps = {
   release: async (tree) => {
@@ -456,6 +539,7 @@ const declared: Steps = {
       : refuse("ReleaseRefused", run.stderr.toString().trim());
   },
   check: async (tree) => {
+    if (!(await gatesHold(tree))) return false;
     const run = await $`mise run push:check`
       .cwd(tree)
       .env(inTree(tree))
@@ -503,6 +587,7 @@ async function check(
   root: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<number> {
+  if (!(await gatesHold(root))) return 1;
   const before = await contentOf(root, "@");
   const scratch = await mkdtemp(join(tmpdir(), "check-"));
   const report = join(scratch, "report.xml");
@@ -634,7 +719,7 @@ async function main(argv: string[]): Promise<number> {
   say(
     result.value === undefined
       ? "nothing to push"
-      : `alpha is ${result.value.slice(0, 12)}, after push:check`,
+      : `${BRANCH} is ${result.value.slice(0, 12)}, after push:check`,
   );
   if (seconds > 0) say(waitedFor(seconds));
   return 0;

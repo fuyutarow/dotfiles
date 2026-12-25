@@ -2,7 +2,8 @@
   "$schema": "https://unpkg.com/knip@6.42.1/schema-jsonc.json",
   "ignoreExportsUsedInFile": true,
   "entry": ["src/**/*.test.ts", "tests/**/*.test.ts"],
-  "project": ["**/*.ts"],
+  // Programs are found in the tasks: an entry such as "tools/*.ts" would call every file there used.
+  "project": ["**/*.ts", "!.publishing/**"],
   // .oxlint/house-plugin.js loads it; knip does not read lint configuration.
   "ignoreDependencies": ["oxlint-plugin-eslint"],
 }

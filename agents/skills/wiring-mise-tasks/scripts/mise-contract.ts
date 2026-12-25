@@ -1028,6 +1028,10 @@ async function joinedTasks(
         : [];
     }),
   );
+  // Joined, fmt formats what the copy and the repository name; a command of the publisher would run beside other parts.
+  const commands = new Set(
+    [...open].filter((name) => /^(?:commit|pull|push|check)$/u.test(name)),
+  );
   const defined = await Promise.all(
     included.map(async (file) => ({
       file,
@@ -1038,7 +1042,7 @@ async function joinedTasks(
     })),
   );
   return defined.flatMap(({ file, names }) =>
-    names.filter((name) => open.has(name)).map((name) => ({ name, file })),
+    names.filter((name) => commands.has(name)).map((name) => ({ name, file })),
   );
 }
 

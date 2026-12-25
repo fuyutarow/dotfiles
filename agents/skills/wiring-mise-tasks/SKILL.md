@@ -18,7 +18,7 @@ description: >-
 
 # mise tasks: the same names, the same guarantees
 
-> **Version**: v2612.5.0 (2026-12-24)
+> **Version**: v2612.6.0 (2026-12-25)
 
 ## What the verbs guarantee
 
@@ -66,8 +66,8 @@ workspaces of one store and from two clones, before another repository gets it: 
 guarantee. Count also what a gate refuses wrongly; when that is most of its refusals, replace the gate, do not add a case to it.
 
 Nobody types a clean-up. What a job made goes away when its result is taken over; a nightly job of the machine catches the rest,
-removes only what the shared branch holds or can be made again, and reports what it kept and why. A repository has a `gc` task
-only for a cache of its own.
+removes only what the shared branch holds or can be made again, and reports what it kept and why. Every repository has the shared
+`gc`, `jj util gc`, for whoever wants the space at once.
 
 ## The verbs
 
@@ -85,9 +85,9 @@ only for a cache of its own.
 dotfiles is the one exception: its `up` updates the machine, and `up:deps` its packages. Leave out a verb only with
 `# mise-contract: waive <verb> -- <reason>` in mise.toml.
 
-`commit`, `push`, `check` and the record come from one file: `mise run preset -- apply publishing --to <repo>` in dotfiles; the
-tasks to add are in `standard-presets/README.md` there. What differs goes into the repository's own tasks (`push:check`,
-`check:parts`, `push:release`), never into the copy. Keep copied files out of the repository's formatter and linter.
+The commands come with the names: `mise run preset -- apply publishing --to <repo>` in dotfiles, and `typescript` for its parts; how to
+include them is in `standard-presets/README.md` there. A repository writes `lint:<name>` for each check of its own, and never a copy of
+a shared command: a copy keeps its name and loses its strictness. `push` and `check` refuse a replaced gate without a reason.
 A worker's result leaves from its own workspace by the same `commit` and `push`, after `agx worker judge <run> accept`.
 
 ## Names
@@ -100,7 +100,7 @@ A worker's result leaves from its own workspace by the same `commit` and `push`,
    unless a rule here refuses it.
 5. With several languages the verb only depends on `<verb>:<language>`.
 6. A part that nobody types has `hide = true`; `mise tasks` then lists what a person can type. Read the graph with `--hidden`.
-7. A new check becomes part of `check` in the same edit.
+7. A new static check is named `lint:<name>`; that alone makes it part of `lint`, `push` and `check`.
 
 ## What mise needs
 

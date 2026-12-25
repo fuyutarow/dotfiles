@@ -4,6 +4,7 @@ description = "The shared lint level, the compiler options, and the packages the
 files = [
   { source = "house.oxlintrc.json", destination = ".oxlint/house.oxlintrc.json" },
   { source = "house-plugin.js", destination = ".oxlint/house-plugin.js" },
+  { source = "tasks.toml", destination = ".oxlint/tasks.toml" },
   { source = "tsconfig.json", destination = "tsconfig.json" },
   { source = "oxlintrc.template.json", destination = ".oxlintrc.json", createOnly = true },
   { source = "tsconfig.vendored.json", destination = "tsconfig.vendored.json", createOnly = true },

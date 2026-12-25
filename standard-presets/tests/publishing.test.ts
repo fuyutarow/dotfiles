@@ -331,78 +331,70 @@ test.concurrent("a release is checked, leaves as a commit of its own, and is not
   expect(await Bun.file(join(at, "version.txt")).text()).toBe("2\n");
 });
 
-test.concurrent.each([
-  [
-    "writes the tasks itself",
-    '[tasks]\ncommit = "bun .publishing/publish.ts commit"\npush = "bun .publishing/publish.ts push"\n',
-  ],
+test.concurrent("a repository that holds only a copy commits, releases, is refused and pushes through the included tasks", async () => {
+  const preset = join(REPO_ROOT, "standard-presets");
   // The task that releases is found in the tree that leaves, beside those that come from the copy: skipping it would be silent.
-  [
-    "includes them from the copy",
-    '[task_config]\nincludes = [".publishing/tasks.toml"]\n[tasks]\n',
-  ],
-])(
-  "a repository that holds only a copy and %s commits, releases, is refused and pushes",
-  async (_form, shared) => {
-    const preset = join(REPO_ROOT, "standard-presets");
-    const tasks = `${shared}"push:check" = "shasum -a 256 --check --quiet .publishing/SHA256SUMS && ! grep -q broken a.txt"
+  const tasks = `[task_config]
+includes = [".publishing/tasks.toml"]
+[tasks]
+# replaces push:check -- a repository without formatter and linter
+"push:check" = "shasum -a 256 --check --quiet .publishing/SHA256SUMS && ! grep -q broken a.txt"
 "push:release" = "bun ${join(REPO_ROOT, "tools/repo/release-tools.ts")}"
 `;
-    const origin = await remoteWith({
-      "mise.toml": tasks,
-      "a.txt": "a\n",
-      "tools/demo/package.json":
-        '{\n  "name": "demo",\n  "version": "1.0.0"\n}\n',
-    });
-    const at = await origin.clone("one");
-    const run = async (...argv: string[]) => {
-      const child = await $`${argv}`
-        .cwd(at)
-        .env({ ...process.env, MISE_TRUSTED_CONFIG_PATHS: at })
-        .nothrow()
-        .quiet();
-      return {
-        exit: child.exitCode,
-        text: child.stdout.toString() + child.stderr.toString(),
-      };
+  const origin = await remoteWith({
+    "mise.toml": tasks,
+    "a.txt": "a\n",
+    "tools/demo/package.json":
+      '{\n  "name": "demo",\n  "version": "1.0.0"\n}\n',
+  });
+  const at = await origin.clone("one");
+  const run = async (...argv: string[]) => {
+    const child = await $`${argv}`
+      .cwd(at)
+      .env({ ...process.env, MISE_TRUSTED_CONFIG_PATHS: at })
+      .nothrow()
+      .quiet();
+    return {
+      exit: child.exitCode,
+      text: child.stdout.toString() + child.stderr.toString(),
     };
-    const applied = await run(
-      process.execPath,
-      join(preset, "src/cli.ts"),
-      "apply",
-      "publishing",
-      "--to",
-      at,
-    );
-    expect(applied.exit, applied.text).toBe(0);
-    await Bun.write(
-      join(at, "tools/demo/.changes/say-hello.md"),
-      "---\nbump: minor\n---\n\nIt says hello.\n",
-    );
-    await Bun.write(join(at, "a.txt"), "broken\n");
-    const record = (message: string, ...paths: string[]) =>
-      run("mise", "run", "commit", "--", "-m", message, "--", ...paths);
-    const recorded = await record("adopt", ".publishing", "tools", "a.txt");
-    expect(recorded.exit, recorded.text).toBe(0);
-    const refused = await run("mise", "run", "push");
-    expect(refused.exit).not.toBe(0);
-    expect(refused.text).toContain("TreeRefused");
-    expect(await origin.log()).toStrictEqual(["base"]);
-    await Bun.write(join(at, "a.txt"), "repaired\n");
-    await record("repair", "a.txt");
-    const pushed = await run("mise", "run", "push");
-    expect(pushed.exit, pushed.text).toBe(0);
-    expect(await origin.log()).toStrictEqual([
-      "Release demo 1.1.0",
-      "repair",
-      "adopt",
-      "base",
-    ]);
-    expect(await origin.published("tools/demo/CHANGELOG.md")).toContain(
-      "It says hello.",
-    );
-  },
-);
+  };
+  const applied = await run(
+    process.execPath,
+    join(preset, "src/cli.ts"),
+    "apply",
+    "publishing",
+    "--to",
+    at,
+  );
+  expect(applied.exit, applied.text).toBe(0);
+  await Bun.write(
+    join(at, "tools/demo/.changes/say-hello.md"),
+    "---\nbump: minor\n---\n\nIt says hello.\n",
+  );
+  await Bun.write(join(at, "a.txt"), "broken\n");
+  const record = (message: string, ...paths: string[]) =>
+    run("mise", "run", "commit", "--", "-m", message, "--", ...paths);
+  const recorded = await record("adopt", ".publishing", "tools", "a.txt");
+  expect(recorded.exit, recorded.text).toBe(0);
+  const refused = await run("mise", "run", "push");
+  expect(refused.exit).not.toBe(0);
+  expect(refused.text).toContain("TreeRefused");
+  expect(await origin.log()).toStrictEqual(["base"]);
+  await Bun.write(join(at, "a.txt"), "repaired\n");
+  await record("repair", "a.txt");
+  const pushed = await run("mise", "run", "push");
+  expect(pushed.exit, pushed.text).toBe(0);
+  expect(await origin.log()).toStrictEqual([
+    "Release demo 1.1.0",
+    "repair",
+    "adopt",
+    "base",
+  ]);
+  expect(await origin.published("tools/demo/CHANGELOG.md")).toContain(
+    "It says hello.",
+  );
+});
 
 test.concurrent("check records the content it passed: an edit loses the record, a new message keeps it", async () => {
   const origin = await remoteWith({
@@ -508,4 +500,45 @@ test.concurrent("nothing to push is no failure", async () => {
   const origin = await remoteWith({ "a.txt": "a\n" });
   const result = await push(await origin.clone("one"), passes);
   expect(result.ok ? result.value : "refused").toBeUndefined();
+});
+
+const gateReplaced = (line: string) =>
+  `[task_config]\nincludes = [".publishing/tasks.toml"]\n[tasks]\n${line}"push:check" = "true"\n`;
+
+test.concurrent("a push stops before any task when a gate was replaced without a reason, and goes out with one", async () => {
+  const origin = await remoteWith({
+    "mise.toml": gateReplaced(""),
+    "a.txt": "a\n",
+  });
+  const at = await origin.clone("one");
+  const run = async (...argv: string[]) => {
+    const child = await $`${argv}`
+      .cwd(at)
+      .env({ ...process.env, MISE_TRUSTED_CONFIG_PATHS: at })
+      .nothrow()
+      .quiet();
+    return child.stdout.toString() + child.stderr.toString();
+  };
+  await run(
+    process.execPath,
+    join(REPO_ROOT, "standard-presets/src/cli.ts"),
+    "apply",
+    "publishing",
+    "--to",
+    at,
+  );
+  await run("mise", "run", "commit", "--", "-m", "adopt", "--", ".publishing");
+  const refused = await run("mise", "run", "push");
+  expect(refused).toContain(
+    "push:check: mise.toml replaces the task of .publishing/tasks.toml",
+  );
+  expect(refused).toContain("TreeRefused");
+  expect(await origin.log()).toStrictEqual(["base"]);
+  await Bun.write(
+    join(at, "mise.toml"),
+    gateReplaced("# replaces push:check -- nothing to check here\n"),
+  );
+  await run("mise", "run", "commit", "--", "-m", "reason", "--", "mise.toml");
+  await run("mise", "run", "push");
+  expect(await origin.log()).toStrictEqual(["reason", "adopt", "base"]);
 });

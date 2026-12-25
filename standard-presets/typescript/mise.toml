@@ -1,49 +1,6 @@
 [tools]
 bun = "1.5.0"
 
-[tasks.setup]
-alias = "i"
-run = "bun install"
-
-[tasks.fmt]
-alias = "f"
-run = "bun fmt"
-
-[tasks."fmt:check"]
-run = "bun fmt --check"
-
-[tasks.lint]
-alias = "l"
-depends = ["lint:level", "lint:ts", "lint:unused", "typecheck"]
-
-[tasks."lint:level"]
-description = "Refuse an edited copy of the shared level; a difference of this repository goes to .oxlintrc.json with its reason"
-hide = true
-run = "shasum -a 256 --check --quiet .oxlint/SHA256SUMS"
-
-[tasks."lint:ts"]
-hide = true
-run = "bun lint --deny-warnings"
-
-[tasks."lint:unused"]
-hide = true
-run = "bun knip"
-
-[tasks.typecheck]
-hide = true
-run = "bun check"
-
-[tasks.test]
-alias = "t"
-run = "bun test --parallel"
-
-[tasks.fix]
-run = ["bun lint --fix", "bun fmt"]
-
-[tasks.up]
-alias = "u"
-run = "bun update --latest"
-
-[tasks.check]
-alias = "c"
-depends = ["fmt:check", "lint", "test"]
+# Every task comes from these two copies. Add lint:<name> for a check of this repository's own.
+[task_config]
+includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]

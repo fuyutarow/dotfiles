@@ -5,7 +5,7 @@ bun = "1.5.0"
 rust = "1.100"
 
 [task_config]
-# commit, pull, push, check and lint:publishing. With includes mise reads no mise-tasks folder unless it is listed here too.
+# commit, pull, push, check, gc and lint, which runs every lint:<name>. With includes mise reads no mise-tasks folder unless it is listed here too.
 includes = [".publishing/tasks.toml"]
 
 [tasks.fmt]
@@ -16,10 +16,6 @@ run = "cargo fmt --all"
 run = "cargo fmt --all -- --check"
 
 # Lint levels are in Cargo.toml; a member without `[lints] workspace = true` silently gets none of them.
-[tasks.lint]
-alias = "l"
-depends = ["lint:publishing", "lint:clippy"]
-
 [tasks."lint:clippy"]
 hide = true
 run = "cargo clippy --workspace --all-targets"
@@ -43,11 +39,3 @@ run = '''
 command -v cargo-upgrade >/dev/null 2>&1 || cargo install cargo-edit
 cargo upgrade --incompatible allow --dry-run
 '''
-
-[tasks."push:check"]
-hide = true
-depends = ["fmt:check", "lint"]
-
-[tasks."check:parts"]
-hide = true
-depends = ["fmt:check", "lint", "test"]

@@ -45,6 +45,8 @@ const LIMIT_FIRST =
 
 /** The repository that holds this file: .oxlint/house-plugin.js in it. */
 const REPOSITORY = dirname(import.meta.dir);
+// It looks at the checkout in which lint runs: a file that is there and not committed passes here, and push refuses it, since push checks a
+// new checkout.
 const pathExists = {
   meta: {
     type: "problem",

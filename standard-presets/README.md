@@ -38,7 +38,8 @@ includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]   # in this order, b
 
 - What a repository leaves out is in `ignorePatterns` of `.oxlintrc.json`, `[fmt] ignorePatterns` of
   `bunfig.toml` and `knip.jsonc`. Knip finds the programs
-  in the tasks of `mise.toml`, so name no `tools/*.ts` as an entry; it does not read included files, so name `**/*.test.ts`. Before you
+  in the tasks of `mise.toml`, so name no `tools/*.ts` as an entry; it does not read included files, so
+  name `**/*.test.ts`, and write the repository's own tasks in `mise.toml` itself. Before you
   delete a program that it reports, ask whether a person starts it by hand: then it needs a task.
 - `lint:<a>:<b>` is not part of `lint`. Formatters of other languages: `lint:fmt-rust` to verify, `fmt = { depends = ["fmt:rust"] }` to
   write, which mise joins with the shared `fmt`.

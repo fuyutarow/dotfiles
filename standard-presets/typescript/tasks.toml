@@ -49,7 +49,8 @@ run = 'bun test --parallel ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter
 alias = "u"
 description = "Raise the tools of mise.toml and the packages to their newest releases; Bun excepted"
 run = [
-  "mise upgrade --bump --exclude bun",
+  # --no-global: or it also raises, and rewrites, the tools in the personal settings of whoever types it.
+  "mise upgrade --bump --no-global --exclude bun",
   "bun update --latest",
   "echo \"up: Bun stays at $(bun --version); dotfiles raises it for every repository\"",
 ]

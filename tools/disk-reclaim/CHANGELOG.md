@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.1 — 2026-12-25
+
+- A lock that another process holds, and a run that reaches its deadline, are failures with a name.
+
 ## 2.1.0 — 2026-12-24
 
 - The builds target is gone: it freed 1.8 GiB in 28 days and walked the whole home folder. The guard of project dependencies and of installed tools stays.

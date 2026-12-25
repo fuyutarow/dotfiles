@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.4 — 2026-12-25
+
+- writeFleetSession returns a Result with its named failure.
+
 ## 0.26.3 — 2026-12-24
 
 - The percentage of a fleet session may be above 100.

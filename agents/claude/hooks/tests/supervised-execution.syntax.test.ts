@@ -15,7 +15,7 @@ async function verdict(command: string): Promise<string | undefined> {
   const r = run(command);
   expect(r.code).toBe(0);
   const d = await decisionOf(r.stdout);
-  return d.ok ? (d.value.permissionDecision ?? undefined) : undefined;
+  return d.isOk() ? (d.value.permissionDecision ?? undefined) : undefined;
 }
 
 describe("supervised-execution reads syntax, not text", () => {

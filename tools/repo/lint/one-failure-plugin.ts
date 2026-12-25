@@ -125,6 +125,8 @@ const UNTAGGED_TYPES = new Set([
   "TSStringKeyword",
   "TSTypeLiteral",
   "TSTemplateLiteralType",
+  // A type that says nothing of the failure at all.
+  "TSUnknownKeyword",
 ]);
 
 /** Whether an argument of `.err(...)` is a failure without a tag (or one this rule cannot confirm is tagged: a `new` of an unknown class). */

@@ -42,21 +42,27 @@ class AgentListUnread extends TaggedError("AgentListUnread")<{
 
 // `claude agents --json` output as a list of agents, read field by field. Output that is not a
 // Malformed output is an error value; the caller treats it like a failed lookup.
-function agentsOf(
-  parsed: unknown,
-): { ok: true; value: Agent[] } | { ok: false; error: string } {
+function agentsOf(parsed: unknown): Result<Agent[], AgentListUnread> {
   const list = arr(parsed);
   if (list === undefined) {
-    return { ok: false, error: "claude agents --json did not print a list" };
+    return Result.err(
+      new AgentListUnread({
+        message: "claude agents --json did not print a list",
+      }),
+    );
   }
   const agents: Agent[] = [];
   for (const a of list) {
     if (a === null || a === undefined) {
-      return { ok: false, error: "claude agents --json listed a null agent" };
+      return Result.err(
+        new AgentListUnread({
+          message: "claude agents --json listed a null agent",
+        }),
+      );
     }
     agents.push({ sessionId: strAt(a, "sessionId"), name: strAt(a, "name") });
   }
-  return { ok: true, value: agents };
+  return Result.ok(agents);
 }
 
 function buildEntries(
@@ -103,7 +109,7 @@ async function agentName(sid: string): Promise<string | undefined> {
       });
       if (said.code !== 0) return null;
       const listed = agentsOf(parseJson(said.stdout));
-      if (!listed.ok) return null;
+      if (listed.isErr()) return null;
       const now = Temporal.Now.instant().epochMilliseconds;
       return buildEntries(listed.value, sid, now);
     },

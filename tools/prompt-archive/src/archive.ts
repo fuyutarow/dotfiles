@@ -4,7 +4,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { jsonText, z } from "@dotfiles/shared/src/zod.ts";
-import { fileFailure, entryExists } from "@dotfiles/shared/src/files.ts";
+import {
+  entryExists,
+  fileFailure,
+  type FileFailure,
+} from "@dotfiles/shared/src/files.ts";
 
 type JsonRecord = Record<string, unknown>;
 type Vendor = "claude" | "codex";
@@ -101,7 +105,7 @@ function parseArchived(value: unknown): InputRecord | undefined {
 
 async function readJsonLines(
   path: string,
-): Promise<Result<{ records: unknown[]; skipped: number }, unknown>> {
+): Promise<Result<{ records: unknown[]; skipped: number }, FileFailure>> {
   const read = await Result.tryPromise({
     try: () => readFile(path, "utf8"),
     catch: fileFailure(path),
@@ -133,7 +137,9 @@ function getDataHome(options: ArchiveOptions): string {
   );
 }
 
-async function readArchives(dir: string): Promise<Result<unknown[], unknown>> {
+async function readArchives(
+  dir: string,
+): Promise<Result<unknown[], FileFailure>> {
   const names = await Result.tryPromise({
     try: () => readdir(dir),
     catch: fileFailure(dir),
@@ -157,7 +163,7 @@ async function readArchives(dir: string): Promise<Result<unknown[], unknown>> {
 
 export async function archiveHistories(
   options: ArchiveOptions = {},
-): Promise<Result<ArchiveResult, unknown>> {
+): Promise<Result<ArchiveResult, FileFailure>> {
   const home = homedir();
   const sources: Array<{ vendor: Vendor; path: string }> = [
     {

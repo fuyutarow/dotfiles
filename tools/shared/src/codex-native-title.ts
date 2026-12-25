@@ -73,17 +73,18 @@ function validTitle(value: string): boolean {
   return true;
 }
 
+/** The rows; undefined when one of them is malformed. */
 function parseRows(
   text: string,
-): { ok: true; rows: Array<z.output<typeof NativeIndexRow>> } | { ok: false } {
+): Array<z.output<typeof NativeIndexRow>> | undefined {
   const rows: Array<z.output<typeof NativeIndexRow>> = [];
   for (const line of text.split("\n")) {
     if (line.length === 0) continue;
     const row = jsonOf(NativeIndexRow).safeParse(line);
-    if (!row.success) return { ok: false };
+    if (!row.success) return undefined;
     rows.push(row.data);
   }
-  return { ok: true, rows };
+  return rows;
 }
 
 /** Read one exact native Codex display title; this does not establish pane ownership. */
@@ -144,9 +145,9 @@ export async function readCodexNativeTitle(
         return unavailable(sessionId, "index is not valid UTF-8");
 
       const parsed = parseRows(decoded.value);
-      if (!parsed.ok)
+      if (parsed === undefined)
         return unavailable(sessionId, "index contains a malformed row");
-      const matches = parsed.rows.filter((row) => row.id === sessionId);
+      const matches = parsed.filter((row) => row.id === sessionId);
       if (matches.length === 0)
         return unavailable(sessionId, "session ID is absent from index");
       if (matches.length !== 1)

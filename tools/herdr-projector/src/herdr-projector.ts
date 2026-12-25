@@ -903,9 +903,9 @@ export async function bindNativeCodexFooters(
       effort: footer.effort,
     };
     const written = dryRun
-      ? { ok: true, value: next }
+      ? Result.ok(next)
       : await writeFleetSessionIfChanged(next, env);
-    if (!written.ok) continue;
+    if (written.isErr()) continue;
     agent.agent_session = { value: id };
     sessions.set(id, written.value);
     titles.set(pane, { sessionId: id, title });

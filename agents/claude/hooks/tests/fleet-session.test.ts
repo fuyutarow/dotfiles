@@ -20,13 +20,13 @@ test("schema 1 round-trips both vendors and atomic replacement leaves no temp fi
   expect(parsed.success).toBe(true);
   if (!parsed.success) return;
   const env = { XDG_RUNTIME_DIR: join(home, "runtime") };
-  expect((await writeFleetSession(parsed.data, env)).ok).toBe(true);
+  expect((await writeFleetSession(parsed.data, env)).isOk()).toBe(true);
   expect(await readFleetSession("s1", env)).toStrictEqual(parsed.data);
   const codex = {
     ...parsed.data,
     vendor: "codex",
   } satisfies typeof parsed.data;
-  expect((await writeFleetSession(codex, env)).ok).toBe(true);
+  expect((await writeFleetSession(codex, env)).isOk()).toBe(true);
   expect(await readFleetSession("s1", env)).toStrictEqual(codex);
   expect(
     await readdir(join(env.XDG_RUNTIME_DIR, "fleet/sessions")),
@@ -98,14 +98,14 @@ test("writer creates the runtime directory and returns publication failures as v
   expect(parsed.success).toBe(true);
   if (!parsed.success) return;
   const env = { XDG_RUNTIME_DIR: join(home, "new-runtime") };
-  expect((await writeFleetSession(parsed.data, env)).ok).toBe(true);
+  expect((await writeFleetSession(parsed.data, env)).isOk()).toBe(true);
   expect(await readFleetSession("s1", env)).toStrictEqual(parsed.data);
   expect(
-    (await writeFleetSession(parsed.data, { XDG_RUNTIME_DIR: "" })).ok,
+    (await writeFleetSession(parsed.data, { XDG_RUNTIME_DIR: "" })).isOk(),
   ).toBe(false);
   const blocked = join(home, "blocked");
   await Bun.write(blocked, "not a directory");
   expect(
-    (await writeFleetSession(parsed.data, { XDG_RUNTIME_DIR: blocked })).ok,
+    (await writeFleetSession(parsed.data, { XDG_RUNTIME_DIR: blocked })).isOk(),
   ).toBe(false);
 });

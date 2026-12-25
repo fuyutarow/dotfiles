@@ -283,26 +283,13 @@ async function writeTransition(
   return transition.isOk() ? transition.value : Result.err(transition.error);
 }
 
-/** The `{ ok, value | error }` shape that writeFleetSession callers in other tools read. */
-type Outcome<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: FleetSessionError };
-
-function outcome<T>(result: Result<T, FleetSessionError>): Outcome<T> {
-  return result.isOk()
-    ? { ok: true, value: result.value }
-    : { ok: false, error: result.error };
-}
-
 /** Write a complete record by atomically replacing its destination. */
 export async function writeFleetSession(
   session: unknown,
   env: NodeJS.ProcessEnv = process.env,
-): Promise<Outcome<void>> {
+): Promise<Result<void, FleetSessionError>> {
   const written = await writeTransition(session, env, false);
-  return written.isOk()
-    ? { ok: true, value: undefined }
-    : { ok: false, error: written.error };
+  return written.isErr() ? Result.err(written.error) : Result.ok();
 }
 
 function fleetSessionContent(value: FleetSession): string {
@@ -315,8 +302,8 @@ function fleetSessionContent(value: FleetSession): string {
 export async function writeFleetSessionIfChanged(
   session: unknown,
   env: NodeJS.ProcessEnv = process.env,
-): Promise<Outcome<FleetSession>> {
-  return outcome(await writeTransition(session, env, true));
+): Promise<Result<FleetSession, FleetSessionError>> {
+  return writeTransition(session, env, true);
 }
 
 const CodexMeta = z.object({

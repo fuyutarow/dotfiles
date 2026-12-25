@@ -19,12 +19,20 @@ rules = [
 reason = "Only for a repository with pages, and coralbase is the only one. A level for pages is made when a second one appears."
 
 [[declined]]
-rules = ["spawn-needs-timeout"]
+rules = ["spawn-needs-timeout", "spawn-needs-bound"]
 reason = "In a test the time limit of Bun 1.5.0 ends the child, started with spawn or spawnSync (tried 2026-12-25). Outside tests an interactive or long-lived child has no limit to state."
 
 [[declined]]
 rules = ["no-untagged-failure"]
 reason = "The shared rule of this name judges by selectors alone, since it is copied without a tree to read: it follows no alias of Result and does not know whether an imported class has a tag. coralbase and dotfiles read their classes and keep their own."
+
+[[declined]]
+rules = ["no-direct-zod", "no-direct-neverthrow", "no-direct-better-result", "ask-is-wsl-distro"]
+reason = "dotfiles' own: its hooks run before an install, so zod and better-result come from one bundle there; and only it runs on WSL and on containers of WSL."
+
+[[declined]]
+rules = ["exists"]
+reason = "The shared level has it as house/path-exists, which starts at the repository that holds the copy."
 
 [[declined]]
 rules = ["no-network-name-branch", "no-failure-reason-on-page"]

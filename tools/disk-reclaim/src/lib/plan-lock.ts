@@ -10,7 +10,7 @@ import {
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dlopen, FFIType } from "bun:ffi";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { pidAlive } from "@dotfiles/shared/src/dir-lock.ts";
 
 const openAsync = (path: string, flags: string, mode: number) =>
@@ -45,11 +45,14 @@ const closeAsync = (fd: number) =>
     });
   });
 
+/** Another process holds the lock. */
+class PlanLocked extends TaggedError("PlanLocked")<{ message: string }> {}
+
 // An advisory lock is released by the kernel even on SIGKILL. Keep the inode: unlinking
 // it would let another process lock a different inode while the first is still in use.
 export async function acquirePlanLock(
   dir: string,
-): Promise<{ ok: true; release: () => void } | { ok: false; error: string }> {
+): Promise<Result<() => void, PlanLocked>> {
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const path = join(dir, "plan.lock");
   const fd = await openAsync(path, "a+", 0o600);
@@ -64,16 +67,13 @@ export async function acquirePlanLock(
     if (libc.symbols.flock(fd, 2 | 4) === 0) {
       await ftruncateAsync(fd, 0);
       await writeFileAsync(fd, `${process.pid}\n`);
-      return {
-        ok: true,
-        release: () => {
-          // clear the holder PID before synchronously releasing the flock on teardown.
-          ftruncateSync(fd, 0);
-          // release must close the flock descriptor synchronously on teardown.
-          closeSync(fd);
-          libc.close();
-        },
-      };
+      return Result.ok(() => {
+        // clear the holder PID before synchronously releasing the flock on teardown.
+        ftruncateSync(fd, 0);
+        // release must close the flock descriptor synchronously on teardown.
+        closeSync(fd);
+        libc.close();
+      });
     }
     // The pid only names the holder; the flock has already refused.
     const pidResult = await Result.tryPromise({
@@ -88,14 +88,15 @@ export async function acquirePlanLock(
     ) {
       await closeAsync(fd);
       libc.close();
-      return {
-        ok: false,
-        error: `plan already running (pid ${pidText})`,
-      };
+      return Result.err(
+        new PlanLocked({ message: `plan already running (pid ${pidText})` }),
+      );
     }
     await Bun.sleep(10);
   }
   await closeAsync(fd);
   libc.close();
-  return { ok: false, error: "plan lock busy; holder pid unavailable" };
+  return Result.err(
+    new PlanLocked({ message: "plan lock busy; holder pid unavailable" }),
+  );
 }

@@ -37,7 +37,14 @@ test("an empty repository with the preset passes its own checks", async () => {
   const repo = await applied();
   await Bun.write(join(repo, "src/a.ts"), "export const a = 1;\n");
   expect(await level(repo)).toStrictEqual({ text: "", exit: 0 });
-  const lint = await run(repo, process.execPath, "lint", "--deny-warnings");
+  // As the shared lint:ts does: the copies are not the repository's to lint.
+  const lint = await run(
+    repo,
+    process.execPath,
+    "lint",
+    "--ignore-pattern",
+    ".oxlint",
+  );
   expect(lint.exit, lint.text).toBe(0);
   const types = await run(repo, process.execPath, "check");
   expect(types.exit, types.text).toBe(0);

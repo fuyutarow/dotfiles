@@ -50,9 +50,19 @@
     "dotfiles/no-direct-neverthrow": "error",
     "dotfiles/no-direct-better-result": "error",
     "dotfiles/ask-is-wsl-distro": "error",
-    "dotfiles/no-climbing-path": "error"
+    // repo-path/exists is the same rule for the repository in which the shared level itself lies.
+    "house/path-exists": "off"
   },
   "overrides": [
+    {
+      // JavaScript, because it is copied: the type check does not read it, so Node's modules have no type there.
+      "files": ["standard-presets/typescript/house-plugin.js"],
+      "rules": {
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/strict-boolean-expressions": "off"
+      }
+    },
     {
       // It reads the plugin that another repository's configuration names.
       "files": ["agents/skills/configuring-typescript-projects/scripts/lint-level.ts"],
@@ -100,7 +110,7 @@
       "files": ["tools/shared/src/repo-root.ts"],
       "rules": {
         "house/no-relative-import": "off",
-        "dotfiles/no-climbing-path": "off"
+        "house/no-climbing-path": "off"
       }
     },
     {
@@ -123,7 +133,7 @@
       "files": ["standard-presets/typescript/**"],
       "rules": {
         "house/no-relative-import": "off",
-        "dotfiles/no-climbing-path": "off"
+        "house/no-climbing-path": "off"
       }
     },
     {

@@ -22,6 +22,7 @@ const CASES: Record<string, { bad: string[]; good: string[] }> = {
       `${RESULT}export type F = Result<number, string>;\n`,
       `${RESULT}export type F = Result<number, { kind: string }>;\n`,
       `${RESULT}export type F = Result<number, TypeError>;\n`,
+      `${RESULT}export type F = Result<number, unknown>;\n`,
     ],
     good: [
       `${RESULT}import { Lost } from "better-result";\nexport const f = () => Result.err(new Lost());\n`,
@@ -29,6 +30,50 @@ const CASES: Record<string, { bad: string[]; good: string[] }> = {
       `${RESULT}export const f = () => Result.err({ kind: "lost" as const });\n`,
       `${RESULT}export type F = Result<number, { kind: "lost" }>;\n`,
       'export const f = (r: { err: (s: string) => void }) => { r.err("told"); };\n',
+    ],
+  },
+  "path-exists": {
+    bad: [
+      'import { join } from "node:path";\ndeclare const REPO_ROOT: string;\nexport const p = join(REPO_ROOT, "src", "gone.ts");\n',
+    ],
+    good: [
+      'import { join } from "node:path";\ndeclare const REPO_ROOT: string;\nexport const p = join(REPO_ROOT, "src");\nexport const q = (name: string): string => join(REPO_ROOT, "src", name);\n',
+    ],
+  },
+  "no-raw-catch": {
+    bad: [
+      `${RESULT}export const f = () => Result.try({ try: () => 1, catch: String });\n`,
+      `${RESULT}export const f = () => Result.try({ try: () => 1, catch: (cause: unknown) => cause });\n`,
+    ],
+    good: [
+      `${RESULT}export const f = () => Result.try({ try: () => 1, catch: () => ({ _tag: "Lost" as const }) });\n`,
+    ],
+  },
+  "no-hand-made-result": {
+    bad: [
+      "export type R = { ok: true; value: number } | { ok: false; why: string };\n",
+    ],
+    good: ["export type Answer = { ok: boolean };\n"],
+  },
+  "no-instanceof-failure": {
+    bad: [
+      "class Lost {}\nexport const f = (e: unknown): boolean => e instanceof Lost;\n",
+    ],
+    good: [
+      "export const f = (e: unknown): boolean => e instanceof Error || e instanceof Map;\n",
+    ],
+  },
+  "no-neverthrow": {
+    bad: ['export { ok } from "neverthrow";\n'],
+    good: ['export { Result } from "better-result";\n'],
+  },
+  "no-climbing-path": {
+    bad: [
+      'import { join } from "node:path";\nexport const p = join(import.meta.dir, "../a");\n',
+      'export const u = new URL("../a", import.meta.url);\n',
+    ],
+    good: [
+      'import { join } from "node:path";\nexport const p = join(import.meta.dir, "a..b");\n',
     ],
   },
   "no-zod-custom": {

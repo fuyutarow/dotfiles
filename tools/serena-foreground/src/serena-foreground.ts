@@ -8,7 +8,11 @@ import { realpath, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
-import { Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import {
   executeJob,
   validateManifest,
@@ -22,7 +26,7 @@ const GiB = 1024 ** 3;
 export const SERENA_COMMIT = "29d07d4f6b7a04a0db3981d6c6be6f736cfb44d2";
 export const SERENA_DEFAULT_CONTEXT = "claude-code";
 
-class UsageError extends Error {}
+class UsageError extends TaggedError("UsageError")<{ message: string }> {}
 
 export type SerenaCommandOptions = {
   project: string;
@@ -113,11 +117,9 @@ async function existingProject(path: string): Promise<string | UsageError> {
   const resolved = await Result.tryPromise({
     try: () => realpath(resolve(path)),
     catch: (error) =>
-      new UsageError(
-        `cannot resolve project '${path}': ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      ),
+      new UsageError({
+        message: `cannot resolve project '${path}': ${errorMessage(error)}`,
+      }),
   });
   if (resolved.isErr()) {
     return resolved.error;
@@ -125,12 +127,13 @@ async function existingProject(path: string): Promise<string | UsageError> {
   const project = resolved.value;
   const directory = await Result.tryPromise({
     try: () => stat(project),
-    catch: (error) =>
-      new UsageError(error instanceof Error ? error.message : String(error)),
+    catch: (error) => new UsageError({ message: errorMessage(error) }),
   });
   if (directory.isErr()) return directory.error;
   if (!directory.value.isDirectory())
-    return new UsageError(`project is not a directory: ${project}`);
+    return new UsageError({
+      message: `project is not a directory: ${project}`,
+    });
   return project;
 }
 
@@ -199,7 +202,7 @@ async function main(): Promise<void> {
   }
 
   const project = await existingProject(parsed.flags.project);
-  if (project instanceof UsageError) {
+  if (typeof project !== "string") {
     process.stderr.write(`USAGE: ${project.message}\n`);
     process.exitCode = 2;
     return;
@@ -268,10 +271,10 @@ async function main(): Promise<void> {
 if (import.meta.main) {
   await main().then(undefined, (error: unknown) => {
     process.stderr.write(
-      `${error instanceof UsageError ? "USAGE" : "ERROR"}: ${
+      `${UsageError.is(error) ? "USAGE" : "ERROR"}: ${
         error instanceof Error ? error.message : String(error)
       }\n`,
     );
-    process.exitCode = error instanceof UsageError ? 2 : 70;
+    process.exitCode = UsageError.is(error) ? 2 : 70;
   });
 }

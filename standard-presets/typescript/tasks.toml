@@ -1,7 +1,8 @@
 # A copy that dotfiles owns, like the lint level beside it. Read it after the shared tasks:
 #   [task_config]
 #   includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]
-# No command names a path: what a repository leaves out is in ignorePatterns of .oxlintrc.json, [fmt] of bunfig.toml and knip.jsonc.
+# No command names a folder of the repository's own: only the copies and .agents, where agents keep requests as they were sent, are left
+# out here. What else a repository leaves out is in ignorePatterns of .oxlintrc.json, [fmt] of bunfig.toml and knip.jsonc.
 
 [setup]
 alias = "i"
@@ -10,14 +11,14 @@ run = "bun install --frozen-lockfile"
 [fmt]
 alias = "f"
 description = "Format TypeScript, JSON and Markdown in place"
-run = "bun fmt"
+run = "bun fmt --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents"
 
 ["fmt:check"]
-run = "bun fmt --check"
+run = "bun fmt --check --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents"
 
 [fix]
 description = "Apply the fixes that lint offers, then format"
-run = ["bun lint --fix", "bun fmt"]
+run = ["bun lint --fix --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents", "bun fmt --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents"]
 
 ["lint:level"]
 description = "Refuse an edited copy of the shared level; a difference of this repository goes to .oxlintrc.json with its reason"
@@ -28,7 +29,7 @@ run = "shasum -a 256 --check --quiet .oxlint/SHA256SUMS"
 # that is reached through extends. standard-presets/tests/refused-mistakes.test.ts in dotfiles tells when that has changed.
 ["lint:ts"]
 hide = true
-run = "bun lint --report-unused-disable-directives-severity=error"
+run = "bun lint --report-unused-disable-directives-severity=error --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents"
 
 ["lint:types"]
 hide = true

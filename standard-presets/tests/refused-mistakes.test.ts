@@ -43,8 +43,11 @@ async function repository(): Promise<string> {
       'import { greeting } from "#src/greeting.ts";\n\nprocess.stdout.write(`${greeting}\\n`);\n',
     "src/greeting.ts": 'export const greeting = "hello";\n',
     "README.md": "# Repository\n",
+    // Requests that agents keep are left as they were sent; what else is left out joins that.
+    ".agents/tickets/a.md": "#  Sent\n\n\n\n*  so\n",
+    "records/a.md": "#  Kept\n\n\n\n*  so\n",
     "bunfig.toml":
-      '[fmt]\nignorePatterns = [".publishing", ".oxlint", "*.json", "*.jsonc", "src/zod.ts"]\n',
+      '[fmt]\nignorePatterns = ["records", "*.json", "*.jsonc", "src/zod.ts"]\n',
   };
   for (const [name, content] of Object.entries(files))
     await Bun.write(join(repo, name), content);
@@ -57,7 +60,7 @@ async function repository(): Promise<string> {
     join(repo, ".oxlintrc.json"),
     JSON.stringify({
       extends: ["./.oxlint/house.oxlintrc.json"],
-      ignorePatterns: ["node_modules", ".publishing", ".oxlint", "src/zod.ts"],
+      ignorePatterns: ["node_modules", "src/zod.ts"],
     }),
   );
   return repo;

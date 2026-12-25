@@ -9,8 +9,8 @@ import {
 
 async function decisionOf(stdout: string) {
   const result = await decisionResult(stdout);
-  expect(result.ok).toBe(true);
-  if (result.ok) return result.value;
+  expect(result.isOk()).toBe(true);
+  if (result.isOk()) return result.value;
   return {};
 }
 

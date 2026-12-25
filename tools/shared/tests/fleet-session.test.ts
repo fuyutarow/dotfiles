@@ -114,10 +114,7 @@ test("read reports missing XDG_RUNTIME_DIR and invalid session ids as na", async
 
 test("write atomically publishes a private file that read can parse", async () => {
   const { root, env } = await fixture();
-  expect(await writeFleetSession(record, env)).toStrictEqual({
-    ok: true,
-    value: undefined,
-  });
+  expect((await writeFleetSession(record, env)).isOk()).toBe(true);
   const dir = join(root, "fleet", "sessions");
   const files = await readdir(dir);
   expect(files).toStrictEqual([`${record.session_id}.json`]);
@@ -130,31 +127,32 @@ test("write atomically publishes a private file that read can parse", async () =
 test("name transitions preserve known names on unavailable and accept new observations", async () => {
   const { env } = await fixture();
   const missingName = { ...record, name: unavailable("lookup timeout") };
-  expect((await writeFleetSession(missingName, env)).ok).toBe(true);
+  expect((await writeFleetSession(missingName, env)).isOk()).toBe(true);
   expect(await readFleetSession(record.session_id, env)).toStrictEqual(
     missingName,
   );
-  expect((await writeFleetSession(record, env)).ok).toBe(true);
+  expect((await writeFleetSession(record, env)).isOk()).toBe(true);
   const retained = await writeFleetSessionIfChanged(
     { ...missingName, model: "new model" },
     env,
   );
-  expect(retained).toMatchObject({
-    ok: true,
-    value: { name: record.name, model: "new model" },
+  expect(retained.unwrap()).toMatchObject({
+    name: record.name,
+    model: "new model",
   });
   expect(await readFleetSession(record.session_id, env)).toMatchObject({
     name: record.name,
     model: "new model",
   });
   expect(
-    (await writeFleetSession({ ...record, name: "new-project-agt_456" }, env))
-      .ok,
+    (
+      await writeFleetSession({ ...record, name: "new-project-agt_456" }, env)
+    ).isOk(),
   ).toBe(true);
   expect(await readFleetSession(record.session_id, env)).toMatchObject({
     name: "new-project-agt_456",
   });
-  expect((await writeFleetSession(missingName, env)).ok).toBe(true);
+  expect((await writeFleetSession(missingName, env)).isOk()).toBe(true);
   expect(await readFleetSession(record.session_id, env)).toMatchObject({
     name: "new-project-agt_456",
   });
@@ -171,7 +169,7 @@ test("concurrent unavailable writes cannot overwrite a known name", async () => 
       ),
     ),
   ]);
-  expect(results.every((result) => result.ok)).toBe(true);
+  expect(results.every((result) => result.isOk())).toBe(true);
   expect(await readFleetSession(record.session_id, env)).toMatchObject({
     name: record.name,
   });
@@ -183,20 +181,23 @@ test("unavailable name cannot overwrite an unreadable record", async () => {
   await mkdir(join(root, "fleet", "sessions"), { recursive: true });
   await writeFile(path, "invalid");
   expect(
-    (await writeFleetSession({ ...record, name: unavailable("timeout") }, env))
-      .ok,
+    (
+      await writeFleetSession({ ...record, name: unavailable("timeout") }, env)
+    ).isOk(),
   ).toBe(false);
   expect(await readFile(path, "utf8")).toBe("invalid");
 });
 
 test("writer refuses invalid records and missing runtime directories", async () => {
   expect(
-    await writeFleetSession(
-      { ...record, schema: 2 },
-      { XDG_RUNTIME_DIR: "/tmp" },
-    ),
-  ).toMatchObject({ ok: false });
-  expect(await writeFleetSession(record, {})).toMatchObject({ ok: false });
+    (
+      await writeFleetSession(
+        { ...record, schema: 2 },
+        { XDG_RUNTIME_DIR: "/tmp" },
+      )
+    ).isOk(),
+  ).toBe(false);
+  expect((await writeFleetSession(record, {})).isOk()).toBe(false);
 });
 
 test("supports both vendors, explicit unavailable fields, and a null pane", () => {
@@ -271,7 +272,7 @@ test("read reports unreadable and invalid files as reasoned na", async () => {
 
 test("read rejects a valid record belonging to a different session", async () => {
   const { root, env } = await fixture();
-  expect(await writeFleetSession(record, env)).toMatchObject({ ok: true });
+  expect((await writeFleetSession(record, env)).isOk()).toBe(true);
   const path = join(root, "fleet", "sessions", `${record.session_id}.json`);
   await writeFile(path, JSON.stringify({ ...record, session_id: "other" }));
   expectUnavailable(
@@ -282,14 +283,14 @@ test("read rejects a valid record belonging to a different session", async () =>
 
 test("replacement publishes a new file while an open reader retains the old one", async () => {
   const { root, env } = await fixture();
-  expect(await writeFleetSession(record, env)).toMatchObject({ ok: true });
+  expect((await writeFleetSession(record, env)).isOk()).toBe(true);
   const path = join(root, "fleet", "sessions", `${record.session_id}.json`);
   const oldReader = await open(path, "r");
   const updated = { ...record, model: "GPT-6.1" };
   const result = await writeFleetSession(updated, env);
   const oldContents = await oldReader.readFile("utf8");
   await oldReader.close();
-  expect(result).toStrictEqual({ ok: true, value: undefined });
+  expect(result.isOk()).toBe(true);
   expect(parseFleetSession(oldContents)).toStrictEqual(record);
   expect(await readFleetSession(record.session_id, env)).toStrictEqual(updated);
   expect(await readdir(join(root, "fleet", "sessions"))).toStrictEqual([
@@ -303,8 +304,8 @@ test("failed rename returns the error and removes its same-directory temporary f
   const filename = `${record.session_id}.json`;
   await mkdir(join(dir, filename), { recursive: true });
   const result = await writeFleetSession(record, env);
-  expect(result.ok).toBe(false);
-  expect(result.ok ? undefined : result.error).toBeInstanceOf(Error);
+  expect(result.isOk()).toBe(false);
+  expect(result.isOk() ? undefined : result.error).toBeInstanceOf(Error);
   expect(await readdir(dir)).toStrictEqual([filename]);
 });
 
@@ -312,13 +313,13 @@ test("directory creation errors are returned as values", async () => {
   const { root, env } = await fixture();
   await writeFile(join(root, "fleet"), "blocked");
   const result = await writeFleetSession(record, env);
-  expect(result.ok).toBe(false);
-  expect(result.ok ? undefined : result.error).toBeInstanceOf(Error);
+  expect(result.isOk()).toBe(false);
+  expect(result.isOk() ? undefined : result.error).toBeInstanceOf(Error);
   expect(await readFile(join(root, "fleet"), "utf8")).toBe("blocked");
 });
 
 test("default environment writes and reads the same runtime path", async () => {
-  expect(await writeFleetSession(record)).toMatchObject({ ok: true });
+  expect((await writeFleetSession(record)).isOk()).toBe(true);
   expect(await readFleetSession(record.session_id)).toStrictEqual(record);
 });
 

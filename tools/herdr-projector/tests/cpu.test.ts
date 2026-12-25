@@ -104,23 +104,25 @@ if (process.argv[2] === "agent") {
   expect(await readFile(callsFile, "utf8")).toBe("apply\napply\napply\n");
   // Same-cwd rollout and fleet records are ignored until Herdr reports that exact ID.
   expect(
-    await writeFleetSession(
-      {
-        schema: 1,
-        session_id: "sid-1",
-        vendor: "codex",
-        name: "project-agt_abcd",
-        model: "gpt-6.1-sol",
-        effort: "medium",
-        ctx: { tokens: 10, pct: 1 },
-        rate: { na: true, why: "not available" },
-        cwd: "/project",
-        pane_id: null,
-        updated_at: Temporal.Now.instant().toString(),
-      },
-      { XDG_RUNTIME_DIR: root },
-    ),
-  ).toMatchObject({ ok: true });
+    (
+      await writeFleetSession(
+        {
+          schema: 1,
+          session_id: "sid-1",
+          vendor: "codex",
+          name: "project-agt_abcd",
+          model: "gpt-6.1-sol",
+          effort: "medium",
+          ctx: { tokens: 10, pct: 1 },
+          rate: { na: true, why: "not available" },
+          cwd: "/project",
+          pane_id: null,
+          updated_at: Temporal.Now.instant().toString(),
+        },
+        { XDG_RUNTIME_DIR: root },
+      )
+    ).isOk(),
+  ).toBe(true);
   expect((await cycle()).stdout).toContain("unchanged");
   const agent = present(agents[0], "missing agent fixture");
   agent.agent_session = { value: "sid-1" };

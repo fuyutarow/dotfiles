@@ -24,11 +24,5 @@ export default {
       "Literal[regex.pattern=/microsoft/i]",
       "CallExpression[callee.property.name='includes'] > Literal[value=/^microsoft$/i]",
     ),
-    // The same climb as a relative import, in a path built by hand.
-    "no-climbing-path": ban(
-      'A path that climbs breaks silently when a file moves: write join(REPO_ROOT, "tools/…") with REPO_ROOT from `@dotfiles/shared/src/repo-root.ts`; inside a skill, import.meta.resolve("#scripts/…"); for the parent of a runtime path, dirname(path).',
-      "CallExpression:matches([callee.name=/^(join|resolve)$/], [callee.property.name=/^(join|resolve)$/]) > Literal.arguments[value=/(^|\\/)\\.\\.(\\/|$)/]",
-      "NewExpression[callee.name='URL'] > Literal.arguments[value=/^\\.\\.\\//]",
-    ),
   },
 };

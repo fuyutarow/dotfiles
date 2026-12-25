@@ -1,6 +1,8 @@
-// The house's own rules. Copied into other repositories, where it is linted like any file: it imports nothing, names no path, and
+// The house's own rules. Copied into other repositories, where it is linted like any file: it imports nothing but Node's modules, and
 // says every refusal as a selector. Each prohibition is a rule with a name, never an entry of one no-restricted-* list: whoever
 // relaxes one entry of a list for a path has to copy the others, and a copy misses what is added later.
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 /**
  * A rule that reports every node its selectors match.
@@ -40,6 +42,35 @@ const ASSERTS =
 // A name that begins with max or min. The names that JSON Schema, CSS and Node chose are not ours to order.
 const LIMIT_FIRST =
   "[name=/^(?!(?:maxItems|minItems|maxLength|minLength|minContains|maxContains|maxProperties|minProperties|maxWidth|minWidth|maxHeight|minHeight|maxBuffer)$)(?:(?:MAX|MIN)_|(?:max|min|Max|Min)[A-Z])/]";
+
+/** The repository that holds this file: .oxlint/house-plugin.js in it. */
+const REPOSITORY = dirname(import.meta.dir);
+const pathExists = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      banned:
+        "this path is not in the repository: name the file where it is now. For a path that is meant to be absent, or made at run time, write `${REPO_ROOT}/…`.",
+    },
+    docs: { refuses: [] },
+  },
+  /** @param {{ report: (found: { node: unknown; messageId: string }) => void }} context */
+  create: (context) => ({
+    /** @param {{ arguments: { type: string; value?: unknown }[] }} node */
+    "CallExpression[callee.name='join'][arguments.0.name='REPO_ROOT']": (
+      node,
+    ) => {
+      const parts = [];
+      for (const { type, value } of node.arguments.slice(1)) {
+        if (type !== "Literal" || typeof value !== "string") break;
+        parts.push(value);
+      }
+      if (!existsSync(join(REPOSITORY, ...parts)))
+        context.report({ node, messageId: "banned" });
+    },
+  }),
+};
 
 export default {
   meta: { name: "house" },
@@ -116,10 +147,33 @@ export default {
       `${ERR} > :matches(Literal, TemplateLiteral).arguments`,
       `${ERR} > NewExpression.arguments[callee.name=${BUILT_IN_ERROR}]`,
       `${ERR} > ObjectExpression.arguments:not(:has(> SpreadElement)):not(:has(> Property[key.name=/^(_tag|failure)$/])):not(:has(> Property[key.name=/^(kind|code)$/][value.raw=/^["']/])):not(:has(> Property[key.name=/^(kind|code)$/][value.type='TSAsExpression']))`,
-      `${FAILURE_TYPE} > :matches(TSStringKeyword, TSTemplateLiteralType):nth-child(2)`,
+      `${FAILURE_TYPE} > :matches(TSStringKeyword, TSTemplateLiteralType, TSUnknownKeyword):nth-child(2)`,
       `${FAILURE_TYPE} > TSTypeReference:nth-child(2)[typeName.name=${BUILT_IN_ERROR}]`,
       `${FAILURE_TYPE} > TSTypeLiteral:nth-child(2):not(:has(> TSPropertySignature[key.name=/^(_tag|failure)$/])):not(:has(> TSPropertySignature[key.name=/^(kind|code)$/][typeAnnotation.typeAnnotation.type!=/^TS(String|Number)Keyword$/]))`,
     ),
+    "no-raw-catch": ban(
+      "the catch hands the caught value on without a name, so 'not there' and 'not allowed' look the same: give a TaggedError class that names what was refused.",
+      "CallExpression[callee.property.name=/^try(Promise)?$/] > ObjectExpression > Property[key.name='catch'] > Identifier.value[name=/^(String|errorMessage)$/]",
+      "CallExpression[callee.property.name=/^try(Promise)?$/] > ObjectExpression > Property[key.name='catch'] > ArrowFunctionExpression.value > Identifier.body",
+    ),
+    "no-hand-made-result": ban(
+      "a union of { ok: true } and { ok: false } is a second kind of Result, which joins with no other: return better-result's Result.",
+      "TSUnionType:has(TSPropertySignature[key.name='ok'][typeAnnotation.typeAnnotation.literal.value=true]):has(TSPropertySignature[key.name='ok'][typeAnnotation.typeAnnotation.literal.value=false])",
+    ),
+    "no-instanceof-failure": ban(
+      "instanceof is false for the same class loaded twice, as in a bundle: tell a failure by its tag, X.is(error) or match on _tag.",
+      "BinaryExpression[operator='instanceof'][right.name!=/^(Error|Ok|Err|Map|Set|WeakMap|Date|RegExp|Promise|URL|Uint8Array|ArrayBuffer|Buffer|Blob|File|FormData|Request|Response|Headers|ReadableStream|AbortSignal|Event|\\w*Event|Node|Element|(HTML|SVG)\\w*Element)$/]",
+    ),
+    "no-neverthrow": ban(
+      "two Result libraries in one repository do not join: import better-result.",
+      ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression)[source.value='neverthrow']",
+    ),
+    "no-climbing-path": ban(
+      "a path that climbs breaks silently when a file moves: start at one constant for the root of the repository, or at dirname(path) of a path that is given.",
+      "CallExpression:matches([callee.name=/^(join|resolve)$/], [callee.property.name=/^(join|resolve)$/]) > Literal.arguments[value=/(^|\\/)\\.\\.(\\/|$)/]",
+      "NewExpression[callee.name='URL'] > Literal.arguments[value=/^\\.\\.\\//]",
+    ),
+    "path-exists": pathExists,
     "no-zod-custom": ban(
       "z.custom() gives a type that nothing checked, or that a hand-written guard claims: describe the value with a schema.",
       "CallExpression[callee.object.name='z'][callee.property.name='custom']",

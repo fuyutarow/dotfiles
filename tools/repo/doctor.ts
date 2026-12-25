@@ -83,6 +83,7 @@ import {
   exists,
   fileFailure,
   type FileUnusable,
+  type FileFailure,
 } from "@dotfiles/shared/src/files.ts";
 export { checkBunRuntime } from "#root/bun-runtime.ts";
 import { ownerlessRefLocks } from "@dotfiles/shared/src/ref-locks.ts";
@@ -959,20 +960,22 @@ export async function checkLoginShell(ctx: Ctx): Promise<Finding> {
     [
       [".bash_profile", "config/zsh/bash_profile"],
       [".bashrc", "config/zsh/bashrc"],
-    ].map(async ([dst = "", src = ""]): Promise<Result<boolean, unknown>> => {
-      const link = join(ctx.home, dst);
-      const stat = await lstatOrUndefined(link);
-      if (!stat.isOk()) return Result.err(stat.error);
-      if (stat.value === null || !stat.value.isSymbolicLink())
-        return Result.ok(false);
-      const target = await Result.tryPromise({
-        try: () => readlink(link),
-        catch: fileFailure(link),
-      });
-      return target.isOk()
-        ? Result.ok(target.value === join(ctx.dotfiles, src))
-        : Result.err(target.error);
-    }),
+    ].map(
+      async ([dst = "", src = ""]): Promise<Result<boolean, FileFailure>> => {
+        const link = join(ctx.home, dst);
+        const stat = await lstatOrUndefined(link);
+        if (!stat.isOk()) return Result.err(stat.error);
+        if (stat.value === null || !stat.value.isSymbolicLink())
+          return Result.ok(false);
+        const target = await Result.tryPromise({
+          try: () => readlink(link),
+          catch: fileFailure(link),
+        });
+        return target.isOk()
+          ? Result.ok(target.value === join(ctx.dotfiles, src))
+          : Result.err(target.error);
+      },
+    ),
   );
   const handoffFailure = handoffChecks.find((result) => !result.isOk());
   if (handoffFailure !== undefined)

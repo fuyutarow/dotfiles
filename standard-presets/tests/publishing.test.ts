@@ -54,8 +54,7 @@ const push = (
 ) => publish(at, { check, release }, writer);
 const tag = (result: Awaited<ReturnType<typeof push>>) =>
   result.ok ? undefined : result.tag;
-const why = (result: { ok: true } | { ok: false; message: string }) =>
-  result.ok ? "" : result.message;
+const why = (result: { ok: boolean; message?: string }) => result.message ?? "";
 
 /** What a repository's push:release does, without the task. */
 const release: Steps["release"] = async (tree) => {

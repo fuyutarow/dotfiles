@@ -59,7 +59,11 @@ import {
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { cli } from "cleye";
-import { errorMessage, Result } from "@dotfiles/shared/src/result.ts";
+import {
+  errorMessage,
+  Result,
+  TaggedError,
+} from "@dotfiles/shared/src/result.ts";
 import {
   exists,
   fileFailure,
@@ -88,7 +92,7 @@ export async function installCccEntry(
   await Promise.all([discard(backendTemp), discard(entryTemp)]);
 }
 
-class UsageError extends Error {}
+class UsageError extends TaggedError("UsageError")<{ message: string }> {}
 
 function nonEmptyString(flag: string): (value: string) => string {
   void flag;
@@ -320,14 +324,10 @@ async function runIgnoringFailure(bin: string, args: string[]): Promise<void> {
  * other (genuinely unexpected, no-shell-analogue) thrown error so the top-level handler can print
  * nothing extra for this path — exactly like the original, which never emits a message of its
  * own on abort beyond what the failing command already wrote to its own inherited stderr. */
-export class AbortError extends Error {
-  constructor(
-    message: string,
-    public readonly exitCode: number,
-  ) {
-    super(message);
-  }
-}
+export class AbortError extends TaggedError("AbortError")<{
+  message: string;
+  exitCode: number;
+}> {}
 
 /** Unguarded subprocess call — mirrors a bare statement under `set -e`: full passthrough
  * (stdout+stderr inherited), and a nonzero exit (or a failed spawn, e.g. binary missing) throws
@@ -360,10 +360,10 @@ async function runOrAbort(
     exitCode = 127;
   }
   if (exitCode !== 0) {
-    return new AbortError(
-      `${bin} ${args.join(" ")} failed (exit ${exitCode})`,
+    return new AbortError({
+      message: `${bin} ${args.join(" ")} failed (exit ${exitCode})`,
       exitCode,
-    );
+    });
   }
   return undefined;
 }
@@ -460,17 +460,17 @@ async function main(): Promise<AbortError | UsageError | undefined> {
   // Cleye owns generated help/strict ordinary flags. The explicit [] positional schema does not
   // consume arguments, so reject any excess operand before side effects begin.
   if (parsed._.length > 0) {
-    return new UsageError(
-      `Unexpected argument '${parsed._[0]}'. This command does not take positional arguments`,
-    );
+    return new UsageError({
+      message: `Unexpected argument '${parsed._[0]}'. This command does not take positional arguments`,
+    });
   }
 
   const values = parsed.flags;
   for (const [flag, value] of Object.entries(values)) {
     if (flag !== "dryRun" && value === "") {
-      return new UsageError(
-        `--${flag.replaceAll(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`)} requires a value`,
-      );
+      return new UsageError({
+        message: `--${flag.replaceAll(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`)} requires a value`,
+      });
     }
   }
   const dryRun = values.dryRun;
@@ -529,7 +529,7 @@ async function main(): Promise<AbortError | UsageError | undefined> {
   const loaded = await loadMcpServers(mcpJsonPath);
   if (loaded.isErr()) {
     process.stderr.write(`FATAL: ${loaded.error.message}\n`);
-    return new AbortError(loaded.error.message, 1);
+    return new AbortError({ message: loaded.error.message, exitCode: 1 });
   }
   const servers = loaded.value;
   const names = Object.keys(servers).toSorted();
@@ -634,9 +634,9 @@ if (import.meta.main) {
   );
   if (result.ok && result.value === undefined) {
     process.exitCode = 0;
-  } else if (result.ok && result.value instanceof AbortError) {
+  } else if (result.ok && AbortError.is(result.value)) {
     process.exitCode = result.value.exitCode;
-  } else if (result.ok && result.value instanceof UsageError) {
+  } else if (result.ok && UsageError.is(result.value)) {
     process.stderr.write(`FATAL: ${result.value.message}\n`);
     process.exitCode = 2;
   } else if (!result.ok) {

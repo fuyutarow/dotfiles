@@ -153,6 +153,13 @@
     "house/no-bun-env": "error",
     "house/no-bun-std-write": "error",
     "house/no-untagged-failure": "error",
+    "house/no-raw-catch": "error",
+    "house/no-hand-made-result": "error",
+    "house/no-instanceof-failure": "error",
+    "house/no-neverthrow": "error",
+    "house/no-climbing-path": "error",
+    // A repository without a constant REPO_ROOT gets no finding from it.
+    "house/path-exists": "error",
     "house/no-zod-custom": "error",
     "house/no-computed-import": "error",
     "house/no-test-module-import": "error",

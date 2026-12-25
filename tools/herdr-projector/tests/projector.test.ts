@@ -256,11 +256,8 @@ test("shared fleet session atomically writes and reads schema 1", async () => {
   expect(valid.success).toBe(true);
   if (!valid.success) return;
   expect(
-    await writeFleetSession(valid.data, { XDG_RUNTIME_DIR: root }),
-  ).toStrictEqual({
-    ok: true,
-    value: undefined,
-  });
+    (await writeFleetSession(valid.data, { XDG_RUNTIME_DIR: root })).isOk(),
+  ).toBe(true);
   expect(
     await readFleetSession("sid-1", { XDG_RUNTIME_DIR: root }),
   ).toStrictEqual(valid.data);
@@ -804,7 +801,7 @@ test("bound native title is the Codex projected label; fleet name stays the iden
     pane_id: "pane",
     name: "canonical-agt_abcd",
   });
-  expect((await writeFleetSession(prior, fixture.env)).ok).toBe(true);
+  expect((await writeFleetSession(prior, fixture.env)).isOk()).toBe(true);
 
   const agents = makeAgents();
   const calls: string[][] = [];
@@ -849,7 +846,7 @@ test("Codex with a known fleet name but no bound native title projects the fleet
     pane_id: "pane",
     name: "canonical-agt_abcd",
   });
-  expect((await writeFleetSession(prior, fixture.env)).ok).toBe(true);
+  expect((await writeFleetSession(prior, fixture.env)).isOk()).toBe(true);
 
   // No footer observation binds the title to this pane, so no title is projected.
   const agents = makeAgents();
@@ -964,7 +961,7 @@ test("native title is the Codex projection fallback when fleet name is unavailab
     pane_id: "pane",
     name: { na: true, why: "fleet name unavailable" },
   });
-  expect((await writeFleetSession(prior, fixture.env)).ok).toBe(true);
+  expect((await writeFleetSession(prior, fixture.env)).isOk()).toBe(true);
 
   const agents = makeAgents();
   const calls: string[][] = [];
@@ -1074,7 +1071,7 @@ test("unavailable native title keeps the fleet name in projection", async () => 
     pane_id: "pane",
     name: "canonical-agt_abcd",
   });
-  expect((await writeFleetSession(prior, fixture.env)).ok).toBe(true);
+  expect((await writeFleetSession(prior, fixture.env)).isOk()).toBe(true);
   const agents = makeAgents();
   const calls: string[][] = [];
   const apply = (args: string[]) => {
@@ -1417,7 +1414,7 @@ test("identical footer projections preserve fleet file inode, content, timestamp
     pane_id: "pane",
     model: "old-model",
   });
-  expect((await writeFleetSession(prior, fixture.env)).ok).toBe(true);
+  expect((await writeFleetSession(prior, fixture.env)).isOk()).toBe(true);
   const agents = makeAgents();
   const calls: string[][] = [];
   const apply = (args: string[]) => {
@@ -1733,7 +1730,7 @@ test("fallback cwd requires verified equivalence while native runtime cwd ignore
     cwd: actual,
     pane_id: "pane",
   });
-  expect((await writeFleetSession(prior, fixture.env)).ok).toBe(true);
+  expect((await writeFleetSession(prior, fixture.env)).isOk()).toBe(true);
   const observed = footer()
     .replace("~/project", alias)
     .replace("Working", "Ready");
@@ -1841,7 +1838,7 @@ test("same-ID creation cwd and verified native runtime cwd have distinct authori
     cwd: creation,
     pane_id: "pane",
   });
-  expect((await writeFleetSession(prior, fixture.env)).ok).toBe(true);
+  expect((await writeFleetSession(prior, fixture.env)).isOk()).toBe(true);
   const observed = footer(id)
     .replace("~/project", runtime)
     .replace("Working", "Ready");
@@ -1958,7 +1955,7 @@ test("registered exact rollout supplies display metadata without refreshing flee
     model: "stale-model",
     effort: "ultra",
   });
-  expect((await writeFleetSession(prior, fixture.env)).ok).toBe(true);
+  expect((await writeFleetSession(prior, fixture.env)).isOk()).toBe(true);
   const path = join(fixture.root, "fleet", "sessions", `${footerThread}.json`);
   const before = await stat(path, { bigint: true });
   const content = await readFile(path, "utf8");

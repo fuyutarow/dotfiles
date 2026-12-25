@@ -143,11 +143,10 @@ export type EngineOptions = {
 };
 // Cooperative deadline: bounds work between checks, not one blocking syscall.
 const RUN_BUDGET_S = 1800;
-class RunDeadline extends Error {
-  constructor(readonly phase: string) {
-    super(`deadline: ${phase}`);
-  }
-}
+class RunDeadline extends TaggedError("RunDeadline")<{
+  phase: string;
+  message: string;
+}> {}
 export type EngineResult = {
   exit: number;
   plan: Plan | null;
@@ -302,8 +301,8 @@ export async function plan(
   options: EngineOptions,
 ): Promise<EngineResult> {
   const lock = await acquirePlanLock(options.state ?? stateDir());
-  if (!lock.ok) return { exit: 2, plan: null, error: lock.error };
-  using _lock = { [Symbol.dispose]: lock.release };
+  if (lock.isErr()) return { exit: 2, plan: null, error: lock.error.message };
+  using _lock = { [Symbol.dispose]: lock.value };
   return await planUnlocked(targets, options);
 }
 
@@ -1000,7 +999,9 @@ export async function run(
       : AbortSignal.any([controller.signal, options.context.signal]);
   const check = (phase: string): void => {
     if (controller.signal.aborted)
-      AbortSignal.abort(new RunDeadline(phase)).throwIfAborted();
+      AbortSignal.abort(
+        new RunDeadline({ phase, message: `deadline: ${phase}` }),
+      ).throwIfAborted();
     if (signal.aborted && phase !== "action complete")
       AbortSignal.abort(new Error(`cancelled: ${phase}`)).throwIfAborted();
   };
@@ -1034,12 +1035,12 @@ export async function run(
   const execute = await Result.tryPromise({
     try: async () => executeLocked(targets, lockedOptions, dir),
     catch: (cause) =>
-      cause instanceof RunDeadline
+      RunDeadline.is(cause)
         ? cause
         : new RunBroke({ message: errorMessage(cause) }),
   });
   if (execute.isOk()) return execute.value;
-  if (execute.error instanceof RunDeadline) {
+  if (RunDeadline.is(execute.error)) {
     const time = now();
     const free = (options.measureFree ?? freeBytes)();
     const receipt = {

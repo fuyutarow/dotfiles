@@ -120,11 +120,11 @@ export function wireError(error: ReadError): z.output<typeof WireError> {
 /** Wire form of whatever an Err carried; a non-ReadError keeps only its words. */
 export function toWire(error: unknown): ErrorWire {
   if (
-    error instanceof SourceMissing ||
-    error instanceof SourceUnparsable ||
-    error instanceof SourceStale ||
-    error instanceof ToolFailed ||
-    error instanceof GpuStalled
+    SourceMissing.is(error) ||
+    SourceUnparsable.is(error) ||
+    SourceStale.is(error) ||
+    ToolFailed.is(error) ||
+    GpuStalled.is(error)
   )
     return wireError(error);
   return errorMessage(error);

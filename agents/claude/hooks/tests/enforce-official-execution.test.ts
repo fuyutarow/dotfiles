@@ -127,8 +127,8 @@ async function verdict(command: string, cwd: string) {
   expect(r.code).toBe(0);
   if (r.stdout.trim() === "") return { denied: false, reason: "" };
   const d = await decisionResult(r.stdout);
-  expect(d.ok).toBe(true);
-  const value = d.ok ? d.value : {};
+  expect(d.isOk()).toBe(true);
+  const value = d.isOk() ? d.value : {};
   return {
     denied: value.permissionDecision === "deny",
     reason: value.permissionDecisionReason ?? "",
@@ -551,7 +551,7 @@ describe("enforce-official-execution", () => {
   test("fails closed on an invalid payload", async () => {
     const r = runHook(HOOK, "not json");
     const d = await decisionResult(r.stdout);
-    expect(d.ok && d.value.permissionDecision).toBe("deny");
+    expect(d.isOk() && d.value.permissionDecision).toBe("deny");
   });
 });
 

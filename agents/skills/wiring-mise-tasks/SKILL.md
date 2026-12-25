@@ -4,21 +4,21 @@ description: >-
   Use before adding, naming, removing or levelling (平準化) mise tasks, when push is slow, `check` keeps failing or a task is
   missing; push, gc, up, release, deploy. Not for: lint rules (configuring-typescript-projects), tests (writing-tests). People
   act on "passed" and "published" unchecked. (1) To level, apply dotfiles' presets (`publishing`, `typescript`; they hold `gc`)
-  and delete the repository's own tasks that do the same; keep only `lint:<name>` and differences with a reason. Never edit
-  commands to match, nor put a task in personal settings. (2) "Level" is shown by putting each mistake into that repository and
-  seeing it refused by name, not by equal names or a passing `check`. (3) `commit` moves nothing shared; only `push` does, no
-  `land`. Within 60 seconds it rebases itself, checks types, lint, format, names the tests it did not run, refuses others'
-  unpushed commits, and says "published" once it is on the remote. Before replacing it, let two pushes overlap and push a commit
-  of the present `commit`. (4) One workspace per session: no programs that repair a shared checkout. (5) `check` judges what
-  will be published; a finding nobody may repair goes to a visible report. Every test has a moment that must run it. (6) Release
-  and deploy need a full `check` of that content where it is built or run, run it if no record exists, stop when the branch
-  moved. (7) Failed under load: rerun and name those; one named twice has a real fault. (8) `up` moves direct dependencies: see
-  `bun outdated`. (9) Programs live in `tools/`.
+  and delete the repository's own tasks that do the same; keep only `lint:*` and differences with a reason. Never edit commands
+  to match, nor put a task in personal settings. (2) "Level" is shown by putting each mistake into that repository and seeing it
+  refused by name, not by equal names or a passing `check`. (3) `commit` moves nothing shared; only `push` does, no `land`.
+  Within 60 seconds it rebases itself, checks types, lint, format, names the tests it did not run, refuses others' unpushed
+  commits, and says "published" once it is on the remote. Before replacing it, let two pushes overlap and push a commit of the
+  present `commit`. (4) One workspace per session: no programs that repair a shared checkout. (5) `check` judges what will be
+  published; a finding nobody may repair goes to a visible report. Every test has a moment that must run it. (6) Release and
+  deploy need a full `check` of that content where it is built or run, run it if no record exists, stop when the branch moved.
+  (7) Failed under load: rerun and name those; one named twice has a real fault. (8) `up` moves direct dependencies: see `bun
+  outdated`. (9) Programs live in `tools/`.
 ---
 
 # mise tasks: the same names, the same guarantees
 
-> **Version**: v2612.7.0 (2026-12-25)
+> **Version**: v2612.7.1 (2026-12-25)
 
 **Whoever reads "passed", "published" or "level" acts on it without checking again.** Three rules follow.
 

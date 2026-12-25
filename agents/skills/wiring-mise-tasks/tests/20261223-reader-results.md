@@ -109,3 +109,6 @@ tried on these six scenarios only.
 
 It was published without meeting the condition set before, that no scenario that had dropped stays below the earlier version (MT-19). The soks
 session, which had set it, decided so: a clause added for MT-19 would cost another scenario. The next revision has to run MT-19 and MT-2.
+
+v2612.7.1: the listing writes `<` and `>` in four characters, so v2612.7.0, 1,536 characters long, was cut in its last clause there, which the
+readers had seen whole. `lint:<name>` is `lint:*` in the description now. Count a description as the listing writes it. Not run again.

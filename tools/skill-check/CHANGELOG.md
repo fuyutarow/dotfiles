@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 — 2026-12-25
+
+- A description is counted as the skill listing writes it, where & < and > take more than one character.
+
 ## 0.1.2 — 2026-12-24
 
 - An unreadable listing budget is named with its cause.

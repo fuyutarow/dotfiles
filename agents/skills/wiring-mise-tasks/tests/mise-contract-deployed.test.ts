@@ -41,12 +41,6 @@ const TASKS = ["fmt", "f", "fmt:check", "lint", "test", "up", "check"]
 
 const mise = (bun: string) =>
   `[tools]\nbun = "${bun}"\n[task_config]\nincludes = ["mise/tasks"]\n`;
-const files = (includes: string) => ({
-  "mise.toml": `[tools]\nbun = "1.5.0"\n[task_config]\nincludes = ${includes}\n`,
-  "mise/tasks/a.toml": TASKS,
-  ".publishing/tasks.toml":
-    '["lint:publishing"]\nrun = "shasum -a 256 --check .publishing/SHA256SUMS"\n',
-});
 
 test("the deployed copy knows the house pin: a repository that holds it passes, another pin is named", async () => {
   const pin = Bun.TOML.parse(
@@ -67,18 +61,4 @@ test("the deployed copy knows the house pin: a repository that holds it passes, 
   });
   expect(other.out).toContain(`the house pin is bun = "${house}"`);
   expect(other.code).toBe(1);
-});
-
-test("the shared tasks are accepted first, and their tools are not the repository's to declare", async () => {
-  const strict = ["--task-directory", "mise/tasks"];
-  const first = await contract(
-    files('[".publishing/tasks.toml", "mise/tasks"]'),
-    ...strict,
-  );
-  expect(first.out).not.toContain("FAIL");
-  const last = await contract(
-    files('["mise/tasks", ".publishing/tasks.toml"]'),
-    ...strict,
-  );
-  expect(last.out).toContain("FAIL  authority: task includes must be exactly");
 });

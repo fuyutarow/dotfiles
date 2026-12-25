@@ -18,7 +18,7 @@ description: >-
 
 # mise tasks: the same names, the same guarantees
 
-> **Version**: v2612.7.1 (2026-12-25)
+> **Version**: v2612.7.2 (2026-12-25)
 
 **Whoever reads "passed", "published" or "level" acts on it without checking again.** Three rules follow.
 
@@ -74,8 +74,9 @@ commands of every verb; `standard-presets/README.md` there says how to include t
 
 ## Names
 
-1. `<object>:<action>`, separated by `:` alone: `web:deploy`. A verb may lead its own parts: `lint:ts`; with several languages it only
-   depends on `<verb>:<language>`. A new static check is `lint:<name>`, which makes it part of `lint`, `push` and `check`.
+1. `<object>:<action>`, separated by `:`, with a hyphen only inside a part: `web:deploy`. A verb may lead its own parts: `lint:ts`; with several languages it only
+   depends on `<verb>:<language>`. A new static check is `lint:<name>`, which makes it part of `lint`, `push` and `check`;
+   `lint:fmt-rust`, for `lint:fmt:rust` would be left out.
 2. A task that writes and the one that verifies it are `X` and `X:check`. An environment is an argument: `chain:publish --network testnet`.
 3. One bare word is a verb or a report that changes nothing, named in the usual word: `loc`, not `stats`. Keep a name people type
    unless a rule here refuses it. A part that nobody types has `hide = true`.

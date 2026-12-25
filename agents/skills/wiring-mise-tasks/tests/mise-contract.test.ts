@@ -212,18 +212,16 @@ describe("mise-contract floor", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  test("hook:<git hook name> is exempt from the hyphen WARN; any other hook:* name is not", async () => {
+  test("a hyphen inside a part of a name is no WARN; one instead of the colon is", async () => {
     const dir = await makeRoot(
       '[tasks."hook:pre-commit"]\nrun = "true"\n' +
-        '[tasks."hook:post-merge"]\nrun = "true"\n' +
-        '[tasks."hook:my-thing"]\nrun = "true"\n',
+        '[tasks."lint:fmt-rust"]\nrun = "true"\n' +
+        '[tasks."link-dots"]\nrun = "true"\n',
     );
     const { out } = await run(dir);
     expect(out).toContain(
-      "WARN  grammar: hyphen in task name (colon-only rule): hook:my-thing\n",
+      "WARN  grammar: hyphen where a colon separates (object:action): link-dots\n",
     );
-    expect(out).not.toContain("hook:pre-commit");
-    expect(out).not.toContain("hook:post-merge");
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -234,7 +232,7 @@ describe("mise-contract floor", () => {
     );
     const { out } = await run(dir);
     expect(out).toContain(
-      "WARN  grammar: hyphen in task name (colon-only rule): weird-name\n",
+      "WARN  grammar: hyphen where a colon separates (object:action): weird-name\n",
     );
     expect(out).toContain(
       "WARN  grammar: check has empty depends (check = all-gates aggregate)\n",

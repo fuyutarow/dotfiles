@@ -25,7 +25,7 @@
 # If a body ever really invokes uv or rust, it will FAIL again, and that FAIL will be true.
 [tools]
 bun = "1.5.0"
-rumdl = "0.2.78"
+rumdl = "0.2"
 
 [task_config]
 # A later file wins: mise/tasks replaces a shared task only with a line `# replaces <task> -- <reason>`.

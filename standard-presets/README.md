@@ -44,8 +44,9 @@ includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]   # in this order, b
 - `lint:<a>:<b>` is not part of `lint`. Formatters of other languages: `lint:fmt-rust` to verify, `fmt = { depends = ["fmt:rust"] }` to
   write, which mise joins with the shared `fmt`.
 - `push` and `check` refuse a gate (`commit`, `push`, `check`, `lint`, `fmt:check` and their parts) that is not read from the copy.
-  A replacement needs a line in its file: `# replaces <task> -- <reason>`. A gate with only `depends` in `mise.toml` adds to the
-  shared one; `commit`, `pull`, `push` and `check` may not be added to (`mise-contract`).
+  A replacement needs a line in its file: `# replaces <task> -- <reason>`. A task with only `depends` in `mise.toml` adds to the
+  shared one, and what it adds starts first. So what only `check` runs is added to `test`: `test = { depends = ["floor"] }`. `commit`, `pull`,
+  `push`, `check` and the two that install first, `push:check` and `check:parts`, may not be added to (`mise-contract`).
 - With `includes` mise no longer reads `mise-tasks`, `.mise/tasks` or `mise/tasks` by itself: list the ones the repository uses.
 
 - The shared `fmt` and `lint` leave out the copies and `.agents`. Before the first `mise run fmt`, add other records that stay as they were
@@ -70,10 +71,10 @@ All of them belong to the repository after the first `apply`, except the files i
 ## Several languages in one repository
 
 Apply one preset, then merge the other language's tasks into its `mise.toml` by hand; a second `apply` keeps the file.
-Name the parts by language (`fmt:julia`, `fmt:rust`) and let `fmt`, `fmt:check`, `lint`, `test`, `up`, `push:check` and
-`check:parts` depend on them. A manifest below the root needs its path in each command
+Name the parts by language (`fmt:julia`, `fmt:rust`) and let `fmt`, `fmt:check`, `lint`, `test` and `up`
+depend on them. A manifest below the root needs its path in each command
 (`cargo fmt --manifest-path harness/Cargo.toml --all`). For TeX, take the `latex:*` tasks of the `latex` preset and add
-`latex:check` to `check:parts`.
+`latex:check` to what `test` depends on.
 
 ## TypeScript
 

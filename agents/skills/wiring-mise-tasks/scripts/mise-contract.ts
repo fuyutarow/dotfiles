@@ -11,7 +11,7 @@ import { jsonText, z } from "@dotfiles/hooks/zod.ts";
 // Cleye handles unknown options after parsing their raw spelling.
 
 const hard = ["fmt", "f", "fmt:check", "lint", "test", "up", "check"];
-const soft = ["setup", "i", "fmt:staged", "l", "t", "u", "c"];
+const soft = ["setup", "i", "l", "t", "u", "c"];
 // A colocated jj repo (a `.jj/` beside `.git/`) runs NO git hooks, so its commit gate and its
 // post-merge step exist only as these two verbs (wiring-repositories JJ-1). Hard there; not
 // checked in a git-only repo.
@@ -544,16 +544,21 @@ async function joinedTasks(
         : [];
     }),
   );
-  // Joined, fmt formats what the copy and the repository name; a command of the publisher would run beside other parts.
+  // Joined, fmt formats what the copy and the repository name; a command of the publisher would run beside other parts, and depends joined
+  // to push:check or check:parts start before the setup in their run.
   const commands = new Set(
-    [...open].filter((name) => /^(?:commit|pull|push|check)$/u.test(name)),
+    [...open].filter((name) =>
+      /^(?:commit|pull|push|check|push:check|check:parts)$/u.test(name),
+    ),
   );
   const defined = await Promise.all(
     included.map(async (file) => ({
       file,
-      names: Object.keys(
+      names: Object.entries(
         recordSchema.safeParse(Bun.TOML.parse(await Bun.file(file).text()))
           .data ?? {},
+      ).flatMap(([name, value]) =>
+        Joinable.safeParse(value).data?.run.length === 0 ? [] : [name],
       ),
     })),
   );
@@ -678,7 +683,7 @@ async function check(
     ).flat();
     for (const { name, file } of await joinedTasks(source, included)) {
       process.stdout.write(
-        `FAIL  joined: task '${name}' has no run in mise.toml, so mise joins it with the one in ${relative(root, file)} and runs both; rename it (check -> check:parts) or give it a run\n`,
+        `FAIL  joined: task '${name}' has no run in mise.toml, so mise joins it with the one in ${relative(root, file)} and runs both, its depends first; name a static check lint:<name>, add what only check runs to test, or give it a run\n`,
       );
       failures += 1;
     }

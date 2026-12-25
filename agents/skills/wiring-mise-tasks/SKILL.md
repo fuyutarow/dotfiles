@@ -18,7 +18,7 @@ description: >-
 
 # mise tasks: the same names, the same guarantees
 
-> **Version**: v2612.7.3 (2026-12-25)
+> **Version**: v2612.7.4 (2026-12-25)
 
 **Whoever reads "passed", "published" or "level" acts on it without checking again.** Three rules follow.
 

@@ -62,3 +62,34 @@ lint = { depends = ["check"] }
     ),
   ).toStrictEqual(["check", "push"]);
 });
+
+/** The task that the contract refuses as joined, in a repository with this line of its own and this shared check:parts. */
+const joinedIn = async (name: string, own: string, shared: string) => {
+  const repo = join(root, name);
+  await Bun.write(
+    join(repo, "mise.toml"),
+    `[task_config]\nincludes = ["shared.toml"]\n[tasks]\nfloor = "true"\n${own}\n`,
+  );
+  await Bun.write(
+    join(repo, "shared.toml"),
+    `[setup]\nrun = "true"\n[test]\nrun = "true"\n["check:parts"]\n${shared}\n`,
+  );
+  const child = Bun.spawn([process.execPath, CONTRACT, repo], {
+    env: { ...process.env, MISE_TRUSTED_CONFIG_PATHS: root },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const out = await child.stdout.text();
+  return /^FAIL {2}joined: task '([^']+)'/mu.exec(out)?.[1];
+};
+
+test("depends joined to a check:parts that installs first would start before it, so they are refused; test takes them", async () => {
+  const installs = 'run = [{ task = "setup" }, { task = "test" }]';
+  const added = '"check:parts" = { depends = ["floor"] }';
+  expect(await joinedIn("early", added, installs)).toBe("check:parts");
+  expect(
+    await joinedIn("late", 'test = { depends = ["floor"] }', installs),
+  ).toBeUndefined();
+  // An older copy has no run there, and nothing starts too early.
+  expect(await joinedIn("older", added, 'depends = ["test"]')).toBeUndefined();
+});

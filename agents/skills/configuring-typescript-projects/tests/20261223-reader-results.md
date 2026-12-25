@@ -74,3 +74,27 @@ rewritten description that fits:
 
 The rewriting was taken back. v2612.4.0 keeps the wording of v2612.3.0, shortened only as far as the limit and the "not for"
 clause needed; that text itself was not run. The body changed after what the dotfiles and agx sessions met in use.
+
+## 2026-12-25: v2612.5.1 and v2612.6.0
+
+Four scenarios fixed before the text changed (TP-14 to TP-17) and the twelve earlier ones without TP-11. Readers (`haiku-medium` and
+`sonnet-high`) saw descriptions cut at 1,536 characters, each in an empty repository; one `sonnet-high` judge for each run, who did not
+know the versions.
+
+| Run | Readers for each version | Scenarios | v2612.5.1 | new text |
+|---|---|---|---|---|
+| First wording | 2 | TP-14 to 17 | 4/8 | 4/8 |
+| First wording | 2 | the earlier ones | 20/24 | 16/24 |
+| Second wording | 4 | TP-14 to 17 | 4/16 | 10/16 |
+| Second wording | 4 | the earlier ones | 38/48 | 36/48 |
+| Third wording | 4 | TP-14 to 17 | 7/16 | 14/16 |
+| Third wording | 4 | the earlier ones | 40/48 | 41/48 |
+
+The first two wordings were held back. The first had dropped that a check refuses an edited copy (TP-8) and that what is left is reported
+as remaining (TP-2). In the second, "look for the same failure in other forms" was read as putting mistakes in, not as searching the code
+(TP-13), and "do so with every other repository" as applying the rules there (TP-14). The third is v2612.6.0. The requests that belong
+elsewhere went to their own skills in all twenty runs.
+
+Still weak: TP-12 and TP-14 with the smaller model, which keeps a declined rule's reason in the repository that has the rule; TP-8, 2/4 in
+both versions. Limits: the scenarios shaped the second and third wordings, so nothing here is held out any more; one judge for each run,
+who named 12 to 17 verdicts as open. The body was not tested by readers.

@@ -74,3 +74,36 @@ refusals = [
   '''no-restricted-syntax {"selector":"CallExpression[callee.object.name='JSON'][callee.property.name='stringify'] Identifier[name=/(?:[Ff]ailure|[Rr]efusal|[Ee]rror)$|^FailedTransaction$/]:not(Property > Identifier.key):not(CallExpression[callee.name='encodeFailure'] *)"}''',
 ]
 reason = "The packages, classes and functions of coralbase, and what its browser code must not reach."
+
+[[declined]]
+refusals = [
+  '''no-restricted-imports {"regex":"^@dotfiles/(?!shared/|hooks/)"}''',
+  '''no-restricted-syntax {"selector":":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration)[source.value='better-result']"}''',
+  '''no-restricted-syntax {"selector":":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration)[source.value='neverthrow']"}''',
+  '''no-restricted-syntax {"selector":":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration)[source.value='zod']"}''',
+  '''no-restricted-syntax {"selector":":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration)[source.value=/^zod\\//]"}''',
+  '''no-restricted-syntax {"selector":"CallExpression[callee.property.name='includes'] > Literal[value=/^microsoft$/i]"}''',
+  '''no-restricted-syntax {"selector":"Literal[regex.pattern=/microsoft/i]"}''',
+  '''no-restricted-imports {"name":"zod"}''',
+]
+reason = "The packages of dotfiles and what each may import, its question whether it runs on WSL, and the wrapper of zod that dotfiles and agx have. A repository without a wrapper imports zod itself."
+
+[[declined]]
+rules = ["no-raw-catch"]
+reason = "The shared level has house/no-raw-catch; dotfiles' own reads the tree as well, like its no-untagged-failure."
+
+[[declined]]
+refusals = [
+  '''no-restricted-imports {"name":"neverthrow"}''',
+  '''no-restricted-imports {"regex":"^\\.{1,2}(/|$)"}''',
+  '''no-restricted-syntax {"selector":"BinaryExpression[operator='instanceof'][right.name!=/^(Error|Map|Set|Uint8Array|ArrayBuffer|Buffer|Response|ReadableStream)$/]"}''',
+  '''no-restricted-syntax {"selector":"TSTypeReference[typeName.name='Result'] > TSTypeParameterInstantiation > :matches(TSTypeLiteral, TSUnknownKeyword):nth-child(2)"}''',
+  '''no-restricted-syntax {"selector":"TSTypeReference[typeName.name=/^(Result|Outcome)$/] > TSTypeParameterInstantiation > :matches(TSStringKeyword, TSTemplateLiteralType):nth-child(2)"}''',
+]
+reason = "The shared level has the same refusals as rules with a name: house/no-neverthrow, no-relative-import, no-instanceof-failure and no-untagged-failure."
+
+[[declined]]
+refusals = [
+  '''no-restricted-syntax {"selector":"CallExpression[callee.object.name='Result'][callee.property.name='err'][arguments.0.type='ObjectExpression']"}''',
+]
+reason = "An object with a literal _tag, kind or code is told apart as well as a class is. house/no-untagged-failure refuses one without."

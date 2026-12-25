@@ -1,8 +1,6 @@
-# Repository-owned setup and gate patterns
+# Repository setup
 
-Read when a repository opts into jj bootstrap, literal tool authority, or the optional
-TypeScript SDK portability split. These are copy-out patterns: a consumer commits the copied
-source and calls only its own files from mise tasks.
+Two patterns that the shared presets do not hold. A repository commits the copied source and calls only its own files.
 
 ## jj-first setup
 
@@ -34,33 +32,6 @@ verify that `alpha@origin` exists before tracking it; set local
 leave any existing hooks setting untouched. The helper must not fetch, rebase, move `alpha`, or
 write outside the consumer repository.
 
-## Repository tool authority
-
-Operator tools are machine-wide Bun installs, with one version per machine. Repository contract
-tools are source files under the consumer's `tools/`, which that repository owns.
-Every task and `check` gate must resolve its command through the repo's `[tools]` pins or its own
-`tools/` directory. A repository gate must not call an operator tool or name a dotfiles/skill
-path.
-
-An adopted `tools:contract` check should inspect literal commands in mise task bodies, root
-package scripts, and repository scripts; fail when a command has neither `[tools]` authority nor
-a local `tools/` implementation; and fail when a forbidden package alias appears in either
-`package.json` or the lockfile. Keep the forbidden package names in the copied checker policy,
-not in machine-global config. Include the task in `check.depends` in the same change that adds it:
-
-```toml
-[tasks."tools:contract"]
-hide = true
-description = "Check task and script commands against repository-owned tool pins"
-run = "bun --no-env-file tools/tools-contract.ts"
-
-[tasks.check]
-depends = ["fmt:check", "lint", "test", "tools:contract"]
-```
-
-Static command inspection is bounded: dynamic command construction and computed aliases need
-their own language-level checks. The checker does not run the inspected tasks or scripts.
-
 ## Optional TypeScript SDK portability split
 
 Use this only for a package that promises a runtime-neutral library entrypoint. Keep the public
@@ -90,11 +61,3 @@ Run both checks from the package's `typecheck` script. Add a browser-bundle test
 entrypoint using the project's bundler with its browser target; fail on unresolved Node/Bun
 imports or runtime-only globals. Keep this preset opt-in: server-only packages and packages
 without a browser-consumer promise need no second config or bundle test.
-
-## Gate results and alpha
-
-Run the aggregate with `mise run --continue-on-error check` so one invocation reports every
-failing gate. Run independent gate lanes in parallel; preserve every lane's exit status and
-advance `alpha` only after all required lanes pass. Keep a serial commit hook when its snapshot
-or resource contract requires serialization; parallel CI lanes do not change the commit hook's
-scope.

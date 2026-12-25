@@ -36,7 +36,7 @@ includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]   # in this order, b
 "lint:data" = "bun tools/check-data.ts"   # every lint:<name> is part of lint, and so of push and check
 ```
 
-- No shared command names a path. What a repository leaves out is in `ignorePatterns` of `.oxlintrc.json`, `[fmt] ignorePatterns` of
+- What a repository leaves out is in `ignorePatterns` of `.oxlintrc.json`, `[fmt] ignorePatterns` of
   `bunfig.toml` and `knip.jsonc`. Knip finds the programs
   in the tasks of `mise.toml`, so name no `tools/*.ts` as an entry; it does not read included files, so name `**/*.test.ts`. Before you
   delete a program that it reports, ask whether a person starts it by hand: then it needs a task.
@@ -47,8 +47,8 @@ includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]   # in this order, b
   shared one; `commit`, `pull`, `push` and `check` may not be added to (`mise-contract`).
 - With `includes` mise no longer reads `mise-tasks`, `.mise/tasks` or `mise/tasks` by itself: list the ones the repository uses.
 
-- Keep the copy out of the repository's formatter and linter (`ignorePatterns` in `.oxlintrc.json`, `.prettierignore`):
-  `bun fmt` would rewrite it, and the checksum would no longer match.
+- The shared `fmt` and `lint` leave out the copies and `.agents`. Before the first `mise run fmt`, add other records that stay as they were
+  written, such as evidence, to `ignorePatterns`.
 - `push:release`, if there is one, changes files such as versions in the tree that leaves and prints the title of their commit.
 - A test that failed and passed on its second try does not stop a check; the record names it, and `require` prints it.
 - A deploy starts with `bun .publishing/publish.ts require <revision>`, which refuses a content that `check` has not passed.

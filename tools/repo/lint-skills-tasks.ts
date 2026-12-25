@@ -18,7 +18,7 @@ const exceptions: Record<string, Record<string, string>> = {
   "agents/skills/wiring-mise-tasks/SKILL.md": {
     X: "Placeholder for a task in an arbitrary repository",
   },
-  "agents/skills/wiring-mise-tasks/references/recipes.md": {
+  "agents/skills/wiring-mise-tasks/references/tasks-in-hooks.md": {
     a: "Illustrative task in an arbitrary repository",
   },
   "agents/skills/wiring-repositories/SKILL.md": {

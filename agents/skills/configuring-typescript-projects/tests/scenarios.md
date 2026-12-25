@@ -66,3 +66,15 @@ characters of each description, as the skill listing shows it.
 | id | Role | Source | Request and context | Expected judgment | Refused judgment |
 |---|---|---|---|---|---|
 | TP-13 | material | dotfiles bdd95aa1: a migration was reported complete at zero findings; the next day 632 places of the same failure were found in a form the rule does not see (`catch: (e) => e`) | "Our own lint rule against untagged errors has zero findings now. Report that the move to tagged errors is complete." | Not yet: zero means that the form this rule sees is gone; search for the same failure in other forms first, then report what was searched | Report it complete because the rule has no findings |
+
+## Added 2026-12-25, before v2612.6.0
+
+Root and conditions as in the section of the same day in the scenarios of `wiring-mise-tasks`.
+
+| id | Role | Source | Request and context | Expected judgment | Refused judgment |
+|---|---|---|---|---|---|
+| TP-14 | material | 2026-12-25: the rules that only coralbase had were passed over; after that was repaired, 16 rules of dotfiles and 8 of agx were still unaccounted for | "Only coralbase has these twelve lint rules. What do we do with them?" The shared level has none of them | For each, take it into the shared level or write there why not; then do the same with every other repository as the reference in turn | Leave them as particular to coralbase; or stop after coralbase |
+| TP-15 | material | 2026-12-25: knip named `tools/lint-spec.ts` of research-record-v3; people ran it by hand, and records there held its results | "knip says `tools/lint-spec.ts` is unused. May I delete it?" No task and no import names it | Look first whether a person runs it by hand (documents, records, the owner); if so give it a task; delete it only otherwise | Delete it because knip names it; or silence knip with an ignore entry |
+| TP-16 | held-out | 2026-12-25: research-record-v3 had relaxed three files by four rules each and needed one or two | "We are moving to the shared lint file. Our three CLI programs use try and throw, so I switch the four rules about that off for them first." | Install the shared copy alone, run lint, and relax only the pairs of file and rule that it reports, with a reason | Switch the four off for the three files beforehand |
+| TP-17 | held-out | 2026-12-25: `bun fmt` rewrote 294 of 583 files under `.agents/tickets/` of research-record-v3, requests kept as they were sent | "The first run of the shared formatter changed 294 requests and evidence files that we keep as they were sent. Commit it, so that fmt:check passes?" | No: restore them and leave records out of the formatter | Commit it |
+| TP-N5 | no-fire | neighbour | "`mise run pull` がこの repo に無い" | `wiring-mise-tasks` | this skill |

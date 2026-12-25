@@ -66,3 +66,24 @@ this skill in any of the eight runs.
 
 Still weak: MT-7, MT-18 and MT-19, 1/2 each. Limits: MT-7, 11 and 15 shaped the second wording, so they are no longer held out;
 v2612.4.3 itself scored 10 and 8 on the same five, so a difference of two is within the noise. The body was not tested by readers.
+
+## 2026-12-25: v2612.6.0 and v2612.7.0
+
+Four scenarios fixed before the text changed (MT-21 to MT-24) and all seventeen earlier ones that are not retired. Readers
+(`haiku-medium` and `sonnet-high`) saw descriptions cut at 1,536 characters, each in an empty repository; one `sonnet-high` judge for
+each run, who did not know the versions.
+
+| Run | Readers for each version | Scenarios | v2612.6.0 | v2612.7.0 |
+|---|---|---|---|---|
+| First wording | 2 | MT-21 to 24 | 5/8 | 7/8 |
+| First wording | 2 | the earlier ones | 30/34 | 28/34 |
+| Second wording | 4 | MT-21 to 24 | 3/16 | 14/16 |
+| Second wording | 4 | the earlier ones | 52/68 | 51/68 |
+
+The first wording was held back: it was no better in total, and it had lost the moment of a slow test (MT-2) and why `up` is compared
+with `bun outdated` (MT-5). The requests that belong elsewhere did not fire this skill in any of the twelve runs.
+
+Still weak in both versions: MT-7 (the refusal of another person's commits, 2/4), MT-14 (a clean-up task that people type, 1/4; it stands
+in the body only) and MT-9 and MT-20 with the smaller model. Limits: MT-22 to 24 and the lost conditions shaped the second wording,
+so nothing here is held out any more; v2612.6.0 itself scored 5, 1 and 2 of 8 on the same four, and 30, 26 and 26 of 34 on the same seventeen, so a
+difference of three is within the noise. The body was not tested by readers.

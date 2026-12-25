@@ -67,20 +67,11 @@ describe("mise-contract pins", () => {
     },
   );
 
-  test('bun = "1.5.0" passes without a patch-pin warning', async () => {
-    const result = await run(await repo('bun = "1.5.0"'));
-    expect(result.exit).toBe(0);
-    expect(result.output).not.toContain("pin:");
-  });
-
-  test("another tool pinned to a patch warns with the minor to write; a minor pin is silent", async () => {
+  test("the house pin passes in silence, and so does another tool pinned to a patch or to a minor version", async () => {
     const result = await run(
       await repo('bun = "1.5.0"\njulia = "1.12.6"\nrust = "1.98"'),
     );
     expect(result.exit).toBe(0);
-    expect(result.output).toContain(
-      'WARN  pin: julia = "1.12.6" is a patch pin — it is never bumped and mise auto_install reinstalls it; pin the minor ("1.12")',
-    );
-    expect(result.output).not.toContain("rust");
+    expect(result.output).not.toContain("pin:");
   });
 });

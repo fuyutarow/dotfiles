@@ -329,10 +329,9 @@ function declaredTools(source: string): Set<string> {
 
 // --- C-C HOUSE-PINNED (added 2026-10-05; owner decision revised 2026-10-17) ---------------
 // Bun must equal the dotfiles mise.toml house value, now an exact patch pin raised deliberately.
-// A matching exact house pin is intentional and exempt from the patch-pin warning.
 // Transition: the previous house value "1.4" warns until registered consumers migrate.
 // A later ticket removes that exception; all other mismatches fail now.
-// Other tools still warn on patch pins, since their owners choose the version.
+// How precisely another tool is pinned is its owner's choice: the shared up raises "1.0.0" as well as "1.0" (tried 2026-12-25).
 const HouseTools = z.object({ tools: z.object({ bun: z.string().min(1) }) });
 function toolPins(source: string): Map<string, string> {
   const m = source.match(/\[tools\]([\s\S]*?)(?=\n\[|$)/u);
@@ -364,14 +363,6 @@ function checkPins(source: string): [number, number] {
       );
       warnings += migrating ? 1 : 0;
       failures += migrating ? 0 : 1;
-    } else if (
-      !(tool === "bun" && pin === house) &&
-      /^\d+\.\d+\.\d+$/u.test(pin)
-    ) {
-      process.stdout.write(
-        `WARN  pin: ${tool} = "${pin}" is a patch pin — it is never bumped and mise auto_install reinstalls it; pin the minor ("${pin.split(".").slice(0, 2).join(".")}")\n`,
-      );
-      warnings += 1;
     }
   }
   return [failures, warnings];

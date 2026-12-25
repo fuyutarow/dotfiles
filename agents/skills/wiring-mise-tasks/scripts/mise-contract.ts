@@ -1002,6 +1002,43 @@ async function missingIncludes(
   return local.filter((_, index) => present[index] !== true);
 }
 
+const Joinable = z.object({
+  run: z.union([z.string(), z.array(z.unknown())]).default([]),
+  file: z.string().optional(),
+});
+
+/** Tasks of mise.toml without a run that an included file defines too: mise joins the two instead of replacing one. */
+async function joinedTasks(
+  source: string,
+  included: readonly string[],
+): Promise<{ name: string; file: string }[]> {
+  const own = recordSchema.safeParse(
+    recordSchema.safeParse(Bun.TOML.parse(source)).data?.["tasks"],
+  );
+  const open = new Set(
+    Object.entries(own.data ?? {}).flatMap(([name, value]) => {
+      const task = Joinable.safeParse(value);
+      return task.success &&
+        task.data.run.length === 0 &&
+        task.data.file === undefined
+        ? [name]
+        : [];
+    }),
+  );
+  const defined = await Promise.all(
+    included.map(async (file) => ({
+      file,
+      names: Object.keys(
+        recordSchema.safeParse(Bun.TOML.parse(await Bun.file(file).text()))
+          .data ?? {},
+      ),
+    })),
+  );
+  return defined.flatMap(({ file, names }) =>
+    names.filter((name) => open.has(name)).map((name) => ({ name, file })),
+  );
+}
+
 async function taskSources(
   root: string,
   includes: string[],
@@ -1279,6 +1316,19 @@ async function check(
     )) {
       process.stdout.write(
         `FAIL  includes: ${include} is not there, and mise leaves its tasks out without a word; restore the file or remove the line from [task_config] in mise.toml\n`,
+      );
+      failures += 1;
+    }
+    const included = (
+      await Promise.all(
+        config.task_config.includes.map((include) =>
+          includedFiles(root, include),
+        ),
+      )
+    ).flat();
+    for (const { name, file } of await joinedTasks(source, included)) {
+      process.stdout.write(
+        `FAIL  joined: task '${name}' has no run in mise.toml, so mise joins it with the one in ${relative(root, file)} and runs both; rename it (check -> check:parts) or give it a run\n`,
       );
       failures += 1;
     }

@@ -123,7 +123,9 @@ test("a file the repository moved is not written again, and a template names the
 test("apply says when the repository's formatter would rewrite the copy", async () => {
   const repo = await mkdtemp(join(scratch, "formatted-"));
   const first = await preset("apply", "publishing", "--to", repo);
-  expect(first.text).toContain("add .publishing/ to .prettierignore");
+  expect(first.text).toContain(
+    "still to do: name .publishing/ in .prettierignore or .oxfmtrc.json, if a formatter runs here; one that rewrites the copy breaks its checksum",
+  );
   await Bun.write(join(repo, ".prettierignore"), ".publishing/\n");
   const again = await preset("apply", "publishing", "--to", repo);
   expect(again).toStrictEqual({ text: "", exit: 0 });

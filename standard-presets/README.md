@@ -38,7 +38,9 @@ lint = { depends = ["lint:publishing", "lint:ts"] }
 test = 'bun test --parallel ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"}'
 ```
 
-- To replace one of the shared tasks, write it in `mise.toml`, or in a file included after `.publishing/tasks.toml`: the later wins.
+- To replace one of the shared tasks, write it in `mise.toml` **with a `run`**, or in a file included after `.publishing/tasks.toml`.
+  A task in `mise.toml` that has only `depends` does not replace the shared one: mise 2026.12 joins the two field by field, so an old
+  `check = { depends = [...] }` would run its parts and the publisher. Name that one `check:parts`. `mise-contract` refuses the joined form.
 - With `includes` mise no longer reads `mise-tasks`, `.mise/tasks` or `mise/tasks` by itself: list the ones the repository uses.
   It is silent about an included file that is not there; `mise-contract` refuses that.
 

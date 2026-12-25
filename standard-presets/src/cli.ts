@@ -329,7 +329,7 @@ async function run(
     const unprotected = await formattedFolder(target, preset);
     if (unprotected !== undefined)
       say(
-        `add ${unprotected}/ to .prettierignore: a formatter that rewrites the copy breaks its checksum`,
+        `still to do: name ${unprotected}/ in .prettierignore or .oxfmtrc.json, if a formatter runs here; one that rewrites the copy breaks its checksum`,
       );
     // The checksums are what an earlier apply left.
     const again =

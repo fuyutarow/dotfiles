@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 import { ending } from "@dotfiles/shared/src/program.ts";
 import { exists } from "@dotfiles/shared/src/files.ts";
-import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+// Bundled into the copy that skills:sync installs, where no mise.toml of dotfiles lies beside it.
+import houseToml from "@dotfiles/mise.toml" with { type: "toml" };
 import { readFile, realpath } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
 import { cli } from "cleye";
@@ -218,6 +219,7 @@ function commandText(body: string): string {
 }
 
 /** Copies that every repository holds alike; where they lie is not its choice. */
+const SHARED_TASKS = ".publishing/tasks.toml";
 const SHARED_COPIES = new Set([".publishing", ".oxlint", ".preset"]);
 /** Until this day a script outside tools/ is only reported. */
 const PLACE_REFUSED_FROM = "2027-01-07";
@@ -332,7 +334,7 @@ function declaredTools(source: string): Set<string> {
 // Transition: the previous house value "1.4" warns until registered consumers migrate.
 // A later ticket removes that exception; all other mismatches fail now.
 // Other tools still warn on patch pins, since their owners choose the version.
-const HOUSE_TOML = join(REPO_ROOT, "mise.toml");
+const HouseTools = z.object({ tools: z.object({ bun: z.string().min(1) }) });
 function toolPins(source: string): Map<string, string> {
   const m = source.match(/\[tools\]([\s\S]*?)(?=\n\[|$)/u);
   const out = new Map<string, string>();
@@ -344,16 +346,17 @@ function toolPins(source: string): Map<string, string> {
   }
   return out;
 }
-async function checkPins(source: string): Promise<[number, number]> {
+function checkPins(source: string): [number, number] {
   let failures = 0;
   let warnings = 0;
-  const house = (await exists(HOUSE_TOML))
-    ? toolPins(await readFile(HOUSE_TOML, "utf8")).get("bun")
-    : undefined;
-  if (house === undefined || house === "") {
-    process.stdout.write("FAIL  pin: cannot determine the house bun pin\n");
+  const read = HouseTools.safeParse(houseToml);
+  if (!read.success) {
+    process.stdout.write(
+      `FAIL  pin: this mise-contract was built without the house bun pin: ${read.error.message}\n`,
+    );
     return [1, 0];
   }
+  const house = read.data.tools.bun;
   for (const [tool, pin] of toolPins(source)) {
     if (tool === "bun" && pin !== house) {
       const migrating = house === "1.5.0" && (pin === "1.4" || pin === "1.4.3");
@@ -1133,11 +1136,14 @@ export async function checkTools(
   if (policy.taskDirectory !== undefined) {
     if (Object.keys(config["tasks"]).length > 0)
       problems.push(`task bodies must live in ${policy.taskDirectory}`);
-    if (
-      JSON.stringify(config.task_config.includes) !==
-      JSON.stringify([policy.taskDirectory])
-    )
-      problems.push(`task includes must be exactly ${policy.taskDirectory}`);
+    // The shared copy comes first, so that the repository's own files win.
+    const own = config.task_config.includes.filter(
+      (include, index) => index > 0 || include !== SHARED_TASKS,
+    );
+    if (JSON.stringify(own) !== JSON.stringify([policy.taskDirectory]))
+      problems.push(
+        `task includes must be exactly ${policy.taskDirectory}, after ${SHARED_TASKS} if it is used`,
+      );
   }
   const allowed = new Set(["mise"]);
   for (const [name, tool] of Object.entries(config.tools)) {
@@ -1187,6 +1193,8 @@ export async function checkTools(
       ...commandFindings(body, allowed).map((p) => `mise.toml:${name}: ${p}`),
     );
   for (const file of await taskSources(root, config.task_config.includes)) {
+    // What the shared copy runs is for dotfiles to declare: it needs Bun, jj and mise, and the system's shasum.
+    if (relative(root, file) === SHARED_TASKS) continue;
     const source = await Bun.file(file).text();
     for (const { name, body } of taskBodies(source, true))
       problems.push(
@@ -1348,7 +1356,7 @@ async function check(
     if (policy !== undefined) failures += await reportAuthority(root, policy);
     failures += bodyFailures;
     warnings += bodyWarnings;
-    const [pinFailures, pinWarnings] = await checkPins(source);
+    const [pinFailures, pinWarnings] = checkPins(source);
     failures += pinFailures;
     warnings += pinWarnings;
   }

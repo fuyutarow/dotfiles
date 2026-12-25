@@ -19,6 +19,7 @@
       "@dotfiles/herdr-projector/*": ["./tools/herdr-projector/*"],
       "@dotfiles/hooks/*": ["./agents/hooks/*"],
       "@dotfiles/macos/*": ["./config/macos/*"],
+      "@dotfiles/mise.toml": ["./mise.toml"],
       "@dotfiles/obsidian/*": ["./config/obsidian/*"],
       "@dotfiles/prompt-archive/*": ["./tools/prompt-archive/*"],
       "@dotfiles/reason-network/*": ["./agents/reason-network/*"],

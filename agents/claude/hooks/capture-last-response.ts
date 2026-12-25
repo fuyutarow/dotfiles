@@ -21,10 +21,10 @@ import { fileFailure } from "@dotfiles/shared/src/files.ts";
 import { hookStderr } from "#hooks/lib.ts";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { at, parseJson, strAt } from "@dotfiles/hooks/narrow.ts";
-import { MAX_QUOTE_TURNS } from "#hooks/quote.config.ts";
+import { QUOTE_TURNS_MAX } from "#hooks/quote.config.ts";
 
 const HOME = process.env["HOME"] ?? "";
-const KEEP = MAX_QUOTE_TURNS; // deepest `/quote N` worth supporting; bounds the file for a long session
+const KEEP = QUOTE_TURNS_MAX; // deepest `/quote N` worth supporting; bounds the file for a long session
 
 async function recordResponse(
   sid: unknown,

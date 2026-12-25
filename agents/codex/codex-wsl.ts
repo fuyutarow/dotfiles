@@ -10,8 +10,8 @@ import {
   windowsPath,
 } from "#root/runtime.ts";
 
-export const MAX_CONPTY_CONFIG_BYTES = 24 * 1024;
-export const MAX_CONPTY_INPUT_BYTES = 64 * 1024;
+export const CONPTY_CONFIG_BYTES_MAX = 24 * 1024;
+export const CONPTY_INPUT_BYTES_MAX = 64 * 1024;
 
 type TerminalSize = { cols: number; rows: number };
 type LaunchConfig = {
@@ -71,7 +71,7 @@ export function conptyConfigArgument(config: LaunchConfig): string | undefined {
   const encoded = Buffer.from(JSON.stringify(config), "utf8").toString(
     "base64",
   );
-  if (encoded.length > MAX_CONPTY_CONFIG_BYTES) return undefined;
+  if (encoded.length > CONPTY_CONFIG_BYTES_MAX) return undefined;
   return encoded;
 }
 
@@ -105,8 +105,8 @@ function writeFrame(
 async function relayInput(writer: Bun.FileSink): Promise<void> {
   for await (const chunk of process.stdin) {
     const bytes = new Uint8Array(chunk);
-    for (let start = 0; start < bytes.length; start += MAX_CONPTY_INPUT_BYTES) {
-      const part = bytes.subarray(start, start + MAX_CONPTY_INPUT_BYTES);
+    for (let start = 0; start < bytes.length; start += CONPTY_INPUT_BYTES_MAX) {
+      const part = bytes.subarray(start, start + CONPTY_INPUT_BYTES_MAX);
       writeFrame(writer, {
         type: "input",
         data: Buffer.from(part).toString("base64"),

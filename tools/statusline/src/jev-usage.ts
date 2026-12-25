@@ -31,7 +31,7 @@ const USAGE = z.object({
   known_tokens_at_effective_price_usd: z.number().nonnegative().nullable(),
   completeness: z.string(),
 });
-const MAX_AGE_MS = 300_000;
+const AGE_MS_MAX = 300_000;
 /**
  * The real command took 2.8–7 s on a 1,963-record journal and grows with it. This runs only in
  * the background sampler (systemd TimeoutStartSec=30s); the renderer reads the cached sample.
@@ -100,8 +100,8 @@ export async function readJevUsage(
   if (
     times.value.to > times.value.captured ||
     times.value.captured > latest ||
-    latest - times.value.to > MAX_AGE_MS ||
-    latest - times.value.captured > MAX_AGE_MS
+    latest - times.value.to > AGE_MS_MAX ||
+    latest - times.value.captured > AGE_MS_MAX
   )
     return Result.err(
       stale("Jev usage", "Jev usage observation stale or in the future"),

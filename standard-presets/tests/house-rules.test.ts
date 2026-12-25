@@ -61,6 +61,22 @@ const CASES: Record<string, { bad: string[]; good: string[] }> = {
       `${RESULT}export const f = (r: Result<number, never>) => r.unwrapOr(0);\n`,
     ],
   },
+  "no-leading-limit-word": {
+    bad: [
+      "export const MAX_BYTES = 1;\n",
+      "export const f = (maxDepth: number): number => maxDepth;\n",
+      "export type Limits = { minAgeMs: number };\n",
+      "export const f = ({ depth: maxDepth }: { depth: number }): number => maxDepth;\n",
+    ],
+    good: [
+      "export const BYTES_MAX = 1;\n",
+      "export type Schema = { maxLength: number; maxBuffer: number };\n",
+      "export const f = (maximum: number, minutes: number): number => maximum + minutes;\n",
+      "export const f = (given: { maxTurns: number }): number => given.maxTurns;\n"
+        .replace("{ maxTurns: number }", "Record<string, number>")
+        .replace("given.maxTurns", "given['maxTurns'] ?? 0"),
+    ],
+  },
   "no-relative-import": {
     bad: [
       'import "./a.ts";\n',

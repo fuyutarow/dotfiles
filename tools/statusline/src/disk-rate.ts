@@ -6,9 +6,9 @@ import type { DiskEntry } from "#src/storage.ts";
 
 const GiB = 1024 ** 3;
 const WINDOW_MS = 300_000;
-const MIN_WINDOW_MS = 30_000;
+const WINDOW_MS_MIN = 30_000;
 const SAMPLE_MS = 5_000;
-const MAX_SAMPLES = 61;
+const SAMPLES_MAX = 61;
 
 const SampleSchema = z.object({
   at: z.number().nonnegative(),
@@ -20,7 +20,7 @@ export const DiskRateStateSchema = z.object({
     z.string(),
     z.object({
       totalBytes: z.number().nonnegative(),
-      samples: z.array(SampleSchema).max(MAX_SAMPLES),
+      samples: z.array(SampleSchema).max(SAMPLES_MAX),
     }),
   ),
 });
@@ -46,7 +46,7 @@ function fillRate(samples: Sample[]): number | undefined {
   if (
     first === undefined ||
     last === undefined ||
-    last.at - first.at < MIN_WINDOW_MS
+    last.at - first.at < WINDOW_MS_MIN
   )
     return undefined;
   const points = samples.map((s) => ({
@@ -92,7 +92,7 @@ export function updateDiskRates(
       now - latest.at >= SAMPLE_MS ||
       samples.length === 0;
     const measured = [...samples.filter((s) => s.at < now), current].slice(
-      -MAX_SAMPLES,
+      -SAMPLES_MAX,
     );
     state.drives[d.path] = {
       totalBytes,

@@ -58,7 +58,7 @@ const OFFICIAL_ROUTE =
   "`mise exec -- bun launcher/launch.ts --rev <sealed sha> <arena> launcher/model_interface_runner.jl <params.toml> <manifest> <cause>`; " +
   "put diagnostics in a tracked, committed script.";
 
-const MAX_DEPTH = 4;
+const DEPTH_MAX = 4;
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/u;
 const JULIA_NAME = /^julia(?:-[\d.]+)?$/u;
 const JULIA_WORD = /(?:^|[\s;&|(`'"])(?:\S*\/)?julia(?:-[\d.]+)?(?=[\s'")]|$)/u;
@@ -307,7 +307,7 @@ function shellString(args: string[], cwd: string): ShellCommand[] | undefined {
   return script === undefined ? undefined : parseShell(script, cwd)?.commands;
 }
 
-/** Every julia launch in `commands` (shell strings are followed up to MAX_DEPTH). */
+/** Every julia launch in `commands` (shell strings are followed up to DEPTH_MAX). */
 function juliaLaunches(commands: ShellCommand[], depth: number): Launch[] {
   const out: Launch[] = [];
   for (const command of commands) {
@@ -342,7 +342,7 @@ function juliaLaunchesInCommand(c: ShellCommand, depth: number): Launch[] {
 }
 
 function shellLaunches(args: string[], cwd: string, depth: number): Launch[] {
-  if (depth >= MAX_DEPTH) return [];
+  if (depth >= DEPTH_MAX) return [];
   const inner = shellString(args, cwd);
   return inner === undefined ? [] : juliaLaunches(inner, depth + 1);
 }

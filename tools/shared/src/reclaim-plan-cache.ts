@@ -4,9 +4,9 @@ import { Result } from "#src/result.ts";
 import { fileFailure } from "#src/files.ts";
 import { jsonOf, z } from "#src/zod.ts";
 
-const MAX_CACHE_BYTES = 32 * 1024;
-const MAX_AGE_MS = 60 * 60 * 1000;
-const MAX_CANDIDATES = 5;
+const CACHE_BYTES_MAX = 32 * 1024;
+const AGE_MS_MAX = 60 * 60 * 1000;
+const CANDIDATES_MAX = 5;
 const Candidate = z.object({
   id: z.string().min(1),
   verdict: z.string(),
@@ -56,7 +56,7 @@ export async function writeReclaimPlanCache(
         }),
     )
     .toSorted((left, right) => right.bytes - left.bytes)
-    .slice(0, MAX_CANDIDATES);
+    .slice(0, CANDIDATES_MAX);
   const path = cachePath(home);
   const result = await Result.tryPromise({
     try: async () => {
@@ -83,7 +83,7 @@ export async function readReclaimPlanCache(
   const result = await Result.tryPromise({
     try: async () => {
       const file = await stat(path);
-      if (file.size > MAX_CACHE_BYTES) return null;
+      if (file.size > CACHE_BYTES_MAX) return null;
       return jsonOf(Cache).safeParse(await readFile(path, "utf8"));
     },
     catch: fileFailure(path),
@@ -92,7 +92,7 @@ export async function readReclaimPlanCache(
   if (result.isErr() || result.value === null || !result.value.success)
     return [];
   const cached = result.value.data;
-  if (now - cached.generated_at < 0 || now - cached.generated_at > MAX_AGE_MS)
+  if (now - cached.generated_at < 0 || now - cached.generated_at > AGE_MS_MAX)
     return [];
-  return cached.candidates.slice(0, MAX_CANDIDATES);
+  return cached.candidates.slice(0, CANDIDATES_MAX);
 }

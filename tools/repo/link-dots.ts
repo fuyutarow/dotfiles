@@ -320,7 +320,7 @@ async function cachedWslDriveTargets(
   home: string,
   root: string,
   cachePath: string,
-  maxDiscoveryMs: number,
+  discoveryMsMax: number,
   persistCache: boolean,
 ): Promise<{ root?: string; personal?: string }> {
   const cached = await readDriveCache(cachePath);
@@ -365,7 +365,7 @@ async function cachedWslDriveTargets(
   }
 
   say(
-    `discover Google Drive Personal-Drive: waiting on drvfs directory metadata under My Drive (depth ≤ ${DRIVE_MAX_DEPTH}, time ≤ ${maxDiscoveryMs / 1000}s)`,
+    `discover Google Drive Personal-Drive: waiting on drvfs directory metadata under My Drive (depth ≤ ${DRIVE_MAX_DEPTH}, time ≤ ${discoveryMsMax / 1000}s)`,
   );
   const start = performance.now();
   const pending: { dir: string; depth: number }[] = [
@@ -374,7 +374,7 @@ async function cachedWslDriveTargets(
   let next = 0;
   let personal: string | undefined;
   let unsearched = false;
-  while (next < pending.length && performance.now() - start < maxDiscoveryMs) {
+  while (next < pending.length && performance.now() - start < discoveryMsMax) {
     const current = pending[next];
     next += 1;
     if (current === undefined || current.depth > DRIVE_MAX_DEPTH) continue;
@@ -401,9 +401,9 @@ async function cachedWslDriveTargets(
         })),
       );
   }
-  if (personal === undefined && performance.now() - start >= maxDiscoveryMs)
+  if (personal === undefined && performance.now() - start >= discoveryMsMax)
     say(
-      `Google Drive discovery stopped at its ${maxDiscoveryMs / 1000}s time limit`,
+      `Google Drive discovery stopped at its ${discoveryMsMax / 1000}s time limit`,
     );
   // "No Personal-Drive" is not remembered when a folder could not be searched.
   if (persistCache && (personal !== undefined || !unsearched))
@@ -417,7 +417,7 @@ export async function googleDriveTargets(
   options: {
     wslRoot?: string;
     cachePath?: string;
-    maxDiscoveryMs?: number;
+    discoveryMsMax?: number;
     persistCache?: boolean;
   } = {},
 ): Promise<{ root?: string; personal?: string }> {
@@ -437,7 +437,7 @@ export async function googleDriveTargets(
       home,
       root,
       options.cachePath ?? driveCachePath(home),
-      options.maxDiscoveryMs ?? DRIVE_MAX_DISCOVERY_MS,
+      options.discoveryMsMax ?? DRIVE_MAX_DISCOVERY_MS,
       options.persistCache ?? true,
     );
   }

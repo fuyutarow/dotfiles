@@ -41,7 +41,7 @@ export type Verdict = (typeof VERDICTS)[number];
 
 export const HAND_TERM = "(hand)";
 const COLUMNS = 9;
-const MIN_QUOTE = 3;
+const QUOTE_MIN = 3;
 const LOCATION = /^\S+:\d+$/u;
 const CONTEXT = /^(\S+):(\d+)(?:-(\d+))?$/u;
 
@@ -203,7 +203,7 @@ export function quoteOccurs(quote: string, lineText: string): boolean {
 
 function realQuote(quote: string): boolean {
   const bare = squash(quote).replaceAll(/[…"“”`「」.]|\.\.\./gu, "");
-  return bare.replaceAll(/\s/gu, "").length >= MIN_QUOTE;
+  return bare.replaceAll(/\s/gu, "").length >= QUOTE_MIN;
 }
 
 export type LineLookup = (ref: string) => string | undefined;

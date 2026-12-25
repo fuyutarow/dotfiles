@@ -5,8 +5,8 @@ import { jsonOf, z } from "#src/zod.ts";
 // Project only the settings envelope, validating JSON syntax without retaining
 // assistant text, instructions or arrays. Bounds apply to memory, not file length.
 const CHUNK_BYTES = 64 * 1024;
-const MAX_TOKEN_CHARS = 64 * 1024;
-const MAX_DEPTH = 128;
+const TOKEN_CHARS_MAX = 64 * 1024;
+const DEPTH_MAX = 128;
 const PATHS = new Set([
   "",
   "type",
@@ -143,7 +143,7 @@ class Projector {
       this.capture = key || this.valuePath() !== undefined;
       this.raw = this.capture ? '"' : "";
     } else if (char === "{" || char === "[") {
-      if (!this.expectsValue() || this.frames.length >= MAX_DEPTH) {
+      if (!this.expectsValue() || this.frames.length >= DEPTH_MAX) {
         this.invalid = true;
         return;
       }
@@ -220,7 +220,7 @@ class Projector {
   private captureCharacter(char: string): void {
     if (!this.capture) return;
     this.raw += char;
-    if (this.raw.length <= MAX_TOKEN_CHARS) return;
+    if (this.raw.length <= TOKEN_CHARS_MAX) return;
     const frame = this.frames.at(-1);
     if (frame?.state === "key" || frame?.state === "keyOrEnd") {
       this.capture = false;

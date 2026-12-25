@@ -15,7 +15,7 @@ import {
   GPU_INTERVAL_MS,
   GpuDeviceSchema,
   GpuProcessSchema,
-  MAX_BYTES,
+  BYTES_MAX,
   RETAIN_MS,
   gpuStatePath,
   readGpuState,
@@ -157,7 +157,7 @@ async function writeState(path: string, state: GpuState): Promise<void> {
     if (
       identity === undefined ||
       identity.processes.length === 0 ||
-      (Buffer.byteLength(output) < MAX_BYTES &&
+      (Buffer.byteLength(output) < BYTES_MAX &&
         Buffer.byteLength(JSON.stringify(identity)) <= 64 * 1024)
     )
       break;
@@ -165,7 +165,7 @@ async function writeState(path: string, state: GpuState): Promise<void> {
     identity.omittedProcesses++;
     output = JSON.stringify(state);
   }
-  if (identity !== undefined && Buffer.byteLength(output) >= MAX_BYTES)
+  if (identity !== undefined && Buffer.byteLength(output) >= BYTES_MAX)
     output = JSON.stringify({ ...state, processIdentity: undefined });
   const temp = `${path}.${randomUUID()}.tmp`;
   await using _temp = {
@@ -184,7 +184,7 @@ async function boundedOutput(
     const result = await reader.read();
     if (result.done) return Buffer.concat(chunks).toString();
     size += result.value.length;
-    if (size > MAX_BYTES) {
+    if (size > BYTES_MAX) {
       void reader.cancel();
       return undefined;
     }
@@ -281,7 +281,7 @@ function dxgOptions(
     ...(options.procRoot === undefined ? {} : { procRoot: options.procRoot }),
     ...(options.dxgMaxTasks === undefined
       ? {}
-      : { maxTasks: options.dxgMaxTasks }),
+      : { tasksMax: options.dxgMaxTasks }),
     ...(options.dxgBudgetMs === undefined
       ? {}
       : { budgetMs: options.dxgBudgetMs }),

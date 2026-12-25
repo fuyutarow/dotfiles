@@ -92,15 +92,15 @@ export function readStdinJson(): unknown {
 }
 
 /** Continuity hooks retain their existing 1 MiB input bound. */
-export function readBoundedStdinJson(maxBytes = 1_048_576): unknown {
+export function readBoundedStdinJson(bytesMax = 1_048_576): unknown {
   const chunks: Buffer[] = [];
   let total = 0;
   for (;;) {
-    const chunk = Buffer.allocUnsafe(Math.min(65_536, maxBytes - total + 1));
+    const chunk = Buffer.allocUnsafe(Math.min(65_536, bytesMax - total + 1));
     const count = readSync(0, chunk, 0, chunk.length, null);
     if (count === 0) break;
     total += count;
-    if (total > maxBytes) return undefined;
+    if (total > bytesMax) return undefined;
     chunks.push(chunk.subarray(0, count));
   }
   return parseJson(Buffer.concat(chunks, total).toString("utf8"));

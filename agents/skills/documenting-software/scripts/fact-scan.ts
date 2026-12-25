@@ -159,7 +159,7 @@ const STATUS_RES = STATUS_WORDS.map((w) => ({
   ),
 }));
 const MARKUP = /\.(md|toml)$/iu;
-const MAX_TEXT = 200;
+const TEXT_MAX = 200;
 const SENTENCE = /.+?(?:[。！？]|[.!?](?=\s|$)|$)/gu;
 const GUARD = ""; // protects spaces inside a backticked span while tokenizing
 
@@ -549,7 +549,7 @@ function lineAt(segments: readonly Segment[], offset: number): number {
   return line;
 }
 
-const clip = (s: string): string => s.trim().slice(0, MAX_TEXT);
+const clip = (s: string): string => s.trim().slice(0, TEXT_MAX);
 
 export type Add = (
   subject: string,
@@ -1029,7 +1029,7 @@ export function termRows(
                 {
                   file: s.label,
                   line: i + 1,
-                  text: line.trim().slice(0, MAX_TEXT),
+                  text: line.trim().slice(0, TEXT_MAX),
                 },
               ]
             : [],
@@ -1184,18 +1184,23 @@ async function main(): Promise<number> {
   if (parsed._.length > 1)
     return usage("exactly one doc directory is expected");
 
-  const { glossary: glossaryFlag, terms, maxLocations, shard } = parsed.flags;
-  if (maxLocations !== undefined && !positiveInt(maxLocations))
+  const {
+    glossary: glossaryFlag,
+    terms,
+    maxLocations: locationsMax,
+    shard,
+  } = parsed.flags;
+  if (locationsMax !== undefined && !positiveInt(locationsMax))
     return usage("--max-locations expects an integer of at least 1");
   if (shard !== undefined && !positiveInt(shard))
     return usage(
       "--shard expects a shard number k >= 1 (k/n was replaced by --max-locations)",
     );
-  if (shard !== undefined && maxLocations === undefined)
+  if (shard !== undefined && locationsMax === undefined)
     return usage("--shard needs --max-locations");
   if (terms === true && glossaryFlag === undefined)
     return usage("--terms needs --glossary");
-  if (terms === true && maxLocations !== undefined)
+  if (terms === true && locationsMax !== undefined)
     return usage("--terms cannot be combined with --max-locations");
 
   const root = resolve(docdir);
@@ -1235,11 +1240,11 @@ async function main(): Promise<number> {
   process.stderr.write(
     `fact-scan: ${groups.length} groups, ${totalLocations(groups)} locations\n`,
   );
-  if (maxLocations === undefined) {
+  if (locationsMax === undefined) {
     process.stdout.write(renderTable(groups));
     return 0;
   }
-  const chosen = planShards(groups, maxLocations, shard);
+  const chosen = planShards(groups, locationsMax, shard);
   if (typeof chosen === "string") return usage(chosen);
   process.stdout.write(renderTable(chosen));
   return 0;

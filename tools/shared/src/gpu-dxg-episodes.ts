@@ -63,7 +63,7 @@ export type DxgEpisodeIo = {
 export type DxgEpisodeOptions = {
   procRoot?: string;
   logPath: string;
-  maxTasks?: number;
+  tasksMax?: number;
   budgetMs?: number;
   io?: DxgEpisodeIo;
   monotonicNow?: () => number;
@@ -120,7 +120,7 @@ async function scanDxg(options: DxgEpisodeOptions): Promise<DxgScan> {
   const now = options.monotonicNow ?? (() => performance.now());
   const start = now();
   const deadline = start + (options.budgetMs ?? DXG_SCAN_BUDGET_MS);
-  const maxTasks = options.maxTasks ?? DXG_SCAN_MAX_TASKS;
+  const tasksMax = options.tasksMax ?? DXG_SCAN_MAX_TASKS;
   let scannedTasks = 0;
   const tasks: DxgTask[] = [];
   let reason: string | undefined;
@@ -246,7 +246,7 @@ async function scanDxg(options: DxgEpisodeOptions): Promise<DxgScan> {
       reason = "time budget exhausted";
       break;
     }
-    const leaderResult = await scanLeader(leader, maxTasks - scannedTasks);
+    const leaderResult = await scanLeader(leader, tasksMax - scannedTasks);
     tasks.push(...leaderResult.tasks);
     scannedTasks += leaderResult.scannedTasks;
     if (reason !== undefined) break;

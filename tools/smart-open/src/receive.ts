@@ -146,11 +146,11 @@ const argv = cli({
 });
 // 2^31-1 is the largest delay setTimeout honours; a bigger one fires after ~1 ms, which would turn
 // "wait a long time" into "do not wait at all".
-const MAX_FLAG = 2_147_483_647;
+const FLAG_MAX = 2_147_483_647;
 const positiveProblem = (name: string, v: number): string | undefined =>
-  Number.isInteger(v) && v >= 1 && v <= MAX_FLAG
+  Number.isInteger(v) && v >= 1 && v <= FLAG_MAX
     ? undefined
-    : `receive: --${name} must be an integer from 1 to ${MAX_FLAG}, got ${v}`;
+    : `receive: --${name} must be an integer from 1 to ${FLAG_MAX}, got ${v}`;
 // Cleye leaves stray positionals in `_`; this command takes none. The first problem found is reported
 // and the listener is not started.
 function flagProblem(): string | undefined {
@@ -188,14 +188,14 @@ if (problem !== undefined) {
 async function serve(): Promise<void> {
   const burst = argv.flags.burst;
   const refillMs = argv.flags.refillMs;
-  const maxConnections = argv.flags.maxConnections;
+  const connectionsMax = argv.flags.maxConnections;
   const idleMs = argv.flags.idleMs;
   const openTimeoutMs = argv.flags.openTimeoutMs;
   const settleMs = argv.flags.settleMs;
 
   const OPENER = (process.env["SMART_OPEN_OPENER"] ?? "open").split(" ");
   const SSH_CONFIG = argv.flags.sshConfig;
-  const MAX_LINE = 4096;
+  const LINE_MAX = 4096;
   const REPORT_MS = 10_000;
   const sock = argv.flags.socket;
   await mkdir(dirname(sock), { recursive: true, mode: 0o700 });
@@ -437,7 +437,7 @@ async function serve(): Promise<void> {
   const MessageSchema = z.record(z.string(), z.unknown());
 
   async function handle(line: string): Promise<string> {
-    if (line.length > MAX_LINE) return "refused: too long";
+    if (line.length > LINE_MAX) return "refused: too long";
     const checked = jsonOf(MessageSchema).safeParse(line);
     const msg = checked.success ? checked.data : undefined;
     if (msg !== undefined && Object.hasOwn(msg, "path"))
@@ -465,7 +465,7 @@ async function serve(): Promise<void> {
     // One decoder per connection, in streaming mode: a multi-byte character split across two
     // chunks must reach the URL intact, not as two U+FFFD.
     decoder: TextDecoder;
-    counted: boolean; // holds one of the maxConnections slots
+    counted: boolean; // holds one of the connectionsMax slots
     done: boolean; // its one request line has been taken; anything after is ignored
     timer: ReturnType<typeof setTimeout> | undefined;
   };
@@ -485,7 +485,7 @@ async function serve(): Promise<void> {
           done: false,
           timer: undefined,
         };
-        if (active >= maxConnections) {
+        if (active >= connectionsMax) {
           note("too many connections");
           s.end("busy: too many connections\n");
           return;
@@ -502,7 +502,7 @@ async function serve(): Promise<void> {
         if (!s.data.counted || s.data.done) return;
         const buf = `${s.data.buf}${s.data.decoder.decode(chunk, { stream: true })}`;
         const nl = buf.indexOf("\n");
-        if (nl < 0 && buf.length > MAX_LINE) {
+        if (nl < 0 && buf.length > LINE_MAX) {
           s.data.done = true;
           clearTimeout(s.data.timer);
           s.end("refused: too long\n");

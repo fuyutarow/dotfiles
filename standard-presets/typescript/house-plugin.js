@@ -30,6 +30,10 @@ const FAILURE_TYPE =
 const ASSERTS =
   ":not(:has(CallExpression[callee.name=/^(expect|assert)/], CallExpression[callee.object.name=/^(expect|assert)$/]))";
 
+// A name that begins with max or min. The names that JSON Schema, CSS and Node chose are not ours to order.
+const LIMIT_FIRST =
+  "[name=/^(?!(?:maxItems|minItems|maxLength|minLength|minContains|maxContains|maxProperties|minProperties|maxWidth|minWidth|maxHeight|minHeight|maxBuffer)$)(?:(?:MAX|MIN)_|(?:max|min|Max|Min)[A-Z])/]";
+
 export default {
   meta: { name: "house" },
   rules: {
@@ -64,6 +68,14 @@ export default {
     "no-unwrap": ban(
       "unwrap() is a throw by another name: return the Result, or match it where the failure is handled.",
       "CallExpression[callee.property.name=/^unwrap(Err)?$/]",
+    ),
+    "no-leading-limit-word": ban(
+      "max and min come last, after the unit: pdfBytesMax, not maxPdfBytes. Names of one quantity then begin alike and stand together.",
+      `:function > Identifier.params${LIMIT_FIRST}`,
+      `AssignmentPattern > Identifier.left${LIMIT_FIRST}`,
+      `ObjectPattern > Property > Identifier.value${LIMIT_FIRST}`,
+      `:matches(VariableDeclarator, FunctionDeclaration, TSTypeAliasDeclaration, TSInterfaceDeclaration, TSEnumMember) > Identifier.id${LIMIT_FIRST}`,
+      `:matches(TSPropertySignature, TSMethodSignature, PropertyDefinition, MethodDefinition) > Identifier.key${LIMIT_FIRST}`,
     ),
     "no-relative-import": ban(
       'a relative path hides which package a file depends on, and changes when either file moves: inside a package use its #\u2026 alias (package.json "imports"), and another package by its name.',

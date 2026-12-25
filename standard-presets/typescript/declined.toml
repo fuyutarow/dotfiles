@@ -43,7 +43,7 @@ refusals = [
   '''no-restricted-syntax {"selector":"AssignmentPattern > Identifier.left[name=/^(?!(?:maxEpoch|minEpoch|maxTimestamp|minTimestamp|maxItems|minItems|maxLength|minLength|minContains|maxContains|maxWidth|minWidth|maxHeight|minHeight|maxValidatorCount|minValidatorJoiningStake)$)(?:(?:MAX|MIN)_|(?:max|min|Max|Min)[A-Z])/]"}''',
   '''no-restricted-syntax {"selector":"ObjectPattern > Property > Identifier.value[name=/^(?!(?:maxEpoch|minEpoch|maxTimestamp|minTimestamp|maxItems|minItems|maxLength|minLength|minContains|maxContains|maxWidth|minWidth|maxHeight|minHeight|maxValidatorCount|minValidatorJoiningStake)$)(?:(?:MAX|MIN)_|(?:max|min|Max|Min)[A-Z])/]"}''',
 ]
-reason = "The order of the words in a name (bytes_max, not max_bytes) is a preference; it prevents no failure."
+reason = "The shared level has the same refusal as house/no-leading-limit-word; the names of the Sui chain that these leave out are coralbase's own difference."
 
 [[declined]]
 refusals = [

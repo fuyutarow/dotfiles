@@ -161,6 +161,7 @@
     "house/no-expect-helper-without-assertion": "error",
     "house/no-unwrap": "error",
     "house/no-relative-import": "error",
+    "house/no-leading-limit-word": "error",
     // Text that runs as code; a prompt that blocks a process nobody watches; an enum that disappears from the output.
     "eslint/no-script-url": "error",
     "eslint/no-alert": "error",

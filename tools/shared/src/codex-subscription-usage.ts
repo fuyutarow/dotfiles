@@ -52,23 +52,23 @@ const CREDIT_EVENT = z.object({
 });
 const CREDIT_HISTORY_DAYS = 8;
 const CREDIT_HISTORY_DIRECTORY_COUNT = CREDIT_HISTORY_DAYS + 3;
-const MAX_CREDIT_HISTORY_FILES = 32;
-const MAX_CREDIT_HISTORY_METADATA_FILES_PER_DAY = 1024;
-const MAX_CREDIT_HISTORY_DIRECTORY_ENTRIES = 1024;
-const MAX_CREDIT_HISTORY_FILE_BYTES = 256 * 1024;
-const MAX_CREDIT_HISTORY_BYTES = 4 * 1024 * 1024;
-const MAX_CREDIT_BASELINE_TAIL_BYTES = 4 * 1024 * 1024;
-const MAX_CREDIT_FORWARD_FILE_BYTES = 32 * 1024 * 1024;
-const MAX_CREDIT_FORWARD_BYTES = 64 * 1024 * 1024;
+const CREDIT_HISTORY_FILES_MAX = 32;
+const CREDIT_HISTORY_METADATA_FILES_PER_DAY_MAX = 1024;
+const CREDIT_HISTORY_DIRECTORY_ENTRIES_MAX = 1024;
+const CREDIT_HISTORY_FILE_BYTES_MAX = 256 * 1024;
+const CREDIT_HISTORY_BYTES_MAX = 4 * 1024 * 1024;
+const CREDIT_BASELINE_TAIL_BYTES_MAX = 4 * 1024 * 1024;
+const CREDIT_FORWARD_FILE_BYTES_MAX = 32 * 1024 * 1024;
+const CREDIT_FORWARD_BYTES_MAX = 64 * 1024 * 1024;
 const CREDIT_SCAN_CHUNK_BYTES = 256 * 1024;
-const MAX_CREDIT_SCAN_LINE_BYTES = 64 * 1024;
+const CREDIT_SCAN_LINE_BYTES_MAX = 64 * 1024;
 export const CREDIT_DELTA_WINDOW_MS = 24 * 60 * 60 * 1000;
-const MAX_ACCOUNT_RATE_FILES = 64;
-const MAX_ACCOUNT_RATE_FILE_BYTES = 16 * 1024 * 1024;
-const MAX_ACCOUNT_RATE_TOTAL_BYTES = 32 * 1024 * 1024;
-const MAX_ACCOUNT_RATE_DIRECTORY_ENTRIES = 1024;
+const ACCOUNT_RATE_FILES_MAX = 64;
+const ACCOUNT_RATE_FILE_BYTES_MAX = 16 * 1024 * 1024;
+const ACCOUNT_RATE_TOTAL_BYTES_MAX = 32 * 1024 * 1024;
+const ACCOUNT_RATE_DIRECTORY_ENTRIES_MAX = 1024;
 const ACCOUNT_RATE_READ_CHUNK_BYTES = 256 * 1024;
-const MAX_ACCOUNT_RATE_LINE_BYTES = 8 * 1024 * 1024;
+const ACCOUNT_RATE_LINE_BYTES_MAX = 8 * 1024 * 1024;
 const ACCOUNT_RATE_DAYS = 16;
 const ACCOUNT_RATE_DIRECTORY_COUNT = ACCOUNT_RATE_DAYS + 3;
 export type CodexAccountRate = {
@@ -88,7 +88,7 @@ function fromLine(
   line: string,
   mtimeMs: number,
   nowMs: number,
-  maxAgeMs: number,
+  ageMsMax: number,
 ): Reading | undefined {
   // Most rollout bytes are assistant output, not usage. Avoid decoding that output.
   if (!line.includes('"token_count"')) return undefined;
@@ -104,7 +104,7 @@ function fromLine(
         }).unwrapOr(undefined);
   if (eventTime === undefined || eventTime > nowMs) return undefined;
   const measuredAt = Math.min(Math.floor(mtimeMs), eventTime);
-  if (nowMs - measuredAt > maxAgeMs) return undefined;
+  if (nowMs - measuredAt > ageMsMax) return undefined;
   const limits = event.data.payload.rate_limits;
   const windows = [limits.primary, limits.secondary].flatMap((candidate) => {
     const parsed = Window.safeParse(candidate);
@@ -169,11 +169,11 @@ function selectLines(
   lines: string[],
   mtimeMs: number,
   nowMs: number,
-  maxAgeMs: number,
+  ageMsMax: number,
 ) {
   let fallback: Reading | undefined;
   for (const line of lines.toReversed()) {
-    const reading = fromLine(line, mtimeMs, nowMs, maxAgeMs);
+    const reading = fromLine(line, mtimeMs, nowMs, ageMsMax);
     if (reading === undefined) continue;
     fallback ??= reading;
     if (reading.window !== undefined) return { fallback, selected: reading };
@@ -188,7 +188,7 @@ async function readRollout(
   size: number,
   mtimeMs: number,
   nowMs: number,
-  maxAgeMs: number,
+  ageMsMax: number,
   byteLimit: number,
 ) {
   const fd = await peek(open(path, "r"), null);
@@ -211,13 +211,13 @@ async function readRollout(
     // The first line may start in the preceding chunk. Never parse a partial line.
     suffix = start > 0 ? (lines.shift() ?? "") : "";
     discard =
-      (discard && !hasNewline) || suffix.length > MAX_ACCOUNT_RATE_LINE_BYTES;
+      (discard && !hasNewline) || suffix.length > ACCOUNT_RATE_LINE_BYTES_MAX;
     if (discard) suffix = "";
     const { selected, fallback: found } = selectLines(
       lines,
       mtimeMs,
       nowMs,
-      maxAgeMs,
+      ageMsMax,
     );
     if (
       found !== undefined &&
@@ -236,12 +236,12 @@ const readings = new Map<
   string,
   { mtimeMs: number; size: number; reading: Reading }
 >();
-const MAX_CACHED_SOURCES = 256;
+const CACHED_SOURCES_MAX = 256;
 
 async function readCachedRollout(
   source: Source,
   nowMs: number,
-  maxAgeMs: number,
+  ageMsMax: number,
   byteLimit: number,
 ) {
   const cached = readings.get(source.path);
@@ -251,7 +251,7 @@ async function readCachedRollout(
     cached.size === source.size &&
     window !== undefined &&
     window.measured_at <= nowMs &&
-    nowMs - window.measured_at <= maxAgeMs &&
+    nowMs - window.measured_at <= ageMsMax &&
     window.resets_at !== null &&
     window.resets_at * 1000 > nowMs
   )
@@ -261,12 +261,12 @@ async function readCachedRollout(
     source.size,
     source.mtimeMs,
     nowMs,
-    maxAgeMs,
+    ageMsMax,
     byteLimit,
   );
   // Cache successful weekly facts only: a future or absent event must be reconsidered.
   if (result.reading?.window !== undefined) {
-    if (readings.size >= MAX_CACHED_SOURCES) readings.clear();
+    if (readings.size >= CACHED_SOURCES_MAX) readings.clear();
     readings.set(source.path, {
       mtimeMs: source.mtimeMs,
       size: source.size,
@@ -302,14 +302,14 @@ async function rolloutPaths(root: string, nowMs: number): Promise<string[]> {
     );
     const names = await boundedDirectoryNames(
       dir,
-      MAX_ACCOUNT_RATE_DIRECTORY_ENTRIES,
+      ACCOUNT_RATE_DIRECTORY_ENTRIES_MAX,
     );
     const candidates = names
       .filter((name) => name.startsWith("rollout-") && name.endsWith(".jsonl"))
       .toSorted((a, b) => b.localeCompare(a))
-      .slice(0, MAX_ACCOUNT_RATE_FILES - files.length);
+      .slice(0, ACCOUNT_RATE_FILES_MAX - files.length);
     files.push(...candidates.map((name) => join(dir, name)));
-    if (files.length >= MAX_ACCOUNT_RATE_FILES) break;
+    if (files.length >= ACCOUNT_RATE_FILES_MAX) break;
   }
   return files;
 }
@@ -336,7 +336,7 @@ async function creditRolloutsForDay(
   );
   const names = await boundedDirectoryNames(
     dir,
-    MAX_CREDIT_HISTORY_DIRECTORY_ENTRIES,
+    CREDIT_HISTORY_DIRECTORY_ENTRIES_MAX,
   );
   const paths = names
     .filter((name) => name.startsWith("rollout-") && name.endsWith(".jsonl"))
@@ -420,7 +420,7 @@ function scanCreditChunk(buffer: Buffer, scan: CreditScan, nowMs: number) {
     const part = buffer.subarray(start, end);
     const line =
       !scan.discard &&
-      scan.pending.length + part.length <= MAX_CREDIT_SCAN_LINE_BYTES
+      scan.pending.length + part.length <= CREDIT_SCAN_LINE_BYTES_MAX
         ? Buffer.concat([scan.pending, part]).toString("utf8")
         : "";
     scan.pending = Buffer.alloc(0);
@@ -440,7 +440,7 @@ function scanCreditChunk(buffer: Buffer, scan: CreditScan, nowMs: number) {
   }
   const rest = buffer.subarray(start);
   scan.discard ||=
-    scan.pending.length + rest.length > MAX_CREDIT_SCAN_LINE_BYTES;
+    scan.pending.length + rest.length > CREDIT_SCAN_LINE_BYTES_MAX;
   scan.pending = scan.discard
     ? Buffer.alloc(0)
     : Buffer.concat([scan.pending, rest]);
@@ -490,7 +490,7 @@ async function creditSamplesFromRollout(
 ): Promise<{ samples: CreditSample[]; bytesRead: number }> {
   const length = Math.min(
     source.size,
-    forward ? MAX_CREDIT_FORWARD_FILE_BYTES : MAX_CREDIT_HISTORY_FILE_BYTES,
+    forward ? CREDIT_FORWARD_FILE_BYTES_MAX : CREDIT_HISTORY_FILE_BYTES_MAX,
     byteBudget,
   );
   if (length <= 0) return { samples: [], bytesRead: 0 };
@@ -541,7 +541,7 @@ async function readCreditHistory(
           creditRolloutsForDay(
             root,
             today.subtract({ days: index - 1 }),
-            MAX_CREDIT_HISTORY_METADATA_FILES_PER_DAY,
+            CREDIT_HISTORY_METADATA_FILES_PER_DAY_MAX,
           ),
         ),
       );
@@ -553,16 +553,16 @@ async function readCreditHistory(
       ...(await creditRolloutsForDay(
         root,
         today.subtract({ days: index - 1 }),
-        MAX_CREDIT_HISTORY_FILES - sources.length,
+        CREDIT_HISTORY_FILES_MAX - sources.length,
       )),
     );
-    if (sources.length >= MAX_CREDIT_HISTORY_FILES) break;
+    if (sources.length >= CREDIT_HISTORY_FILES_MAX) break;
   }
   signal?.throwIfAborted();
   sources.sort((a, b) => b.mtimeMs - a.mtimeMs);
   const samples: CreditSample[] = [];
-  let remainingBytes = MAX_CREDIT_HISTORY_BYTES;
-  for (const source of sources.slice(0, MAX_CREDIT_HISTORY_FILES)) {
+  let remainingBytes = CREDIT_HISTORY_BYTES_MAX;
+  for (const source of sources.slice(0, CREDIT_HISTORY_FILES_MAX)) {
     signal?.throwIfAborted();
     const result = await creditSamplesFromRollout(
       source,
@@ -580,8 +580,8 @@ async function readCreditHistory(
   const closed = recentOnly
     ? []
     : sources.filter((source) => source.mtimeMs <= cutoff);
-  remainingBytes = MAX_CREDIT_BASELINE_TAIL_BYTES;
-  for (const source of closed.slice(0, MAX_CREDIT_HISTORY_FILES)) {
+  remainingBytes = CREDIT_BASELINE_TAIL_BYTES_MAX;
+  for (const source of closed.slice(0, CREDIT_HISTORY_FILES_MAX)) {
     signal?.throwIfAborted();
     const result = await creditSamplesFromRollout(
       source,
@@ -597,8 +597,8 @@ async function readCreditHistory(
     : sources.filter(
         (source) => source.startedAtMs <= cutoff && source.mtimeMs > cutoff,
       );
-  remainingBytes = MAX_CREDIT_FORWARD_BYTES;
-  for (const source of spanning.slice(0, MAX_CREDIT_HISTORY_FILES)) {
+  remainingBytes = CREDIT_FORWARD_BYTES_MAX;
+  for (const source of spanning.slice(0, CREDIT_HISTORY_FILES_MAX)) {
     signal?.throwIfAborted();
     const result = await creditSamplesFromRollout(
       source,
@@ -663,7 +663,7 @@ function padDatePart(value: number): string {
 export async function readCodexSubscriptionUsage(
   root: string,
   nowMs: number,
-  maxAgeMs: number,
+  ageMsMax: number,
   recentOnly = false,
 ): Promise<{
   rate?: CodexAccountRate;
@@ -679,7 +679,7 @@ export async function readCodexSubscriptionUsage(
       paths.slice(offset, offset + 8192).map((path) =>
         peek(
           stat(path).then((info) =>
-            info.isFile() && nowMs - info.mtimeMs <= maxAgeMs
+            info.isFile() && nowMs - info.mtimeMs <= ageMsMax
               ? { path, size: info.size, mtimeMs: info.mtimeMs }
               : null,
           ),
@@ -692,14 +692,14 @@ export async function readCodexSubscriptionUsage(
   candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
   let fallback: Reading | undefined;
   let failed = false;
-  let remainingBytes = MAX_ACCOUNT_RATE_TOTAL_BYTES;
+  let remainingBytes = ACCOUNT_RATE_TOTAL_BYTES_MAX;
   for (const candidate of candidates) {
     if (remainingBytes <= 0) break;
     const result = await readCachedRollout(
       candidate,
       nowMs,
-      maxAgeMs,
-      Math.min(MAX_ACCOUNT_RATE_FILE_BYTES, remainingBytes),
+      ageMsMax,
+      Math.min(ACCOUNT_RATE_FILE_BYTES_MAX, remainingBytes),
     );
     remainingBytes -= result.bytesRead;
     failed ||= result.failed;

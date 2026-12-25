@@ -705,7 +705,7 @@ test.skipIf(process.platform !== "linux")(
     await recordDxgEpisodes({ procRoot: options.procRoot, logPath }, 100, true);
     await procThread(options.procRoot, 500, 501, 1101);
     const scan = await recordDxgEpisodes(
-      { procRoot: options.procRoot, logPath, maxTasks: 1 },
+      { procRoot: options.procRoot, logPath, tasksMax: 1 },
       200,
       false,
     );

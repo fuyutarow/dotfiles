@@ -15,11 +15,11 @@ function* iterableJsonlLines(input: Iterable<string>): Generator<string> {
 
 export async function readJsonlTail(
   path: string,
-  maxBytes: number,
+  bytesMax: number,
 ): Promise<JsonlTail> {
   const size = (await stat(path)).size;
   await using fd = await open(path, "r");
-  const startOffset = await tailStartOffsetAsync(fd, size, maxBytes);
+  const startOffset = await tailStartOffsetAsync(fd, size, bytesMax);
   const chunks = await readRangeAsync(fd, startOffset, size);
   return { text: Buffer.concat(chunks).toString("utf8"), startOffset };
 }
@@ -45,9 +45,9 @@ async function readRangeAsync(
 async function tailStartOffsetAsync(
   fd: FileHandle,
   size: number,
-  maxBytes: number,
+  bytesMax: number,
 ): Promise<number> {
-  const candidate = Math.max(0, size - Math.max(0, maxBytes));
+  const candidate = Math.max(0, size - Math.max(0, bytesMax));
   if (candidate === 0) return 0;
 
   const previous = Buffer.allocUnsafe(1);

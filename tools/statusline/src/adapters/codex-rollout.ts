@@ -53,9 +53,9 @@ const THREAD_SETTINGS = z.object({
   }),
 });
 
-const MAX_META_BYTES = 4 * 1024 * 1024;
+const META_BYTES_MAX = 4 * 1024 * 1024;
 const TAIL_BYTES = 512 * 1024;
-const MAX_SETTINGS_CACHE = 32;
+const SETTINGS_CACHE_MAX = 32;
 const SETTINGS_SOURCE_BUDGET_MS = 7500;
 const SCAN_COMPLETE = z.object({
   type: z.literal("settings_scan_complete"),
@@ -93,7 +93,7 @@ async function firstLine(path: string): Promise<string | null> {
   await using file = await open(path, "r");
   const chunks: Buffer[] = [];
   let offset = 0;
-  while (offset < MAX_META_BYTES) {
+  while (offset < META_BYTES_MAX) {
     const chunk = Buffer.alloc(64 * 1024);
     const result = await file.read(chunk, 0, chunk.length, offset);
     if (result.bytesRead === 0) return null;
@@ -271,7 +271,7 @@ async function readSettingsSnapshot(
   ) {
     settingsCache.set(path, next);
   } else return null;
-  if (settingsCache.size > MAX_SETTINGS_CACHE) {
+  if (settingsCache.size > SETTINGS_CACHE_MAX) {
     const oldest = settingsCache.keys().next().value;
     if (oldest !== undefined) settingsCache.delete(oldest);
   }

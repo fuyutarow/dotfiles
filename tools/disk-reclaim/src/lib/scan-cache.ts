@@ -18,7 +18,7 @@ import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import type { Context } from "#src/targets/index.ts";
 
 const Entry = z.object({ key: z.string(), value: z.unknown() });
-export const MAX_SCAN_CACHE_ENTRIES = 2048;
+export const SCAN_CACHE_ENTRIES_MAX = 2048;
 const scanSignal = new AsyncLocalStorage<AbortSignal | undefined>();
 export const withScanSignal = <T>(
   signal: AbortSignal | undefined,
@@ -138,7 +138,7 @@ function evictOldEntries(dir: string): void {
       ),
     catch: fileFailure(dir),
   });
-  if (entries.isErr() || entries.value.length <= MAX_SCAN_CACHE_ENTRIES) return;
+  if (entries.isErr() || entries.value.length <= SCAN_CACHE_ENTRIES_MAX) return;
   const sorted = Result.try({
     try: () =>
       entries.value
@@ -154,7 +154,7 @@ function evictOldEntries(dir: string): void {
     catch: fileFailure(dir),
   });
   if (sorted.isErr()) return;
-  const keep = Math.floor(MAX_SCAN_CACHE_ENTRIES * 0.75);
+  const keep = Math.floor(SCAN_CACHE_ENTRIES_MAX * 0.75);
   for (const entry of sorted.value.slice(0, sorted.value.length - keep))
     Result.try({
       try: () => {

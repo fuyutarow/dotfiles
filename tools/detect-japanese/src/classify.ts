@@ -1,4 +1,4 @@
-export const MAX_INPUT_BYTES = 64 * 1024;
+export const INPUT_BYTES_MAX = 64 * 1024;
 
 export type JapaneseOutcome =
   | "japanese-primary"
@@ -168,7 +168,7 @@ function hasSubstantialHanOnlySegment(text: string, kana: number): boolean {
  */
 export function classifyJapanesePrimary(text: string): JapaneseClassification {
   const bytes = new TextEncoder().encode(text).byteLength;
-  if (bytes > MAX_INPUT_BYTES)
+  if (bytes > INPUT_BYTES_MAX)
     return {
       outcome: "insufficient",
       reason: "input-too-large",

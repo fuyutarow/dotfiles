@@ -81,7 +81,7 @@ const LEADING = new Set([
 ]);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/u;
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
-const MAX_DEPTH = 6;
+const DEPTH_MAX = 6;
 // Longest first: the first prefix that matches is the operator.
 const REDIRECT_OPS = [
   "&>>",
@@ -680,7 +680,7 @@ function expand(
   commands: ShellCommand[],
   depth: number,
 ): ShellCommand[] | undefined {
-  if (depth > MAX_DEPTH) return undefined;
+  if (depth > DEPTH_MAX) return undefined;
   const all = [...commands];
   for (const c of commands) {
     const nested = expandScripts(c, depth);

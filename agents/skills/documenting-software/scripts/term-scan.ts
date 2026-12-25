@@ -69,8 +69,8 @@ interface ConventionFile {
 
 const PAGE = /\.(md|toml)$/iu;
 const CONVENTION = /\.(md|mdx|txt|toml|ya?ml|json|ts|js)$/iu;
-const MAX_TEXT = 200;
-const MAX_DETAIL = 2000;
+const TEXT_MAX = 200;
+const DETAIL_MAX = 2000;
 const REPS = 2;
 const QUOTED = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`([^`]*)`/gu;
 const LATIN_WORD = "[A-Za-z][A-Za-z0-9]*(?:[_/.\\-][A-Za-z0-9]+)*";
@@ -404,7 +404,7 @@ export function judgmentUnits(
   return { units, breakdown };
 }
 
-const cell = (s: string, max = MAX_TEXT): string => {
+const cell = (s: string, max = TEXT_MAX): string => {
   const flat = s.replaceAll(/\s+/gu, " ").trim().replaceAll("|", "\\|");
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 };
@@ -420,7 +420,7 @@ export function renderTable(
   units.forEach((u, i) => {
     if (u.kind === "cluster") {
       rows.push(
-        `| ${first + i} | ${cell(u.term)} | cluster | cluster | - | ${u.count} | ${cell(u.detail ?? "", MAX_DETAIL)} |`,
+        `| ${first + i} | ${cell(u.term)} | cluster | cluster | - | ${u.count} | ${cell(u.detail ?? "", DETAIL_MAX)} |`,
       );
       return;
     }
@@ -609,13 +609,13 @@ async function main(): Promise<number> {
   if (parsed._.length > 1)
     return usage("exactly one doc directory is expected");
 
-  const { glossary, labels, maxUnits, shard } = parsed.flags;
+  const { glossary, labels, maxUnits: unitsMax, shard } = parsed.flags;
   const conventions: string[] = parsed.flags.convention;
-  if (maxUnits !== undefined && !positiveInt(maxUnits))
+  if (unitsMax !== undefined && !positiveInt(unitsMax))
     return usage("--max-units expects an integer of at least 1");
   if (shard !== undefined && !positiveInt(shard))
     return usage("--shard expects a shard number k >= 1");
-  if (shard !== undefined && maxUnits === undefined)
+  if (shard !== undefined && unitsMax === undefined)
     return usage("--shard needs --max-units");
 
   const loaded = await collect(docdir, glossary, labels, conventions);
@@ -631,11 +631,11 @@ async function main(): Promise<number> {
       `variant clusters ${b.clusters})\n`,
   );
 
-  if (maxUnits === undefined) {
+  if (unitsMax === undefined) {
     process.stdout.write(renderTable(units, 1));
     return 0;
   }
-  const chosen = planShards(units, maxUnits, shard);
+  const chosen = planShards(units, unitsMax, shard);
   if (typeof chosen === "string") return usage(chosen);
   process.stdout.write(renderTable(chosen.units, chosen.first));
   return 0;

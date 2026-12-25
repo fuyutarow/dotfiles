@@ -95,7 +95,7 @@ type TokenUsage = {
   reasoning_output_tokens?: number | undefined;
 };
 const TAIL_BYTES = 256 * 1024;
-const MAX_TAIL_BYTES = 8 * 1024 * 1024;
+const TAIL_BYTES_MAX = 8 * 1024 * 1024;
 const TOKEN_USAGE = z.object({
   input_tokens: z.number().nonnegative(),
   cached_input_tokens: z.number().nonnegative().optional(),
@@ -141,7 +141,7 @@ async function usageFromRollout(path: string): Promise<TokenUsage | null> {
   const info = await stat(path).catch(() => null);
   if (info === null || !info.isFile()) return null;
   const size = info.size;
-  const maxLength = Math.min(size, MAX_TAIL_BYTES);
+  const maxLength = Math.min(size, TAIL_BYTES_MAX);
   const lengths = new Set([
     Math.min(size, TAIL_BYTES),
     Math.min(size, 512 * 1024),

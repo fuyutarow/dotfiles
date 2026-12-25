@@ -653,11 +653,11 @@ export async function removeTree(
       );
     };
     await unlink(files);
-    const maxDepth = directories.reduce(
+    const depthMax = directories.reduce(
       (maximum, { path: item }) => Math.max(maximum, pathDepth(item)),
       0,
     );
-    for (let depth = maxDepth; depth >= 0 && !aborted(); depth -= 1) {
+    for (let depth = depthMax; depth >= 0 && !aborted(); depth -= 1) {
       await unlink(
         directories.filter(({ path: item }) => pathDepth(item) === depth),
       );

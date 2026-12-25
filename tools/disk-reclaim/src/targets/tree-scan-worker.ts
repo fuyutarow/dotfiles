@@ -31,7 +31,7 @@ self.addEventListener(
     event: MessageEvent<{
       path: string;
       cacheDir?: string;
-      maxEntries?: number;
+      entriesMax?: number;
     }>,
   ) => {
     let entries = 0;
@@ -97,8 +97,8 @@ self.addEventListener(
       while (pending.length > 0) {
         // A bounded walk stops with a partial (lower-bound) size instead of walking a huge tree.
         if (
-          event.data.maxEntries !== undefined &&
-          entries >= event.data.maxEntries
+          event.data.entriesMax !== undefined &&
+          entries >= event.data.entriesMax
         ) {
           state.truncated = true;
           return null;

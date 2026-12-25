@@ -6,7 +6,7 @@ const { FileView, Plugin } = loadModule("obsidian");
 
 const VIEW_TYPE = "doc-view";
 const CONVERT_TIMEOUT_MS = 15_000;
-const MAX_HTML_BYTES = 8 * 1024 * 1024;
+const HTML_BYTES_MAX = 8 * 1024 * 1024;
 
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
 const FRAME_STYLE = `
@@ -98,7 +98,7 @@ class DocFileView extends FileView {
       ["-convert", "html", "-stdout", absolutePath],
       {
         timeout: CONVERT_TIMEOUT_MS,
-        maxBuffer: MAX_HTML_BYTES,
+        maxBuffer: HTML_BYTES_MAX,
         encoding: "utf8",
       },
       (error, stdout) => {
@@ -113,7 +113,7 @@ class DocFileView extends FileView {
           this.showError(file, message);
           return;
         }
-        if (new TextEncoder().encode(stdout).byteLength > MAX_HTML_BYTES) {
+        if (new TextEncoder().encode(stdout).byteLength > HTML_BYTES_MAX) {
           this.showError(file, "変換結果が大きすぎるため表示できません。");
           return;
         }

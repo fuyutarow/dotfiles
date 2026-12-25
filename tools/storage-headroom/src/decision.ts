@@ -72,7 +72,7 @@ import {
 import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
 
 const GiB = 1024 ** 3;
-const MAX_SCRATCHPAD_WRITE_BYTES = 64 * 1024;
+const SCRATCHPAD_WRITE_BYTES_MAX = 64 * 1024;
 const CONFIG_PATH =
   process.env["STORAGE_HEADROOM_CONFIG"] ??
   join(REPO_ROOT, "agents/hooks/storage-headroom.toml");
@@ -1062,7 +1062,7 @@ export async function decide(payload: unknown): Promise<Verdict> {
   const smallScratchpadWrite =
     (toolName === "Write" || toolName === "Edit") &&
     fileTarget.startsWith(`${scratchpadRoot}/`) &&
-    fileBytes <= MAX_SCRATCHPAD_WRITE_BYTES;
+    fileBytes <= SCRATCHPAD_WRITE_BYTES_MAX;
   const command =
     toolName === "Bash" ? strAt(payload, "tool_input", "command") : undefined;
   const cwd = strAt(payload, "cwd") ?? process.cwd();
@@ -1150,7 +1150,7 @@ export async function decide(payload: unknown): Promise<Verdict> {
   if (low.length > 0 && smallScratchpadWrite && !inodeDeny) {
     return finish({
       decision: "allow",
-      reason: `storage-headroom: allowing ${toolName} to write ${fileBytes} bytes under the session scratchpad (${scratchpadRoot}); limit ${MAX_SCRATCHPAD_WRITE_BYTES} bytes.`,
+      reason: `storage-headroom: allowing ${toolName} to write ${fileBytes} bytes under the session scratchpad (${scratchpadRoot}); limit ${SCRATCHPAD_WRITE_BYTES_MAX} bytes.`,
     });
   }
   if ((low.length > 0 || hostUnreadable || inodeDeny) && hit === null) {

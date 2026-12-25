@@ -9,7 +9,7 @@ import { hookJson, hookStderr } from "#hooks/lib.ts";
 //      reaches the model on PreToolUse without blocking: raw stdout goes to the debug log and
 //      stderr on exit 0 is not fed back (the archived harness contract records this). No
 //      permissionDecision is set, so the normal permission flow still applies.
-//   2. If the result would exceed MAX_LINES physical lines, the Write/Edit is DENIED —
+//   2. If the result would exceed LINES_MAX physical lines, the Write/Edit is DENIED —
 //      but only when it creates the file or grows it. A legacy script already over the limit
 //      may still be fixed in place without growing (a ratchet: it can shrink, never grow).
 //
@@ -39,7 +39,7 @@ import { decidePre, readStdinJson } from "#hooks/lib.ts";
 
 // Overridable for the test suite only; a malformed value falls back rather than disarming.
 const envMax = Number(process.env["NO_NEW_BASH_MAX_LINES"]);
-const MAX_LINES = Number.isInteger(envMax) && envMax > 0 ? envMax : 12;
+const LINES_MAX = Number.isInteger(envMax) && envMax > 0 ? envMax : 12;
 const SHELLS = new Set(["sh", "bash", "dash", "ksh", "zsh"]);
 const VENDORED = /^#\s*(?:installed|managed) by herdr\b/mu;
 const BOOTSTRAP = /^#\s*shim:\s*bootstrap\b/mu;
@@ -113,7 +113,7 @@ async function main(): Promise<void> {
       command,
       strAt(payload, "cwd") ?? process.cwd(),
       read,
-      MAX_LINES,
+      LINES_MAX,
     ).then(
       (violation) => violation,
       () => "cannot inspect shell write size before execution",
@@ -152,13 +152,13 @@ async function main(): Promise<void> {
   const prev = before === null ? null : lineCount(before);
   const grows = prev === null || lines > prev;
 
-  if (lines > MAX_LINES && grows) {
+  if (lines > LINES_MAX && grows) {
     // SINGLE-AXIS: the only denial axis is the post-edit line count; the nudge never denies.
     decidePre(
       "deny",
       `no-new-bash: refusing this ${tool} — ${path} would be ${lines} lines ` +
-        `(${prev === null ? "new file" : `was ${prev}`}; limit ${MAX_LINES}). NO-NEW-BASH ` +
-        `${shellRemedy(MAX_LINES)} A legacy script over the limit may be edited only without growing.`,
+        `(${prev === null ? "new file" : `was ${prev}`}; limit ${LINES_MAX}). NO-NEW-BASH ` +
+        `${shellRemedy(LINES_MAX)} A legacy script over the limit may be edited only without growing.`,
     );
     return;
   }
@@ -172,8 +172,8 @@ async function main(): Promise<void> {
         hookEventName: "PreToolUse",
         additionalContext:
           `no-new-bash: ${path} is a shell script (${lines} lines after this ${tool}; ` +
-          `hard stop above ${MAX_LINES} when a file is created or grows). NO-NEW-BASH ` +
-          `(dotfiles:writing-bun-scripts). ${shellRemedy(MAX_LINES)} ` +
+          `hard stop above ${LINES_MAX} when a file is created or grows). NO-NEW-BASH ` +
+          `(dotfiles:writing-bun-scripts). ${shellRemedy(LINES_MAX)} ` +
           `The first conditional, loop, or JSON access in a .sh is the signal it should have been .ts.${marker}`,
       },
     }) + "\n",

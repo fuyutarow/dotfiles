@@ -22,7 +22,7 @@ import { cli } from "cleye";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { shellQuote } from "@dotfiles/shared/src/shell-text.ts";
 
-const MAX_TURNS = 1024;
+const TURNS_MAX = 1024;
 const CLIPBOARD_TURN_LIMIT = 50;
 const TURN_SEPARATOR = "\n\n---\n\n";
 const HOME = process.env["HOME"] ?? homedir();
@@ -59,7 +59,7 @@ const FinalMessageSchema = z.object({
   }),
 });
 const ThreadIdSchema = z.uuid();
-const CountSchema = z.number().int().min(1).max(MAX_TURNS);
+const CountSchema = z.number().int().min(1).max(TURNS_MAX);
 
 class CopyUnstarted extends TaggedError("CopyUnstarted")<{
   message: string;
@@ -87,7 +87,7 @@ const parsedArgs = cli({
     },
     count: {
       type: Number,
-      description: `Number of final replies (1-${MAX_TURNS}, default 1).`,
+      description: `Number of final replies (1-${TURNS_MAX}, default 1).`,
     },
   },
 });
@@ -102,7 +102,7 @@ function invocation(): Result<{ thread: string; count: number }, QuoteFailed> {
     );
   const count = CountSchema.safeParse(parsedArgs.flags.count ?? 1);
   if (!count.success)
-    return refuse(`--count must be a whole number between 1 and ${MAX_TURNS}`);
+    return refuse(`--count must be a whole number between 1 and ${TURNS_MAX}`);
   return Result.ok({ thread: thread.data, count: count.data });
 }
 

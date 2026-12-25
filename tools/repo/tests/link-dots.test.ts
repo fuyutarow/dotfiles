@@ -496,7 +496,7 @@ test("WSL Google Drive discovery is cached per host and reruns only when its tar
   const second = join(root, "My Drive", "other", "Personal-Drive");
   const cachePath = join(home, ".local/state/dotfiles/google-drive-test.json");
   mkdirSync(first, { recursive: true });
-  const options = { wslRoot: root, cachePath, maxDiscoveryMs: 1_000 };
+  const options = { wslRoot: root, cachePath, discoveryMsMax: 1_000 };
 
   expect(await googleDriveTargets(home, "wsl", options)).toStrictEqual({
     root,

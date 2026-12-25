@@ -10,7 +10,7 @@ import {
 import { join } from "node:path";
 import { homedir } from "node:os";
 import {
-  MAX_SCAN_CACHE_ENTRIES,
+  SCAN_CACHE_ENTRIES_MAX,
   defaultScanCacheDir,
   scanCache,
 } from "#src/lib/scan-cache.ts";
@@ -51,7 +51,7 @@ test("default cache follows XDG cache storage and ignores reclaim state", () => 
 test("scan cache evicts the oldest entries to its fixed entry cap", () => {
   const cacheDir = join(cacheRoot, "scan-cache");
   mkdirSync(cacheDir, { recursive: true });
-  for (let index = 0; index < MAX_SCAN_CACHE_ENTRIES; index += 1) {
+  for (let index = 0; index < SCAN_CACHE_ENTRIES_MAX; index += 1) {
     const name = `old-${String(index).padStart(4, "0")}.json`;
     const path = join(cacheDir, name);
     writeFileSync(path, "{}");
@@ -67,6 +67,6 @@ test("scan cache evicts the oldest entries to its fixed entry cap", () => {
   const entries = readdirSync(cacheDir).filter((name) =>
     name.endsWith(".json"),
   );
-  expect(entries.length).toBeLessThanOrEqual(MAX_SCAN_CACHE_ENTRIES);
+  expect(entries.length).toBeLessThanOrEqual(SCAN_CACHE_ENTRIES_MAX);
   expect(existsSync(join(cacheDir, "old-0000.json"))).toBe(false);
 });

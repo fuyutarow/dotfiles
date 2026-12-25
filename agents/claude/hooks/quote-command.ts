@@ -46,14 +46,14 @@ import { promptParts, stampMDHMZ } from "#hooks/prompt-stamp.ts";
 import { turnBodiesTail } from "#hooks/lib/quote-turns.ts";
 import {
   CLIPBOARD_TURN_LIMIT,
-  MAX_QUOTE_TURNS as MAX_TURNS,
+  QUOTE_TURNS_MAX as TURNS_MAX,
 } from "#hooks/quote.config.ts";
 import { shellQuote } from "@dotfiles/shared/src/shell-text.ts";
 
 const HOME = process.env["HOME"] ?? "";
 const HOOKS = `${HOME}/.claude/hooks`;
 const TURN_SEPARATOR = "\n\n---\n\n";
-// MAX_TURNS comes from quote.config.ts, shared with capture-last-response.ts's KEEP — that
+// TURNS_MAX comes from quote.config.ts, shared with capture-last-response.ts's KEEP — that
 // file only ever HAS this many turns to give, so validating against a different number here
 // would let a request past this check just to fail confusingly later.
 
@@ -157,11 +157,11 @@ async function quoteMain(): Promise<void> {
       );
     }
     const n = Math.trunc(Number(rawArgs));
-    if (n < 1 || n > MAX_TURNS) {
+    if (n < 1 || n > TURNS_MAX) {
       return block(
-        `/quote N must be between 1 and ${MAX_TURNS} — capture-last-response.ts only keeps the ` +
-          `last ${MAX_TURNS} turns of history, so anything beyond that could never be honored. ` +
-          `Got ${n}. Try "/quote ${MAX_TURNS}" to go back as far as possible.`,
+        `/quote N must be between 1 and ${TURNS_MAX} — capture-last-response.ts only keeps the ` +
+          `last ${TURNS_MAX} turns of history, so anything beyond that could never be honored. ` +
+          `Got ${n}. Try "/quote ${TURNS_MAX}" to go back as far as possible.`,
       );
     }
     count = n;

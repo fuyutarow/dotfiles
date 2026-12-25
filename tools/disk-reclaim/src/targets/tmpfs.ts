@@ -43,8 +43,8 @@ const RAMFS_MAGIC = 0x858458f6n;
 const protectedName =
   /^(?:claude-|herdr-)|^systemd-private-|scratchpad|^(?:dbus-1|gnupg)$/iu;
 const tempName = /^.+-[A-Za-z0-9]{6,}$/u;
-const MAX_TREE_SCAN_ENTRIES = 1_048_576;
-const MAX_TREE_SCAN_MS = 4000;
+const TREE_SCAN_ENTRIES_MAX = 1_048_576;
+const TREE_SCAN_MS_MAX = 4000;
 
 function mountedTmpfs(): Mount[] {
   const fixtureRoot = process.env["RECLAIM_TEST_TMPFS_ROOT"];
@@ -232,8 +232,8 @@ export function createTmpfsTarget(options: TmpfsOptions = {}) {
       mountRoots: new Set<string>(),
       diskGraveyard: diskGraveyard(),
       isDiskPath: options.isDiskPath ?? isDiskBacked,
-      scanMaxEntries: options.scanMaxEntries ?? MAX_TREE_SCAN_ENTRIES,
-      scanMaxMs: options.scanMaxMs ?? MAX_TREE_SCAN_MS,
+      scanMaxEntries: options.scanMaxEntries ?? TREE_SCAN_ENTRIES_MAX,
+      scanMaxMs: options.scanMaxMs ?? TREE_SCAN_MS_MAX,
     };
   };
   const optionsFor = (ctx: Context): PlanOptions => {

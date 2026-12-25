@@ -10,8 +10,8 @@ class IndexNotUtf8 extends TaggedError("IndexNotUtf8")<{
   message: string;
 }> {}
 
-const MAX_INDEX_BYTES = 2 * 1024 * 1024;
-const MAX_TITLE_CODE_POINTS = 512;
+const INDEX_BYTES_MAX = 2 * 1024 * 1024;
+const TITLE_CODE_POINTS_MAX = 512;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const NativeIndexRow = z.object({
@@ -59,7 +59,7 @@ function validTitle(value: string): boolean {
   let codePoints = 0;
   for (const character of value) {
     codePoints += 1;
-    if (codePoints > MAX_TITLE_CODE_POINTS) return false;
+    if (codePoints > TITLE_CODE_POINTS_MAX) return false;
     const point = character.codePointAt(0);
     if (
       point === undefined ||
@@ -102,7 +102,7 @@ export async function readCodexNativeTitle(
       const pathBefore = await stat(path, { bigint: true });
       if (!pathBefore.isFile())
         return unavailable(sessionId, "index is not a regular file");
-      if (pathBefore.size > BigInt(MAX_INDEX_BYTES))
+      if (pathBefore.size > BigInt(INDEX_BYTES_MAX))
         return unavailable(sessionId, "index exceeds 2 MiB limit");
 
       await using handle = await open(path, "r");
@@ -111,7 +111,7 @@ export async function readCodexNativeTitle(
         return unavailable(sessionId, "index is not a regular file");
       if (
         !sameFileState(pathBefore, descriptorBefore) ||
-        descriptorBefore.size > BigInt(MAX_INDEX_BYTES)
+        descriptorBefore.size > BigInt(INDEX_BYTES_MAX)
       )
         return unavailable(sessionId, "index changed while opening");
 

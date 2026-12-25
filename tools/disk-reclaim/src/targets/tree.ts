@@ -14,12 +14,12 @@ export async function treeBytes(
     timeoutMs?: number;
     cacheDir?: string;
     /** Stop the walk after this many entries; the result is then a lower bound. */
-    maxEntries?: number;
+    entriesMax?: number;
     onTruncated?: () => void;
     onMetadataProgress?: (probes: number) => void;
     /**
      * performance.now() instant after which the walk stops. The result is then the bytes
-     * measured so far (a lower bound) and `onTruncated` fires, exactly as for `maxEntries`.
+     * measured so far (a lower bound) and `onTruncated` fires, exactly as for `entriesMax`.
      */
     deadline?: number;
   } = {},
@@ -123,7 +123,7 @@ export async function treeBytes(
       resolve(0);
     } else
       worker.postMessage(
-        { path, cacheDir: options.cacheDir, maxEntries: options.maxEntries },
+        { path, cacheDir: options.cacheDir, entriesMax: options.entriesMax },
         [],
       );
   });
@@ -138,7 +138,7 @@ type TreeScanMessage =
 export async function measuredTreeBytes(
   path: string,
   ctx?: Context,
-  bound?: { maxEntries?: number; deadline?: number; onTruncated: () => void },
+  bound?: { entriesMax?: number; deadline?: number; onTruncated: () => void },
 ): Promise<number> {
   let lastMetadataReport = 0;
   const onMetadataProgress = (probes: number) => {
@@ -189,9 +189,9 @@ export async function measuredTreeBytes(
         scan.truncated = true;
         bound?.onTruncated();
       },
-      ...(bound?.maxEntries === undefined
+      ...(bound?.entriesMax === undefined
         ? {}
-        : { maxEntries: bound.maxEntries }),
+        : { entriesMax: bound.entriesMax }),
       ...(bound?.deadline === undefined ? {} : { deadline: bound.deadline }),
       ...(ctx?.mode === "plan"
         ? { cacheDir: ctx.scanCacheDir ?? defaultScanCacheDir() }
@@ -203,14 +203,14 @@ export async function measuredTreeBytes(
   return bytes;
 }
 
-/** Candidate whose size walk stops after `maxEntries` entries (a lower-bound estimate). */
+/** Candidate whose size walk stops after `entriesMax` entries (a lower-bound estimate). */
 export function treeCandidate(
   path: string,
   reason: string,
   ctx?: Context,
-  maxEntries?: number,
+  entriesMax?: number,
 ): Promise<Candidate> {
-  if (maxEntries === 0)
+  if (entriesMax === 0)
     return Promise.resolve({
       id: path,
       path,
@@ -224,7 +224,7 @@ export function treeCandidate(
     });
   let truncated = false;
   const bound = {
-    ...(maxEntries === undefined ? {} : { maxEntries }),
+    ...(entriesMax === undefined ? {} : { entriesMax }),
     onTruncated: () => {
       truncated = true;
     },

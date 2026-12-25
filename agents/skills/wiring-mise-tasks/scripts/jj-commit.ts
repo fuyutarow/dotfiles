@@ -330,13 +330,13 @@ async function pushWithRetry(): Promise<void> {
   const remote = `${bookmark}@origin`;
   const original = await at(bookmark);
   let candidate = original;
-  const maxAttempts = 3;
+  const attemptsMax = 3;
   let landed = false;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  for (let attempt = 1; attempt <= attemptsMax; attempt++) {
     const fetched = await $`jj git fetch --remote origin`.quiet().nothrow();
     if (fetched.exitCode !== 0)
       die(
-        `push race recovery: fetch failed before attempt ${attempt}/${maxAttempts}; competing commit unknown`,
+        `push race recovery: fetch failed before attempt ${attempt}/${attemptsMax}; competing commit unknown`,
         1,
       );
     // A rejected push can leave local and tracking refs conflicted. Keep our rebased candidate
@@ -384,18 +384,18 @@ async function pushWithRetry(): Promise<void> {
         .nothrow()
         .text()
     ).trim();
-    if (attempt === maxAttempts)
+    if (attempt === attemptsMax)
       die(
-        `push race with competing commit ${latest === "" ? "unknown" : latest.slice(0, 12)}; retry limit ${maxAttempts} reached (local commit ${original.slice(0, 12)} kept, not pushed)`,
+        `push race with competing commit ${latest === "" ? "unknown" : latest.slice(0, 12)}; retry limit ${attemptsMax} reached (local commit ${original.slice(0, 12)} kept, not pushed)`,
         1,
       );
     process.stderr.write(
-      `jj-commit: push race with competing commit ${latest === "" ? "unknown" : latest.slice(0, 12)}; fetching and retrying (${attempt + 1}/${maxAttempts})\n`,
+      `jj-commit: push race with competing commit ${latest === "" ? "unknown" : latest.slice(0, 12)}; fetching and retrying (${attempt + 1}/${attemptsMax})\n`,
     );
   }
   if (!landed)
     die(
-      `push race: ${bookmark} was not pushed after ${maxAttempts} attempts`,
+      `push race: ${bookmark} was not pushed after ${attemptsMax} attempts`,
       1,
     );
   await $`jj bookmark list ${bookmark} --all-remotes`;

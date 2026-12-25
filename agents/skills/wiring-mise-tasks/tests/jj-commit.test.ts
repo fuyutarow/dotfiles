@@ -188,16 +188,30 @@ describe("jj gated commit (J1)", () => {
     writeFileSync(join(worker, "selected.txt"), "diagnostic edit\n");
     const diagnostic = runWorkerCommit("diag/x");
     expect(diagnostic.exitCode, diagnostic.stderr.toString()).toBe(0);
-    expect(f.jj("log", "--no-graph", "-r", "diag/x", "-T", "description")).toBe(
-      "worker commit",
-    );
+    expect(
+      f.jj(
+        "log",
+        "--no-graph",
+        "-r",
+        "diag/x",
+        "-T",
+        "description.first_line()",
+      ),
+    ).toBe("worker commit");
     writeFileSync(join(worker, "selected.txt"), "trunk edit\n");
     const trunk = runWorkerCommit("alpha");
     expect(trunk.exitCode).toBe(1);
     expect(trunk.stderr.toString()).toContain("use mise run land");
-    expect(f.jj("log", "--no-graph", "-r", "alpha", "-T", "description")).toBe(
-      "fixture base",
-    );
+    expect(
+      f.jj(
+        "log",
+        "--no-graph",
+        "-r",
+        "alpha",
+        "-T",
+        "description.first_line()",
+      ),
+    ).toBe("fixture base");
     expect(existsSync(f.receipt)).toBe(true);
   });
 
@@ -229,7 +243,14 @@ describe("jj gated commit (J1)", () => {
       );
       expect(result.exitCode, result.stderr.toString()).toBe(0);
       expect(
-        f.jj("log", "--no-graph", "-r", "alpha", "-T", "description"),
+        f.jj(
+          "log",
+          "--no-graph",
+          "-r",
+          "alpha",
+          "-T",
+          "description.first_line()",
+        ),
       ).toBe(name);
     }
   });
@@ -408,7 +429,9 @@ describe("jj gated commit (J1)", () => {
     expect(f.jj("log", "--no-graph", "-r", "alpha", "-T", "commit_id")).toBe(
       f.base,
     );
-    expect(f.jj("log", "--no-graph", "-r", "@", "-T", "description")).toBe("");
+    expect(
+      f.jj("log", "--no-graph", "-r", "@", "-T", "description.first_line()"),
+    ).toBe("");
     expect(existsSync((await recorded(f)).file)).toBe(false);
   });
 
@@ -548,7 +571,14 @@ describe("jj gated commit (J1)", () => {
     );
     expect(remoteHead).not.toBe(competitor);
     expect(
-      f.jj("log", "--no-graph", "-r", "alpha@origin", "-T", "description"),
+      f.jj(
+        "log",
+        "--no-graph",
+        "-r",
+        "alpha@origin",
+        "-T",
+        "description.first_line()",
+      ),
     ).toContain("J1 selected commit");
     expect(
       f.jj("log", "--no-graph", "-r", "alpha@origin-", "-T", "commit_id"),

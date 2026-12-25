@@ -4,7 +4,7 @@
 //   1. snapshots the working copy and selects the paths to commit (named paths and/or --records),
 //   2. passes PRECOMMIT_VCS=jj, PRECOMMIT_PATHS_FILE (NUL-delimited), PRECOMMIT_REV (@ commit ID)
 //      and PRECOMMIT_BASE (@- commit ID) to `mise run hook:pre-commit`,
-//   3. `jj commit`s exactly those paths (literal root filesets), sets the bookmark to @- explicitly,
+//   3. `jj commit`s exactly those paths (literal root filesets) with the writer's trailer that `mise run push` reads, sets the bookmark to @- explicitly,
 //   4. prints receipts, optionally pushes the named bookmark (rebasing and retrying push races),
 //      and stops there.
 //
@@ -19,6 +19,10 @@
 // --bookmark / BOOKMARK env, default alpha outside agx workspaces.
 // Exit: 0 committed · 1 the gate refused (nothing committed) · 2 usage or empty selection.
 import { exists } from "@dotfiles/shared/src/files.ts";
+import {
+  signed,
+  writerId,
+} from "@dotfiles/standard-presets/publishing/publish.ts";
 import { $ } from "bun";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -269,7 +273,8 @@ if (drift !== "" || (await at("@-")) !== base)
     "selected paths or parent changed during hook:pre-commit; rerun the gate",
     1,
   );
-await $`jj commit -m ${msg} -- ${selection}`;
+// The shared push publishes from a shared checkout only what its writer signed.
+await $`jj commit -m ${signed(msg, writerId())} -- ${selection}`;
 await $`jj bookmark set ${bookmark} -r @-`.nothrow();
 // A concurrent jj operation by another writer (agents snapshot the shared working copy) can be
 // reconciled so that the bookmark move is lost (observed 2026-10-01). Verify, and re-apply once.

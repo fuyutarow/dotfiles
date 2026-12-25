@@ -9,12 +9,8 @@ description = "Generate a validated tool changeset"
 raw_args = true
 run = "bun tools/repo/changeset.ts"
 
-# Two receivers, two checks. `commit` records and moves nothing shared, so it checks nothing. `push` is the only way to alpha: it
-# checks the very tree that leaves, on the newest alpha@origin. Agents never run git here (.claude/settings.json).
-[commit]
-description = "Record exactly the named files on this workspace's line of work: mise run commit -- -m '<message>' -- <path>..."
-run = "bun standard-presets/publishing/publish.ts commit"
-
+# commit, push and push:check are the shared ones. pull is not: the shared one runs setup, and here a pull also deploys to this machine, which
+# setup must not do, because push:check runs it in a checkout that is thrown away. Agents never run git here (.claude/settings.json).
 [pull]
 description = "jj pull: fetch origin, rebase the working-copy branch onto trunk() (= alpha@origin, config/jj/config.toml), then run hook:post-merge (relink dotfiles + skills) — what .githooks/post-merge did for git pull."
 run = '''
@@ -23,18 +19,6 @@ jj git fetch --remote origin
 jj rebase -b @ -d 'trunk()'
 mise run hook:post-merge
 '''
-
-[push]
-description = "Check this workspace's commits on top of the newest alpha and publish them; uncommitted files stay here"
-run = "bun standard-presets/publishing/publish.ts push"
-
-["push:check"]
-hide = true
-description = "What a push must pass: format, lint and types of the whole tree. Tests run in `check`, before a deploy"
-run = [
-  "mise exec -- bun install --frozen-lockfile",
-  { tasks = ["fmt:check", "lint", "lint:changesets", "lint:no-project-names"] },
-]
 
 ["push:release"]
 hide = true

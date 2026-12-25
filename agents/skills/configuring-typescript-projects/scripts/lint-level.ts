@@ -120,6 +120,7 @@ const PluginModule = z.object({
         create: z.unknown(),
         meta: z
           .looseObject({
+            defaultOptions: z.array(z.unknown()).optional(),
             docs: z
               .looseObject({ refuses: z.array(z.string()).default([]) })
               .optional(),
@@ -147,7 +148,11 @@ async function judgementsOf(
   return Result.ok(
     Object.entries(module.data.default.rules).map(
       ([name, { create, meta }]) => {
-        const context = { report: Boolean, sourceCode: { text: "" } };
+        const context = {
+          report: Boolean,
+          sourceCode: { text: "" },
+          options: meta?.defaultOptions ?? [],
+        };
         const handlers: unknown =
           typeof create === "function"
             ? Reflect.apply(create, undefined, [context])

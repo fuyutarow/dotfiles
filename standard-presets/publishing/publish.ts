@@ -712,7 +712,9 @@ async function main(argv: string[]): Promise<number> {
     },
   });
   if (!result.ok) {
-    process.stderr.write(`push: ${result.tag}: ${result.message}\n`);
+    process.stderr.write(
+      `push: ${result.tag}: ${result.message}${result.tag === "CameSecond" ? "; nothing is lost, your commits are still here: push again" : ""}\n`,
+    );
     if (seconds > 0) say(waitedFor(seconds));
     return 1;
   }

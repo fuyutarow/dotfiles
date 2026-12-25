@@ -5,9 +5,8 @@
 # (justfile was retired; `j`/`jl` aliases remain for per-project justfiles elsewhere.)
 # Single sources of truth: symlinks -> tools/repo/link-dots.ts, tools -> Brewfiles,
 # tool check -> tools/repo/check-tools.sh. Tasks -> mise/tasks/<domain>.toml, included below.
-# 命名は wiring-mise-tasks 契約 (fmt/f fmt:check lint/l test/t up/u check/c)。この repo は
-# 言語プロジェクトでなく機械設定ゆえ setup は OS 別 init に分割:
-# mise-contract: waive setup -- OS-split into mac:init / linux:init (WSL is linux:init)
+# The verbs are the shared ones of standard-presets, read through the links .publishing and .oxlint, so that push and check refuse a gate
+# that was replaced without a reason here as well. `setup` installs the packages; a machine is set up by mac:init or linux:init.
 
 # RUNTIME-DECLARED (wiring-mise-tasks, 2026-07-25). Task bodies invoke `bun`; declaring
 # it here is what makes those bodies correct on a machine that has not run `brew bundle` yet.
@@ -29,4 +28,5 @@ bun = "1.5.0"
 rumdl = "0.2.78"
 
 [task_config]
-includes = ["mise/tasks"]
+# A later file wins: mise/tasks replaces a shared task only with a line `# replaces <task> -- <reason>`.
+includes = [".publishing/tasks.toml", ".oxlint/tasks.toml", "mise/tasks"]

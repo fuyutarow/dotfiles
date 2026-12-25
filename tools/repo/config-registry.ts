@@ -707,7 +707,7 @@ const OTHER: readonly Surface[] = [
     consumer:
       "Bun package metadata of scripts, Obsidian, tools and agent/topic code (`#` aliases, `@dotfiles/*` workspace links; each CLI reads its own version)",
     writer: "human, in the repo",
-    verify: "mise run lint:ts · typecheck",
+    verify: "mise run lint:ts · lint:types",
   },
   {
     kind: "applied",
@@ -941,7 +941,7 @@ const OTHER: readonly Surface[] = [
     consumer: "bun fmt, bun lint, rumdl, bun check, mise, knip, bun test",
     writer: "human, in the repo",
     verify:
-      "mise run fmt:check · lint:md · typecheck · mise tasks · lint:knip · mise run test",
+      "mise run fmt:check · lint:md · lint:types · mise tasks · lint:unused · mise run test",
   },
   {
     kind: "in-place",

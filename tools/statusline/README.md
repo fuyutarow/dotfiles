@@ -296,7 +296,7 @@ stdout and Sys snapshot bytes; the session fixture also compares Ctx/Rate snapsh
 Host syscall fixtures affect both entries equally; separate ported integration tests exercise
 the actual host readings and real subprocess failure/timeout behavior.
 
-Repository checks: `mise run lint:ts` and `mise run typecheck`. The module map and import list above
+Repository checks: `mise run lint:ts` and `mise run lint:types`. The module map and import list above
 can be checked independently of unrelated concurrent edits elsewhere in this repository.
 
 ### Owner-published agx facts

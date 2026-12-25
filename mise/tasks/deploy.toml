@@ -5,6 +5,10 @@
 description = "Shared configuration for other repositories: mise run preset -- list | apply <language> --to <repo> | diff <language> --to <repo>"
 run = "bun standard-presets/src/cli.ts"
 
+["preset:audit"]
+description = "Name each lint rule that a repository in ~/Workspace has and the shared level neither has nor declines"
+run = "bun tools/repo/level-audit.ts"
+
 # The config registry (tools/repo/config-registry.ts) is the one table of every configuration surface:
 # source, deploy kind, consumer, writer, verifier. config:map prints it; lint:config-map fails when
 # a tracked config-shaped file is in no row, or a row names a source that does not exist.

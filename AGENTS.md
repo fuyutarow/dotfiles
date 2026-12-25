@@ -31,7 +31,8 @@ their executable details.
   Human-driven sheldon and Karabiner edits to declarations remain intentional exceptions.
 - A value has one declaration: for example, `config/zsh/timezone` supplies shell and rendered
   agent timezone settings. Repo tasks live only in `mise/tasks/<domain>.toml`; `mise.toml`
-  includes them and holds only tools and settings. Do not add a justfile. A task that a person does not type
+  includes them and holds only tools and settings. The gates and their commands are the shared ones of `standard-presets/`, read
+  through the links `.publishing` and `.oxlint`; replacing one needs its line `# replaces <task> -- <reason>`. Do not add a justfile. A task that a person does not type
   (a part, a hook body, a one-time setup step) is `hide = true`; it still runs by name.
 - Tool parts may import only their own `tools/<name>/` directory and `tools/shared/`.
   `tools/repo/` holds the programs of this repository's own tasks; it has no version and may import the parts.

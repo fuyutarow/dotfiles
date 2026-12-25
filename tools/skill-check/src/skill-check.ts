@@ -15,6 +15,10 @@ const BudgetSchema = z.object({ maxListingChars: z.number() });
 
 /** Claude Code cuts a longer description in its skill listing (measured 2026-12-24). */
 const DESCRIPTION_CHARS_MAX = 1536;
+/** The listing writes &, < and > as entities, and cuts the text after that. */
+const listedChars = (description: string): number =>
+  Array.from(Bun.escapeHTML(description).replaceAll(/&(?:quot|#x27);/gu, "'"))
+    .length;
 
 let failures = 0;
 
@@ -283,10 +287,10 @@ async function checkDirectory(input: string): Promise<void> {
   }
   if (description === undefined) {
     fail(directory, "description: missing or empty");
-  } else if (Array.from(description).length > DESCRIPTION_CHARS_MAX) {
+  } else if (listedChars(description) > DESCRIPTION_CHARS_MAX) {
     fail(
       directory,
-      `description ${Array.from(description).length} chars > ${DESCRIPTION_CHARS_MAX}: the skill listing cuts the rest, so no reader sees it`,
+      `description ${listedChars(description)} chars > ${DESCRIPTION_CHARS_MAX}: the skill listing cuts the rest, so no reader sees it`,
     );
   }
 

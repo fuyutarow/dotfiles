@@ -1,6 +1,6 @@
 // vendor-deps — generate agents/hooks/vendor/deps.{js,d.ts}: zod and better-result as ONE
 // committed bundle, so every file in this repo — hooks included — imports them the same way.
-// Consumer: `mise run vendor:deps` (write) and `mise run vendor:deps:check` (lint gate).
+// Consumer: `mise run vendor:deps` (write) and `mise run lint:vendor-deps` (lint gate).
 //
 // WHY A BUNDLE. Hooks run before `bun install` (a fresh clone, a bun.lock change not yet
 // installed) and fail closed, so they cannot import from node_modules. Without this file the repo

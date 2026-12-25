@@ -5,7 +5,7 @@
 # mirroring example-repo. Markdown = rumdl (.rumdl.toml). Shell = shfmt + shellcheck for
 # bash. TypeScript = Bun's built-ins, pinned with Bun itself: `bun fmt` for FORMAT (reads .oxfmtrc.json)
 # + `bun lint` for LINT (reads .oxlintrc.json, plus bunfig.toml [lint], see lint:ts) + `bun check` for
-# TYPES (tsconfig.json, see typecheck). zsh is syntax-gated with `zsh -n`
+# TYPES (tsconfig.json, see lint:types). zsh is syntax-gated with `zsh -n`
 # ONLY: shfmt's zsh dialect (v3.13+) is real but incomplete, and these zsh files are
 # boot-critical config (break = no interactive shell), so we do NOT auto-format them.
 # Bash file discovery is centralised via `shfmt -f <dirs>` (extension+shebang
@@ -48,6 +48,7 @@ hide = true
 description = "Check TS formatting without writing (CI gate; lists drifted files + non-zero on drift)"
 run = "bun fmt --check '**/*.ts'"
 
+# replaces fmt:check -- shell scripts are checked too, and JSON is left alone: most of it is written by programs or read at boot
 ["fmt:check"]
 description = "整形チェック (CI用・非破壊): bash (shfmt) + TypeScript (bun fmt)"
 depends = ["fmt:sh:check", "fmt:ts:check"]

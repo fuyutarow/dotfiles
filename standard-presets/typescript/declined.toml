@@ -105,5 +105,6 @@ reason = "The shared level has the same refusals as rules with a name: house/no-
 [[declined]]
 refusals = [
   '''no-restricted-syntax {"selector":"CallExpression[callee.object.name='Result'][callee.property.name='err'][arguments.0.type='ObjectExpression']"}''',
+  '''no-restricted-syntax {"selector":"TSTypeReference[typeName.name='Result'] > TSTypeParameterInstantiation > TSTypeLiteral:nth-child(2)"}''',
 ]
 reason = "An object with a literal _tag, kind or code is told apart as well as a class is. house/no-untagged-failure refuses one without."

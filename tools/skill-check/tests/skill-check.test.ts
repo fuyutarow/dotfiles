@@ -162,6 +162,17 @@ describe("skill-check floor", () => {
     expect(code).toBe(1);
   });
 
+  test("a description is counted as the listing writes it: < and > take four characters", async () => {
+    const name = "with-placeholder";
+    const dir = await makeSkillDir(
+      name,
+      `---\nname: ${name}\ndescription: >-\n  ${"a".repeat(1528)} <name>\n---\n\nBody text.\n`,
+    );
+    expect((await runCheck(dir)).out).toContain(
+      "description 1541 chars > 1536",
+    );
+  });
+
   for (const quote of ['"', "'"]) {
     test(`quoted description with colon-space is valid (${quote})`, async () => {
       const name = "quoted-description";

@@ -1,36 +1,9 @@
-# The gates that decide a commit, a land and a CI run, and what they share.
-
-# Type-check (tsconfig.json). Bun transpiles and never type-checks, so this task is the ONLY
-# place the strict flags bite. Same command and name as Coral-dpp's task. In `lint`'s depends
-# since 2026-09-12, the day the flags landed: the 203-error backlog they exposed was paid down
-# the same day (10 file units, each fix adversarially reviewed) rather than parked as a warning
-# — the flags were never lowered, and must not be.
-[typecheck]
-hide = true
-alias = "tc"
-description = "Type-check the repo's own TS with bun check (tsconfig.json: Coral-dpp-strict incl. noUncheckedIndexedAccess / exactOptionalPropertyTypes)"
-run = "bun check"
-
-# CI aggregate (wiring-mise-tasks contract). lint:prose is deliberately excluded, same as
-# lint.depends: dotfiles has no reports/memos to scan (they live in research repos).
-[check]
-alias = "c"
-description = "Format, lint, types and every test; records the content that passed, which `deploy` asks for. `-- <revision>` checks that one in a checkout of its own"
-run = "bun standard-presets/publishing/publish.ts check"
+# What stands beside the shared gates.
 
 ["check:passed"]
 hide = true
 description = "Print where a revision's content passed check, or refuse: mise run check:passed -- <revision>"
 run = "bun standard-presets/publishing/publish.ts require"
-
-["check:parts"]
-hide = true
-description = "What check runs"
-# A revision is checked in a checkout of its own, which starts without dependencies.
-run = [
-  "mise exec -- bun install --frozen-lockfile",
-  { tasks = ["fmt:check", "lint", "test"] },
-]
 
 # ── git hooks ────────────────────────────────────────────────────────────────────────────────
 # 規律: .githooks/<event> は `mise run hook:<event>` を呼ぶだけの薄い殻。git の各 hook で

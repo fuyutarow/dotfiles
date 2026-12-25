@@ -18,7 +18,7 @@ description: >-
 
 # Configuring TypeScript projects
 
-> **Version**: v2612.6.0 (2026-12-25)
+> **Version**: v2612.6.1 (2026-12-25)
 
 **Every difference between a repository's checks and the shared level is written, with a reason.** It applies
 `base-usecase-grounding` (UGP-3, UGP-4) to a project's checks. The level is a file, so this page does not list the rules.
@@ -41,8 +41,7 @@ Exit 0 and equal numbers show nothing: a rule without findings may not be runnin
    mise exec bun@1.5.0 -- lint-level <reference repo>/src/a.ts <this repo>/src/b.ts
    ```
 
-3. Find what the level itself lacks: in dotfiles, add `--unaccounted standard-presets/typescript/house.oxlintrc.json` to that command,
-   with every repository as the reference in turn. Take each rule it names, or write why not in `declined.toml`. "Only that repository
+3. Find what the level itself lacks: `mise run preset:audit` in dotfiles takes every repository as the reference in turn. Take each rule it names, or write why not in `declined.toml`. "Only that repository
    has it" is no reason. On 2026-12-25 the rules of one repository had been settled, and two others still had 16 and 8.
 4. Compare the test files in the repository with those the gate runs; a file no gate runs can fail for weeks.
 5. A rule that has reached zero shows only that the form it sees is gone: look for the same failure in other forms

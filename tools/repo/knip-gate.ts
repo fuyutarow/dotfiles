@@ -1,7 +1,7 @@
 // Production roots are derived from the declarations that expose files to users.
 import { ending } from "@dotfiles/shared/src/program.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { miseTaskFiles, miseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
+import { miseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -361,8 +361,6 @@ async function main(): Promise<number> {
   const toolsConfig = config.workspaces["tools/*"];
   if (rootConfig === undefined || toolsConfig === undefined)
     return failed("missing workspace configuration");
-  const taskFiles = await miseTaskFiles(REPO_ROOT);
-  if (taskFiles.isErr()) return failed(taskFiles.error.message);
   const binaries = declaredBinaries(
     await Promise.all(
       ["Brewfile.core", "Brewfile.ondemand"].map((path) =>
@@ -372,9 +370,7 @@ async function main(): Promise<number> {
     await Bun.file(
       join(REPO_ROOT, "tools/tool-tiers/src/tool-commands.tsv"),
     ).text(),
-    (
-      await Promise.all(taskFiles.value.map((path) => Bun.file(path).text()))
-    ).join("\n"),
+    await Bun.file(join(REPO_ROOT, "mise.toml")).text(),
     await Bun.file(join(REPO_ROOT, "tools/repo/install-mcp.ts")).text(),
   );
   if (binaries.isErr()) return failed(binaries.error.message);

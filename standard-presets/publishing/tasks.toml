@@ -26,9 +26,10 @@ alias = "c"
 description = "Run check:parts on the content of a revision and record that it passed"
 run = "bun .publishing/publish.ts check"
 
+# setup first: a revision is checked in a new checkout, which has no packages.
 ["check:parts"]
 hide = true
-depends = ["fmt:check", "lint", "test"]
+run = [{ task = "setup" }, { tasks = ["fmt:check", "lint", "test"] }]
 
 # Every lint:<name> of the copies and of the repository, so that none is forgotten. lint:<a>:<b> is not among them.
 [lint]

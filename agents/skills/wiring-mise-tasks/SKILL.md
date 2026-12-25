@@ -1,18 +1,18 @@
 ---
 name: wiring-mise-tasks
 description: >-
-  Use before adding, naming, removing or levelling (平準化) mise tasks, when a push is slow, `check` keeps failing or a task is
-  missing; push, up, release, deploy. Not for: lint rules (configuring-typescript-projects), tests (writing-tests). People act
-  on "passed" and "published" unchecked. (1) To level, apply dotfiles' presets (`publishing`, `typescript`) and delete the
-  repository's own tasks that do the same; keep only `lint:<name>` and differences with a reason. Never edit commands to match,
-  nor put a missing task in personal settings. (2) "Level" is shown by putting each mistake into that repository and seeing it
-  refused by name, not by equal names or a passing `check`. (3) `commit` moves nothing shared; only `push` does, no `land`.
-  Within 60 seconds it rebases, checks types, lint, format, names unrun tests, refuses others' unpushed commits, and says
-  "published" once it is on the remote. Before replacing it, let two pushes overlap and push a commit of the present `commit`.
-  (4) One workspace per session: no programs that repair a shared checkout. (5) `check` judges what will be published; a finding
-  nobody may repair goes to a visible report. Every test has a moment that must run it, a slow one its own. (6) Release and
-  deploy need a full `check` of that content where it is built or run, run it if no record exists, stop when the branch moved.
-  (7) Failed under load: rerun and name those; one named twice has a real fault. (8) `up` must move direct dependencies: see
+  Use before adding, naming, removing or levelling (平準化) mise tasks, when push is slow, `check` keeps failing or a task is
+  missing; push, gc, up, release, deploy. Not for: lint rules (configuring-typescript-projects), tests (writing-tests). People
+  act on "passed" and "published" unchecked. (1) To level, apply dotfiles' presets (`publishing`, `typescript`; they hold `gc`)
+  and delete the repository's own tasks that do the same; keep only `lint:<name>` and differences with a reason. Never edit
+  commands to match, nor put a task in personal settings. (2) "Level" is shown by putting each mistake into that repository and
+  seeing it refused by name, not by equal names or a passing `check`. (3) `commit` moves nothing shared; only `push` does, no
+  `land`. Within 60 seconds it rebases itself, checks types, lint, format, names the tests it did not run, refuses others'
+  unpushed commits, and says "published" once it is on the remote. Before replacing it, let two pushes overlap and push a commit
+  of the present `commit`. (4) One workspace per session: no programs that repair a shared checkout. (5) `check` judges what
+  will be published; a finding nobody may repair goes to a visible report. Every test has a moment that must run it. (6) Release
+  and deploy need a full `check` of that content where it is built or run, run it if no record exists, stop when the branch
+  moved. (7) Failed under load: rerun and name those; one named twice has a real fault. (8) `up` moves direct dependencies: see
   `bun outdated`. (9) Programs live in `tools/`.
 ---
 
@@ -23,15 +23,16 @@ description: >-
 **Whoever reads "passed", "published" or "level" acts on it without checking again.** Three rules follow.
 
 1. **Levelling is applying the copies, not making things look alike.** A command written by hand keeps its name and loses its
-   strictness: in December 2026 six repositories had the same names and the same number of rules, and two of them let a suppression
-   that hides nothing through.
+   strictness: soks and research-record-v3 had a `lint:ts` of the same name and the same shared rules, and let through a suppression
+   that hides nothing (2026-12-25).
 2. **A guarantee is shown by breaking it.** Equal names, equal counts and a passing `check` are no evidence.
 3. **A repository's task is written in that repository.** What stands in a person's own mise settings is missing on every other
    machine and for everyone else.
 
 ## Level a repository
 
-In dotfiles: `mise run preset -- apply publishing --to <repo>`, and `typescript` (or `julia`, `rust`, `python`). The copies hold the
+Every repository has `setup`, `up`, `fmt`, `fmt:check`, `lint`, `test`, `check`, `commit`, `push`, `pull` and `gc`: name first which are
+missing. In dotfiles: `mise run preset -- apply publishing --to <repo>`, and `typescript` (or `julia`, `rust`, `python`). The copies hold the
 commands of every verb; `standard-presets/README.md` there says how to include them and what a repository may write.
 
 1. Before the shared `push` replaces another, make a commit with the present commit program and see the shared push take it as
@@ -68,8 +69,8 @@ commands of every verb; `standard-presets/README.md` there says how to include t
 - **`lint`, `test` and `check` change no tracked file.** A task that does says so in its description.
 - **Each session writes in a workspace of its own**, and the shared checkout is only read. Programs that land, restore and tell writers
   apart in one checkout each can lose work: delete them.
-- **Nobody types a clean-up.** What a job made goes away when its result is taken over; a nightly job of the machine catches the rest
-  and reports what it kept and why.
+- **`gc` is the shared one**, `jj util gc`; anyone may run it at any time. The workspaces of jobs are not its work: each goes away when its
+  result is taken over, and the nightly job of the machine removes the rest and reports what it kept and why. Write neither in a repository.
 
 ## Names
 

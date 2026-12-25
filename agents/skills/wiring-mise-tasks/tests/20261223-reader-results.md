@@ -87,3 +87,25 @@ Still weak in both versions: MT-7 (the refusal of another person's commits, 2/4)
 in the body only) and MT-9 and MT-20 with the smaller model. Limits: MT-22 to 24 and the lost conditions shaped the second wording,
 so nothing here is held out any more; v2612.6.0 itself scored 5, 1 and 2 of 8 on the same four, and 30, 26 and 26 of 34 on the same seventeen, so a
 difference of three is within the noise. The body was not tested by readers.
+
+### The third and fourth wording
+
+The soks session read the second wording and found that its body refused a `gc` that people type, against the owner's decision; MT-14 was
+retired and MT-25 written before the text changed. The clause that a push rebases by itself was put back as well.
+
+| Run | Readers for each version | Scenarios | v2612.6.0 | v2612.7.0 |
+|---|---|---|---|---|
+| Third wording | 4 | all 21 | 60/84 | 76/84 |
+| Fourth wording | 8 | MT-2, 6, 8, 19, 23, 25 | 23/48 | 37/48 |
+
+MT-25 went from 0/4 to 4/4, and from 0/8 to 7/8. In the third wording MT-6 was 4/4 and 3/4: "names unrun tests" had been made too short, and
+the fourth has the earlier clause again, 6/8 and 6/8. MT-19 (a build on a hosting service) is one reader lower, 8/8 and 7/8, as in the second wording
+(4/4 and 3/4); in the third it was 4/4 in both. Its clause is the same in all wordings. Over the
+three runs it is 16/16 and 14/16; nothing shows that this is only noise. MT-2 stays weak in both versions, 0/8 and 1/8: readers let
+`push`, not `check`, name the tests that did not run.
+
+One judge of the third run ended without verdicts because the model was busy, and was run again on the same answers. The fourth wording was
+tried on these six scenarios only.
+
+It was published without meeting the condition set before, that no scenario that had dropped stays below the earlier version (MT-19). The soks
+session, which had set it, decided so: a clause added for MT-19 would cost another scenario. The next revision has to run MT-19 and MT-2.

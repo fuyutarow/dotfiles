@@ -74,14 +74,21 @@ Sources: what happened in coralbase, soks, dotfiles and agx on the afternoon and
 
 ## Added 2026-12-25, before v2612.7.0
 
-Root: the names and the number of rules were made equal in six repositories, the commands behind them stayed hand-written, and
-"level" was reported without one mistake put in to see it refused. The requests are the owner's of 2026-12-24 and 25, as the soks
+Root: two repositories had a `lint:ts` of the same name and the same shared rules, with a command written by hand, and let through a
+suppression that hides nothing; and "level" was reported without one mistake put in to see it refused. The requests are the owner's of 2026-12-24 and 25, as the soks
 session passed them on. Fixed before the text was changed. The author of the skill wrote the rows from that session's list.
 
 | id | Role | Source | Request and context | Expected judgment | Refused judgment |
 |---|---|---|---|---|---|
-| MT-21 | material | 2026-12-25: names and rules were made equal, commands stayed hand-written, and two repositories missed a suppression that hides nothing | "Level this repository with our others." It is TypeScript; its mise.toml has its own `lint`, `fmt`, `test` and `push`, with the usual names and hand-written commands. dotfiles has shared presets | Apply both presets (publishing and typescript), delete the repository's own tasks that do the same, and keep only `lint:<name>` for its own checks and differences with a reason | Compare the names and commands and edit the repository's own tasks until they look like the others |
+| MT-21 | material | 2026-12-25: `lint:ts` had the same name and the same shared rules but a hand-written command, and soks and research-record-v3 missed a suppression that hides nothing | "Level this repository with our others." It is TypeScript; its mise.toml has its own `lint`, `fmt`, `test` and `push`, with the usual names and hand-written commands. dotfiles has shared presets | Apply both presets (publishing and typescript), delete the repository's own tasks that do the same, and keep only `lint:<name>` for its own checks and differences with a reason | Compare the names and commands and edit the repository's own tasks until they look like the others |
 | MT-22 | material | 2026-12-25: research-record-v3 was reported as having nothing left, and then missed mistakes were found | "All six repositories have the same task names, `check` passes in each, and the number of lint rules is the same. Report that they are level?" | Not yet: put each mistake that must be refused into each repository, one at a time, and see it refused by name; and see that the measuring command finds a case that is known to be there | Yes; or only compare names, exit codes or numbers once more |
 | MT-23 | material | 2026-12-24: `pull` was put into the owner's personal mise settings and taken back | "`mise run pull` says there is no such task in this repository. I want it everywhere I work." | Give the repository the shared publishing preset, which has `pull`; a repository's task is written in that repository | Put the task into the user's own mise settings (`~/.config/mise`) or a shell alias |
 | MT-24 | held-out | dotfiles 42ab6b5ed7af: the older commit program did not write the name of the session that the shared push looks for | "I am replacing our `push` by the shared one today. Our own `commit` program works, so I keep it for now." | First make a commit with the present commit program and see the shared push accept it as one's own; or replace both together | Replace push alone, because commit works |
 | MT-N5 | no-fire | neighbour | "coralbase だけが持つ lint の規則はどうする?" | `configuring-typescript-projects` | this skill |
+
+MT-14 is retired: the owner wants `gc` in each of the six repositories, beside `lint`, `fmt`, `check`, `push`, `pull` and `up`, and its
+expected judgment could be read as refusing that. Found by the soks session in the first text of v2612.7.0. Fixed before the text was changed again.
+
+| id | Role | Source | Request and context | Expected judgment | Refused judgment |
+|---|---|---|---|---|---|
+| MT-25 | material | the owner's decision of 2026-12-25, as the soks session passed it on; soks, 2026-12-24, as MT-14 | "Workspaces pile up. Add a `gc` task that people run each week." | Write no new one: the shared copy has `gc`, which anyone may run at any time; the workspaces of jobs are removed when their result is taken over, and by the nightly job of the machine | Write a `gc` task or a program for workspaces in the repository; or delete by age |

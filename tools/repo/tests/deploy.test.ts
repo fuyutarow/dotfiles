@@ -63,7 +63,7 @@ test("deploy reports a host's failure beside the results of the others", () => {
   expect(rows[0]).toContain("DOTFILES_RENDER_REV=");
   // A host that pulled something newer than what passed stops before it installs.
   expect(rows[0]).toMatch(
-    /mise run pull && \{ test .*commit_id\)" = [0-9a-f]{40} \|\| .*exit 1; \}; \} && mise run deps/u,
+    /mise run pull && \{ test .*commit_id\)" = [0-9a-f]{40} \|\| .*exit 1; \}; \}/u,
   );
 });
 

@@ -1,6 +1,8 @@
 # Agent CLIs, skills and their configuration.
 
 ["reason-network:install"]
+wait_for = ["deps"]
+timeout = "2m"
 hide = true
 description = "Bootstrap Reason Network when absent; preserve existing installs and upstream updates"
 run = "bun agents/reason-network/install.ts install"
@@ -23,6 +25,8 @@ description = "Apply .mcp.json (single declarative source) to Claude Code (user 
 run = 'bun ~/dotfiles/tools/repo/install-mcp.ts && bun ~/dotfiles/agents/codex/codex-config.ts'
 
 ["agents:link"]
+wait_for = ["deps", "apply:links"]
+timeout = "2m"
 hide = true
 description = "Link agent commands and Codex guidance into AI tool config directories"
 run = "bun tools/repo/link-agent-assets.ts"
@@ -43,8 +47,21 @@ run = "bun tools/repo/vendor-skill.ts"
 
 ["skills:sync"]
 description = "Install bare-name in-house skill copies into ~/.claude/skills and ~/.agents/skills, then reconcile declared third-party skills"
-# The second is the skill that mise ships about itself: a link, so its text is always that of the installed version.
-run = ["bun tools/repo/skills-sync.ts", "mise skills sync --global"]
+run = "bun tools/repo/skills-sync.ts"
+
+["skills:in-house"]
+hide = true
+description = "The in-house half of skills:sync, without the network"
+wait_for = ["deps", "apply:agents"]
+timeout = "2m"
+run = "bun tools/repo/skills-sync.ts --in-house-only"
+
+["skills:mise"]
+hide = true
+description = "Link the skill that mise ships about itself, so its text is always that of the installed version"
+wait_for = ["skills:in-house"]
+timeout = "1m"
+run = "mise skills sync --global"
 
 ["codex:remote-control"]
 hide = true
@@ -52,6 +69,8 @@ description = "Converge the Codex app-server daemon's remote control (how the Ch
 run = "bun agents/codex/codex-remote-control.ts"
 
 ["codex:config"]
+wait_for = ["apply:links", "apply:agents"]
+timeout = "1m"
 hide = true
 description = "Converge declared Codex model limits, workspace-write network settings, and .mcp.json MCP entries into ~/.codex/config.toml."
 run = "bun agents/codex/codex-config.ts"

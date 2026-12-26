@@ -12,7 +12,7 @@ run = "bun tools/repo/changeset.ts"
 # commit, push and push:check are the shared ones. pull is not: the shared one runs setup, and here a pull also deploys to this machine, which
 # setup must not do, because push:check runs it in a checkout that is thrown away. Agents never run git here (.claude/settings.json).
 [pull]
-description = "jj pull: fetch origin, rebase the working-copy branch onto trunk() (= alpha@origin, config/jj/config.toml), then run hook:post-merge (relink dotfiles + skills) — what .githooks/post-merge did for git pull."
+description = "jj pull: fetch origin, rebase the working-copy branch onto trunk() (= alpha@origin, config/jj/config.toml), then bring this machine to it (the task apply)."
 run = '''
 set -e
 jj git fetch --remote origin

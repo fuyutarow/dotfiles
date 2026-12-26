@@ -41,7 +41,6 @@ test("production roots follow the repository's entry declarations", async () => 
   for (const entry of [
     "tools/baseline/src/baseline.ts", // package bin
     "tools/repo/machine-init.ts", // mise task
-    "tools/repo/post-merge.ts", // mise task using mise which bun
     "agents/hooks/enforce-storage-headroom.ts", // shared hook
     "agents/codex/hooks/enforce-dispatch-contract.ts", // vendor hook
     "agents/skills/compiling-latex/scripts/tex-oracle.ts", // skill

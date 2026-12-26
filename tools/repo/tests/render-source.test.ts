@@ -12,7 +12,6 @@ test("bootstrap and render import closures have no npm dependencies", async () =
   expect(
     await renderNeedsDependencies(REPO_ROOT, [
       "tools/repo/render-home.ts",
-      "tools/repo/post-merge.ts",
       "tools/repo/bun-runtime.ts",
       "tools/repo/deps-prune.ts",
       "tools/tool-tiers/src/core-floor.ts",

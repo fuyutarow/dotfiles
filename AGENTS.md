@@ -73,9 +73,9 @@ their executable details.
   their local skill scripts through repo-relative Bun paths so they work before linking.
 - Consumer repositories own their configuration and workloads. A worker's brief determines
   its writable files and actions; do not edit consumers or mutate, stop, restart or retune
-  workloads you do not own without authorization. Approved `coredev deploy <alias>` runs
-  the target checkout's declared tasks, with no local fallback, cloning, or transfer of
-  profiles or credentials. README Setup and the host registry own deployment details.
+  workloads you do not own without authorization.
+- The steps that bring a machine to its declarations are the mise task `apply` (`mise/tasks/deploy.toml`): `mise bootstrap`, a pull
+  and `mise run deploy` all run it. Add a step there with its `wait_for`, and `sources` if it installs; never a second list.
 
 ## Portability and shell runtime
 

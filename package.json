@@ -22,7 +22,6 @@
     "btmp": "tools/herdr-btm/src/btmp.ts",
     "herdr-projector": "tools/herdr-projector/src/herdr-projector.ts",
     "tool": "tools/tool-tiers/src/tool.ts",
-    "coredev": "tools/coredev/src/coredev.ts",
     "jj-commit": "agents/skills/wiring-mise-tasks/scripts/jj-commit.ts",
     "jj-push": "agents/skills/wiring-mise-tasks/scripts/jj-push.ts",
     "jj-precommit": "agents/skills/wiring-mise-tasks/scripts/jj-precommit.ts",

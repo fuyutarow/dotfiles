@@ -14,7 +14,9 @@ import { shellQuote } from "@dotfiles/shared/src/shell-text.ts";
 const emit = (line: string) => process.stdout.write(`[deploy] ${line}\n`);
 function reportTimers(host: string, output: string): void {
   for (const line of output.split("\n"))
-    if (/^(started|left inactive): \S+\.(timer|path) \(/u.test(line))
+    if (
+      /^(?:\[\S+\] )?(started|left inactive): \S+\.(timer|path) \(/u.test(line)
+    )
       emit(`${host}: ${line}`);
 }
 const mise = process.env["DEPLOY_MISE"] ?? "mise";
@@ -75,7 +77,7 @@ async function deployLocal(revision: string): Promise<string> {
     DOTFILES_RENDER_FROM_WORKING_COPY: "0",
     DOCTOR_ONLY: "",
   };
-  for (const task of ["deps", "hook:post-merge"]) {
+  for (const task of ["hook:post-merge"]) {
     const result = await execute(
       [mise, "run", task],
       process.cwd(),
@@ -174,7 +176,7 @@ async function main(): Promise<number> {
       parsed.flags.smoke === undefined
         ? ""
         : ` && { printf '\\n${begin}\\n'; ( ${parsed.flags.smoke}\n ) 2>&1; _smoke=$?; printf '\\n${end}\\n'; exit "$_smoke"; }`;
-    const remote = `cd ~/dotfiles && export DOTFILES_RENDER_REV=${shellQuote(revision)} DOTFILES_RENDER_FROM_WORKING_COPY=0 && mise run pull && { test "$(jj log --no-graph -r 'trunk()' -T commit_id)" = ${revision} || { echo "alpha moved past the content that passed; deploy again" >&2; exit 1; }; } && mise run deps${doctorStep(doctorBegin, doctorEnd)}${smoke}`;
+    const remote = `cd ~/dotfiles && export DOTFILES_RENDER_REV=${shellQuote(revision)} DOTFILES_RENDER_FROM_WORKING_COPY=0 && mise run pull && { test "$(jj log --no-graph -r 'trunk()' -T commit_id)" = ${revision} || { echo "alpha moved past the content that passed; deploy again" >&2; exit 1; }; }${doctorStep(doctorBegin, doctorEnd)}${smoke}`;
     const locked = `flock -w 600 ~/.cache/dotfiles-land.lock sh -c ${shellQuote(remote)}`;
     const command = `mkdir -p ~/.cache; setsid sh -c ${shellQuote(locked)} & _deploy_pid=$!; trap 'kill -TERM -$_deploy_pid 2>/dev/null || true; wait $_deploy_pid 2>/dev/null || true' HUP TERM INT; wait $_deploy_pid; _deploy_status=$?; trap - HUP TERM INT; exit "$_deploy_status"`;
     emit(`${host.alias}: waiting for host lock`);

@@ -12,10 +12,6 @@ run = "bun standard-presets/publishing/publish.ts require"
 # 配線は tracked な core.hooksPath = .githooks(`git config core.hooksPath .githooks`)。
 ["hook:post-merge"]
 hide = true
-description = "After pull/merge: restore dependencies, relink dotfiles, converge Codex config and relink skills. Each step reports elapsed time and fails on a named timeout; total step budget 50 s. Called by .githooks/post-merge."
-# deps first: a pulled commit that adds a dependency (cli-progress, 2026-10-06)
-# otherwise fails at import on every box that only pulled. An unchanged lockfile is a no-op.
-run = '''
-exec "$(mise which bun)" tools/repo/post-merge.ts
-'''
+description = "After a pull or a merge: the steps of `apply` whose declaration changed. .githooks/post-merge and `mise run pull` call it"
+run = "mise run --continue-on-error apply"
 

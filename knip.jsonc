@@ -21,7 +21,7 @@
         "knip",
         "oxlint-plugin-eslint",
       ],
-      "ignoreBinaries": ["mise", "coredev"],
+      "ignoreBinaries": ["mise"],
     },
     "agents/codex": {
       "entry": [],

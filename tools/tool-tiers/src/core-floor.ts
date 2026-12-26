@@ -1,4 +1,4 @@
-// Minimum versions required by this checkout; shared by post-merge and doctor.
+// Minimum versions required by this checkout; shared by the task core:floor and doctor.
 import { realpath } from "node:fs/promises";
 import { run } from "@dotfiles/shared/src/program.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";

@@ -204,16 +204,6 @@
         "cleye": "2.7.0",
       },
     },
-    "tools/coredev": {
-      "name": "@dotfiles/coredev",
-      "version": "0.5.3",
-      "bin": {
-        "coredev": "src/coredev.ts",
-      },
-      "dependencies": {
-        "cleye": "2.7.0",
-      },
-    },
     "tools/detect-japanese": {
       "name": "@dotfiles/detect-japanese",
       "version": "0.2.3",
@@ -398,8 +388,6 @@
     "@dotfiles/codex": ["@dotfiles/codex@workspace:agents/codex"],
 
     "@dotfiles/codex-thread-copy": ["@dotfiles/codex-thread-copy@workspace:tools/codex-thread-copy"],
-
-    "@dotfiles/coredev": ["@dotfiles/coredev@workspace:tools/coredev"],
 
     "@dotfiles/detect-japanese": ["@dotfiles/detect-japanese@workspace:tools/detect-japanese"],
 

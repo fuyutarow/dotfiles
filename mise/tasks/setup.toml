@@ -56,14 +56,18 @@ raw = true
 run = 'bun "${MISE_PROJECT_ROOT}/tools/tool-tiers/src/tool.ts" get'
 
 ["core:install"]
+wait_for = ["deps"]
+timeout = "30m"
 hide = true
 description = "Install the core packages of mise.toml"
 run = "bun tools/repo/packages.ts"
 
-["core:doctor"]
+["core:floor"]
 hide = true
-description = "Read-only core selection verification: core commands, dependencies, bins, skills, MCP/Codex configuration, and the declared runtime; excludes on-demand tools and unrelated OS services."
-run = "DOCTOR_ONLY=brew,core-tools,deps,bins,skills,mcp,codex-config,codex-runtime bun tools/repo/doctor.ts"
+description = "Upgrade agx and semlint when they are older than this checkout requires"
+wait_for = ["deps", "core:install"]
+timeout = "2m"
+run = "bun tools/tool-tiers/src/core-floor.ts"
 
 # `bun link` after the install: package.json's `bin` entries (agent-resource-run, disk-reclaim,
 # storage-headroom, statusline, serena-foreground, repo-retrieve) are this repo's PATH commands,

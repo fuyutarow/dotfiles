@@ -22,7 +22,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { miseTasks, type MiseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { dirname, join } from "node:path";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
@@ -202,7 +201,6 @@ import {
   RIP_GRAVEYARD_MAX_BYTES,
 } from "@dotfiles/disk-reclaim/src/lib/graveyards.ts";
 import { REF_LOCK_STALE_MS } from "@dotfiles/shared/src/ref-locks.ts";
-import { STEPS } from "#root/post-merge.ts";
 import {
   desktopLauncherProblem,
   installDesktopFacade,
@@ -1215,19 +1213,6 @@ describe("doctor", () => {
     expect(finding.lines).toContain("FAIL native assets missing fixture");
     expect(finding.fix).toBe("mise run codex:runtime");
   });
-  test("post-merge runs codex:config after relinking dotfiles", async () => {
-    const none: MiseTasks = {};
-    const tasks = (await miseTasks(REPO_ROOT)).unwrapOr(none);
-    expect(String(tasks["hook:post-merge"]?.run)).toContain(
-      'exec "$(mise which bun)" tools/repo/post-merge.ts',
-    );
-    const dots = STEPS.findIndex((step) => step.name === "link:dots");
-    const codex = STEPS.findIndex((step) => step.name === "codex:config");
-    expect(dots).toBeGreaterThanOrEqual(0);
-    expect(codex).toBeGreaterThan(dots);
-    expect(STEPS[codex]?.args).toStrictEqual(["agents/codex/codex-config.ts"]);
-  });
-
   test("links: an empty HOME is all drift, reported without writing anything", () => {
     const home = tmp("doctor-home-");
     const r = doctor("links", { HOME: home, DOTFILES: REPO_ROOT });

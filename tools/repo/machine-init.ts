@@ -34,7 +34,7 @@ async function sudoNow(argv: readonly string[]): Promise<boolean> {
   return (await command.quiet().nothrow()).exitCode === 0;
 }
 
-// WSL's user services are rows of COREDEV_SELECTION.wsl; only the root steps remain here.
+// WSL's user services are steps of the task `apply:wsl`; only the root steps remain here.
 async function wslRootSteps(): Promise<void> {
   // Root steps never wait for a password: each runs through `sudo -n` or is listed.
   const pending: string[] = [];
@@ -156,13 +156,13 @@ async function main(): Promise<number> {
     });
   }
 
-  // One declared pipeline: COREDEV_SELECTION (tools/repo/config-registry.ts) lists every deploy task
-  // for this host kind, and coredev runs it. This script adds only what must precede it (the packages, which `mise bootstrap` installed)
-  // and the steps that are not mise tasks. deps first: it links the coredev bin.
-  say("repo dependencies");
-  await $`${MISE} run deps`.cwd(DOTFILES);
-  say("declared deployment (coredev deploy local)");
-  await $`coredev deploy local`.cwd(DOTFILES);
+  // The steps are the tasks that `apply` names (mise/tasks/deploy.toml), here all of them whether or not they ran before. What fails
+  // is named at once and does not keep the rest from this machine; the exit says it.
+  say("the declared steps (mise run apply)");
+  const applied = await $`${MISE} run --force --continue-on-error apply`
+    .cwd(DOTFILES)
+    .env({ ...CHILD_ENV, DOTFILES_BOOTSTRAP: "1" })
+    .nothrow();
   // The post-merge hook relinks on every pull; without this a pull leaves new links unmade.
   // Read first: a second run must change nothing, and must not need git's config lock.
   const hooksPath = (
@@ -192,7 +192,7 @@ async function main(): Promise<number> {
     .filter((line) => /^FAIL |^\s+(?:- |fix: )/u.test(line));
   for (const line of open) say(line);
   say(open.length === 0 ? "nothing — done" : "done; the lines above remain");
-  return 0;
+  return applied.exitCode === 0 ? 0 : 1;
 }
 
 process.exitCode = await main();

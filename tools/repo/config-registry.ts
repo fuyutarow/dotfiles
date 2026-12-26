@@ -44,67 +44,6 @@ export const LAND_HOSTS: readonly {
   },
 ];
 
-// Coredev is deliberately a selector, not a second deployment system. This is its complete
-// authority: task names already owned by mise/tasks, grouped by the capability they realize.
-// tools/repo/deployment-selection.ts is the machine-readable view; tools/coredev executes the
-// selected tasks for an approved remote alias or the current local host.
-export type CoredevHostKind = "linux" | "wsl" | "mac";
-export type CoredevPhase = "deploy" | "doctor";
-export type CoredevTask = {
-  readonly task: string;
-  readonly timeoutSeconds: number;
-};
-export type CoredevTaskSet = Readonly<
-  Record<CoredevPhase, readonly CoredevTask[]>
->;
-
-export const COREDEV_SELECTION: Readonly<
-  Record<"core" | CoredevHostKind, CoredevTaskSet>
-> = {
-  core: {
-    deploy: [
-      { task: "core:install", timeoutSeconds: 1_800 },
-      { task: "deps", timeoutSeconds: 300 },
-      { task: "link:dots", timeoutSeconds: 120 },
-      { task: "install:ai-clis", timeoutSeconds: 900 },
-      { task: "agents:link", timeoutSeconds: 120 },
-      { task: "skills:sync", timeoutSeconds: 600 },
-      // Before cc:install-mcp, which skips an MCP server whose command is absent.
-      { task: "reason-network:install", timeoutSeconds: 120 },
-      // On a machine without ccc it first installs cocoindex-code[full] (torch and CUDA, about
-      // 6 GB); 120 s timed out on a fresh Ubuntu 26.04 (test:fresh, 2026-11-25). Later runs find
-      // ccc on PATH and only re-register servers.
-      { task: "cc:install-mcp", timeoutSeconds: 1_800 },
-    ],
-    doctor: [{ task: "core:doctor", timeoutSeconds: 180 }],
-  },
-  linux: {
-    deploy: [{ task: "codex:runtime", timeoutSeconds: 120 }],
-    doctor: [{ task: "codex:runtime:check", timeoutSeconds: 60 }],
-  },
-  wsl: {
-    deploy: [
-      { task: "codex:runtime", timeoutSeconds: 120 },
-      { task: "tmux:plugins", timeoutSeconds: 300 },
-      // After link:dots and cc:install-mcp: the unit is placed and ccc exists.
-      { task: "wsl:ccc-daemon", timeoutSeconds: 120 },
-      { task: "wsl:capacity:enable", timeoutSeconds: 60 },
-    ],
-    doctor: [{ task: "codex:runtime:check", timeoutSeconds: 60 }],
-  },
-  mac: {
-    deploy: [
-      { task: "codex:runtime", timeoutSeconds: 120 },
-      { task: "mac:rosetta", timeoutSeconds: 600 },
-      { task: "tmux:plugins", timeoutSeconds: 300 },
-      { task: "mac:defaults", timeoutSeconds: 120 },
-      { task: "mac:obsidian", timeoutSeconds: 300 },
-      { task: "mac:iterm2", timeoutSeconds: 120 },
-    ],
-    doctor: [{ task: "codex:runtime:check", timeoutSeconds: 60 }],
-  },
-};
-
 // [when, repo-relative source, home-relative destination]
 export const LINKS: readonly (readonly [When, string, string])[] = [
   // The source tokens are resolved from the live Google Drive installation by link-dots.ts; they
@@ -636,7 +575,6 @@ const OTHER: readonly Surface[] = [
       "tools/statusline/package.json",
       "tools/serena-foreground/package.json",
       "tools/tool-tiers/package.json",
-      "tools/coredev/package.json",
       "tools/herdr-btm/package.json",
       "tools/herdr-projector/package.json",
       "tools/agent-cpu/package.json",

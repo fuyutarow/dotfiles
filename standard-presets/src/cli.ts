@@ -1,5 +1,5 @@
 // `mise run preset`: put a language's shared configuration into a repository, or show how its copy differs.
-// Consumer: a person or an agent setting up or updating a repository; `stale` runs after every pull here (tools/repo/post-merge.ts).
+// Consumer: a person or an agent setting up or updating a repository; `stale` runs after every pull here (the task preset:stale).
 // Exit: 0 done or equal; 1 differs; 2 usage. `stale` tells and exits 0: whether to take a change is the repository's decision.
 import {
   exists,

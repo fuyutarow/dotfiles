@@ -21,6 +21,88 @@ hide = true
 description = "Regenerate agents/hooks/vendor/deps.{js,d.ts}: the one zod and better-result every file imports via tools/shared/src/zod.ts and result.ts — hooks run before bun install, so it is a committed bundle built from the pinned packages"
 run = "bun tools/repo/vendor-deps.ts"
 
+# ── what a machine needs, as one graph ──────────────────────────────────────────────────────────
+# `mise bootstrap` runs all of it, a pull runs what is needed, `mise run deploy` runs it on every host. There is no second list.
+# - Most steps look at the machine and are quick: they run every time, so they also repair.
+# - The slow ones are in `apply:agents` and `apply:<system>`. Their `sources` say when: a declaration changed, or the last run failed.
+#   A task that a person types has no `sources`, for it would be skipped when typed to repair something.
+# - `wait_for` says what must be there before a step. It orders the steps and starts none.
+# - One failure does not stop the others; the run ends nonzero and names it.
+[apply]
+hide = true
+description = "Bring this machine to what is declared here: what is needed, or everything with --force. A pull runs it"
+depends = [
+  "deps",
+  "core:install",
+  "core:floor",
+  "reason-network:install",
+  "apply:links",
+  "agents:link",
+  "apply:agents",
+  "skills:in-house",
+  "skills:mise",
+  "codex:config",
+  "preset:stale",
+  "apply:{% if env.WSL_DISTRO_NAME is defined %}wsl{% else %}{{ os() }}{% endif %}",
+]
+
+# A pull leaves a real file that stands where a link belongs, and doctor names it. The first setup moves it aside and links.
+# Codex's hooks name the reason-network executable, and are left out where it is absent.
+["apply:links"]
+hide = true
+description = "The links and rendered files, as a step of apply; by hand: mise run link:dots"
+wait_for = ["deps", "reason-network:install"]
+timeout = "2m"
+run = "bun tools/repo/link-dots.ts ${DOTFILES_BOOTSTRAP:+--force}"
+
+# The CLIs first: an MCP server whose command is absent is skipped. On a machine without ccc the MCP step installs
+# cocoindex-code[full] (torch and CUDA, about 6 GB); 2 minutes were too short on a fresh Ubuntu 26.04 (test:fresh, 2026-11-25).
+["apply:agents"]
+hide = true
+description = "The agent CLIs, their MCP servers, the declared skills and Codex's runtime"
+wait_for = ["core:install", "reason-network:install", "apply:links", "agents:link"]
+sources = [
+  ".mcp.json",
+  "agents/skills.thirdparty.toml",
+  "agents/codex/*.ts",
+  "tools/repo/install-ai-clis.ts",
+  "tools/repo/install-mcp.ts",
+  "tools/repo/skills-sync.ts",
+]
+timeout = "60m"
+run = [
+  { task = "install:ai-clis" },
+  { tasks = ["cc:install-mcp", "skills:sync", "codex:runtime"] },
+]
+
+["apply:linux"]
+hide = true
+description = "What only a Linux without Windows needs: nothing yet"
+run = "true"
+
+["apply:wsl"]
+hide = true
+description = "What only WSL needs"
+wait_for = ["core:install", "apply:links", "apply:agents"]
+sources = ["config/tmux/tmux.conf", "config/cocoindex/*", "config/wsl/*.wsl", "tools/repo/tmux-plugins.ts", "tools/repo/wsl-ccc-daemon.ts"]
+timeout = "10m"
+run = [{ tasks = ["tmux:plugins", "wsl:ccc-daemon", "wsl:capacity:enable"] }]
+
+["apply:macos"]
+hide = true
+description = "What only a Mac needs"
+wait_for = ["core:install", "apply:links"]
+sources = ["config/tmux/tmux.conf", "config/macos/*", "config/obsidian/*", "config/iterm2/*", "tools/repo/tmux-plugins.ts", "tools/repo/mac-rosetta.ts"]
+timeout = "20m"
+run = [{ tasks = ["mac:rosetta", "tmux:plugins", "mac:defaults", "mac:obsidian", "mac:iterm2"] }]
+
+["preset:stale"]
+hide = true
+description = "Name the repositories whose copy of a preset is old"
+wait_for = ["deps"]
+timeout = "30s"
+run = "bun standard-presets/src/cli.ts stale"
+
 [deploy]
 description = "Put the alpha that passed `check` on this machine and on each configured host"
 run = "bun tools/repo/deploy.ts"
@@ -42,7 +124,3 @@ run = "bun tools/repo/auth-push.ts"
 description = "From the Mac, once a rented box answers ssh (or with --root-host/--root-port to bootstrap it as root): bring it to 'experiments can resume' — reach, gh login (--gh), per --repo: clone, mise trust+install, jj (setup:jj or colocate), setup, doctor — then doctor:remote. Idempotent: a finished box re-runs as fast PASS no-ops. Usage: mise run box:init -- <alias> [--root-host H --root-port P] [--gh] [--repo owner/name …]"
 run = 'bun ~/dotfiles/tools/repo/box-init.ts'
 
-["coredev:selection"]
-hide = true
-description = "Print the canonical coredev selected task set. Usage: mise run coredev:selection -- --kind <linux|wsl|mac> --phase <deploy|doctor> [--json]"
-run = "bun tools/repo/deployment-selection.ts"

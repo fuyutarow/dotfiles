@@ -24,7 +24,8 @@ import { decoded, decodedJson } from "#tests/decode.ts";
 
 const root = await mkdtemp(join(tmpdir(), "statusline-status-cli-"));
 afterAll(() => rm(root, { recursive: true, force: true }));
-const at = Temporal.Now.instant().epochMilliseconds - 75_000;
+// Five seconds more than the age that is asked for below: chrony may set the clock back while the tests run.
+const at = Temporal.Now.instant().epochMilliseconds - 80_000;
 const status = {
   schema: 1,
   runs: {

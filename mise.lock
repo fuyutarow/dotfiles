@@ -65,7 +65,7 @@ url_api = "https://api.github.com/repos/oven-sh/bun/releases/assets/900962348"
 [[tools.rumdl]]
 version = "0.2.79"
 backend = "aqua:rvben/rumdl"
-specifiers = ["0.2"]
+specifiers = ["0.2.79"]
 
 [tools.rumdl."platforms.linux-arm64"]
 checksum = "sha256:466b22a4fae861e104a31bfda940adf2a96d77ed683d7ed19c261cf7abc36094"

@@ -1,0 +1,16 @@
+# A copy that dotfiles owns, like the lint level. mise reads it beside mise.toml and joins the two.
+# The agent skills of the tools that these copies bring, here knip. The skill of a tool that only this repository uses goes into [skills] of
+# its mise.toml, and mise lock records it in mise.lock.
+min_version = "2026.12.10"
+
+[settings]
+experimental = true # without it mise only warns about [skills] and skips it
+
+# Codex reads the first folder, Claude Code the second. Without dirs, mise can link into the home of the person.
+[settings.skills]
+dirs = [".agents/skills", ".claude/skills"]
+prune = true
+
+# A whole commit: up leaves it alone, and dotfiles raises it for every repository. .mise/mise.lock holds the checksum.
+[skills]
+knip = { source = "github:Fandhe-AI/agent-reference-skills", path = "skills/knip", ref = "d150ecfff98b56fc63843f3e532e6294fa72883c" }

@@ -36,7 +36,12 @@ async function repository(): Promise<string> {
   }
   await symlink(join(REPO_ROOT, "node_modules"), join(repo, "node_modules"));
   await rm(join(repo, "src/zod.ts"));
+  // What mise lock writes for the template, which declares only Bun.
+  const [locked = ""] = (
+    await Bun.file(join(REPO_ROOT, "mise.lock")).text()
+  ).split("[[tools.rumdl]]");
   const files: Record<string, string> = {
+    "mise.lock": locked,
     "package.json":
       '{ "type": "module", "private": true, "imports": { "#src/*": "./src/*" } }\n',
     "tools/hello.ts":
@@ -83,6 +88,24 @@ const CODE = "src/greeting.ts";
 // In two parts, or the ban on suppressions in this repository meets it.
 const SUPPRESS = ["eslint", "disable-next-line"].join("-");
 test.concurrent.each([
+  [
+    "an agent skill that is not locked",
+    "mise.toml",
+    '\n[skills]\nhono = { source = "github:honojs/skills", path = "hono" }\n',
+    "skill hono is not locked",
+  ],
+  [
+    "an edited copy of the declared agent skills",
+    ".mise/conf.d/typescript.toml",
+    "\n",
+    ".mise/conf.d/typescript.toml: FAILED",
+  ],
+  [
+    "an edited copy of their lock",
+    ".mise/mise.lock",
+    "\n",
+    ".mise/mise.lock: FAILED",
+  ],
   ["a type error", CODE, '\nexport const n: number = "x";\n', "TS2322"],
   [
     "a promise that nobody awaits",

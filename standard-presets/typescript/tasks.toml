@@ -6,7 +6,8 @@
 
 [setup]
 alias = "i"
-run = "bun install --frozen-lockfile"
+# The last two fetch the declared agent skills and link them; Git ignores the links.
+run = ["bun install --frozen-lockfile", "mise install", "mise skills sync"]
 
 [fmt]
 alias = "f"
@@ -24,6 +25,11 @@ run = ["bun lint --fix --ignore-pattern .publishing --ignore-pattern .oxlint --i
 description = "Refuse an edited copy of the shared level; a difference of this repository goes to .oxlintrc.json with its reason"
 hide = true
 run = "shasum -a 256 --check --quiet .oxlint/SHA256SUMS"
+
+["lint:lock"]
+description = "Refuse a tool or an agent skill that is declared and not locked; mise lock records it"
+hide = true
+run = "mise lock --check"
 
 # The level itself is in .oxlint/house.oxlintrc.json. Only this flag is here: Bun 1.5.0 ignores reportUnusedDisableDirectives in a file
 # that is reached through extends. standard-presets/tests/refused-mistakes.test.ts in dotfiles tells when that has changed.

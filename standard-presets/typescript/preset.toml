@@ -1,10 +1,12 @@
 name = "typescript"
-description = "The shared lint level, the compiler options, and the packages they need; checked by Bun >= 1.5.0"
+description = "The shared lint level, the compiler options, the packages they need and the agent skills of those; checked by Bun >= 1.5.0"
 # Owned here: apply overwrites them, and .oxlint/SHA256SUMS lets the repository refuse an edited copy without dotfiles.
 files = [
   { source = "house.oxlintrc.json", destination = ".oxlint/house.oxlintrc.json" },
   { source = "house-plugin.js", destination = ".oxlint/house-plugin.js" },
   { source = "tasks.toml", destination = ".oxlint/tasks.toml" },
+  { source = "skills.toml", destination = ".mise/conf.d/typescript.toml" },
+  { source = "skills.lock", destination = ".mise/mise.lock" },
   { source = "tsconfig.json", destination = "tsconfig.json" },
   { source = "oxlintrc.template.json", destination = ".oxlintrc.json", createOnly = true },
   { source = "tsconfig.vendored.json", destination = "tsconfig.vendored.json", createOnly = true },

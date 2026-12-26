@@ -43,7 +43,8 @@ run = "bun tools/repo/vendor-skill.ts"
 
 ["skills:sync"]
 description = "Install bare-name in-house skill copies into ~/.claude/skills and ~/.agents/skills, then reconcile declared third-party skills"
-run = "bun tools/repo/skills-sync.ts"
+# The second is the skill that mise ships about itself: a link, so its text is always that of the installed version.
+run = ["bun tools/repo/skills-sync.ts", "mise skills sync --global"]
 
 ["codex:remote-control"]
 hide = true

@@ -111,7 +111,7 @@ their executable details.
   `mise run skills:sync` installs skill copies into Claude and Codex skill homes. No skill
   directory is linked into a tool home. `agents/codex/AGENTS.md` owns personal Codex guidance.
 - Declare third-party skill source/name pairs in `agents/skills.thirdparty.toml`; install
-  with `skills:add` / `skills:sync`. Sync removes old links into this checkout. If a global
+  with `skills:add` / `skills:sync`. The skill `mise` is mise's own, linked by `mise skills sync --global`; it is not declared there. Sync removes old links into this checkout. If a global
   skill still resolves into another repo, `skills:migrate` copies it into a tool-owned
   directory before add/sync. Never edit a deployed copy as the maintained source.
 - Invoke in-house skills by bare name; `dotfiles:` is reserved for hook slugs. Skill

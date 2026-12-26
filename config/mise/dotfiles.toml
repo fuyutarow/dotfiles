@@ -2,3 +2,7 @@
 # Stale repository pins (old workspace bases still carry "github:fuyutarow/agx" = "1.6.3")
 # must not reinstall these tools through mise. Homebrew owns both.
 disable_tools = ["github:fuyutarow/agx", "github:fuyutarow/dx"]
+
+# Where `mise skills sync --global` links mise's own skill: Codex reads the first, Claude Code the second.
+[settings.skills]
+global_dirs = [".agents/skills", ".claude/skills"]

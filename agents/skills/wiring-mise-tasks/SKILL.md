@@ -18,7 +18,7 @@ description: >-
 
 # mise tasks: the same names, the same guarantees
 
-> **Version**: v2612.7.5 (2026-12-25)
+> **Version**: v2612.7.6 (2026-12-25)
 
 **Whoever reads "passed", "published" or "level" acts on it without checking again.** Three rules follow.
 
@@ -92,6 +92,7 @@ that a task calls. `mise-contract.ts` proves names, pins and places (0 holds, 1 
 
 | Read | When |
 |---|---|
+| the skill `mise`, which ships with the installed version | how mise itself behaves: its commands, configuration files and documentation |
 | [tasks started by a git hook](references/tasks-in-hooks.md) | a hook calls `mise run`, or `fmt:staged` refuses |
 | [repository setup](references/repository-presets.md) | setting up jj in `setup`; an SDK that must load without Bun |
 | [the earlier commit interface](references/earlier-commit-interface.md) | the `commit` task runs `jj-commit.ts` |

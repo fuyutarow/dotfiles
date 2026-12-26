@@ -3,7 +3,13 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { dirname } from "node:path";
 
-export type Step = { name: string; args: string[]; boundMs: number };
+/** `program` is this Bun unless it is named. */
+export type Step = {
+  name: string;
+  program?: string;
+  args: string[];
+  boundMs: number;
+};
 
 export const STEPS: Step[] = [
   {
@@ -33,6 +39,13 @@ export const STEPS: Step[] = [
     args: ["standard-presets/src/cli.ts", "stale"],
     boundMs: 10_000,
   },
+  // Last: it needs a mise that has skills, and nothing else waits for it.
+  {
+    name: "skills:mise",
+    program: "mise",
+    args: ["skills", "sync", "--global"],
+    boundMs: 10_000,
+  },
 ];
 
 export async function runSteps(
@@ -51,7 +64,7 @@ export async function runSteps(
     const signal = AbortSignal.timeout(boundMs);
     // Use the already running, mise-resolved binary, never the PATH wrapper. Its directory
     // also leads child PATHs so transitive Bun invocations cannot recurse through mise exec.
-    const child = Bun.spawn([process.execPath, ...step.args], {
+    const child = Bun.spawn([step.program ?? process.execPath, ...step.args], {
       cwd: root,
       env: {
         ...process.env,

@@ -2,7 +2,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { ending } from "@dotfiles/shared/src/program.ts";
 import { afterAll, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -21,6 +21,15 @@ const env = {
   MISE_SKILLS_FETCH: "false",
 };
 
+async function apply(preset: string, repo: string): Promise<void> {
+  const cli = join(REPO_ROOT, "standard-presets/src/cli.ts");
+  const applied = await ending(
+    [process.execPath, cli, "apply", preset, "--to", repo],
+    { cwd: repo, env, timeoutMs: 30_000 },
+  );
+  expect(applied.code, applied.stderr).toBe(0);
+}
+
 /** A repository that took the preset. */
 async function repository(): Promise<string> {
   const repo = await mkdtemp(join(scratch, "repo-"));
@@ -28,18 +37,7 @@ async function repository(): Promise<string> {
     join(repo, "mise.toml"),
     '[task_config]\nincludes = [".oxlint/tasks.toml"]\n',
   );
-  const applied = await ending(
-    [
-      process.execPath,
-      join(REPO_ROOT, "standard-presets/src/cli.ts"),
-      "apply",
-      "typescript",
-      "--to",
-      repo,
-    ],
-    { cwd: repo, env, timeoutMs: 30_000 },
-  );
-  expect(applied.code, applied.stderr).toBe(0);
+  await apply("typescript", repo);
   return repo;
 }
 
@@ -63,3 +61,94 @@ test("a repository that only took the copy passes, and installs without the netw
     expect(result.code, result.text).toBe(0);
   }
 }, 60_000);
+
+const PUBLISH = [process.execPath, ".publishing/publish.ts"];
+
+/** A jj repository whose setup installs, as the shared one does, and writes the lock where it may. */
+async function published(own: string): Promise<string> {
+  const repo = await mkdtemp(join(scratch, "tree-"));
+  await apply("publishing", repo);
+  await Bun.write(
+    join(repo, "mise.toml"),
+    `[settings]
+experimental = true
+
+[task_config]
+includes = [".publishing/tasks.toml"]
+
+[tasks]
+setup = "touch installed"
+"fmt:check" = "true"
+"lint:lock" = "mise lock --check"
+test = "true"
+
+${own}`,
+  );
+  await Bun.write(join(repo, "mise.lock"), "lockfile_version = 6\n");
+  await Bun.write(join(repo, ".gitignore"), "installed\n");
+  for (const words of [
+    ["git", "init", "--colocate"],
+    ["commit", "-m", "one"],
+  ]) {
+    const done = await ending(["jj", ...words], {
+      cwd: repo,
+      env,
+      timeoutMs: 30_000,
+    });
+    expect(done.code, done.stderr).toBe(0);
+  }
+  return repo;
+}
+
+async function checked(own: string) {
+  const { code, stdout, stderr } = await ending([...PUBLISH, "check", "@-"], {
+    cwd: await published(own),
+    env,
+    timeoutMs: 60_000,
+  });
+  return { code, text: stdout + stderr };
+}
+
+test("check of a revision passes when all is locked", async () => {
+  const { code, text } = await checked("");
+  expect(code, text).toBe(0);
+}, 90_000);
+
+test.each([
+  [
+    "skill",
+    '[skills]\nhono = { source = "github:honojs/skills", path = "hono" }\n',
+    "hono",
+  ],
+  ["tool", '[tools]\ntombi = "1.12.2"\n', "tombi"],
+])(
+  "check of a revision refuses a %s that is not locked, by name and before the setup",
+  async (_kind, own, name) => {
+    const { code, text } = await checked(own);
+    expect(code).not.toBe(0);
+    expect(text).toContain(name);
+    expect(text).not.toContain("touch installed");
+  },
+  90_000,
+);
+
+test("a check that is told to stop leaves no folder behind", async () => {
+  const repo = await published(
+    '[tasks."lint:slow"]\nrun = "touch $TMPDIR/started; sleep 30"\n',
+  );
+  const own = await mkdtemp(join(scratch, "tmpdir-"));
+  const child = Bun.spawn([...PUBLISH, "check", "@-"], {
+    cwd: repo,
+    env: { ...env, TMPDIR: own },
+    stdout: "ignore",
+    stderr: "ignore",
+    timeout: 60_000,
+  });
+  const taken = async (): Promise<string[]> =>
+    (await readdir(own)).filter((name) => /^(?:push|check)-/u.test(name));
+  while (!(await Bun.file(join(own, "started")).exists())) await Bun.sleep(50);
+  expect(await taken()).toHaveLength(2);
+  child.kill("SIGTERM");
+  expect(await child.exited).toBe(143);
+  expect(await taken()).toStrictEqual([]);
+}, 90_000);

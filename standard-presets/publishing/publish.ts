@@ -18,6 +18,7 @@
 //   push:check     required; what must hold. Installs what it needs, since the checkout is new.
 //   push:release   optional; changes files, such as versions, and prints the title of the commit that will hold them.
 // Exit: 0 done, or nothing to push; 1 refused, the shared branch untouched; 2 usage.
+import { rmSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
@@ -59,7 +60,9 @@ type Refusal =
 /** What a repository does to the tree that leaves. */
 type Steps = {
   /** Changes files and returns the title of the commit that will hold them, or "" when it changed none. */
-  release: (tree: string) => Promise<Outcome<string, "ReleaseRefused">>;
+  release: (
+    tree: string,
+  ) => Promise<Outcome<string, "ReleaseRefused" | "TreeRefused">>;
   check: (tree: string) => Promise<boolean>;
 };
 
@@ -355,9 +358,28 @@ async function publish(
     : refuse("RemoteRefused", refused);
 }
 
+const temporary = new Set<string>();
+
+/** Removes `folder` when its user is done, and also when the program is told to stop: mise stops the others when one task fails. */
+function removedAtTheEnd(folder: string): () => Promise<void> {
+  if (temporary.size === 0)
+    for (const signal of ["SIGINT", "SIGTERM"] as const)
+      process.once(signal, () => {
+        for (const left of temporary)
+          rmSync(left, { recursive: true, force: true });
+        process.exit(signal === "SIGINT" ? 130 : 143);
+      });
+  temporary.add(folder);
+  return async () => {
+    await rm(folder, { recursive: true, force: true });
+    temporary.delete(folder);
+  };
+}
+
 /** A checkout of its own that holds one revision and nothing else; it goes when its user is done. */
 async function checkoutOf(root: string, revision: string) {
   const scratch = await realpath(await mkdtemp(join(tmpdir(), "push-")));
+  const remove = removedAtTheEnd(scratch);
   const tree = join(scratch, "tree");
   const name = `push-${crypto.randomUUID().slice(0, 8)}`;
   await jj(root, ["workspace", "add", "--name", name, "-r", revision, tree]);
@@ -365,7 +387,7 @@ async function checkoutOf(root: string, revision: string) {
     tree,
     [Symbol.asyncDispose]: async () => {
       await $`jj workspace forget ${name}`.cwd(root).nothrow().quiet();
-      await rm(scratch, { recursive: true, force: true });
+      await remove();
     },
   };
 }
@@ -513,6 +535,17 @@ export async function replacedGates(tree: string): Promise<string[]> {
   return judged.flat();
 }
 
+/** Whether every declared tool and skill is locked, where the repository has the task that asks it. Asked by itself and before any task:
+ * mise run installs the tools that are missing and writes them into mise.lock, and after it nothing is missing. */
+async function lockHolds(tree: string): Promise<boolean> {
+  if (!(await taskSources(tree)).has("lint:lock")) return true;
+  const asked = await $`mise lock --check`
+    .cwd(tree)
+    .env(inTree(tree))
+    .nothrow();
+  return asked.exitCode === 0;
+}
+
 /** Says which gates are replaced; true when none is. */
 async function gatesHold(tree: string): Promise<boolean> {
   const replaced = await replacedGates(tree);
@@ -523,6 +556,11 @@ async function gatesHold(tree: string): Promise<boolean> {
 /** The repository's own tasks, in a checkout that holds nothing but the tree that leaves. */
 const declared: Steps = {
   release: async (tree) => {
+    if (!(await lockHolds(tree)))
+      return refuse(
+        "TreeRefused",
+        "mise.lock lacks what is declared: mise lock",
+      );
     const names = await $`mise tasks ls --hidden --no-header`
       .cwd(tree)
       .env(inTree(tree))
@@ -587,12 +625,12 @@ async function check(
   root: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<number> {
-  if (!(await gatesHold(root))) return 1;
+  if (!(await gatesHold(root)) || !(await lockHolds(root))) return 1;
   const before = await contentOf(root, "@");
   const scratch = await mkdtemp(join(tmpdir(), "check-"));
   const report = join(scratch, "report.xml");
   await using _report = {
-    [Symbol.asyncDispose]: () => rm(scratch, { recursive: true, force: true }),
+    [Symbol.asyncDispose]: removedAtTheEnd(scratch),
   };
   const run = await $`mise run check:parts`
     .cwd(root)

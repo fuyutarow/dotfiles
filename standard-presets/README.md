@@ -83,9 +83,11 @@ depend on them. A manifest below the root needs its path in each command
 - `tsconfig.json`: the compiler options; `tsconfig.vendored.json` holds the repository's own excludes.
 - `.mise/conf.d/typescript.toml` and `.mise/mise.lock`: the agent skills of the tools that the preset brings, now knip. mise joins them with the
   `[skills]` of the repository, which names only the skills of its own tools: when you add a tool, look whether it ships one. Never put
-  them into personal settings. `lint:lock` refuses a skill or a tool that is declared and not locked.
+  them into personal settings. `lint:lock` refuses a skill or a tool that is declared and not locked; `push` and `check` ask it before
+  any task, because mise writes what is missing into `mise.lock` when it installs.
 - To take the preset, or after a change to `[tools]` or `[skills]`: run `mise lock`, commit `mise.lock`, then `mise run setup`. When setup
   warns that a skill "exists and is not a link mise made", look into that folder, remove it, and run setup again.
+  Where semlint is strict about files, add `.mise/` to `[files] ignore` of `semlint.toml`.
 - `mise.toml`: the tasks `setup`, `fmt`, `lint`, `test`, `fix`, `up` and `check`.
 
 It needs Bun >= 1.5.0, whose `bun lint` reads these files. Which rules apply is decided with the

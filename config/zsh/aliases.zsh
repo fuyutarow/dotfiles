@@ -1065,7 +1065,6 @@ rm() {
 # alias rr='rm -rf'
 
 # dust for better disk usage visualization
-alias du2='dust -d 2 2>/dev/null || du -ah --max-depth=2'
 
 alias wttr="curl wttr.in/Tokyo"
 

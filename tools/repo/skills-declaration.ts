@@ -10,35 +10,20 @@ import {
   fileFailure,
   type FileFailure,
 } from "@dotfiles/shared/src/files.ts";
-import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
+import { z } from "@dotfiles/hooks/zod.ts";
 
 const SkillName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/u);
-const SourceName = z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u);
-
-const DeclarationSchema = z.strictObject({
-  cli_version: z.string().regex(/^\d+\.\d+\.\d+$/u),
-  skills: z
-    .array(z.strictObject({ source: SourceName, skill: SkillName }))
-    .default([]),
+const DeclarationSchema = z.looseObject({
+  skills: z.record(SkillName, z.unknown()).default({}),
 });
 
-const SkillLockSchema = z.looseObject({
-  skills: z.record(z.string(), z.unknown()),
-});
-
-export type ThirdPartySkill = z.infer<typeof DeclarationSchema>;
-export type SkillLock = z.infer<typeof SkillLockSchema>;
 export type SkillFile = { path: string; content: string };
 
-export const DECLARATION_PATH = "agents/skills.thirdparty.toml";
+/** The settings of mise for every project; its [skills] names the skills of other makers. */
+export const DECLARATION_PATH = "config/mise/dotfiles.toml";
 
 /** The skills declaration cannot be read, parsed or validated. */
 export class DeclarationRefused extends TaggedError("DeclarationRefused")<{
-  message: string;
-}> {}
-
-/** The skills lock cannot be read, parsed or validated. */
-export class SkillLockRefused extends TaggedError("SkillLockRefused")<{
   message: string;
 }> {}
 
@@ -47,75 +32,24 @@ export class SkillLayoutRefused extends TaggedError("SkillLayoutRefused")<{
   message: string;
 }> {}
 
-export function parseDeclaration(
-  text: string,
-): Result<ThirdPartySkill, DeclarationRefused> {
-  const toml = Result.try({
-    try: () => ((source: string) => Bun.TOML.parse(source))(text),
-    catch: (cause: unknown) =>
-      new DeclarationRefused({
-        message: `invalid TOML: ${errorMessage(cause)}`,
-      }),
+/** The names of the skills of other makers. */
+export async function readThirdPartyNames(
+  root: string,
+): Promise<Result<string[], DeclarationRefused>> {
+  const declared = resolve(root, DECLARATION_PATH);
+  const refused = (cause: unknown) =>
+    new DeclarationRefused({
+      message: `${DECLARATION_PATH}: ${errorMessage(cause)}`,
+    });
+  const toml = await Result.tryPromise({
+    try: async () => Bun.TOML.parse(await readFile(declared, "utf8")),
+    catch: refused,
   });
   if (toml.isErr()) return Result.err(toml.error);
-
   const parsed = DeclarationSchema.safeParse(toml.value);
-  if (!parsed.success)
-    return Result.err(
-      new DeclarationRefused({
-        message: `invalid declaration: ${parsed.error.issues.map((issue) => issue.message).join("; ")}`,
-      }),
-    );
-
-  const names = parsed.data.skills.map((entry) => entry.skill);
-  if (new Set(names).size !== names.length)
-    return Result.err(
-      new DeclarationRefused({
-        message: "invalid declaration: skill names must be unique",
-      }),
-    );
-
-  return Result.ok(parsed.data);
-}
-
-export async function readDeclaration(
-  root: string,
-): Promise<Result<ThirdPartySkill, DeclarationRefused>> {
-  const declared = resolve(root, DECLARATION_PATH);
-  const file = await Result.tryPromise({
-    try: () => readFile(declared, "utf8"),
-    catch: fileFailure(declared),
-  });
-  return file.isErr()
-    ? Result.err(
-        new DeclarationRefused({
-          message: `${DECLARATION_PATH}: ${errorMessage(file.error)}`,
-        }),
-      )
-    : parseDeclaration(file.value);
-}
-
-export function formatDeclaration(declaration: ThirdPartySkill): string {
-  const rows = declaration.skills
-    .map(
-      ({ source, skill }) =>
-        `\n[[skills]]\nsource = ${JSON.stringify(source)}\nskill = ${JSON.stringify(skill)}`,
-    )
-    .join("\n");
-  return `cli_version = ${JSON.stringify(declaration.cli_version)}\n${rows}\n`;
-}
-
-export function parseSkillLock(
-  text: string,
-): Result<SkillLock, SkillLockRefused> {
-  const parsed = jsonOf(SkillLockSchema).safeParse(text);
-  if (!parsed.success)
-    return Result.err(
-      new SkillLockRefused({
-        message: `invalid skills lock: ${parsed.error.issues.map((issue) => issue.message).join("; ")}`,
-      }),
-    );
-  return Result.ok(parsed.data);
+  return parsed.success
+    ? Result.ok(Object.keys(parsed.data.skills))
+    : Result.err(refused(parsed.error));
 }
 
 /** No folder or no SKILL.md is nothing to list; one that cannot be read is a failure, so no check passes over it. */
@@ -204,9 +138,9 @@ function frontmatterName(content: string): string | undefined {
 
 export function thirdPartySkillFiles(
   files: readonly SkillFile[],
-  declaration: ThirdPartySkill,
+  thirdParty: readonly string[],
 ): { path: string; skill: string }[] {
-  const names = new Set(declaration.skills.map((entry) => entry.skill));
+  const names = new Set(thirdParty);
   return files.flatMap((file) => {
     const name = frontmatterName(file.content);
     return name !== undefined && names.has(name)
@@ -278,7 +212,7 @@ async function repositoryAncestor(path: string): Promise<string | undefined> {
   }
 }
 
-/** Detects both this checkout and other repo targets the pinned CLI must not write through. */
+/** Detects both this checkout and other repo targets a sync must not write through. */
 export async function resolvesIntoRepository(
   path: string,
   root: string,
@@ -315,28 +249,6 @@ export async function isOwnInHouseLink(
   return target.value === resolve(checkout.value, "agents/skills", name);
 }
 
-export function skillCliArgs(
-  version: string,
-  source: string,
-  names: readonly string[],
-): string[] {
-  return [
-    "bunx",
-    "--bun",
-    "--yes",
-    `skills@${version}`,
-    "add",
-    source,
-    ...names.flatMap((name) => ["--skill", name]),
-    "-g",
-    "--agent",
-    "claude-code",
-    "codex",
-    "--copy",
-    "-y",
-  ];
-}
-
 export async function homePathRefusals(
   home: string,
   root: string,
@@ -345,7 +257,6 @@ export async function homePathRefusals(
 ): Promise<string[]> {
   const paths = [
     `${home}/.agents/skills`,
-    `${home}/.agents/.skill-lock.json`,
     `${home}/.claude/skills`,
     ...names.flatMap((name) => [
       `${home}/.agents/skills/${name}`,
@@ -382,29 +293,6 @@ export async function homePathRefusals(
   const more =
     unsafe.length > 1 ? ` (and ${unsafe.length - 1} more path(s))` : "";
   return [
-    `Refusing: ${unsafe[0]}${more} resolves into a repository; run mise run skills:migrate`,
+    `Refusing: ${unsafe[0]}${more} resolves into a repository; look at it and remove the link`,
   ];
-}
-
-export function toolLockPath(home: string): string {
-  return resolve(home, ".agents/.skill-lock.json");
-}
-
-export async function readToolLock(
-  home: string,
-): Promise<Result<SkillLock, SkillLockRefused>> {
-  const path = toolLockPath(home);
-  // A fresh machine's missing lock is empty, not unreadable.
-  const contents = await Result.tryPromise({
-    try: () => readFile(path, "utf8"),
-    catch: fileFailure(path),
-  });
-  if (contents.isOk()) return parseSkillLock(contents.value);
-  return contents.error._tag === "FileAbsent"
-    ? Result.ok({ skills: {} })
-    : Result.err(
-        new SkillLockRefused({
-          message: `${path}: ${contents.error.message}`,
-        }),
-      );
 }

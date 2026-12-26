@@ -14,8 +14,8 @@ const skill = (name: string): Promise<number> =>
 
 test("a skill missing from the catalog and a copy of a third-party one are both named", async () => {
   await Bun.write(
-    join(root, "agents/skills.thirdparty.toml"),
-    'cli_version = "1.0.0"\n\n[[skills]]\nsource = "someone/skills"\nskill = "borrowed"\n',
+    join(root, "config/mise/dotfiles.toml"),
+    '[skills]\nborrowed = { source = "github:someone/skills" }\n',
   );
   await Bun.write(
     join(root, "agents/skills/README.md"),

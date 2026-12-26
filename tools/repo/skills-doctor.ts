@@ -9,7 +9,7 @@ import {
   inHouseLayoutRefusals,
   isInstallResidue,
   skillLayoutRefusal,
-  readDeclaration,
+  readThirdPartyNames,
   skillFiles,
   thirdPartySkillFiles,
 } from "#root/skills-declaration.ts";
@@ -60,7 +60,7 @@ async function repoFindings(
       );
   }
 
-  const declaration = await readDeclaration(dotfiles);
+  const declaration = await readThirdPartyNames(dotfiles);
   if (declaration.isErr()) {
     findings.push(`DECLARATION: ${declaration.error.message}`);
   } else {
@@ -184,6 +184,14 @@ async function machineFindings(
     }),
   );
   const findings = groups.flat(2);
+  const thirdParty = await readThirdPartyNames(dotfiles);
+  if (thirdParty.isErr()) findings.push(thirdParty.error.message);
+  const linked = thirdParty
+    .unwrapOr([])
+    .flatMap((name) => [`.claude/skills/${name}`, `.agents/skills/${name}`]);
+  for (const path of linked)
+    if (!(await Bun.file(resolve(home, path, "SKILL.md")).exists()))
+      findings.push(`${path} is not linked`);
   findings.push(...(await pluginSettingsFindings(dotfiles, home)));
 
   const installedPath = resolve(home, ".claude/plugins/installed_plugins.json");

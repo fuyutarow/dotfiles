@@ -60,7 +60,9 @@ these notes only locate that knowledge.
 
 ## Provenance and maintenance
 
-Imported through `mise run skills:add` with nine explicit frontmatter names.
+Since 2026-12-26 mise fetches the nine from `config/mise/dotfiles.toml`, unchanged. What follows is about the import before that.
+
+Imported through the former `mise run skills:add` with nine explicit frontmatter names.
 The pinned CLI could not clone a commit SHA as a branch; importing main succeeded.
 Before adding local files, `diff -rq` confirmed all nine imported directories byte-identical
 to the previously downloaded archive of the commit above.

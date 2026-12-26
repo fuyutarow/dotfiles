@@ -1,6 +1,6 @@
 # ccc on our machines
 
-How to use ccc is in the skill its makers keep (`cocoindex-io/cocoindex-code`, declared in `agents/skills.thirdparty.toml`) and in `rr --help`. This page has only what
+How to use ccc is in the skill its makers keep (`cocoindex-io/cocoindex-code`, declared in `config/mise/dotfiles.toml`) and in `rr --help`. This page has only what
 is true of our machines.
 
 - **`ccc` on PATH is `ccc-entry`.** `ccc search` is answered by `rr about`, `ccc index` by `rr index`, and `ccc daemon restart` by systemd. The engine itself is

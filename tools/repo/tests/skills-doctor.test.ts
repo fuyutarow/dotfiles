@@ -25,15 +25,10 @@ function makeDotfiles(
     );
   }
   const rows = thirdPartyNames
-    .map(
-      (skill) => `\n[[skills]]\nsource = "vendor/repo"\nskill = "${skill}"\n`,
-    )
+    .map((name) => `${name} = { source = "git::https://example.com/a.git" }\n`)
     .join("");
-  mkdirSync(join(dir, "agents"), { recursive: true });
-  writeFileSync(
-    join(dir, "agents/skills.thirdparty.toml"),
-    `cli_version = "1.5.22"\n${rows}`,
-  );
+  mkdirSync(join(dir, "config/mise"), { recursive: true });
+  writeFileSync(join(dir, "config/mise/dotfiles.toml"), `[skills]\n${rows}`);
   return dir;
 }
 

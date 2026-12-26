@@ -108,12 +108,11 @@ their executable details.
 ## Agent assets and dispatch
 
 - `mise/tasks/` declares deployment: `mise run agents:link` links commands and Codex guidance;
-  `mise run skills:sync` installs skill copies into Claude and Codex skill homes. No skill
-  directory is linked into a tool home. `agents/codex/AGENTS.md` owns personal Codex guidance.
-- Declare third-party skill source/name pairs in `agents/skills.thirdparty.toml`; install
-  with `skills:add` / `skills:sync`. The skill `mise` is mise's own, linked by `mise skills sync --global`; it is not declared there. Sync removes old links into this checkout. If a global
-  skill still resolves into another repo, `skills:migrate` copies it into a tool-owned
-  directory before add/sync. Never edit a deployed copy as the maintained source.
+  `mise run skills:sync` installs copies of the in-house skills into Claude and Codex skill homes. No skill
+  directory of this checkout is linked into a tool home. `agents/codex/AGENTS.md` owns personal Codex guidance.
+- The skills of other makers that every project gets are `[skills]` of `config/mise/dotfiles.toml`: add one with `mise run skills:add`,
+  and `mise run skills:sync` has mise fetch and link them. A skill that one repository needs is declared there, in its `mise.toml`.
+  Never edit a deployed copy as the maintained source.
 - Invoke in-house skills by bare name; `dotfiles:` is reserved for hook slugs. Skill
   directory and frontmatter `name` must match; use gerund activity names, lowercase letters,
   numbers and hyphens, at most 64 characters. Shared skill names must not contain reserved

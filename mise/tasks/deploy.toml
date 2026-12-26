@@ -39,8 +39,7 @@ depends = [
   "apply:links",
   "agents:link",
   "apply:agents",
-  "skills:in-house",
-  "skills:mise",
+  "skills:sync",
   "codex:config",
   "preset:stale",
   "apply:{% if env.WSL_DISTRO_NAME is defined %}wsl{% else %}{{ os() }}{% endif %}",
@@ -59,20 +58,18 @@ run = "bun tools/repo/link-dots.ts ${DOTFILES_BOOTSTRAP:+--force}"
 # cocoindex-code[full] (torch and CUDA, about 6 GB); 2 minutes were too short on a fresh Ubuntu 26.04 (test:fresh, 2026-11-25).
 ["apply:agents"]
 hide = true
-description = "The agent CLIs, their MCP servers, the declared skills and Codex's runtime"
+description = "The agent CLIs, their MCP servers and Codex's runtime"
 wait_for = ["core:install", "reason-network:install", "apply:links", "agents:link"]
 sources = [
   ".mcp.json",
-  "agents/skills.thirdparty.toml",
   "agents/codex/*.ts",
   "tools/repo/install-ai-clis.ts",
   "tools/repo/install-mcp.ts",
-  "tools/repo/skills-sync.ts",
 ]
 timeout = "60m"
 run = [
   { task = "install:ai-clis" },
-  { tasks = ["cc:install-mcp", "skills:sync", "codex:runtime"] },
+  { tasks = ["cc:install-mcp", "codex:runtime"] },
 ]
 
 ["apply:linux"]

@@ -31,37 +31,17 @@ hide = true
 description = "Link agent commands and Codex guidance into AI tool config directories"
 run = "bun tools/repo/link-agent-assets.ts"
 
-# Third-party skills are declared only in agents/skills.thirdparty.toml. The pinned skills CLI
-# writes into tool-owned global directories; scripts pass -g plus explicit --skill values and
-# remove new unrequested lock entries (including find-skills). skills:sync installs in-house
-# skills into both Claude Code and Codex with copied skill directories; sync then removes only
-# obsolete in-house names and reconciles declared third-party skills.
-["skills:migrate"]
-hide = true
-description = "Copy global skill links that point into repositories into real tool-owned paths; preserves current Codex/Claude skills"
-run = "bun tools/repo/skills-migrate.ts"
-
+# The skills of other makers are in [skills] of config/mise/dotfiles.toml. mise fetches them into a folder of its own and links them, which
+# takes 0.1 s when they are there; the in-house skills are copies, because their scripts are bundled.
 ["skills:add"]
-description = "Install and declare third-party skills globally. Usage: mise run skills:add -- <owner/repo> --skill <name> [--skill <name>…] [--dry-run]"
-run = "bun tools/repo/vendor-skill.ts"
+description = "Declare skills of another maker for every project: mise run skills:add -- <GitHub URL of the skill's folder>; then skills:sync"
+run = "mise skills add --path config/mise/dotfiles.toml"
 
 ["skills:sync"]
-description = "Install bare-name in-house skill copies into ~/.claude/skills and ~/.agents/skills, then reconcile declared third-party skills"
-run = "bun tools/repo/skills-sync.ts"
-
-["skills:in-house"]
-hide = true
-description = "The in-house half of skills:sync, without the network"
-wait_for = ["deps", "apply:agents"]
-timeout = "2m"
-run = "bun tools/repo/skills-sync.ts --in-house-only"
-
-["skills:mise"]
-hide = true
-description = "Link the skill that mise ships about itself, so its text is always that of the installed version"
-wait_for = ["skills:in-house"]
-timeout = "1m"
-run = "mise skills sync --global"
+description = "Copy the in-house skills into ~/.claude/skills and ~/.agents/skills, and link the declared skills of other makers beside them"
+wait_for = ["deps", "apply:links"]
+timeout = "10m"
+run = ["bun tools/repo/skills-sync.ts", "mise -C ~ install", "mise skills sync --global --prune"]
 
 ["codex:remote-control"]
 hide = true

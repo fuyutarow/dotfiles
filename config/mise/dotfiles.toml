@@ -1,8 +1,28 @@
 [settings]
+experimental = true # without it mise only warns about [skills] and skips it
 # Stale repository pins (old workspace bases still carry "github:fuyutarow/agx" = "1.6.3")
 # must not reinstall these tools through mise. Homebrew owns both.
 disable_tools = ["github:fuyutarow/agx", "github:fuyutarow/dx"]
 
-# Where `mise skills sync --global` links mise's own skill: Codex reads the first, Claude Code the second.
+# Where `mise skills sync --global` links the skills below and mise's own: Codex reads the first, Claude Code the second.
 [settings.skills]
 global_dirs = [".agents/skills", ".claude/skills"]
+
+# The skills of other makers that every project gets: `mise run skills:sync` links them, `mise run up` raises them, and a repository's own
+# `mise skills sync` leaves them out (tried, mise 2026.12.16). `git::` and not `github:`: GitHub answers 60 requests an hour to a machine
+# that is not logged in, and a new machine needs those for its packages.
+[skills]
+typesafe-ai = { source = "git::https://github.com/typesafe-ai/skills.git", path = "skills/typesafe-ai" }
+web-perf = { source = "git::https://github.com/cloudflare/skills.git", path = "skills/web-perf" }
+sui-move = { source = "git::https://github.com/MystenLabs/skills.git", path = "sui-move" }
+modern-move-syntax = { source = "git::https://github.com/MystenLabs/skills.git", path = "modern-move-syntax" }
+naming-conventions = { source = "git::https://github.com/MystenLabs/skills.git", path = "naming-conventions" }
+composable-move-functions = { source = "git::https://github.com/MystenLabs/skills.git", path = "composable-move-functions" }
+sui-object-model = { source = "git::https://github.com/MystenLabs/skills.git", path = "object-model" }
+move-security = { source = "git::https://github.com/MystenLabs/skills.git", path = "move-security" }
+move-unit-testing = { source = "git::https://github.com/MystenLabs/skills.git", path = "move-unit-testing" }
+sui-move-project = { source = "git::https://github.com/MystenLabs/skills.git", path = "sui-move-project" }
+sui-build = { source = "git::https://github.com/MystenLabs/skills.git", path = "sui-build-test" }
+driving-agx = { source = "git::https://github.com/fuyutarow/agx.git", path = "skills/driving-agx" }
+frontend-design = { source = "git::https://github.com/anthropics/skills.git", path = "skills/frontend-design" }
+ccc = { source = "git::https://github.com/cocoindex-io/cocoindex-code.git", path = "plugins/cocoindex-code/skills/ccc" }

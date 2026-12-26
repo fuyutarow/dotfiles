@@ -651,14 +651,14 @@ export async function checkSkills(ctx: Ctx): Promise<Finding> {
       .filter((line) => /FAIL|❌/iu.test(line));
     return fail(
       "skills",
-      "an in-house skill copy is missing, stale, linked, or the retired plugin remains installed",
+      "a skill is missing or stale, or the retired plugin remains installed",
       "mise run skills:sync",
       bad,
     );
   }
   return pass(
     "skills",
-    "in-house Claude and Codex copies match the repository; dotfiles plugin is absent",
+    "in-house copies match the repository and the skills of other makers are linked",
   );
 }
 

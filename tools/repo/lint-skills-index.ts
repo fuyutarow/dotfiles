@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { consola } from "consola";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
-  readDeclaration,
+  readThirdPartyNames,
   skillFiles,
   thirdPartySkillFiles,
 } from "#root/skills-declaration.ts";
@@ -12,7 +12,7 @@ import {
 export async function indexProblems(root: string): Promise<string[]> {
   const skills = join(root, "agents/skills");
   const catalog = await readFile(join(skills, "README.md"), "utf8");
-  const declaration = await readDeclaration(root);
+  const declaration = await readThirdPartyNames(root);
   if (declaration.isErr()) return [declaration.error.message];
   const files = await skillFiles(skills);
   if (files.isErr()) return [files.error.message];

@@ -48,10 +48,8 @@ function fixture(opts: {
     join(root, "agents", "claude", "CLAUDE.md"),
     `# p\n\n${opts.md ?? MARKERS}`,
   );
-  writeFileSync(
-    join(root, "agents", "skills.thirdparty.toml"),
-    'cli_version = "1.5.22"\n',
-  );
+  mkdirSync(join(root, "config/mise"), { recursive: true });
+  writeFileSync(join(root, "config/mise/dotfiles.toml"), "[skills]\n");
   return { root, home };
 }
 
@@ -94,8 +92,8 @@ describe("one-writer-check", () => {
       "---\nname: vendor-skill\ndescription: Vendor fixture.\n---\n# Vendor\n",
     );
     writeFileSync(
-      join(f.root, "agents", "skills.thirdparty.toml"),
-      'cli_version = "1.5.22"\n[[skills]]\nsource = "vendor/repo"\nskill = "vendor-skill"\n',
+      join(f.root, "config/mise/dotfiles.toml"),
+      '[skills]\nvendor-skill = { source = "github:vendor/repo" }\n',
     );
     const r = check(f);
     expect(r.code).toBe(1);

@@ -7,7 +7,7 @@ A reference to a retired skill means its archived contract, not automatic reacti
 
 The active collection contains in-house manuals only. This page is the human map;
 the canonical trigger definitions live in each skill's `SKILL.md` frontmatter. The upstream
-agx skill `driving-agx` is declared separately in [`agents/skills.thirdparty.toml`](../skills.thirdparty.toml).
+agx skill `driving-agx` is declared separately in [`config/mise/dotfiles.toml`](../../config/mise/dotfiles.toml).
 
 ## Collection design invariant
 

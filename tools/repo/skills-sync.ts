@@ -1,11 +1,10 @@
-// Copy in-house skills to Claude Code and Codex, retire the local plugin, and reconcile declared vendors.
-// Upstream and Claude copies are staged in throwaway HOMEs; only verified results reach the live HOME.
+// Copy in-house skills to Claude Code and Codex, and retire the local plugin and the copies of skills that are gone. The skills of other
+// makers are links that mise makes from config/mise/dotfiles.toml; here only the real folders in their way are put aside.
 
 import { entry as runToExit } from "@dotfiles/shared/src/entry.ts";
-import { exists, fileFailure, existsNow } from "@dotfiles/shared/src/files.ts";
+import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
 import { run, ending } from "@dotfiles/shared/src/program.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { lstatSync, readFileSync } from "node:fs";
 import {
   cp,
   lstat,
@@ -22,15 +21,7 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { homedir, tmpdir } from "node:os";
-import {
-  basename,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-  sep,
-  dirname,
-} from "node:path";
+import { basename, join, resolve, dirname } from "node:path";
 import { cli } from "cleye";
 import { consola } from "consola";
 import { leave } from "@dotfiles/shared/src/leave.ts";
@@ -43,17 +34,9 @@ import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
   homePathRefusals,
   inHouseLayoutRefusals,
-  parseDeclaration,
-  skillCliArgs,
+  readThirdPartyNames,
+  skillFiles,
 } from "#root/skills-declaration.ts";
-import {
-  readInstalledLock,
-  removeNewStowaways,
-  runSkillsCli,
-  runPinnedSkillsCommand,
-  targetSkillNames,
-} from "#root/skills-install.ts";
-import { skillFiles } from "#root/skills-declaration.ts";
 import {
   prepareSkillCopy,
   sourceDigester,
@@ -62,7 +45,7 @@ import {
 } from "#root/skills-copy.ts";
 
 const USAGE =
-  "Usage: bun tools/repo/skills-sync.ts [--dry-run] [--in-house-only] [--dotfiles <path>] [--home <path>]\n";
+  "Usage: bun tools/repo/skills-sync.ts [--dry-run] [--dotfiles <path>] [--home <path>]\n";
 
 /** The Claude plugin uninstall failed, or answered in a form this sync cannot read. */
 class PluginUninstallRefused extends TaggedError("PluginUninstallRefused")<{
@@ -183,7 +166,6 @@ type InHouseState = z.infer<typeof InHouseStateSchema>;
 const InstalledPluginsSchema = z.looseObject({
   plugins: z.record(z.string(), z.array(z.looseObject({ scope: z.string() }))),
 });
-const SkillSourceSchema = z.object({ source: z.string() });
 
 type CommandResult = { code: number; out: string; err: string };
 
@@ -278,32 +260,6 @@ async function writeInHouseState(
   return errorMessage(written.error);
 }
 
-function isWithin(root: string, path: string): boolean {
-  const rel = relative(root, path);
-  return (
-    rel === "" ||
-    (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
-  );
-}
-
-async function codexInHouseNamesFromLock(
-  home: string,
-  dotfiles: string,
-): Promise<string[]> {
-  const lock = await readInstalledLock(home);
-  // An unreadable lock names no skill, so nothing is removed; the third-party pass refuses on it.
-  if (lock === undefined) return [];
-  const sourceRoot = resolve(dotfiles, "agents/skills");
-  return Object.entries(lock.skills)
-    .filter(([, value]) => {
-      const metadata = SkillSourceSchema.safeParse(value);
-      if (!metadata.success) return false;
-      const source = metadata.data.source;
-      return isAbsolute(source) && isWithin(sourceRoot, resolve(source));
-    })
-    .map(([name]) => name);
-}
-
 async function uninstallDotfilesPlugin(
   home: string,
   root: string,
@@ -354,194 +310,54 @@ async function uninstallDotfilesPlugin(
   return undefined;
 }
 
-async function syncInHouseClaude(
+/** The folders below the home folder where Codex and Claude Code read skills. */
+const SKILL_HOMES = [".agents/skills", ".claude/skills"] as const;
+
+async function syncInHouse(
   home: string,
+  base: (typeof SKILL_HOMES)[number],
   root: string,
   names: readonly string[],
   dryRun: boolean,
   prepared: PreparedSkills = resolve(root, "agents/skills"),
 ): Promise<string | undefined> {
   const source = resolve(root, "agents/skills");
+  const skillsRoot = resolve(home, base);
   const install: string[] = [];
   for (const name of names) {
-    const target = resolve(home, ".claude/skills", name);
     const wanted = await treeDigest(preparedSkill(prepared, name));
-    if (wanted === undefined || (await treeDigest(target)) !== wanted)
+    if (
+      wanted === undefined ||
+      (await treeDigest(resolve(skillsRoot, name))) !== wanted
+    )
       install.push(name);
   }
   if (dryRun) {
     for (const name of names.toSorted())
       print(
         install.includes(name)
-          ? `[dry-run] would copy Claude skill ${name} from ${join(source, name)}`
-          : `[dry-run] would keep current Claude copy ${name}`,
+          ? `[dry-run] would copy ${base}/${name} from ${join(source, name)}`
+          : `[dry-run] would keep the current ${base}/${name}`,
       );
     return undefined;
   }
   if (install.length === 0) return undefined;
-
-  const skillsRoot = resolve(home, ".claude/skills");
   const installError = await installPreparedSkills(
     skillsRoot,
     install,
     prepared,
   );
   if (installError !== undefined) return installError;
-
-  const mismatched = install.filter((name) => {
-    const target = resolve(skillsRoot, name);
-    const info = Result.try({
-      try: () => ((path: string) => lstatSync(path))(target),
-      catch: fileFailure(target),
-    });
-    // Absent or unreadable alike, the copy is reported as not matching.
-    return (
-      info.isErr() ||
-      info.value.isSymbolicLink() ||
-      !info.value.isDirectory() ||
-      readFileSync(resolve(target, "SKILL.md"), "utf8") !==
-        readFileSync(resolve(source, name, "SKILL.md"), "utf8")
-    );
-  });
-  return mismatched.length > 0
-    ? `Claude copies do not match the repository: ${mismatched.join(", ")}`
-    : undefined;
-}
-
-async function syncInHouseCodex(
-  home: string,
-  root: string,
-  names: readonly string[],
-  thirdPartyNames: readonly string[],
-  cliVersion: string,
-  dryRun: boolean,
-  deferRemoval = false,
-  prepared: PreparedSkills = resolve(root, "agents/skills"),
-): Promise<string | undefined> {
-  const loaded = await loadInHouseState(home);
-  if (loaded.isErr()) return loaded.error.message;
-  const previous = new Set([
-    ...Object.keys(loaded.value.skills),
-    ...(await codexInHouseNamesFromLock(home, root)),
-  ]);
-  const digests = new Map<string, string | undefined>();
-  for (const name of names)
-    digests.set(name, await treeDigest(preparedSkill(prepared, name)));
-  if ([...digests.values()].some((digest) => digest === undefined))
-    return "could not read a complete in-house skill tree";
-  const install: string[] = [];
-  for (const name of names) {
-    const target = resolve(home, ".agents/skills", name);
-    const state = Result.try({
-      try: () => ((path: string) => lstatSync(path))(target),
-      catch: fileFailure(target),
-    });
-    // An entry that cannot be inspected is rewritten; the write reports why it cannot.
+  const mismatched: string[] = [];
+  for (const name of install)
     if (
-      loaded.value.skills[name] !== digests.get(name) ||
-      (await treeDigest(target)) !== digests.get(name) ||
-      state.isErr() ||
-      state.value.isSymbolicLink() ||
-      !state.value.isDirectory() ||
-      !existsNow(resolve(target, "SKILL.md"))
+      (await treeDigest(resolve(skillsRoot, name))) !==
+      (await treeDigest(preparedSkill(prepared, name)))
     )
-      install.push(name);
-  }
-  const thirdParty = new Set(thirdPartyNames);
-  const stale = [...previous].filter(
-    (name) => !names.includes(name) && !thirdParty.has(name),
-  );
-  if (dryRun) {
-    const installs = new Set(install);
-    const source = resolve(root, "agents/skills");
-    for (const name of names.toSorted())
-      print(
-        installs.has(name)
-          ? `[dry-run] would copy-install Codex skill ${name}: bunx --bun --yes skills@${cliVersion} add ${source} --skill ${name} -g --agent codex --copy -y`
-          : `[dry-run] would keep current Codex copy ${name}`,
-      );
-    for (const name of stale.toSorted())
-      print(
-        `[dry-run] would remove stale Codex skill ${name}: bunx --bun --yes skills@${cliVersion} remove ${name} -g --agent codex -y`,
-      );
-    return undefined;
-  }
-
-  if (install.length > 0) {
-    const skillsRoot = resolve(home, ".agents/skills");
-    await mkdir(skillsRoot, { recursive: true });
-    const stageHome = await mkdtemp(join(tmpdir(), "skills-sync-codex-home-"));
-    await using _stage = {
-      [Symbol.asyncDispose]: async () => {
-        await rm(stageHome, { recursive: true, force: true });
-      },
-    };
-    await mkdir(resolve(stageHome, ".agents/skills"), { recursive: true });
-    const lockPath = resolve(home, ".agents/.skill-lock.json");
-    const stageLock = resolve(stageHome, ".agents/.skill-lock.json");
-    if (await pathPresent(lockPath)) await cp(lockPath, stageLock);
-    const installed = await runPinnedSkillsCommand(
-      cliVersion,
-      [
-        "add",
-        resolve(root, "agents/skills"),
-        ...install.toSorted().flatMap((name) => ["--skill", name]),
-        "-g",
-        "--agent",
-        "codex",
-        "--copy",
-        "-y",
-      ],
-      stageHome,
-      root,
-    );
-    if (installed.timedOut || installed.exitCode !== 0)
-      return `skills add for Codex ${installed.timedOut ? "timed out" : `exited ${installed.exitCode}`}`;
-    const missing = install.filter((name) => {
-      const target = resolve(stageHome, ".agents/skills", name);
-      const state = Result.try({
-        try: () => ((path: string) => lstatSync(path))(target),
-        catch: fileFailure(target),
-      });
-      // Absent or unreadable alike, the skill counts as not installed.
-      return (
-        state.isErr() ||
-        state.value.isSymbolicLink() ||
-        !state.value.isDirectory() ||
-        !existsNow(resolve(target, "SKILL.md")) ||
-        readFileSync(resolve(target, "SKILL.md"), "utf8") !==
-          readFileSync(resolve(root, "agents/skills", name, "SKILL.md"), "utf8")
-      );
-    });
-    if (missing.length > 0)
-      return `skills CLI returned success without copy-installing: ${missing.join(", ")}`;
-    const installError = await installPreparedSkills(
-      skillsRoot,
-      install,
-      prepared,
-    );
-    if (installError !== undefined) return installError;
-    if (await pathPresent(stageLock)) {
-      const temporaryLock = `${lockPath}.${randomUUID()}.tmp`;
-      await cp(stageLock, temporaryLock);
-      await rename(temporaryLock, lockPath);
-    }
-  }
-
-  if (stale.length > 0 && !deferRemoval) {
-    const removed = await runPinnedSkillsCommand(
-      cliVersion,
-      ["remove", ...stale.toSorted(), "-g", "--agent", "codex", "-y"],
-      home,
-      root,
-    );
-    if (removed.timedOut || removed.exitCode !== 0)
-      return `skills remove for stale Codex skills ${removed.timedOut ? "timed out" : `exited ${removed.exitCode}`}`;
-  }
-
-  if (deferRemoval) return undefined;
-  const writeError = await recordInHouseState(home, root, names, prepared);
-  return writeError;
+      mismatched.push(name);
+  return mismatched.length > 0
+    ? `${base} copies do not match the repository: ${mismatched.join(", ")}`
+    : undefined;
 }
 
 async function recordInHouseState(
@@ -608,7 +424,6 @@ async function previousInHouseNames(
   );
   return new Set([
     ...Object.keys(state.skills),
-    ...(await codexInHouseNamesFromLock(home, dotfiles)),
     ...present
       .filter((entry) => entry.paths.some(Boolean))
       .map((entry) => entry.name),
@@ -628,60 +443,26 @@ async function retireCopies(
     });
     if (code !== 0 || (await pathPresent(target)))
       return `could not retire ${target}: ${stderr.trim()}`;
-    print(`removed stale ${base} skill ${name}`);
+    print(`put aside ${base}/${name}`);
   }
   return undefined;
 }
 
-async function removeStaleCodex(
+/** mise leaves a real folder that stands where its link belongs, such as the copy of an earlier installer. */
+async function foldersInTheWay(
   home: string,
-  root: string,
-  stale: readonly string[],
-  cliVersion: string,
-): Promise<string | undefined> {
-  if (stale.length === 0) return undefined;
-  const present = (
-    await Promise.all(
-      stale.map(async (name) => ({
-        name,
-        present: await pathPresent(resolve(home, ".agents/skills", name)),
-      })),
-    )
-  )
-    .filter((entry) => entry.present)
-    .map((entry) => entry.name);
-  const removed = await runPinnedSkillsCommand(
-    cliVersion,
-    ["remove", ...stale.toSorted(), "-g", "--agent", "codex", "-y"],
-    home,
-    root,
+  base: string,
+  names: readonly string[],
+): Promise<string[]> {
+  const found = await Promise.all(
+    names.map(async (name) => {
+      const path = resolve(home, base, name);
+      return (await pathPresent(path)) && !(await lstat(path)).isSymbolicLink()
+        ? [name]
+        : [];
+    }),
   );
-  const remaining = (
-    await Promise.all(
-      stale.map(async (name) => ({
-        name,
-        present: await pathPresent(resolve(home, ".agents/skills", name)),
-      })),
-    )
-  )
-    .filter((entry) => entry.present)
-    .map((entry) => entry.name);
-  for (const name of present.filter(
-    (candidate) => !remaining.includes(candidate),
-  ))
-    print(`removed stale .agents/skills skill ${name}`);
-  if (remaining.length > 0)
-    return retireCopies(home, ".agents/skills", remaining);
-  if (!removed.timedOut && removed.exitCode === 0) return undefined;
-  const reason = removed.timedOut ? "timed out" : `exited ${removed.exitCode}`;
-  return `skills remove for stale Codex skills ${reason}`;
-}
-
-async function removeStaleClaude(
-  home: string,
-  stale: readonly string[],
-): Promise<string | undefined> {
-  return retireCopies(home, ".claude/skills", stale);
+  return found.flat();
 }
 
 /** Undefined when there is no tree that can be read whole; every caller then rewrites or refuses. */
@@ -734,11 +515,10 @@ async function main(): Promise<void> {
     parameters: [],
     help: {
       description:
-        "Copy in-house skills to Claude Code and Codex, uninstall the retired dotfiles plugin, and reconcile declared third-party skills.",
+        "Copy in-house skills to Claude Code and Codex, and retire the dotfiles plugin and what stands in the way of the links of mise.",
     },
     flags: {
       dryRun: { type: Boolean, default: false },
-      inHouseOnly: { type: Boolean, default: false },
       dotfiles: { type: String },
       home: { type: String },
     },
@@ -752,19 +532,9 @@ async function main(): Promise<void> {
   const home = parsed.flags.home ?? process.env["HOME"] ?? homedir();
   const dotfiles =
     parsed.flags.dotfiles ?? process.env["DOTFILES"] ?? REPO_ROOT;
-  const declarationPath = resolve(dotfiles, "agents/skills.thirdparty.toml");
-  const text = Result.try({
-    try: () => ((path: string) => readFileSync(path, "utf8"))(declarationPath),
-    catch: fileFailure(declarationPath),
-  });
-  if (text.isErr()) {
-    fail(`FATAL: ${declarationPath}: ${errorMessage(text.error)}`);
-    process.exitCode = 1;
-    return;
-  }
-  const declaration = parseDeclaration(text.value);
-  if (declaration.isErr()) {
-    fail(`FATAL: ${declaration.error.message}`);
+  const thirdParty = await readThirdPartyNames(dotfiles);
+  if (thirdParty.isErr()) {
+    fail(`FATAL: ${thirdParty.error.message}`);
     process.exitCode = 1;
     return;
   }
@@ -778,7 +548,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const names = declaration.value.skills.map((entry) => entry.skill);
+  const names = thirdParty.value;
   const inHouseFiles = await skillFiles(resolve(dotfiles, "agents/skills"));
   if (inHouseFiles.isErr()) {
     fail(`FATAL: ${inHouseFiles.error.message}`);
@@ -800,12 +570,7 @@ async function main(): Promise<void> {
 
   const refusals = parsed.flags.dryRun
     ? []
-    : await homePathRefusals(
-        home,
-        dotfiles,
-        [...names, ...inHouseNames],
-        inHouseNames,
-      );
+    : await homePathRefusals(home, dotfiles, inHouseNames, inHouseNames);
   for (const refusal of refusals) fail(refusal);
   if (refusals.length > 0) {
     process.exitCode = 3;
@@ -820,45 +585,19 @@ async function main(): Promise<void> {
         process.exitCode = 1;
         return;
       }
-      const claudeError = await syncInHouseClaude(
-        home,
-        dotfiles,
-        inHouseNames,
-        true,
-      );
-      if (claudeError !== undefined) {
-        fail(`FATAL: ${claudeError}`);
-        process.exitCode = 1;
-        return;
-      }
-      const codexError = await syncInHouseCodex(
-        home,
-        dotfiles,
-        inHouseNames,
-        names,
-        declaration.value.cli_version,
-        true,
-      );
-      if (codexError !== undefined) {
-        fail(`FATAL: ${codexError}`);
-        process.exitCode = 1;
-        return;
-      }
-
-      if (parsed.flags.inHouseOnly) return;
-      const bySource = Map.groupBy(
-        declaration.value.skills,
-        (entry) => entry.source,
-      );
-      if (bySource.size === 0) {
-        print("[dry-run] would reconcile third-party skills: none declared");
-        return;
-      }
-      for (const [source, entries] of bySource) {
-        const requested = entries.map((entry) => entry.skill).toSorted();
-        print(
-          `[dry-run] would compare and reconcile third-party skills from ${source}: ${requested.join(", ")}`,
+      for (const base of SKILL_HOMES) {
+        const error = await syncInHouse(
+          home,
+          base,
+          dotfiles,
+          inHouseNames,
+          true,
         );
+        if (error !== undefined) {
+          fail(`FATAL: ${error}`);
+          process.exitCode = 1;
+          return;
+        }
       }
     };
     return plan();
@@ -889,8 +628,7 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       return;
     }
-    for (const base of [".claude/skills", ".agents/skills"])
-      await cleanSkillStages(resolve(home, base));
+    for (const base of SKILL_HOMES) await cleanSkillStages(resolve(home, base));
     const preparedRoot = await mkdtemp(join(tmpdir(), "skills-sync-copies-"));
     await using _prepared = {
       [Symbol.asyncDispose]: async () => {
@@ -964,33 +702,20 @@ async function main(): Promise<void> {
     const stale = [...(await previousInHouseNames(home, dotfiles))].filter(
       (name) => !inHouseSet.has(name) && !names.includes(name),
     );
-    // The Codex copy goes through the skills CLI, which can fail; nothing is replaced until it succeeds.
-    const codexError = await syncInHouseCodex(
-      home,
-      dotfiles,
-      inHouseNames,
-      names,
-      declaration.value.cli_version,
-      false,
-      true,
-      prepared,
-    );
-    if (codexError !== undefined) {
-      fail(`FATAL: ${codexError}`);
-      process.exitCode = 1;
-      return;
-    }
-    const claudeError = await syncInHouseClaude(
-      home,
-      dotfiles,
-      inHouseNames,
-      false,
-      prepared,
-    );
-    if (claudeError !== undefined) {
-      fail(`FATAL: ${claudeError}`);
-      process.exitCode = 1;
-      return;
+    for (const base of SKILL_HOMES) {
+      const error = await syncInHouse(
+        home,
+        base,
+        dotfiles,
+        inHouseNames,
+        false,
+        prepared,
+      );
+      if (error !== undefined) {
+        fail(`FATAL: ${error}`);
+        process.exitCode = 1;
+        return;
+      }
     }
 
     const pluginError = await uninstallDotfilesPlugin(home, dotfiles, false);
@@ -999,190 +724,16 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       return;
     }
-    if (parsed.flags.inHouseOnly) {
-      const cleanupError = await removeStaleCodex(
-        home,
-        dotfiles,
-        stale,
-        declaration.value.cli_version,
-      );
-      if (cleanupError !== undefined) {
-        fail(`FATAL: ${cleanupError}`);
+    for (const base of SKILL_HOMES) {
+      const error = await retireCopies(home, base, [
+        ...stale,
+        ...(await foldersInTheWay(home, base, names)),
+      ]);
+      if (error !== undefined) {
+        fail(`FATAL: ${error}`);
         process.exitCode = 1;
         return;
       }
-      const claudeCleanupError = await removeStaleClaude(home, stale);
-      if (claudeCleanupError !== undefined) {
-        fail(`FATAL: ${claudeCleanupError}`);
-        process.exitCode = 1;
-        return;
-      }
-      const stateError = await recordInHouseState(
-        home,
-        dotfiles,
-        inHouseNames,
-        prepared,
-        sources,
-      );
-      if (stateError !== undefined) {
-        fail(`FATAL: ${stateError}`);
-        process.exitCode = 1;
-        return;
-      }
-      print(
-        "in-house Claude and Codex copies are in sync; dotfiles plugin is uninstalled",
-      );
-      return;
-    }
-
-    const initialLock = await readInstalledLock(home);
-    if (initialLock === undefined) {
-      fail("FATAL: global skills lock is unreadable; refusing to sync");
-      process.exitCode = 1;
-      return;
-    }
-    const bySource = Map.groupBy(
-      declaration.value.skills,
-      (entry) => entry.source,
-    );
-    for (const [source, entries] of bySource) {
-      const stageHome = await mkdtemp(join(tmpdir(), "skills-sync-home-"));
-      await using _stage = {
-        [Symbol.asyncDispose]: async () => {
-          await rm(stageHome, { recursive: true, force: true });
-        },
-      };
-      const requested = entries.map((entry) => entry.skill);
-      const fetched = await runSkillsCli(
-        declaration.value.cli_version,
-        source,
-        requested,
-        stageHome,
-      );
-      if (fetched.exitCode !== 0 || fetched.timedOut) {
-        fail(
-          `FATAL: upstream comparison for ${source} ${fetched.timedOut ? "timed out" : `exited ${fetched.exitCode}`}`,
-        );
-        process.exitCode = 1;
-        return;
-      }
-
-      const outOfDate: typeof entries = [];
-      for (const entry of entries) {
-        const upstream = await treeDigest(
-          resolve(stageHome, ".agents/skills", entry.skill),
-        );
-        outOfDate.push(
-          ...(upstream === undefined ||
-          (await treeDigest(resolve(home, ".agents/skills", entry.skill))) !==
-            upstream ||
-          (await treeDigest(resolve(home, ".claude/skills", entry.skill))) !==
-            upstream
-            ? [entry]
-            : []),
-        );
-      }
-      if (outOfDate.length === 0) {
-        print(`up to date: ${source} (${requested.length} skill(s))`);
-        continue;
-      }
-
-      const staleNames = outOfDate.map((entry) => entry.skill);
-      if (parsed.flags.dryRun) {
-        print(
-          `[dry-run] would run: ${skillCliArgs(declaration.value.cli_version, source, staleNames).join(" ")}`,
-        );
-        continue;
-      }
-
-      const before = await readInstalledLock(home);
-      if (before === undefined) {
-        fail("FATAL: global skills lock became unreadable before install");
-        process.exitCode = 1;
-        return;
-      }
-      const namesBefore = await targetSkillNames(home);
-      if (namesBefore.isErr()) {
-        fail(`FATAL: ${namesBefore.error.message}; refusing to install`);
-        process.exitCode = 1;
-        return;
-      }
-      const installed = await runSkillsCli(
-        declaration.value.cli_version,
-        source,
-        staleNames,
-        home,
-      );
-      const after = await readInstalledLock(home);
-      if (after === undefined) {
-        fail(
-          "FATAL: global skills lock is unreadable after install; stowaway cleanup could not be verified",
-        );
-        process.exitCode = 1;
-        return;
-      }
-      const cleanup = await removeNewStowaways(
-        home,
-        before,
-        after,
-        staleNames,
-        namesBefore.value,
-      );
-      if (cleanup.isErr()) {
-        fail(
-          `FATAL: could not remove new unrequested skills: ${cleanup.error.message}`,
-        );
-        process.exitCode = 1;
-        return;
-      }
-      for (const name of cleanup.value)
-        print(`STOWAWAY: removed new unrequested global skill ${name}`);
-      if (installed.exitCode !== 0 || installed.timedOut) {
-        fail(
-          `FATAL: skills CLI ${installed.timedOut ? "timed out" : `exited ${installed.exitCode}`}`,
-        );
-        process.exitCode = 1;
-        return;
-      }
-
-      const finalLock = await readInstalledLock(home);
-      const missing: string[] = [];
-      for (const name of staleNames) {
-        missing.push(
-          ...(finalLock === undefined ||
-          !Object.hasOwn(finalLock.skills, name) ||
-          !(await exists(resolve(home, ".agents/skills", name, "SKILL.md"))) ||
-          !(await exists(resolve(home, ".claude/skills", name, "SKILL.md")))
-            ? [name]
-            : []),
-        );
-      }
-      if (missing.length > 0) {
-        fail(
-          `FATAL: CLI returned success without installing and recording: ${missing.join(", ")}`,
-        );
-        process.exitCode = 1;
-        return;
-      }
-      print(`synced: ${source} (${staleNames.join(", ")})`);
-    }
-
-    const cleanupError = await removeStaleCodex(
-      home,
-      dotfiles,
-      stale,
-      declaration.value.cli_version,
-    );
-    if (cleanupError !== undefined) {
-      fail(`FATAL: ${cleanupError}`);
-      process.exitCode = 1;
-      return;
-    }
-    const claudeCleanupError = await removeStaleClaude(home, stale);
-    if (claudeCleanupError !== undefined) {
-      fail(`FATAL: ${claudeCleanupError}`);
-      process.exitCode = 1;
-      return;
     }
     const stateError = await recordInHouseState(
       home,
@@ -1196,21 +747,7 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       return;
     }
-
-    const finalLock = await readInstalledLock(home);
-    if (finalLock === undefined) {
-      fail("FATAL: global skills lock is unreadable after sync");
-      process.exitCode = 1;
-      return;
-    }
-    const declared = new Set(names);
-    const extras = Object.keys(finalLock.skills)
-      .filter((name) => !declared.has(name) && !inHouseSet.has(name))
-      .toSorted();
-    for (const name of extras)
-      print(`UNDECLARED: installed third-party skill ${name} (left untouched)`);
-    if (extras.length === 0)
-      print("declared third-party skill set matches the global lock");
+    print("in-house Claude and Codex copies are in sync");
   };
   return syncUnderLock();
 }

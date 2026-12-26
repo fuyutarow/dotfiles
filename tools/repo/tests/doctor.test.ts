@@ -26,6 +26,7 @@ import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { dirname, join } from "node:path";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { LINKS } from "#root/config-registry.ts";
+import { readThirdPartyNames } from "#root/skills-declaration.ts";
 import { applies, sshSupportsAttachMatch } from "#root/link-dots.ts";
 import {
   checkAgx,
@@ -699,7 +700,7 @@ describe("doctor", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  test("skills passes when all declared Claude and Codex copies match", () => {
+  test("skills passes when the copies match and the skills of other makers are there, and names one that is not", async () => {
     const home = tmp("doctor-skills-codex-missing-");
     const skillRoot = join(REPO_ROOT, "agents/skills");
     const skillNames = readdirSync(skillRoot, { withFileTypes: true })
@@ -714,9 +715,18 @@ describe("doctor", () => {
         cpSync(join(skillRoot, name), join(home, root, name), {
           recursive: true,
         });
+    const names = (await readThirdPartyNames(REPO_ROOT)).unwrap();
+    for (const name of names)
+      for (const root of [".agents/skills", ".claude/skills"])
+        await Bun.write(join(home, root, name, "SKILL.md"), "fetched\n");
     const result = doctor("skills", { HOME: home, DOTFILES: REPO_ROOT });
-    expect(result.code).toBe(0);
+    expect(result.code, result.out).toBe(0);
     expect(result.out).toContain("PASS  skills");
+    const missing = `.claude/skills/${names[0]}`;
+    rmSync(join(home, missing), { recursive: true });
+    expect(doctor("skills", { HOME: home, DOTFILES: REPO_ROOT }).out).toContain(
+      `${missing} is not linked`,
+    );
     rmSync(home, { recursive: true, force: true });
   });
 

@@ -458,7 +458,7 @@ const OTHER: readonly Surface[] = [
       "Claude copies under ~/.claude/skills/*; Codex copies under ~/.agents/skills/*; commands and Codex guidance links",
     consumer: "Claude Code, Codex, Antigravity",
     writer:
-      "human, in the repo; skills:sync copy-installs in-house skills for Claude Code and Codex and uninstalls the retired dotfiles plugin; agents:link links commands and Codex guidance; skills:add/sync install declared vendors",
+      "human, in the repo; skills:sync copy-installs in-house skills for Claude Code and Codex and uninstalls the retired dotfiles plugin; agents:link links commands and Codex guidance; mise links the skills of config/mise/dotfiles.toml",
     verify: `${DOCTOR} (skills)`,
   },
   {
@@ -783,16 +783,6 @@ const OTHER: readonly Surface[] = [
     consumer: "disk-reclaim",
     writer: "human, in the repo",
     verify: "bun test tools/disk-reclaim",
-  },
-  {
-    kind: "in-place",
-    when: "all",
-    sources: ["agents/skills.thirdparty.toml"],
-    deployed: "the checkout",
-    consumer: "skills:add, skills:sync, skills-doctor and provenance lints",
-    writer:
-      "tools/repo/vendor-skill.ts (skills:add) appends after install; skills:sync is read-only",
-    verify: `${DOCTOR} (skills)`,
   },
   {
     kind: "in-place",

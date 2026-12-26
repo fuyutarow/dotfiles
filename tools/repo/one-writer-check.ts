@@ -23,7 +23,7 @@ import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { RENDERED } from "#root/config-registry.ts";
 import { HooksConfigSchema, owned } from "#root/hook-registry.ts";
 import {
-  readDeclaration,
+  readThirdPartyNames,
   skillFiles,
   thirdPartySkillFiles,
 } from "#root/skills-declaration.ts";
@@ -37,11 +37,9 @@ async function main(): Promise<number> {
   const home = process.env["HOME"] ?? homedir();
   const violations: string[] = [];
 
-  const declaration = await readDeclaration(root);
+  const declaration = await readThirdPartyNames(root);
   if (declaration.isErr()) {
-    violations.push(
-      `agents/skills.thirdparty.toml: ${declaration.error.message}`,
-    );
+    violations.push(declaration.error.message);
   } else {
     const files = await skillFiles(join(root, "agents/skills"));
     if (files.isErr()) violations.push(files.error.message);

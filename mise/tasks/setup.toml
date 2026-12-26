@@ -60,7 +60,7 @@ run = "bun config/cocoindex/upgrade.ts"
 hide = true
 wait_for = ["up:packages"]
 timeout = "10m"
-run = [{ task = "skills:sync" }, { task = "skills:mise" }]
+run = ["mise skills upgrade --global", { task = "skills:sync" }]
 
 ["up:shell"]
 hide = true

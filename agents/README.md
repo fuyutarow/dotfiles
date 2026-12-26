@@ -6,9 +6,8 @@ Codex. Global vendor guidance under `claude/` is a separate deployment surface.
 owned by `mise run skills:sync`.
 
 `skills/` contains in-house Agent Skills. `mise run skills:sync` installs bare-name copies into
-`~/.claude/skills` and `~/.agents/skills`. Third-party skill source/name pairs
-are declared in [`skills.thirdparty.toml`](skills.thirdparty.toml) and installed into tool-owned
-global directories with `mise run skills:add` or `mise run skills:sync`.
+`~/.claude/skills` and `~/.agents/skills`. The skills of other makers
+are declared in [`config/mise/dotfiles.toml`](../config/mise/dotfiles.toml), and mise links them beside the copies.
 
 `operating-the-harness` was retired on 2026-10-21. Its historical manual is in
 [`../archives/skills/operating-the-harness/`](../archives/skills/operating-the-harness/); it is a

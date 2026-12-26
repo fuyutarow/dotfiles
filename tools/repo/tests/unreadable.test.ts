@@ -22,7 +22,6 @@ import {
   resolvesIntoRepository,
   skillFiles,
 } from "#root/skills-declaration.ts";
-import { targetSkillNames } from "#root/skills-install.ts";
 import { refusal } from "#root/tests/refusal.ts";
 
 async function scratch(): Promise<string> {
@@ -40,14 +39,6 @@ const context = (root: string): Ctx => ({
   isMac: false,
   isWsl: false,
   isCoreBox: true,
-});
-
-test("installed skill names that cannot be listed stop the removal, an absent folder does not", async () => {
-  const home = await scratch();
-  expect((await targetSkillNames(home)).isOk()).toBe(true);
-  await loop(join(home, ".agents/skills"));
-  expect((await targetSkillNames(home)).isErr()).toBe(true);
-  await rm(home, { recursive: true, force: true });
 });
 
 test("a path that cannot be followed is not written through", async () => {

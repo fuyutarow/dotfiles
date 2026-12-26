@@ -5,14 +5,15 @@
 // Not part of `test`: the build installs the core packages from nothing and takes many
 // minutes. Run it when the init path changes. A container cannot show systemd user units, /etc
 // links, the login shell or WSL's services; a pass here does not cover those.
-// Exit: 0 the image built · 1 the bootstrap failed (its output says where) · 2 no runner or usage.
+// Exit: 0 the image built · 1 the bootstrap failed (its output says where) · 2 no runner, too little memory, or usage.
 import { ending } from "@dotfiles/shared/src/program.ts";
 import { exists } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
+import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
 /** A command the build needs to read its input (tracked files, a Windows path) exited nonzero. */
 export class ContextInputUnreadable extends TaggedError(
@@ -39,6 +40,31 @@ async function capture(argv: string[], cwd: string) {
       );
 }
 
+/** What the virtual machine of wslc took during a build on 2026-12-26 was 13.5 GB, beside what WSL holds. */
+const WINDOWS_FREE_MB_MIN = 16_384;
+const Measured = z.object({ windows_available_mb: z.number().nullable() });
+
+/** The free memory of Windows as the timer wsl-capacity-recover measured it within the last minutes. */
+async function windowsFreeMb(): Promise<number | undefined> {
+  const file = Bun.file(
+    join(homedir(), ".local/state/wsl-capacity-recover/latest-verdict.json"),
+  );
+  if (!(await file.exists())) return undefined;
+  const measured = jsonOf(Measured).safeParse(await file.text());
+  return measured.success
+    ? (measured.data.windows_available_mb ?? undefined)
+    : undefined;
+}
+
+/** Give Windows its memory and disk back: the machine of wslc stays, with the image in it, until someone ends it. */
+async function endWslc(): Promise<void> {
+  for (const argv of [
+    ["wslc.exe", "rmi", "dotfiles-fresh"],
+    ["wslc.exe", "system", "session", "terminate"],
+  ])
+    await ending(argv, { cwd: REPO_ROOT, timeoutMs: 60_000 });
+}
+
 async function main(): Promise<number> {
   // wslc.exe is WSL's own container CLI; it takes a Windows path for the build context.
   const runner = ["docker", "podman", "wslc.exe"].find(
@@ -47,6 +73,15 @@ async function main(): Promise<number> {
   if (runner === undefined) {
     say("no container runner on PATH (docker, podman or wslc.exe)");
     return 2;
+  }
+  if (runner === "wslc.exe") {
+    const free = await windowsFreeMb();
+    if (free === undefined || free < WINDOWS_FREE_MB_MIN) {
+      say(
+        `Windows has ${free ?? "an unknown number of"} MB of free memory and the build needs ${WINDOWS_FREE_MB_MIN}: run it later`,
+      );
+      return 2;
+    }
   }
   const tracked = await capture(
     ["jj", "file", "list", "-T", 'path ++ "\\0"'],
@@ -97,6 +132,7 @@ async function main(): Promise<number> {
     timeout: 3_600_000,
   });
   const code = await build.exited;
+  if (runner === "wslc.exe") await endWslc();
   say(code === 0 ? "PASS — the bootstrap completed" : `FAIL — exit ${code}`);
   return code === 0 ? 0 : 1;
 }

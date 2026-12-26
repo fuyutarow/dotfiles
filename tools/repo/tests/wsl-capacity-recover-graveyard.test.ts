@@ -11,7 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expireGraveyard } from "#root/wsl-capacity-recover.ts";
+import { expireGraveyard, expiryIsDue } from "#root/wsl-capacity-recover.ts";
 import { cliEnv } from "@dotfiles/disk-reclaim/tests/fixtures/cli-env.ts";
 import {
   inspectRipGraveyard,
@@ -19,6 +19,12 @@ import {
 } from "@dotfiles/disk-reclaim/src/lib/graveyards.ts";
 import { Plan } from "@dotfiles/disk-reclaim/src/model.ts";
 import { jsonOf } from "@dotfiles/shared/src/zod.ts";
+
+test("the timer of every minute walks the graveyard once an hour", () => {
+  const minute = 60_000;
+  expect(expiryIsDue(0, 60 * minute)).toBe(true);
+  expect(expiryIsDue(minute, 60 * minute)).toBe(false);
+});
 
 test("timer expiry bounds a fresh graveyard oldest-first, then preserves its restore record", async () => {
   const root = await mkdtemp(join(tmpdir(), "timer-graveyard-cap-"));

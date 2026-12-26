@@ -34,11 +34,17 @@ import {
 
 const GiB = 1024 ** 3;
 const REGULAR_RECLAIM_COOLDOWN_MS = 60 * 60 * 1000;
+/** Expiry walks the whole graveyard, which took 75 s of CPU, and holds the lock that the cleaning of /tmp needs. */
+const EXPIRY_COOLDOWN_MS = 60 * 60 * 1000;
 const EMERGENCY_RECLAIM_COOLDOWN_MS = 5 * 60 * 1000;
 const POLICY_PATH = join(REPO_ROOT, "agents/hooks/storage-headroom.toml");
 const STAMP_PATH = join(
   homedir(),
   ".local/state/wsl-capacity-recover/last-attempt",
+);
+const EXPIRY_STAMP_PATH = join(
+  homedir(),
+  ".local/state/wsl-capacity-recover/last-expiry",
 );
 const VERDICT_PATH = join(
   homedir(),
@@ -398,6 +404,32 @@ export function diskReclaimArgv(mise: string, target: string): string[] {
   ];
 }
 
+/** Runs the expiry and writes its line; false when it failed. */
+async function expireAndTell(dryRun: boolean): Promise<boolean> {
+  const expiry = await Result.tryPromise({
+    try: () =>
+      expireGraveyard(dryRun, (stage) =>
+        runBounded(
+          stage.argv,
+          stage.timeoutMs,
+          undefined,
+          undefined,
+          dryRun ? Number.POSITIVE_INFINITY : 1200,
+        ),
+      ),
+    catch: unrunnable,
+  });
+  if (expiry.isErr()) {
+    process.stderr.write(`GRAVEYARD failed: ${expiry.error.message}\n`);
+    return false;
+  }
+  const { code, timedOut, output } = expiry.value;
+  process.stdout.write(
+    `GRAVEYARD ${dryRun ? "PLAN" : "EXPIRE"} exit=${code} timeout=${timedOut} detail=${JSON.stringify(output)}\n`,
+  );
+  return code === 0 && !timedOut;
+}
+
 export type ReclaimStage = {
   name: string;
   argv: string[];
@@ -481,18 +513,23 @@ function stampUnread(error: FileAbsent | FileUnusable): number {
   return Temporal.Now.instant().epochMilliseconds;
 }
 
-async function markAttempt(): Promise<void> {
+/** Whether an hour has passed since the graveyard was last walked. */
+export function expiryIsDue(lastMs: number, nowMs: number): boolean {
+  return nowMs - lastMs >= EXPIRY_COOLDOWN_MS;
+}
+
+async function markAttempt(path = STAMP_PATH): Promise<void> {
   const result = await Result.tryPromise({
     try: async () => {
       await mkdir(join(homedir(), ".local/state/wsl-capacity-recover"), {
         recursive: true,
       });
       await writeFile(
-        STAMP_PATH,
+        path,
         `${Temporal.Now.instant().toString({ fractionalSecondDigits: 3 })}\n`,
       );
     },
-    catch: fileFailure(STAMP_PATH),
+    catch: fileFailure(path),
   });
   // The reclaim still runs: its tiers are safe unattended, and a lost stamp only brings the next run sooner.
   if (result.isErr()) {
@@ -1474,27 +1511,15 @@ async function main(): Promise<number> {
     process.stderr.write(`FATAL: ${thresholdResult.error.message}\n`);
     return 2;
   }
-  const expiry = await Result.tryPromise({
-    try: () =>
-      expireGraveyard(parsed.flags.dryRun === true, (stage) =>
-        runBounded(
-          stage.argv,
-          stage.timeoutMs,
-          undefined,
-          undefined,
-          parsed.flags.dryRun === true ? Number.POSITIVE_INFINITY : 1200,
-        ),
-      ),
-    catch: unrunnable,
-  });
-  if (expiry.isErr()) {
-    process.stderr.write(`GRAVEYARD failed: ${expiry.error.message}\n`);
-    exitCode = 1;
-  } else {
-    process.stdout.write(
-      `GRAVEYARD ${parsed.flags.dryRun === true ? "PLAN" : "EXPIRE"} exit=${expiry.value.code} timeout=${expiry.value.timedOut} detail=${JSON.stringify(expiry.value.output)}\n`,
-    );
-    if (expiry.value.code !== 0 || expiry.value.timedOut) exitCode = 1;
+  if (
+    parsed.flags.dryRun === true ||
+    expiryIsDue(
+      await readLastAttemptMs(EXPIRY_STAMP_PATH),
+      Temporal.Now.instant().epochMilliseconds,
+    )
+  ) {
+    if (parsed.flags.dryRun !== true) await markAttempt(EXPIRY_STAMP_PATH);
+    if (!(await expireAndTell(parsed.flags.dryRun === true))) exitCode = 1;
   }
   // A dry run previews only: no recovery verdict, tmpfs action, or cache-drop stamp.
   if (parsed.flags.dryRun === true) return exitCode;

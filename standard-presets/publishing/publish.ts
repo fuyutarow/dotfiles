@@ -513,7 +513,7 @@ async function givesReason(file: string, task: string): Promise<boolean> {
  * The gates of the copies that this tree does not run as they were copied: not included, or replaced by a task of its own without a
  * line `# replaces <task> -- <reason>` in the file that replaces it. Asked before any task runs, so that no replaced task can answer.
  */
-export async function replacedGates(tree: string): Promise<string[]> {
+async function replacedGates(tree: string): Promise<string[]> {
   const copies = await taskCopies(tree);
   if (copies.length === 0) return [];
   const sources = await taskSources(tree);
@@ -535,32 +535,30 @@ export async function replacedGates(tree: string): Promise<string[]> {
   return judged.flat();
 }
 
-/** Whether every declared tool and skill is locked, where the repository has the task that asks it. Asked by itself and before any task:
- * mise run installs the tools that are missing and writes them into mise.lock, and after it nothing is missing. */
-async function lockHolds(tree: string): Promise<boolean> {
-  if (!(await taskSources(tree)).has("lint:lock")) return true;
+/** What mise says of a declared tool or skill that is not locked, where the repository has the task that asks it. */
+async function unlocked(tree: string): Promise<string[]> {
+  if (!(await taskSources(tree)).has("lint:lock")) return [];
   const asked = await $`mise lock --check`
     .cwd(tree)
     .env(inTree(tree))
-    .nothrow();
-  return asked.exitCode === 0;
+    .nothrow()
+    .quiet();
+  return asked.exitCode === 0
+    ? []
+    : ["mise.lock lacks what is declared", asked.stderr.toString().trim()];
 }
 
-/** Says which gates are replaced; true when none is. */
-async function gatesHold(tree: string): Promise<boolean> {
-  const replaced = await replacedGates(tree);
-  for (const line of replaced) process.stderr.write(`${line}\n`);
-  return replaced.length === 0;
+/** Why this tree may not leave, as far as it shows before any task runs in it; empty when nothing speaks against it. Whoever pushes or
+ * checks asks this one function and asks it first: mise run installs what is missing and writes it into mise.lock, and after it nothing is. */
+export async function refusalsBeforeTasks(tree: string): Promise<string[]> {
+  return [...(await replacedGates(tree)), ...(await unlocked(tree))];
 }
 
 /** The repository's own tasks, in a checkout that holds nothing but the tree that leaves. */
 const declared: Steps = {
   release: async (tree) => {
-    if (!(await lockHolds(tree)))
-      return refuse(
-        "TreeRefused",
-        "mise.lock lacks what is declared: mise lock",
-      );
+    const refusals = await refusalsBeforeTasks(tree);
+    if (refusals.length > 0) return refuse("TreeRefused", refusals.join("\n"));
     const names = await $`mise tasks ls --hidden --no-header`
       .cwd(tree)
       .env(inTree(tree))
@@ -577,7 +575,6 @@ const declared: Steps = {
       : refuse("ReleaseRefused", run.stderr.toString().trim());
   },
   check: async (tree) => {
-    if (!(await gatesHold(tree))) return false;
     const run = await $`mise run push:check`
       .cwd(tree)
       .env(inTree(tree))
@@ -625,7 +622,11 @@ async function check(
   root: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<number> {
-  if (!(await gatesHold(root)) || !(await lockHolds(root))) return 1;
+  const refusals = await refusalsBeforeTasks(root);
+  if (refusals.length > 0) {
+    process.stderr.write(`check: ${refusals.join("\n")}\n`);
+    return 1;
+  }
   const before = await contentOf(root, "@");
   const scratch = await mkdtemp(join(tmpdir(), "check-"));
   const report = join(scratch, "report.xml");

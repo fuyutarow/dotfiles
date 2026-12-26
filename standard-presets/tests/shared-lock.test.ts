@@ -11,6 +11,8 @@ afterAll(() => rm(scratch, { recursive: true, force: true }));
 
 const env = {
   ...process.env,
+  JJ_USER: "Fixture",
+  JJ_EMAIL: "fixture@example.test",
   MISE_CONFIG_DIR: join(scratch, "settings"),
   MISE_DATA_DIR: join(scratch, "data"),
   MISE_CACHE_DIR: join(scratch, "cache"),
@@ -128,6 +130,86 @@ test.each([
     expect(code).not.toBe(0);
     expect(text).toContain(name);
     expect(text).not.toContain("touch installed");
+  },
+  90_000,
+);
+
+/** Pushes a change of mise.toml to a remote of its own; `left` is what the remote has afterwards. */
+async function pushed(own: string) {
+  const repo = await published("");
+  const origin = await mkdtemp(join(scratch, "origin-"));
+  const jj = async (cwd: string, ...words: string[]): Promise<string> => {
+    const done = await ending(["jj", ...words], {
+      cwd,
+      env,
+      timeoutMs: 30_000,
+    });
+    expect(done.code, done.stderr).toBe(0);
+    return done.stdout;
+  };
+  await jj(origin, "git", "init", "--no-colocate");
+  await jj(repo, "bookmark", "create", "alpha", "-r", "@-");
+  const store = join(origin, ".jj/repo/store/git");
+  await jj(repo, "git", "remote", "add", "origin", store);
+  await jj(repo, "git", "push", "--remote", "origin", "--bookmark", "alpha");
+  const settings = Bun.file(join(repo, "mise.toml"));
+  await Bun.write(settings, `${await settings.text()}\n${own}`);
+  const writer = { ...env, CLAUDE_CODE_SESSION_ID: "fixture" };
+  const run = (...words: string[]) =>
+    ending([...PUBLISH, ...words], {
+      cwd: repo,
+      env: writer,
+      timeoutMs: 60_000,
+    });
+  const recorded = await run("commit", "-m", "own", "--", "mise.toml");
+  expect(recorded.code, recorded.stderr).toBe(0);
+  const { code, stdout, stderr } = await run("push");
+  const left = await jj(
+    repo,
+    "log",
+    "--no-graph",
+    "-r",
+    "alpha@origin",
+    "-T",
+    "description",
+  );
+  return { code, text: stdout + stderr, left: left.trim() };
+}
+
+test("a push of a sound change reaches the remote", async () => {
+  const { code, text, left } = await pushed('[tasks.more]\nrun = "true"\n');
+  expect(code, text).toBe(0);
+  expect(left).toStartWith("own\n");
+}, 90_000);
+
+const REPLACED = '[tasks."lint:publishing"]\nrun = "true"\n';
+const UNLOCKED =
+  '[skills]\nhono = { source = "github:honojs/skills", path = "hono" }\n';
+test.each([
+  [
+    "push",
+    "a gate replaced without a reason",
+    REPLACED,
+    "replaces the task of",
+  ],
+  ["push", "a skill that is not locked", UNLOCKED, "hono"],
+  [
+    "check",
+    "a gate replaced without a reason",
+    REPLACED,
+    "replaces the task of",
+  ],
+])(
+  "%s refuses %s before any task runs",
+  async (action, _mistake, own, words) => {
+    const { code, text, left } =
+      action === "push"
+        ? await pushed(own)
+        : { ...(await checked(own)), left: "one" };
+    expect(code).not.toBe(0);
+    expect(text).toContain(words);
+    expect(text).not.toContain("touch installed");
+    expect(left).toBe("one");
   },
   90_000,
 );

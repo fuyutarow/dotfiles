@@ -5,7 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { replacedGates } from "#root/publishing/publish.ts";
+import { refusalsBeforeTasks } from "#root/publishing/publish.ts";
 
 const scratch = await mkdtemp(join(tmpdir(), "shared-check-"));
 afterAll(() => rm(scratch, { recursive: true, force: true }));
@@ -47,5 +47,5 @@ test = "test -f installed"
 test("dotfiles itself runs the shared gates, and says why where it does not", async () => {
   // Above a checkout below the home folder lie the personal settings, and what trusts them is not in the state folder of a test.
   process.env["MISE_CEILING_PATHS"] = dirname(REPO_ROOT);
-  expect(await replacedGates(REPO_ROOT)).toStrictEqual([]);
+  expect(await refusalsBeforeTasks(REPO_ROOT)).toStrictEqual([]);
 }, 60_000);

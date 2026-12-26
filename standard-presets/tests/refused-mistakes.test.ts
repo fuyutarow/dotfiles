@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { ending } from "@dotfiles/shared/src/program.ts";
-import { replacedGates } from "#root/publishing/publish.ts";
+import { refusalsBeforeTasks } from "#root/publishing/publish.ts";
 
 setDefaultTimeout(120_000);
 const scratch = await mkdtemp(join(tmpdir(), "refused-mistakes-"));
@@ -81,7 +81,7 @@ test("the untouched repository passes, and reads every gate from the copies", as
   const passed = await gate(repo);
   expect(passed.stdout + passed.stderr).not.toContain("ERROR");
   expect(passed.code).toBe(0);
-  expect(await replacedGates(repo)).toStrictEqual([]);
+  expect(await refusalsBeforeTasks(repo)).toStrictEqual([]);
 });
 
 const CODE = "src/greeting.ts";
@@ -185,16 +185,16 @@ test("a gate replaced by a weaker task is refused; with a reason, or by a task t
   const config = join(repo, "mise.toml");
   const before = await Bun.file(config).text();
   await append(config, '"lint:ts" = "true"\n');
-  const [found, ...others] = await replacedGates(repo);
+  const [found, ...others] = await refusalsBeforeTasks(repo);
   expect(found).toContain("lint:ts: mise.toml replaces the task of .oxlint");
   expect(others).toHaveLength(0);
   await append(config, "# replaces lint:ts -- \n");
-  expect(await replacedGates(repo)).toHaveLength(1);
+  expect(await refusalsBeforeTasks(repo)).toHaveLength(1);
   await append(config, "# replaces lint:ts -- another linter does it\n");
-  expect(await replacedGates(repo)).toStrictEqual([]);
+  expect(await refusalsBeforeTasks(repo)).toStrictEqual([]);
   // Not included at all: every gate of that copy is missing.
   await Bun.write(config, before.replace(', ".oxlint/tasks.toml"', ""));
-  const missing = await replacedGates(repo);
+  const missing = await refusalsBeforeTasks(repo);
   expect(missing).toContain(
     "lint:ts: mise.toml does not include .oxlint/tasks.toml",
   );

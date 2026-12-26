@@ -61,15 +61,15 @@ inode_deny_pct = 95
 
 # Appended to every deny. The agent owns further safe diagnosis if the automatic recovery unit
 # cannot restore the floor; neither global trash purge nor stopping WSL is delegated here.
-# Measured 2026-09-26 on r99: deleting a 145 GB target/ then `fstrim -v /` returned 148 GB to C:
-# at once; without the trim the return is lazy and partial.
+# Measured 2026-12-26 on r99-u27, whose disk is not sparse now (it was on 2026-11-20): 190 GiB trimmed, C: +0. On a sparse disk
+# deletion and fstrim gave the space back at once (2026-09-26, r99).
 [deny]
 advice = """\
 Free space now: `disk-reclaim run --tier blind --yes` (expired rip graveyard, unused tmpfs folders, caches, build output — nothing that is not made again). Preview: `disk-reclaim plan`. A set amount from the graveyard: `disk-reclaim free <size>`.
 Verify a positive free delta (`disk-reclaim receipts --last 1`) before claiming recovery. Never purge the global Trash or remove research outputs without their retention rule.
 rip's recoverable graveyard lives at `$RIP_GRAVEYARD` on the user's data filesystem; doctor rejects tmpfs/ramfs and sizes above 10 GiB. rip frees nothing until entries are purged; on overlay filesystems (EXDEV) it copies first. To free another path that is certainly disposable, `rip` it, then `disk-reclaim free <size>`.
 STORAGE_ASSERT_OVERRIDE=1 does not bypass the tool-call allowlist or any deny line.
-WSL only: a run ends with fstrim, so C: gets the blocks back at once. If live reclaim cannot free C:, use `disk-reclaim plan vhdx`; offline vhdx compaction requires an idle distro and host admin."""
+WSL only: none of this frees C:, for the virtual disk does not shrink by itself. Only compaction from Windows gives C: space back; it ends every session and needs a verified export first, so ask the owner. `disk-reclaim plan vhdx` says how much and how."""
 
 # Commands that START work that writes bytes. A launch matches `command` at a command position
 # (after ; && || | ( then do, and through sudo/env/time/nice/timeout/VAR= prefixes), optionally

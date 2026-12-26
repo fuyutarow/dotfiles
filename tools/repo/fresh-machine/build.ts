@@ -56,13 +56,39 @@ async function windowsFreeMb(): Promise<number | undefined> {
     : undefined;
 }
 
-/** Give Windows its memory and disk back: the machine of wslc stays, with the image in it, until someone ends it. */
+/** The disk of wslc never shrinks: on 2026-12-26 it held 55.6 GB of C: after the last image had gone. */
+const REMOVE_DISK = String.raw`Remove-Item -Force "$env:LOCALAPPDATA\wslc\sessions\wslc-cli-$env:USERNAME\storage.vhdx"`;
+
+const run = (...argv: string[]) =>
+  ending(argv, { cwd: REPO_ROOT, timeoutMs: 60_000 });
+
+/** Give Windows its memory and disk back: the machine of wslc and its disk stay until someone removes them. */
 async function endWslc(): Promise<void> {
-  for (const argv of [
-    ["wslc.exe", "rmi", "dotfiles-fresh"],
-    ["wslc.exe", "system", "session", "terminate"],
-  ])
-    await ending(argv, { cwd: REPO_ROOT, timeoutMs: 60_000 });
+  await run("wslc.exe", "rmi", "dotfiles-fresh");
+  const kept = await Promise.all(
+    [["images"], ["ps", "-a"], ["volume", "ls"]].map((words) =>
+      run("wslc.exe", ...words, "-q"),
+    ),
+  );
+  await run("wslc.exe", "system", "session", "terminate");
+  const isEmpty = kept.every(
+    ({ code, stdout }) =>
+      code === 0 && stdout.replaceAll("\0", "").trim() === "",
+  );
+  if (!isEmpty) {
+    say(
+      "the disk of wslc stays: something else is in it, or it did not answer",
+    );
+    return;
+  }
+  const removed = await run(
+    "powershell.exe",
+    "-NoProfile",
+    "-Command",
+    REMOVE_DISK,
+  );
+  if (removed.code !== 0)
+    say(`the disk of wslc stays: ${removed.stderr.trim()}`);
 }
 
 async function main(): Promise<number> {

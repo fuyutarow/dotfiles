@@ -18,8 +18,8 @@ establish host reclaim. If discard returns little, consider offline compaction.
 
 | Operation | Limit |
 |---|---|
-| `fstrim /` | can return sparse allocation live after deletion; an earlier 481 GiB "trimmed" moved C: only +0.9 GB; judge by C: delta |
-| `wsl --manage <d> --set-sparse true` | no-op when the vhdx already has the sparse attribute — it does, because `wslconfig.win` sets `sparseVhd=true` |
+| `fstrim /` | on a sparse disk only; on r99-u27, which is not sparse, 190 GiB "trimmed" moved C: by 0 (2026-12-26); judge by C: delta |
+| `wsl --manage <d> --set-sparse true` | never on a disk in use: r99-u26 did not start again after it (2026-11-20). `wslconfig.win` sets `sparseVhd=false` |
 
 Offline **compaction** is another way to reclaim unused allocation. Confirm sparse with
 `fsutil sparse queryflag <vhdx>` before assuming set-sparse would help.
@@ -47,25 +47,15 @@ can remove snapshots too ([Microsoft command reference](https://learn.microsoft.
 ## VHDX — the offline compaction (the ~100GB-class prize)
 
 `disk-reclaim plan vhdx`, run from WSL, is a READ-ONLY PLANNER. It resolves the
-vhdx path, measures logical-vs-guest-used, detects the method, and prints the elevated procedure. It
-does not run the compaction. That needs admin — an ssh session is not elevated. It also needs a
-stopped distro, since `wsl --shutdown` kills every job first. So it is operator-driven, run when the
-box is idle.
+vhdx path, measures logical-vs-guest-used and prints the procedure. It
+does not run the compaction, since `wsl --shutdown` ends every job first. So a person runs it when the box is idle:
 
-**Clear the sparse attribute FIRST.** Both compaction paths refuse a sparse vhdx — "Virtual hard
-disk files ... must not be sparse" — and this box's vhdx is sparse (`sparseVhd=true`). So after
-`wsl --shutdown`, run `wsl --manage <distro> --set-sparse false`, then compact. Re-enabling sparse
-is a separate call. Since WSL 2.5.6 `--set-sparse true` is gated behind `--allow-unsafe` and carries
-data-corruption reports (microsoft/WSL#13075). Leave it off unless you accept that risk.
+    fstrim -v /                       # in WSL, first: compaction gives back only what is trimmed
+    wsl --shutdown                    # from Windows, as all that follows
+    wsl --export <distro> <file>      # on another disk, and look into it: r99-u26 was lost to a change of its disk (2026-11-20)
+    wsl --manage <distro> --compact   # WSL 3; no edition of Windows and no administrator is asked for
 
-Method by Windows edition (each runs after the shutdown + set-sparse-false above):
-
-| Edition | Method | Shape |
-|---|---|---|
-| Pro / Enterprise (Hyper-V present) | `Optimize-VHD -Path <vhdx> -Mode Full` | one command; admin |
-| Home (no Hyper-V) | `diskpart` → `select vdisk` / `attach vdisk readonly` / `compact vdisk` / `detach vdisk` | a diskpart script; admin |
-
-`disk-reclaim plan vhdx` prints the sequence for the detected edition; it does not compact.
+Not yet run on our machines (2026-12-26). `Optimize-VHD` and `diskpart` did this before WSL 3 and needed an administrator.
 
 ## Reading a damaged or sparse VHDX read-only
 

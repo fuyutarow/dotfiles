@@ -8,7 +8,7 @@ import {
   createVhdxTarget,
   distroName,
   parseLxssProbe,
-  pickMethod,
+  compactSteps,
   probeFailure,
   resolveVhdx,
 } from "#src/targets/vhdx.ts";
@@ -37,18 +37,11 @@ const planContext = {
 } satisfies Context;
 
 test("vhdx port preserves offline procedures and act never invokes its runner", async () => {
-  for (const optimize of [true, false]) {
-    const method = pickMethod(optimize);
-    expect(method.name).toBe(optimize ? "Optimize-VHD" : "diskpart");
-    const steps = method.steps("C:\\data\\ext4.vhdx", "Ubuntu");
-    expect(steps[0]).toBe("wsl.exe --shutdown");
-    expect(steps[1]).toContain("--set-sparse false");
-    expect(
-      steps.findIndex(
-        (s) => s.includes("Optimize-VHD") || s.includes("compact vdisk"),
-      ),
-    ).toBeGreaterThan(1);
-  }
+  expect(compactSteps("Ubuntu")).toStrictEqual([
+    "wsl.exe --shutdown",
+    "wsl.exe --export Ubuntu <file on another disk>",
+    "wsl.exe --manage Ubuntu --compact",
+  ]);
   expect(
     probeFailure({ code: 255, out: "refused", timedOut: false }, "r99"),
   ).toContain("ssh r99 exited 255");
@@ -57,9 +50,7 @@ test("vhdx port preserves offline procedures and act never invokes its runner", 
     host: "local",
     distro: () => "r99-u26",
     probe: () =>
-      Promise.resolve(
-        `optimize_vhd=True\n${REGISTRY}\nlxss_logical=r99-u26|${50 * GiB}\n`,
-      ),
+      Promise.resolve(`${REGISTRY}\nlxss_logical=r99-u26|${50 * GiB}\n`),
     runner: () => {
       calls++;
       return Promise.resolve({ code: 0, out: "", timedOut: false });
@@ -67,7 +58,7 @@ test("vhdx port preserves offline procedures and act never invokes its runner", 
   });
   const plan = await target.plan(planContext);
   expect(plan[0]?.verdict).toBe("KEEP");
-  expect(plan[0]?.reason).toContain("Optimize-VHD");
+  expect(plan[0]?.reason).toContain("--compact");
   expect(calls).toBe(2);
   const candidate = plan[0];
   assert.ok(candidate !== undefined);
@@ -102,7 +93,7 @@ test("vhdx plan measures logical, allocated and guest-used bytes through the inj
       if (script === "$probe")
         return Promise.resolve({
           code: 0,
-          out: `optimize_vhd=False\n${REGISTRY}\nlxss_logical=r99-u26|${50 * GiB}\n`,
+          out: `${REGISTRY}\nlxss_logical=r99-u26|${50 * GiB}\n`,
           timedOut: false,
         });
       if (script.startsWith("df "))
@@ -140,7 +131,7 @@ test("fixed 587 GiB VHDX with 399 GiB used names the vhdx, its gap, and the oper
       if (script === "$probe")
         return Promise.resolve({
           code: 0,
-          out: `optimize_vhd=True\n${REGISTRY}\nlxss_logical=r99-u26|${587 * GiB}\n`,
+          out: `${REGISTRY}\nlxss_logical=r99-u26|${587 * GiB}\n`,
           timedOut: false,
         });
       if (script.startsWith("df "))
@@ -162,9 +153,8 @@ test("fixed 587 GiB VHDX with 399 GiB used names the vhdx, its gap, and the oper
   expect(plan.bytes).toBe(188 * GiB);
   expect(plan.reason).toContain(`vhdx=${R99_VHDX}`);
   expect(plan.reason).toContain("reclaimable gap 188.0GB");
-  expect(plan.reason).toContain("preallocated");
-  expect(plan.reason).toContain(`Optimize-VHD -Path "${R99_VHDX}"`);
-  expect(plan.reason).toContain("wsl.exe --manage r99-u26 --set-sparse false");
+  expect(plan.reason).toContain("return nothing to C:");
+  expect(plan.reason).toContain("wsl.exe --manage r99-u26 --compact");
   expect(calls).toContain(`du -B1 -s "${R99_MNT}" | awk '{print $1}'`);
 });
 
@@ -196,7 +186,7 @@ test("a remote host keeps guest-used unknown instead of measuring a guessed gues
       calls.push(`${host}:${script}`);
       return Promise.resolve({
         code: 0,
-        out: `optimize_vhd=True\n${REGISTRY}\nlxss_logical=r99-u26|${50 * GiB}\n`,
+        out: `${REGISTRY}\nlxss_logical=r99-u26|${50 * GiB}\n`,
         timedOut: false,
       });
     },
@@ -250,7 +240,7 @@ test("engine run refuses vhdx with exit 2 before calling its runner", async () =
 });
 
 test("Lxss resolution matches the distro name case-insensitively and strips the \\\\?\\ prefix", () => {
-  const text = `optimize_vhd=False\nlxss=U24|\\\\?\\E:\\wsl\\u24\nlxss=R99-U26|${R99_BASE}\nlxss_logical=U24|7\n`;
+  const text = `lxss=U24|\\\\?\\E:\\wsl\\u24\nlxss=R99-U26|${R99_BASE}\nlxss_logical=U24|7\n`;
   expect(parseLxssProbe(text).registrations).toStrictEqual([
     { name: "U24", base: "E:\\wsl\\u24" },
     { name: "R99-U26", base: R99_BASE },
@@ -259,14 +249,12 @@ test("Lxss resolution matches the distro name case-insensitively and strips the 
     name: "U24",
     path: "E:\\wsl\\u24\\ext4.vhdx",
     logical: 7,
-    optimize: false,
   });
   // The registry spelling names the procedure, even when the probe asks in another case.
   expect(resolveVhdx(text, "r99-u26").unwrap()).toStrictEqual({
     name: "R99-U26",
     path: R99_VHDX,
     logical: null,
-    optimize: false,
   });
 });
 

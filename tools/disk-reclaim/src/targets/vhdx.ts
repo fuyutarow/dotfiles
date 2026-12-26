@@ -20,29 +20,12 @@ const runningInWsl = (): boolean =>
 // second, unauthenticated path to the same disk.
 const localInterop = (): boolean => Bun.which("powershell.exe") !== null;
 
-export type Method = {
-  name: "Optimize-VHD" | "diskpart";
-  steps: (vhdx: string, distro: string) => string[];
-};
-export function pickMethod(optimize: boolean): Method {
-  return optimize
-    ? {
-        name: "Optimize-VHD",
-        steps: (v, d) => [
-          "wsl.exe --shutdown",
-          `wsl.exe --manage ${d} --set-sparse false`,
-          `Optimize-VHD -Path "${v}" -Mode Full`,
-        ],
-      }
-    : {
-        name: "diskpart",
-        steps: (v, d) => [
-          "wsl.exe --shutdown",
-          `wsl.exe --manage ${d} --set-sparse false`,
-          `'select vdisk file="${v}"','attach vdisk readonly','compact vdisk','detach vdisk' | Set-Content -Encoding ASCII "$env:TEMP\\compact.txt"; diskpart /s "$env:TEMP\\compact.txt"`,
-        ],
-      };
-}
+/** What a person runs from Windows. It ends every distribution. The export comes first: r99-u26 was lost to a change of its disk (2026-11-20). */
+export const compactSteps = (distro: string): string[] => [
+  "wsl.exe --shutdown",
+  `wsl.exe --export ${distro} <file on another disk>`,
+  `wsl.exe --manage ${distro} --compact`,
+];
 export type VhdxRunner = (
   host: string,
   script: string,
@@ -51,7 +34,7 @@ export type VhdxRunner = (
 
 // The probe lists every WSL registration with its VHDX logical size. The distro
 // is chosen in TypeScript (see resolveVhdx) so an unmatched name fails closed.
-export const VHDX_PROBE = String.raw`$ErrorActionPreference='SilentlyContinue'; "optimize_vhd="+[bool](Get-Command Optimize-VHD -ErrorAction SilentlyContinue); foreach($k in Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss'){$p=Get-ItemProperty $k.PSPath; if($p.DistributionName -and $p.BasePath){$b=$p.BasePath.TrimEnd('\'); "lxss="+$p.DistributionName+"|"+$b; $v=$b+'\ext4.vhdx'; if(Test-Path -LiteralPath $v){"lxss_logical="+$p.DistributionName+"|"+(Get-Item -LiteralPath $v).Length}}}`;
+export const VHDX_PROBE = String.raw`$ErrorActionPreference='SilentlyContinue'; foreach($k in Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss'){$p=Get-ItemProperty $k.PSPath; if($p.DistributionName -and $p.BasePath){$b=$p.BasePath.TrimEnd('\'); "lxss="+$p.DistributionName+"|"+$b; $v=$b+'\ext4.vhdx'; if(Test-Path -LiteralPath $v){"lxss_logical="+$p.DistributionName+"|"+(Get-Item -LiteralPath $v).Length}}}`;
 const encodedProbe = (): string =>
   Buffer.from(VHDX_PROBE, "utf16le").toString("base64");
 
@@ -145,19 +128,16 @@ export function probeFailure(
 }
 
 export type LxssProbe = {
-  optimize: boolean;
   registrations: { name: string; base: string }[];
   logical: Map<string, number>;
 };
 export function parseLxssProbe(text: string): LxssProbe {
   const probe: LxssProbe = {
-    optimize: false,
     registrations: [],
     logical: new Map(),
   };
   for (const raw of text.split("\n")) {
     const line = raw.trim();
-    if (line === "optimize_vhd=True") probe.optimize = true;
     const registration = /^lxss=([^|]+)\|(.+)$/u.exec(line);
     if (registration?.[1] !== undefined && registration[2] !== undefined)
       probe.registrations.push({
@@ -182,7 +162,6 @@ export function resolveVhdx(
     name: string;
     path: string;
     logical: number | null;
-    optimize: boolean;
   },
   DistroUnregistered
 > {
@@ -201,7 +180,6 @@ export function resolveVhdx(
     name: match.name,
     path: `${match.base.replace(/\\+$/u, "")}\\ext4.vhdx`,
     logical: probe.logical.get(match.name) ?? null,
-    optimize: probe.optimize,
   });
 }
 
@@ -305,9 +283,8 @@ export function createVhdxTarget(options: {
             },
           ]),
         ];
-      const { name, path, logical, optimize } = resolved.value;
-      const method = pickMethod(optimize);
-      const procedure = method.steps(path, name).join("; ");
+      const { name, path, logical } = resolved.value;
+      const steps = compactSteps(name);
       // Measurements run in the guest only when it is local; a remote host has no
       // declared guest alias for this distro, so guest-used stays unknown.
       const measure = (command: string) =>
@@ -347,14 +324,14 @@ export function createVhdxTarget(options: {
       const preallocated =
         allocated !== null && logical !== null && allocated >= logical;
       const caveat = preallocated
-        ? "; allocated reaches logical, so the disk may be preallocated: no sparse gap is proven, and deletion or fstrim do not return space to C:; verify the VHDX type before the operator step"
+        ? "; the disk is not sparse, so deletion and fstrim return nothing to C:, only compaction does"
         : "";
       const measured = `allocated ${gb(allocated)} logical ${gb(logical)} guest-used ${gb(used)}`;
       const c: Candidate = {
         id: "vhdx-compaction",
         path: null,
         verdict: "KEEP",
-        reason: `plan only: vhdx=${path}; ${measured}; reclaimable gap ${gb(gap)}${caveat}; elevated procedure: ${procedure}`,
+        reason: `plan only: vhdx=${path}; ${measured}; reclaimable gap ${gb(gap)}${caveat}; procedure, which ends every session: ${steps.join("; ")}`,
         checks: [
           {
             name: "procedure-planned",
@@ -364,7 +341,7 @@ export function createVhdxTarget(options: {
         ],
         bytes: gap,
         bytes_kind: "estimate",
-        action: { kind: "command", argv: method.steps(path, name) },
+        action: { kind: "command", argv: steps },
         result: null,
       };
       return [c];

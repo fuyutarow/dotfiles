@@ -1,9 +1,20 @@
 # Dotfiles
 
-Reason Network is bootstrapped on Linux x86_64 with `mise run reason-network:install`.
-The first install verifies the release archive and binary; subsequent runs preserve any
-existing executable on PATH, including upstream updates. `mise run reason-network:check`
-checks that the executable on PATH runs. Upstream auto-update remains enabled by default.
+A new machine takes three lines, the same on a Mac (Apple Silicon), WSL and Linux:
+
+```bash
+curl -fsSL https://mise.run | MISE_INSTALL_PATH=/tmp/mise sh
+/tmp/mise bootstrap --from https://github.com/fuyutarow/dotfiles.git --from-dir ~/dotfiles
+exec zsh
+```
+
+| Afterwards | |
+| --- | --- |
+| repair a machine, or add what is missing | `mise bootstrap` in `~/dotfiles` |
+| update everything | `mise run up` |
+| see what differs from the declarations | `mise run doctor` |
+
+What the second line does, and what it needs, is in [Setup](#setup).
 
 知者不惑，仁者不憂，勇者不懼。
 
@@ -318,20 +329,16 @@ Claude and Codex lives in [`AGENTS.md`](AGENTS.md).
 
 ## Setup
 
-The same on a Mac, on WSL and on every other Linux:
-
-```bash
-curl -fsSL https://mise.run | MISE_INSTALL_PATH=/tmp/mise sh
-/tmp/mise bootstrap --from https://github.com/fuyutarow/dotfiles.git --from-dir ~/dotfiles
-exec zsh
-```
-
-mise clones this repository (and first installs git where there is none), installs the core packages, a mise among them, and runs the task
+The three lines at the top of this page set up a machine. mise clones this repository (and first installs git where there is none), installs the core packages, a mise among them, and runs the task
 `bootstrap` (`tools/repo/machine-init.ts`): links, agent CLIs, services, and at the end what `mise run doctor` still reports, each with its
 fix. On-demand packages come later through `tool:get` / `install:tools`. On Linux at a terminal it asks for the sudo password once and
 then does the root steps itself (zsh from apt, the login shell, the `/etc` links); without a terminal it never waits and prints those
-commands instead. Afterwards `mise bootstrap` in `~/dotfiles` does the same again and changes only what is missing; `mise bootstrap status`
-only looks, and updating is `mise run up`. It needs sudo on Linux and an Apple Silicon Mac.
+commands instead. Run again, `mise bootstrap` changes only what is missing; `mise bootstrap status` only looks. It needs sudo on Linux and an Apple Silicon Mac.
+
+Reason Network is bootstrapped on Linux x86_64 with `mise run reason-network:install`.
+The first install verifies the release archive and binary; subsequent runs preserve any
+existing executable on PATH, including upstream updates. `mise run reason-network:check`
+checks that the executable on PATH runs. Upstream auto-update remains enabled by default.
 
 ### WSL
 

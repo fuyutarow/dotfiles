@@ -8,6 +8,8 @@ The task keeps Claude native to WSL, retains the two distinct config homes, and 
 old managed plain-Codex facade. macOS and ordinary Linux retain the standalone Codex installer.
 `mise run doctor` verifies both WSL providers and launchers.
 
+WSL itself keeps the time, for every distribution together. Whoever else corrects the clock makes it run wrong: `config/wsl/clock.conf` says who and how.
+
 The WSL capacity controller runs every minute and reclaims stale `/tmp` directories at 80% inode use, before storage-headroom warns at 85%.
 
 `/etc/wsl.conf` belongs to each distro (hostname, default user) and is not managed here. WSL

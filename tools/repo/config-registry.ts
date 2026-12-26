@@ -311,6 +311,12 @@ export const ETC_LINKS: readonly (readonly [string, string, string])[] = [
     "/etc/ssh/sshd_config.d/50-dotfiles.conf",
     "sudo systemctl reload ssh",
   ],
+  // Which program keeps the time.
+  [
+    "config/wsl/clock.conf",
+    "/etc/tmpfiles.d/50-dotfiles-clock.conf",
+    "sudo systemd-tmpfiles --create /etc/tmpfiles.d/50-dotfiles-clock.conf",
+  ],
 ];
 
 // Retired destinations: links that still RESOLVE but must not exist (the dangling prune cannot see

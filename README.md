@@ -1,5 +1,7 @@
 # Dotfiles
 
+_知者不惑，仁者不憂，勇者不懼。_
+
 A new machine takes three lines, the same on a Mac (Apple Silicon), WSL and Linux:
 
 ```bash
@@ -14,8 +16,6 @@ exec zsh
 | update everything                            | `mise run up`                    |
 | see where the machine differs from this repo | `mise run doctor`                |
 | see everything else one can type             | `mise tasks`                     |
-
-知者不惑，仁者不憂，勇者不懼。
 
 One repository configures my machines and my coding agents, Claude Code and Codex, on a shell that never destroys a file silently.
 

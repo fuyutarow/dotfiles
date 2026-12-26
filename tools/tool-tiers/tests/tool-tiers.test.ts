@@ -13,6 +13,7 @@ import {
   brewEntries,
   findToolCommandShadows,
   getTool,
+  parseBrewEntries,
   toolDeclaration,
   type ToolHost,
 } from "#src/tool-tiers.ts";
@@ -31,12 +32,12 @@ function fixture(): string {
   const root = mkdtempSync(join(tmpdir(), "tool-tiers-"));
   roots.push(root);
   writeFileSync(
-    join(root, "Brewfile.core"),
-    'brew "bun"\nif OS.linux? && File.read("/proc/sys/kernel/osrelease").match?(/microsoft/iu)\n  cask "codex"\nend\n',
+    join(root, "mise.toml"),
+    '[tools]\nbun = "1.5.0"\n[bootstrap.packages]\n"brew:bun" = "latest"\n"brew-cask:codex" = { os = "linux", env = "wsl" }\n',
   );
   writeFileSync(
-    join(root, "Brewfile.ondemand"),
-    'if OS.linux?\n  brew "bubblewrap"\nelse\n  brew "git-delta"\nend\nbrew "git-lfs"\nif OS.mac?\n  cask "maccy"\nend\n',
+    join(root, "mise.ondemand.toml"),
+    '[bootstrap.packages]\n"brew:bubblewrap" = { os = "linux" }\n"brew:git-delta" = { os = "macos" }\n"brew:git-lfs" = "latest"\n"brew-cask:maccy" = { os = "macos" }\n',
   );
   return root;
 }
@@ -103,8 +104,8 @@ test("tool declarations resolve tier and formula while honoring OS guards", asyn
 test("agx and semlint are unconditional core formulas on every host", async () => {
   const root = fixture();
   writeFileSync(
-    join(root, "Brewfile.core"),
-    'tap "fuyutarow/tap"\nbrew "fuyutarow/tap/agx"\nbrew "fuyutarow/tap/semlint"\n',
+    join(root, "mise.toml"),
+    '[bootstrap.packages]\n"brew:fuyutarow/tap/agx" = "latest"\n"brew:fuyutarow/tap/semlint" = "latest"\n',
   );
   for (const host of [linux, mac, wsl]) {
     expect(
@@ -221,4 +222,13 @@ test("tool:get preserves cask ownership for a declared cask command", async () =
     },
   });
   expect(installs).toStrictEqual(["cask:codex"]);
+});
+
+test("a condition that no reader knows is refused, not ignored", () => {
+  expect(() =>
+    parseBrewEntries(
+      '[bootstrap.packages]\n"brew:jq" = { os = "windows" }\n',
+      "core",
+    ),
+  ).toThrow("os");
 });

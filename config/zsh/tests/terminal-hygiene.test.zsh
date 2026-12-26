@@ -40,36 +40,6 @@ want()    { [[ $3 == *"$2"* ]] && ok "$1" || bad "$1 (expected sequence absent)"
 wantnot() { [[ $3 != *"$2"* ]] && ok "$1" || bad "$1 (forbidden sequence present)" }
 
 source "$ROOT/config/zsh/tests/clipboard-routing.test.zsh"
-source "$ROOT/config/zsh/tests/role-readers.test.zsh"
-
-# --- role.env gates sccache without executing the role declaration -----------------------------
-role_home=$(mktemp -d) || exit 1
-role_missing_home=$(mktemp -d) || exit 1
-mkdir -p "$role_home/.config/dotfiles"
-role_profile() {
-  local profile=$1 role_value=$2 expected=$3 out config_home=$role_home/.config
-  if [[ $role_value == absent ]]; then
-    config_home=$role_missing_home/.config
-  else
-    print -r -- "$role_value" >| "$role_home/.config/dotfiles/role.env"
-  fi
-  out=$(env -i HOME="$role_home" XDG_CONFIG_HOME="$config_home" PATH="/usr/bin:/bin" \
-    RUSTC_WRAPPER=sentinel PROFILE="$ROOT/config/zsh/zprofile.$profile" \
-    zsh -f -c 'source "$PROFILE" >/dev/null 2>&1; print -r -- "WRAPPER=${RUSTC_WRAPPER-unset}"' 2>/dev/null)
-  [[ $out == "WRAPPER=$expected" ]] && ok "$profile role sccache=$role_value -> $expected" \
-    || bad "$profile role sccache=$role_value -> $out (expected $expected)"
-}
-for profile in mac wsl; do
-  role_profile "$profile" 'DOTFILES_ROLE_RUSTC_WRAPPER=sccache' sccache
-  role_profile "$profile" 'DOTFILES_ROLE_RUSTC_WRAPPER=none' unset
-  role_profile "$profile" absent sccache
-done
-for profile in mac wsl; do
-  role_profile "$profile" $'DOTFILES_ROLE_RUSTC_WRAPPER=sccache\nprint -r -- ROLE_ENV_EXECUTED > "$HOME/role-env-executed"' sccache
-done
-[[ ! -e $role_home/role-env-executed ]] && ok "role.env is read as data, not sourced" \
-  || bad "role.env was executed by profile"
-rip "$role_home" "$role_missing_home" >/dev/null 2>&1
 
 # Run shell lines inside a REAL pty with aliases.zsh loaded; return everything the terminal saw.
 pty_run() {
@@ -223,7 +193,7 @@ core_tmp=$(mktemp -d) || exit 1
 core_home="$core_tmp/home"
 core_prefix="$core_tmp/opt/homebrew"
 mkdir -p "$core_home/.local/bin" "$core_home/.bun/bin" "$core_home/.cargo" \
-  "$core_home/.config/dotfiles" "$core_prefix/bin" "$core_prefix/sbin" \
+  "$core_home/.config/dotfiles" "$core_prefix/bin" "$core_prefix/sbin" "$core_prefix/Cellar" \
   "$core_prefix/opt/rustup/bin" "$core_home/.local/share/mise/shims"
 print -r -- "$core_prefix" >| "$core_home/.config/dotfiles/brew-prefix"
 print -r -- 'export PATH="$HOME/.local/bin:$PATH"' >| "$core_home/.cargo/env"
@@ -239,11 +209,7 @@ for core_cmd in sheldon direnv mise; do
   print -r -- '#!/bin/sh' 'exit 0' >| "$core_prefix/bin/$core_cmd"
   chmod +x "$core_prefix/bin/$core_cmd"
 done
-cat >| "$core_prefix/bin/brew" <<'EOF'
-#!/bin/sh
-printf 'export PATH="%s/bin:%s/sbin:$PATH"\n' "$HOMEBREW_PREFIX" "$HOMEBREW_PREFIX"
-EOF
-chmod +x "$core_prefix/bin/brew"
+# No brew command: mise installs the packages into the same prefix without one.
 ln -s "$ROOT/config/zsh/zshenv" "$core_home/.zshenv"
 ln -s "$ROOT/config/zsh/zshrc" "$core_home/.zshrc"
 sed "s|/opt/homebrew|$core_prefix|g; s|/usr/local|$core_tmp/usr/local|g" \
@@ -455,7 +421,7 @@ command rm -rf "$tmp" 2>/dev/null
 # tmux is the terminal emulator here: a byte stream containing the header can still render a
 # blank row, overwrite the buffer, or stack headers. Use a private server, never the user's.
 if ! (( $+commands[tmux] )); then
-  bad "tmux is required for rendered prompt regression tests (Brewfile)"
+  bad "tmux is required for rendered prompt regression tests (mise.ondemand.toml)"
 else
   zmodload zsh/zselect || exit 1
   # A timeout/startup failure must not leave a private tmux server behind.

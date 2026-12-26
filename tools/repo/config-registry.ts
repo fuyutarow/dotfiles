@@ -31,43 +31,18 @@ export type When = "all" | "mac" | "wsl" | "linux" | "not-mac";
 export const LAND_HOSTS: readonly {
   alias: string;
   deploy: boolean;
-  role: "workstation" | "shared-light";
-  brewPrefix: "/home/linuxbrew/.linuxbrew" | "~/.linuxbrew";
-  hostnames?: readonly string[];
   reason?: string;
 }[] = [
   {
-    alias: "sol",
-    deploy: true,
-    role: "shared-light",
-    brewPrefix: "~/.linuxbrew",
-    hostnames: ["sol.cc.uec.ac.jp"],
-  },
-  {
     alias: "r99-u27",
     deploy: true,
-    role: "workstation",
-    brewPrefix: "/home/linuxbrew/.linuxbrew",
-    hostnames: ["R99", "R99-U27"],
   },
   {
     alias: "r99-u24",
     deploy: false,
-    role: "workstation",
-    brewPrefix: "/home/linuxbrew/.linuxbrew",
     reason: "damaged",
   },
 ];
-
-export function resolveRole(host: string): {
-  role: "workstation" | "shared-light";
-  bound: boolean;
-} {
-  const row = LAND_HOSTS.find(
-    (entry) => entry.alias === host || entry.hostnames?.includes(host) === true,
-  );
-  return { role: row?.role ?? "workstation", bound: row !== undefined };
-}
 
 // Coredev is deliberately a selector, not a second deployment system. This is its complete
 // authority: task names already owned by mise/tasks, grouped by the capability they realize.
@@ -137,7 +112,7 @@ export const LINKS: readonly (readonly [When, string, string])[] = [
   ["all", "@google-drive/root", "Google Drive"],
   ["all", "@google-drive/personal", "Personal-Drive"],
   // --- zsh ---
-  // Bun is a Brewfile.core utility. The exec wrapper remains for temporary-HOME renders only.
+  // Bun is a core package. The exec wrapper remains for temporary-HOME renders only.
   ["all", "config/zsh/zshenv", ".zshenv"],
   ["all", "config/zsh/zshrc", ".zshrc"],
   ["mac", "config/zsh/zprofile.mac", ".zprofile"],
@@ -146,7 +121,7 @@ export const LINKS: readonly (readonly [When, string, string])[] = [
   // runs and no alias exists (2026-10-05, Vast box: `l`/`p`/`h` not found).
   ["not-mac", "config/zsh/zprofile.wsl", ".zprofile"],
   ["all", "config/sheldon", ".config/sheldon"],
-  // bash where it is still the login shell and chsh is not ours (a shared server, sol): the login
+  // bash where it is still the login shell and chsh is not ours (a shared server): the login
   // is handed to zsh, and `ssh host 'cmd'` (read: herdr --remote) gets zshenv's PATH. Plain Linux
   // only — WSL's login shell is zsh and its distro ~/.bashrc is not ours to move aside.
   ["linux", "config/zsh/bash_profile", ".bash_profile"],
@@ -155,6 +130,11 @@ export const LINKS: readonly (readonly [When, string, string])[] = [
     "not-mac",
     "config/zsh/environment.d/10-rip.conf",
     ".config/environment.d/10-rip.conf",
+  ],
+  [
+    "not-mac",
+    "config/zsh/environment.d/60-rust.conf",
+    ".config/environment.d/60-rust.conf",
   ],
   [
     "not-mac",
@@ -457,26 +437,10 @@ export type Surface = {
 /** The rendered half of $HOME: render-home.ts writes exactly these (home-relative), nothing else. */
 export const RENDERED = [
   {
-    dest: ".config/dotfiles/role.env",
-    inputs: ["config/roles/roles.toml", "tools/repo/config-registry.ts"],
-    machine: "hostname selects a declared role",
-    consumer: "shell profiles",
-    when: "all",
-  },
-  {
-    dest: ".config/environment.d/60-dotfiles-role.conf",
-    inputs: ["config/roles/roles.toml", "tools/repo/config-registry.ts"],
-    machine: "hostname selects a declared role",
-    consumer: "systemd user manager",
-    when: "not-mac",
-  },
-  {
     dest: ".config/dotfiles/brew-prefix",
-    inputs: ["tools/repo/config-registry.ts"],
-    machine:
-      "OS and hostname; home-relative prefixes expand against the target HOME",
+    inputs: ["tools/repo/core-tools.ts"],
+    machine: "OS",
     consumer: "zshenv, zprofile, bashrc (quiet Homebrew PATH delivery)",
-    when: "all",
   },
   {
     dest: ".claude/settings.json",
@@ -490,7 +454,6 @@ export const RENDERED = [
       "~/.claude/settings.private.json + Claude Code's deployed modelSettings",
     consumer:
       "Claude Code (user settings: hooks, permissions, autoMode, env.TZ)",
-    when: "all",
   },
   {
     dest: ".codex/hooks.json",
@@ -501,24 +464,14 @@ export const RENDERED = [
     ],
     machine: "",
     consumer: "Codex (user hooks)",
-    when: "all",
   },
   {
     dest: ".claude/CLAUDE.md",
     inputs: ["agents/claude/CLAUDE.md", "agents/agx/agx.toml"],
     machine: "",
     consumer: "Claude Code (user memory, read at session start)",
-    when: "all",
   },
 ] as const;
-
-export function renderedForPlatform(isLinux: boolean) {
-  return RENDERED.filter((r) => r.when === "all" || isLinux);
-}
-
-export function roleSystemdEnvironment(cap: number | ""): string {
-  return cap === "" ? "" : `TOKIO_WORKER_THREADS=${cap}\n`;
-}
 
 const DOCTOR = "mise run doctor";
 
@@ -625,17 +578,14 @@ const OTHER: readonly Surface[] = [
     kind: "applied",
     when: "all",
     sources: [
-      "Brewfile",
-      "Brewfile.core",
-      "Brewfile.ondemand",
+      "mise.ondemand.toml",
       "tools/tool-tiers/src/tool-commands.tsv",
       "tools/tool-tiers/src/command-routes.tsv",
     ],
     deployed:
-      "Homebrew formulas and casks; core/on-demand tier declarations, the shared formula-to-command map, and the routes a missing command's hint names instead of installing it",
+      "Homebrew formulas and casks (the core tier is [bootstrap.packages] of mise.toml); the on-demand tier, the shared formula-to-command map, and the routes a missing command's hint names instead of installing it",
     consumer: "every shell, tool lookup, and doctor",
-    writer:
-      "human, in the repo; brew bundle --file=Brewfile installs the union",
+    writer: "human, in the repo; mise run install:tools installs both tiers",
     verify: `${DOCTOR} (brew, brew-ondemand, core-tools) · mise run tools:audit`,
   },
   {
@@ -816,10 +766,10 @@ const OTHER: readonly Surface[] = [
     when: "linux",
     sources: ["config/wsl/sshd-dotfiles.conf"],
     deployed:
-      "/etc/ssh/sshd_config.d/50-dotfiles.conf (COPY by linux:init, sudo)",
+      "/etc/ssh/sshd_config.d/50-dotfiles.conf (COPY by the bootstrap task, sudo)",
     consumer: "sshd",
     writer:
-      "human, in the repo; mise run linux:init installs where sudo is ours",
+      "human, in the repo; the bootstrap task installs where sudo is ours",
     verify: "mise run doctor:remote (smart-open)",
   },
   {
@@ -1047,7 +997,7 @@ export function surfaces(): Surface[] {
   }));
   const rendered = RENDERED.map((r): Surface => ({
     kind: "rendered",
-    when: r.when,
+    when: "all",
     sources: r.inputs,
     deployed: `~/${r.dest}${r.machine === "" ? "" : ` (+ ${r.machine})`}`,
     consumer: r.consumer,

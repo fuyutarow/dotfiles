@@ -1,7 +1,7 @@
 # Read-only health checks.
 
 [doctor]
-description = "READ-ONLY: does this machine realize what the dotfiles declare? Links, rendered settings, skills wiring, core and on-demand Brewfiles, pinned deps, PATH bins, git hooks, login shell, INV-6, MCP registrations, the smart-open ssh forward, the Edge managed policy, and the per-OS pieces — one PASS/FAIL/INFO/WARN/SKIP line each, with a repair on every FAIL. DOCTOR_ONLY=links,bins to narrow."
+description = "READ-ONLY: does this machine realize what the dotfiles declare? Links, rendered settings, skills wiring, core and on-demand packages, pinned deps, PATH bins, git hooks, login shell, INV-6, MCP registrations, the smart-open ssh forward, the Edge managed policy, and the per-OS pieces — one PASS/FAIL/INFO/WARN/SKIP line each, with a repair on every FAIL. DOCTOR_ONLY=links,bins to narrow."
 run = 'bun tools/repo/doctor.ts'
 
 ["doctor:clipboard"]

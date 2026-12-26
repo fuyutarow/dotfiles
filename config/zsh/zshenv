@@ -19,43 +19,6 @@
 export GRAVEYARD="${XDG_DATA_HOME:-$HOME/.local/share}/graveyard"
 export RIP_GRAVEYARD="$GRAVEYARD"
 
-# role.env is data, never shell code. Ignore the whole file if any field is invalid.
-_dotfiles_role_threads() {
-  local file="$HOME/.config/dotfiles/role.env" line role='' threads='' wrapper='' seen='' cpus=''
-  [[ ${TOKIO_WORKER_THREADS+x} || ! -f $file || ! -r $file ]] && return 0
-  while IFS= read -r line || [[ -n $line ]]; do
-    case $line in
-      DOTFILES_ROLE=*) [[ $seen != *r* ]] || return 0; seen=${seen}r; role=${line#*=} ;;
-      DOTFILES_ROLE_TOKIO_WORKER_THREADS=*) [[ $seen != *t* ]] || return 0; seen=${seen}t; threads=${line#*=} ;;
-      DOTFILES_ROLE_RUSTC_WRAPPER=*) [[ $seen != *w* ]] || return 0; seen=${seen}w; wrapper=${line#*=} ;;
-      *) return 0 ;;
-    esac
-  done < "$file"
-  [[ ${#seen} == 3 ]] || return 0
-  case $role in workstation|shared-light) ;; *) return 0 ;; esac
-  case $wrapper in sccache|none) ;; *) return 0 ;; esac
-  case $threads in ''|*[!0-9]*) return 0 ;; esac
-  while [[ ${threads#0} != "$threads" ]]; do threads=${threads#0}; done
-  [[ -n $threads ]] || return 0
-  cpus=$(command -p getconf _NPROCESSORS_ONLN 2>/dev/null) || cpus=''
-  case $cpus in ''|*[!0-9]*) cpus='' ;; esac
-  while [[ -n $cpus && ${cpus#0} != "$cpus" ]]; do cpus=${cpus#0}; done
-  if [[ -n $cpus ]] && { [[ ${#cpus} -lt ${#threads} ]] || { [[ ${#cpus} -eq ${#threads} && $cpus < $threads ]]; }; }; then
-    threads=$cpus
-  fi
-  export TOKIO_WORKER_THREADS=$threads
-}
-_dotfiles_role_threads
-unset -f _dotfiles_role_threads
-#
-# ── CA bundle on hosts with unreadable system certs ──────────────────────────
-# sol (2026-10-05) keeps files in /etc/pki/tls/certs that a user cannot read, and every
-# rustls-native-certs client (mise) prints one warning per such file on EVERY call — under
-# `mise activate`, before every prompt. Point those clients at the readable system bundle.
-# The /etc/pki dir is the signature; on the Mac and on stock Debian/Ubuntu this is a no-op.
-if [[ -z $SSL_CERT_FILE && -d /etc/pki/tls/certs && -r /etc/ssl/certs/ca-certificates.crt ]]; then
-  export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
-fi
 #
 # ── The human's time zone, on every machine ──────────────────────────────────
 # A time zone belongs to the person, not the box: a rented GPU box runs in UTC, but the one
@@ -93,7 +56,7 @@ unset _zshenv_tzf _zshenv_tz
 #
 # The shim dir stays for the non-interactive case because that is the one thing it is
 # load-bearing for: `ssh host 'cmd'` skips .zshrc, so `mise activate` never runs and a
-# DECLARED experiment tool would otherwise be unreachable. Brewfile.core also declares bun/uv
+# DECLARED experiment tool would otherwise be unreachable. [bootstrap.packages] of mise.toml declares bun/uv
 # for every cwd, including SSH commands and Claude hooks; this is not a global mise version.
 # Both delivery paths are asserted by `mise run test:mise-scope`.
 #
@@ -161,14 +124,14 @@ fi
 export MISE_ACTIVATE_SHIMS=false
 
 _zshenv_shims="$HOME/.local/share/mise/shims"
-# Rendered from LAND_HOSTS by link:dots. Only read data here: no executable startup hook.
+# Rendered by link:dots. Only read data here: no executable startup hook.
 _zshenv_brew_file="$HOME/.config/dotfiles/brew-prefix"
 if [[ -r $_zshenv_brew_file ]]; then
   HOMEBREW_PREFIX=$(<$_zshenv_brew_file)
 else
   # First bootstrap has not rendered yet; use only existing standard locations.
-  for _zshenv_brew in /opt/homebrew /home/linuxbrew/.linuxbrew "$HOME/.linuxbrew" /usr/local; do
-    [[ -x $_zshenv_brew/bin/brew ]] && { HOMEBREW_PREFIX=$_zshenv_brew; break; }
+  for _zshenv_brew in /opt/homebrew /home/linuxbrew/.linuxbrew; do
+    [[ -d $_zshenv_brew/Cellar ]] && { HOMEBREW_PREFIX=$_zshenv_brew; break; }
   done
 fi
 export HOMEBREW_PREFIX
@@ -282,14 +245,13 @@ if [[ -n $_zshenv_ccc_db_root ]]; then
 fi
 unset _zshenv_ccc_db_root
 
-# Resolve missing commands from the Homebrew tier declarations without starting a process.
+# Resolve missing commands from the package declarations without starting a process.
 # This function reads the declarations only after zsh has failed to resolve a command.
 _dotfiles_tool_lookup() {
   local requested="${1:-}" tier file line formula base command_list mapped
-  local map_formula map_commands condition_text condition frame parent kernel_release
+  local map_formula map_commands
   local declarations_root=$_zshenv_dotfiles_root
-  local is_mac=false is_linux=false is_wsl=false active=true
-  local -a frames
+  local is_mac=false
   local -A command_map
 
   _DOTFILES_TOOL_TIER=""
@@ -297,11 +259,7 @@ _dotfiles_tool_lookup() {
 
   if [[ $HOMEBREW_PREFIX == /opt/homebrew || $HOMEBREW_PREFIX == /usr/local ]]; then
     is_mac=true
-  elif [[ -r /proc/sys/kernel/osrelease ]]; then
-    is_linux=true
-    IFS= read -r kernel_release < /proc/sys/kernel/osrelease
-    [[ ${(L)kernel_release} == *microsoft* && -d /run/WSL ]] && is_wsl=true
-  else
+  elif [[ ! -r /proc/sys/kernel/osrelease ]]; then
     is_mac=true
   fi
 
@@ -313,45 +271,16 @@ _dotfiles_tool_lookup() {
   fi
 
   for tier in core ondemand; do
-    file="$declarations_root/Brewfile.$tier"
+    file="$declarations_root/mise.toml"
+    [[ $tier == ondemand ]] && file="$declarations_root/mise.ondemand.toml"
     [[ -r $file ]] || continue
-    active=true
-    frames=()
     while IFS= read -r line; do
-      if [[ $line =~ '^[[:space:]]*if[[:space:]]+(.+)$' ]]; then
-        condition_text=$match[1]
-        condition=true
-        if [[ $condition_text == *microsoft* ]]; then
-          condition=$is_wsl
-        elif [[ $condition_text == *"OS.mac?"* ]]; then
-          condition=$is_mac
-        elif [[ $condition_text == *"OS.linux?"* ]]; then
-          condition=$is_linux
-        fi
-        frames+=("$active|$condition")
-        [[ $active == true && $condition == true ]] && active=true || active=false
-        continue
-      fi
-      if [[ $line =~ '^[[:space:]]*else[[:space:]]*$' ]]; then
-        if (( $#frames )); then
-          frame=$frames[-1]
-          parent=${frame%%|*}
-          condition=${frame#*|}
-          [[ $parent == true && $condition == false ]] && active=true || active=false
-        fi
-        continue
-      fi
-      if [[ $line =~ '^[[:space:]]*end[[:space:]]*$' ]]; then
-        if (( $#frames )); then
-          frame=$frames[-1]
-          active=${frame%%|*}
-          unset 'frames[-1]'
-        fi
-        continue
-      fi
-      [[ $active == true ]] || continue
-      [[ $line =~ '^[[:space:]]*brew[[:space:]]+"([^"]+)"' ]] || continue
+      [[ $line =~ '^"brew:([^"]+)" = ([^#]*)' ]] || continue
       formula=$match[1]
+      case $match[2] in
+        *macos*) [[ $is_mac == true ]] || continue ;;
+        *linux*) [[ $is_mac == false ]] || continue ;;
+      esac
       base=${formula:t}
       if (( ${+command_map[$base]} )); then
         command_list=${command_map[$base]}

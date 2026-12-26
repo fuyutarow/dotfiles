@@ -42,8 +42,8 @@ quiet = true
 run = 'exec zsh -l'
 
 ["install:tools"]
-description = "Install core and on-demand Homebrew formulas and casks (Brewfile is their union)"
-run = 'brew bundle --file=~/dotfiles/Brewfile && mise run tools:audit'
+description = "Install the core and the on-demand packages (mise.toml and mise.ondemand.toml)"
+run = "bun tools/repo/packages.ts --ondemand && mise run tools:audit"
 
 ["tool:which"]
 description = "Show whether a command is declared core, on-demand, or undeclared, and its formula when applicable"
@@ -57,12 +57,12 @@ run = 'bun "${MISE_PROJECT_ROOT}/tools/tool-tiers/src/tool.ts" get'
 
 ["core:install"]
 hide = true
-description = "Install only the core developer utilities declared by Brewfile.core; on-demand formulas and casks remain outside this selector."
-run = 'brew bundle --file="${MISE_PROJECT_ROOT}/Brewfile.core"'
+description = "Install the core packages of mise.toml"
+run = "bun tools/repo/packages.ts"
 
 ["core:doctor"]
 hide = true
-description = "Read-only core selection verification: core Brewfile commands, dependencies, bins, skills, MCP/Codex configuration, and the declared runtime; excludes on-demand tools and unrelated OS services."
+description = "Read-only core selection verification: core commands, dependencies, bins, skills, MCP/Codex configuration, and the declared runtime; excludes on-demand tools and unrelated OS services."
 run = "DOCTOR_ONLY=brew,core-tools,deps,bins,skills,mcp,codex-config,codex-runtime bun tools/repo/doctor.ts"
 
 # `bun link` after the install: package.json's `bin` entries (agent-resource-run, disk-reclaim,
@@ -77,7 +77,7 @@ description = "Restore the repo's pinned Bun dependencies from bun.lock and `bun
 run = "bun install --frozen-lockfile && bun link && bun tools/repo/deps-prune.ts"
 
 # AI coding-agent integration: Claude through its vendor's self-updating installer; Codex through
-# its standalone installer except on WSL, where Brewfile.core declares the Homebrew formula. Never use
+# its standalone installer except on WSL, where mise.toml declares the cask. Never use
 # bun/npm for either.
 # An npm-installed claude self-updates by shelling out to `npm view`, and on a box where npm has
 # no global toolchain version (INV-6) that dies as
@@ -88,7 +88,7 @@ run = "bun install --frozen-lockfile && bun link && bun tools/repo/deps-prune.ts
 # gemini-cli dropped: Gemini is reached through agy (driving-antigravity).
 ["install:ai-clis"]
 hide = true
-description = "Install Claude Code and the standalone Codex CLI on macOS/Linux; on WSL deploy the explicit Windows Desktop codex.exe launcher while Brewfile.core supplies plain codex. Never bun/npm."
+description = "Install Claude Code and the standalone Codex CLI on macOS/Linux; on WSL deploy the explicit Windows Desktop codex.exe launcher while mise.toml supplies plain codex. Never bun/npm."
 run = "bun tools/repo/install-ai-clis.ts"
 
 ["tmux:plugins"]
@@ -105,13 +105,13 @@ hide = true
 description = "Audit declared formula commands using the same tier lookup as tool:which and tool:get"
 run = 'bash ~/dotfiles/tools/repo/check-tools.sh'
 
-# A throwaway Linux box (rented GPU container, fresh VM): run tools/repo/bootstrap-linux.sh as root
-# (it ends by calling this as the target user). Homebrew owns core; mise owns repo toolchains.
-["linux:init"]
-description = "Every Linux box, WSL included: Brewfile.core via Homebrew, dotfile links, agent CLIs; on WSL also its user services, with root steps run via sudo -n or listed. Experiments stay per repo. --rented declares only a measured owner's disposable host."
-run = "bun ~/dotfiles/tools/repo/linux-init.ts"
-
-["linux:migrate-brew"]
+# The last step of `mise bootstrap`, after the packages and [tools]: links, agent CLIs, services, and what doctor still reports.
+# DOTFILES_RENTED declares an owner's disposable box (tools/repo/bootstrap-linux.sh --rented).
+[bootstrap]
 hide = true
-description = "Migrate core to Homebrew at LAND_HOSTS' prefix; --dry-run prints plan. Verify new shell PATH before cleanup; defer links used by existing processes and never delete mise installs."
-run = "bun tools/repo/linux-init.ts --migrate-brew"
+description = "The part of `mise bootstrap` that mise leaves to dotfiles; type `mise bootstrap`"
+run = [
+  "bun install --frozen-lockfile",
+  "bun tools/repo/machine-init.ts ${DOTFILES_RENTED:+--rented}",
+]
+

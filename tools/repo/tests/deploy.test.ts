@@ -37,7 +37,7 @@ function fixture() {
   return { dir, mise, ssh };
 }
 
-test("deploy reports host failures independently and continues later hosts", () => {
+test("deploy reports a host's failure beside the results of the others", () => {
   const f = fixture();
   const events = join(f.dir, "events");
   const result = Bun.spawnSync([process.execPath, script], {
@@ -47,7 +47,7 @@ test("deploy reports host failures independently and continues later hosts", () 
       DEPLOY_MISE: f.mise,
       DEPLOY_SSH: f.ssh,
       DEPLOY_EVENTS: events,
-      DEPLOY_FAIL_HOST: "sol",
+      DEPLOY_FAIL_HOST: "r99-u27",
     },
     stdout: "pipe",
     stderr: "pipe",
@@ -55,14 +55,11 @@ test("deploy reports host failures independently and continues later hosts", () 
   });
   const out = result.stdout.toString();
   expect(result.exitCode).toBe(1);
-  expect(out).toContain("[deploy] sol: FAIL remote command exited 7");
-  expect(out).toContain("[deploy] r99-u27: ok; doctor PASS 1 / FAIL 0");
+  expect(out).toContain("[deploy] r99-u27: FAIL remote command exited 7");
+  expect(out).toContain("[deploy] local: ok");
   expect(out).toContain('"r99-u24":"skipped (damaged)"');
   const rows = readFileSync(events, "utf8").trim().split("\n");
-  expect(rows.map((row) => row.split("\t")[0])).toStrictEqual([
-    "sol",
-    "r99-u27",
-  ]);
+  expect(rows.map((row) => row.split("\t")[0])).toStrictEqual(["r99-u27"]);
   expect(rows[0]).toContain("DOTFILES_RENDER_REV=");
   // A host that pulled something newer than what passed stops before it installs.
   expect(rows[0]).toMatch(
@@ -70,7 +67,7 @@ test("deploy reports host failures independently and continues later hosts", () 
   );
 });
 
-test("unresolvable deploy host is skipped without hiding later host results", () => {
+test("an unresolvable deploy host is skipped and fails nothing", () => {
   const f = fixture();
   const result = Bun.spawnSync([process.execPath, script], {
     cwd: REPO_ROOT,
@@ -79,7 +76,7 @@ test("unresolvable deploy host is skipped without hiding later host results", ()
       DEPLOY_MISE: f.mise,
       DEPLOY_SSH: f.ssh,
       DEPLOY_EVENTS: join(f.dir, "events"),
-      DEPLOY_MISSING_HOST: "sol",
+      DEPLOY_MISSING_HOST: "r99-u27",
     },
     stdout: "pipe",
     stderr: "pipe",
@@ -87,10 +84,7 @@ test("unresolvable deploy host is skipped without hiding later host results", ()
   });
   expect(result.exitCode).toBe(0);
   expect(result.stdout.toString()).toContain(
-    "[deploy] sol: skipped: unresolvable",
-  );
-  expect(result.stdout.toString()).toContain(
-    "[deploy] r99-u27: ok; doctor PASS 1 / FAIL 0",
+    "[deploy] r99-u27: skipped: unresolvable",
   );
 });
 
@@ -139,7 +133,7 @@ test("deploy relays started and preserved timer/path reports for local and remot
     timeout: 20_000,
   });
   expect(result.exitCode, result.stderr.toString()).toBe(0);
-  for (const host of ["local", "sol", "r99-u27"])
+  for (const host of ["local", "r99-u27"])
     for (const line of [started, startedPath, preserved, preservedPath])
       expect(result.stdout.toString()).toContain(`[deploy] ${host}: ${line}`);
 });

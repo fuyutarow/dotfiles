@@ -22,7 +22,6 @@ import {
 import { join, dirname } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { brewPrefix } from "#root/core-tools.ts";
-import { resolveRole } from "#root/config-registry.ts";
 import {
   type HooksConfig,
   HooksConfigSchema,
@@ -73,11 +72,6 @@ function run(
 /** The other inputs render-home.ts reads, as minimal fixtures: an empty-hooks codex file, a
  * CLAUDE.md with empty legacy markers and a one-hook registry. */
 function writeOtherInputs(dir: string, productionCli = false): void {
-  mkdirSync(join(dir, "config", "roles"), { recursive: true });
-  writeFileSync(
-    join(dir, "config/roles/roles.toml"),
-    readFileSync(join(ROOT, "config/roles/roles.toml")),
-  );
   mkdirSync(join(dir, "agents", "agx"), { recursive: true });
   writeFileSync(
     join(dir, "agents", "agx", "agx.toml"),
@@ -118,105 +112,6 @@ function writeOtherInputs(dir: string, productionCli = false): void {
     '[[hook]]\nslug = "gate"\nscript = "gate.ts"\nevent = "PreToolUse"\nposition = 0\nmatcher = "Bash"\nfail_closed = true\nvendors = ["claude", "codex"]\n',
   );
 }
-
-test("role bindings resolve exact hosts and unknown hosts safely", () => {
-  expect(resolveRole("sol.cc.uec.ac.jp")).toStrictEqual({
-    role: "shared-light",
-    bound: true,
-  });
-  expect(resolveRole("sol")).toStrictEqual({
-    role: "shared-light",
-    bound: true,
-  });
-  expect(resolveRole("R99")).toStrictEqual({
-    role: "workstation",
-    bound: true,
-  });
-  expect(resolveRole("unknown.example")).toStrictEqual({
-    role: "workstation",
-    bound: false,
-  });
-  expect(resolveRole("sol.other.example")).toStrictEqual({
-    role: "workstation",
-    bound: false,
-  });
-});
-
-test("Linux role environment renders safely without touching a linked directory", () => {
-  const dotfiles = makeDotfiles({});
-  const home = makeHome();
-  const preload = join(home, "linux.ts");
-  const setHost = (host: string) => {
-    writeFileSync(
-      preload,
-      `import * as os from "node:os"; import { mock } from "bun:test"; Object.defineProperty(process, "platform", { value: "linux" }); mock.module("node:os", () => ({ ...os, hostname: () => ${JSON.stringify(host)} }));\n`,
-    );
-  };
-  const path = join(home, ".config/environment.d/60-dotfiles-role.conf");
-  const cpuProbe = Bun.spawnSync(["/usr/bin/getconf", "_NPROCESSORS_ONLN"]);
-  expect(cpuProbe.exitCode).toBe(0);
-  const cpus = Number(cpuProbe.stdout.toString().trim());
-  expect(cpus).toBeGreaterThan(0);
-  writeFileSync(
-    join(dotfiles, "config/roles/roles.toml"),
-    `[workstation]\ntokio_worker_threads = ""\nrustc_wrapper = "sccache"\n[shared-light]\ntokio_worker_threads = ${cpus + 1}\nrustc_wrapper = "none"\n`,
-  );
-  setHost("sol.cc.uec.ac.jp");
-  let result = run({ DOTFILES: dotfiles, HOME: home }, preload);
-  expect(result.code, result.out).toBe(0);
-  expect(readFileSync(path, "utf8")).toBe(`TOKIO_WORKER_THREADS=${cpus}\n`);
-  expect(lstatSync(path).isFile()).toBe(true);
-  writeFileSync(
-    join(dotfiles, "config/roles/roles.toml"),
-    '[workstation]\ntokio_worker_threads = ""\nrustc_wrapper = "sccache"\n[shared-light]\ntokio_worker_threads = 1\nrustc_wrapper = "none"\n',
-  );
-  result = run({ DOTFILES: dotfiles, HOME: home }, preload);
-  expect(result.code, result.out).toBe(0);
-  expect(readFileSync(path, "utf8")).toBe("TOKIO_WORKER_THREADS=1\n");
-  setHost("unknown.example");
-  result = run({ DOTFILES: dotfiles, HOME: home }, preload);
-  expect(result.code, result.out).toBe(0);
-  expect(readFileSync(path, "utf8")).toBe("RUSTC_WRAPPER=sccache\n");
-  const linkedHome = makeHome();
-  mkdirSync(join(linkedHome, ".config"), { recursive: true });
-  symlinkSync(
-    join(dotfiles, "config", "roles"),
-    join(linkedHome, ".config/environment.d"),
-  );
-  result = run({ DOTFILES: dotfiles, HOME: linkedHome }, preload);
-  expect(result.code).toBe(1);
-  expect(result.out).toContain("is a symlink; refusing");
-  expect(existsSync(join(dotfiles, "roles/60-dotfiles-role.conf"))).toBe(false);
-  expect(existsSync(join(linkedHome, ".config/dotfiles/role.env"))).toBe(false);
-  writeFileSync(
-    preload,
-    'Object.defineProperty(process, "platform", { value: "darwin" });\n',
-  );
-  writeFileSync(path, "mac sentinel\n");
-  result = run({ DOTFILES: dotfiles, HOME: home }, preload);
-  expect(result.code, result.out).toBe(0);
-  expect(readFileSync(path, "utf8")).toBe("mac sentinel\n");
-  cleanup(dotfiles, home, linkedHome);
-});
-
-test("role render is data only and invalid defaults leave outputs untouched", () => {
-  const dotfiles = makeDotfiles({});
-  const home = makeHome();
-  const result = run({ DOTFILES: dotfiles, HOME: home });
-  expect(result.code, result.out).toBe(0);
-  const path = join(home, ".config/dotfiles/role.env");
-  const before = readFileSync(path, "utf8");
-  expect(before).toMatch(
-    /^DOTFILES_ROLE=(workstation|shared-light)\nDOTFILES_ROLE_TOKIO_WORKER_THREADS=(|[1-9][0-9]*)\nDOTFILES_ROLE_RUSTC_WRAPPER=(sccache|none)\n$/u,
-  );
-  writeFileSync(
-    join(dotfiles, "config/roles/roles.toml"),
-    '[workstation]\ntokio_worker_threads = -1\nrustc_wrapper = "none"\n',
-  );
-  expect(run({ DOTFILES: dotfiles, HOME: home }).code).toBe(1);
-  expect(readFileSync(path, "utf8")).toBe(before);
-  cleanup(dotfiles, home);
-});
 
 function writeRosterCli(dir: string, code: string): void {
   const path = join(dir, "bin/agx");
@@ -441,7 +336,7 @@ describe("render-home: base only", () => {
     expect(existsSync(dest(live))).toBe(false);
     expect(
       readFileSync(join(scratch, ".config/dotfiles/brew-prefix"), "utf8"),
-    ).toBe(`${brewPrefix(live)}\n`);
+    ).toBe(`${brewPrefix()}\n`);
     expect(existsSync(join(live, ".config/dotfiles/brew-prefix"))).toBe(false);
     expect(readFileSync(join(live, ".bun/bin/statusline"), "utf8")).toBe(
       "#!/bin/sh\n",
@@ -801,7 +696,9 @@ function committedFixture() {
     "tools/tool-tiers/src/tool-tiers.ts",
     "tools/tool-tiers/src/tool-commands.ts",
     "tools/tool-tiers/src/tool-commands.tsv",
-    "Brewfile.core",
+    "tools/tool-tiers/src/installer.ts",
+    "tools/shared/src/decode.ts",
+    "mise.toml",
   ]) {
     const target = join(dotfiles, path);
     mkdirSync(dirname(target), { recursive: true });

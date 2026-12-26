@@ -1,26 +1,10 @@
 // `mise run up` (m up) — update everything through topgrade (config/topgrade/topgrade.toml decides which
 // steps exist). Consumer: a human at a terminal; topgrade's own output is the report.
 //
-// NO SUDO, NO SUDO ATTEMPT. On a shared server where we have no root (sol, 2026-10-05) topgrade ran
-// `sudo apt update` and `sudo freshclam`, sudo answered "not in the sudoers file — this incident
-// will be reported", and the admins got a report per run. Asking sudo whether we may (`sudo -n`,
-// `sudo -l`) is itself such an attempt, so the answer comes from group membership alone
-// (tools/repo/sudo-group.ts). Anyone else runs without the steps that need root, and is told which.
-//
 // Never a silent success: until 2026-10-05 a missing topgrade printed "completed with some errors"
-// and exited 0. Exit: topgrade's own status; 1 when topgrade is missing.
-import { userInfo } from "node:os";
+// and exited 0. Exit: topgrade's own status; 1 when topgrade is missing or the packages were not updated.
 import { $ } from "bun";
-import { SUDO_GROUPS, sudoIsOurs } from "#root/sudo-group.ts";
-
-// topgrade steps that run sudo (or need root) on Linux.
-const ROOT_STEPS = [
-  "system",
-  "firmware",
-  "clam_av_db",
-  "snap",
-  "restarts",
-] as const;
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 
 const say = (line: string): void => {
   process.stderr.write(`up: ${line}\n`);
@@ -28,23 +12,23 @@ const say = (line: string): void => {
 
 async function main(): Promise<number> {
   if (Bun.which("topgrade") === null) {
-    say(
-      "topgrade is not installed (Brewfile.core: mise run linux:init, or install:tools)",
-    );
+    say("topgrade is not installed (mise.toml: mise run install:tools)");
     return 1;
   }
 
-  const canSudo = await sudoIsOurs();
-  const skip: readonly string[] = canSudo ? [] : ROOT_STEPS;
-  if (!canSudo)
-    say(
-      `no sudo here (${userInfo().username} is in none of ${[...SUDO_GROUPS].join("/")}), so sudo is never tried — skipping ${skip.join(", ")}`,
-    );
+  // topgrade updates the packages through brew. A machine that mise set up has none.
+  let packages = 0;
+  if (Bun.which("brew") === null) {
+    packages = (
+      await $`mise -C ${REPO_ROOT} bootstrap packages upgrade --yes`.nothrow()
+    ).exitCode;
+    if (packages !== 0) say("the packages were not all updated");
+  }
 
-  const r = await $`topgrade --disable containers ${skip}`.nothrow();
+  const r = await $`topgrade --disable containers`.nothrow();
   if (r.exitCode !== 0)
     say("topgrade finished with failed steps (listed above)");
-  return r.exitCode;
+  return r.exitCode === 0 ? packages : r.exitCode;
 }
 
 process.exitCode = await main();

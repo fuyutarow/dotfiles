@@ -12,18 +12,6 @@ hide = true
 description = "Audit the live Pixel LINE-only vibration and lock-screen privacy policy (read-only)"
 run = "bun config/android/line-notifications.ts"
 
-["mac:init"]
-description = "Initialize a Mac: Brewfile.core, then the declared deployment (coredev deploy local). On-demand formulas and casks come later through tool:get / install:tools."
-# No task list lives here. COREDEV_SELECTION (tools/repo/config-registry.ts) is the one list of
-# deploy steps; a copy kept here went stale once already (linux-init.ts, 2026-11-20). These
-# two steps only make `coredev` runnable: brew supplies bun, deps links the bin.
-run = [
-  { task = "core:install" },
-  { task = "deps" },
-  "coredev deploy local",
-  "echo '---'; echo 'Setup complete. Run: exec zsh'",
-]
-
 ["mac:defaults"]
 hide = true
 description = "Apply declarative macOS system defaults (single source: config/macos/defaults.ts)"

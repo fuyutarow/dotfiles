@@ -2,6 +2,10 @@
 import { ending } from "@dotfiles/shared/src/program.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { miseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
+import {
+  DECLARATIONS,
+  parseBrewEntries,
+} from "@dotfiles/tool-tiers/src/tool-tiers.ts";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -101,7 +105,7 @@ export function evaluateKnipOutput(
 // Only operating-system supplied commands and bootstrap installers are listed here;
 // package commands come from the repository's installer declarations below.
 const osBinaries = [
-  "brew", // Homebrew bootstraps the declared packages.
+  "brew", // Used where it is there; mise installs the packages without it.
   "osascript",
   "pbcopy",
   "defaults",
@@ -115,19 +119,18 @@ const osBinaries = [
 
 // A mise.toml that cannot be read is a failure, not a shorter list.
 export function declaredBinaries(
-  brewfiles: string[],
+  declarations: string[],
   commandMap: string,
   miseText: string,
   installer: string,
 ): Result<string[], KnipGateFatal> {
-  const packages = new Set<string>();
-  const declarations = brewfiles.flatMap((source) =>
-    Array.from(source.matchAll(/^\s*(?:brew|cask)\s+["']([^"']+)["']/gmu)),
+  const packages = new Set(
+    declarations.flatMap((text) =>
+      parseBrewEntries(text, "core").map(
+        ({ name }) => name.split("/").at(-1) ?? name,
+      ),
+    ),
   );
-  for (const match of declarations) {
-    const name = match[1]?.split("/").at(-1);
-    if (name !== undefined) packages.add(name);
-  }
   const binaries = new Set(osBinaries);
   const mapped = new Set<string>();
   for (const line of commandMap.split("\n")) {
@@ -363,7 +366,7 @@ async function main(): Promise<number> {
     return failed("missing workspace configuration");
   const binaries = declaredBinaries(
     await Promise.all(
-      ["Brewfile.core", "Brewfile.ondemand"].map((path) =>
+      Object.values(DECLARATIONS).map((path) =>
         Bun.file(join(REPO_ROOT, path)).text(),
       ),
     ),

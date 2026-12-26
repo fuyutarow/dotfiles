@@ -76,17 +76,17 @@ session in one keystroke) · **cross-OS clipboard** (`c`, `pp` = view+copy, `pwd
 doctor:clipboard` proves a copy round-trips) · **bun** · **direnv** · **mise** · a linted LaTeX build
 (`x` / `xx`).
 
-Install tier follows when a tool is needed; OS guards remain in the Brewfiles:
+Install tier follows when a tool is needed; a guard for one OS stands beside its package:
 
 | Tier             | Declaration             | Use                                                                                                         |
 | ---------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------- |
-| core             | `Brewfile.core`         | Installed on every box; missing commands point to `mise run install:tools`.                                 |
-| on-demand        | `Brewfile.ondemand`     | Install a missing formula on first need with `mise run tool:get <cmd>`; casks use `mise run install:tools`. |
+| core             | `[bootstrap.packages]` of `mise.toml` | Installed on every machine by `mise bootstrap`; missing commands point to `mise run install:tools`. |
+| on-demand        | `mise.ondemand.toml` | Install a missing formula on first need with `mise run tool:get <cmd>`; casks use `mise run install:tools`. |
 | repo `mise.toml` | that repo's `mise.toml` | Run `mise install` in that repo.                                                                            |
-| `uvx` / `bunx`   | no Brewfile declaration | Run the one-shot CLI through `uvx` or `bunx`.                                                               |
+| `uvx` / `bunx`   | no declaration | Run the one-shot CLI through `uvx` or `bunx`.                                                               |
 
-`mise run tool:which <cmd>` reports the declaration tier and formula. The root `Brewfile` is the
-union of core and on-demand entries for full Homebrew Bundle installs.
+`mise run tool:which <cmd>` reports the declaration tier and formula. `mise run install:tools`
+installs both tiers.
 For large research-store objects, `git-lfs` is on-demand: check it with
 `mise run tool:which git-lfs`, then install it with `mise run tool:get git-lfs`. In the repo that
 needs LFS, run `git lfs install --local` so the setup stays repo-local.
@@ -121,7 +121,6 @@ Topic-first: one configured tool owns one directory under `config/`; OS variance
 │   ├── ssh/         # ssh client config + smart-open attach drop-in
 │   ├── cocoindex/   # cocoindex-code (ccc) settings + its capped daemon unit
 │   ├── obsidian/    # Obsidian app settings, plugins and vault open/apply scripts
-│   ├── roles/       # roles.toml: per-role build settings (tokio threads, rustc wrapper)
 │   ├── android/     # Pixel LINE vibration policy: ADB audit/apply script and one-time UI recipe
 │   ├── bottom/      # btm system monitor — groups same-named processes so swarm leaks are visible
 │   ├── topgrade/    # which update steps `mise run up` runs
@@ -145,9 +144,8 @@ Topic-first: one configured tool owns one directory under `config/`; OS variance
 │                #   lint/ (lint rules and data), fresh-machine/ (fresh-machine image build)
 ├── standard-presets/ # language presets applied to other repositories
 ├── archives/    # retired skills and specs, kept as reference
-├── Brewfile.core      # tools needed on every box
-├── Brewfile.ondemand  # tools installed when first needed (OS guards stay here)
-├── Brewfile           # union used for full Homebrew Bundle installs
+├── mise.toml          # [bootstrap.packages]: tools needed on every machine; [tools] and tasks of this repository
+├── mise.ondemand.toml # tools installed when first needed
 ├── mise/tasks/  # every task, one file per domain (no justfile)
 └── mise.toml    # pinned tools and settings; includes mise/tasks
 ```
@@ -243,7 +241,7 @@ The CLI and workspace contract are documented by the agx owner above.
   on a config file in no row. The deploy code reads the same tables.
 - **Symlinks** → the registry's `LINKS`, realized by `tools/repo/link-dots.ts` (OS-aware; a safe mode re-links on every `git pull` via `.githooks/post-merge`).
 - **Rendered `$HOME` files** → `tools/repo/render-home.ts` (called by link-dots; checked by `mise run doctor`). See invariant 8.
-- **Tools** → `Brewfile.core` and `Brewfile.ondemand` (`Brewfile` is their install union) · **Tasks** → `mise/tasks/` · **Agent + MCP config** → `agents/` and `.mcp.json`.
+- **Tools** → `[bootstrap.packages]` of `mise.toml` and `mise.ondemand.toml` · **Tasks** → `mise/tasks/` · **Agent + MCP config** → `agents/` and `.mcp.json`.
 
 ## Design — the invariants
 
@@ -273,19 +271,15 @@ Claude and Codex lives in [`AGENTS.md`](AGENTS.md).
    per-directory; the shim directory serves _only_ non-interactive ones (`ssh host 'cmd'`
    never reads `.zshrc`, so it has no other way to reach a declared tool). Merging them puts a
    name like `npm` on every PATH for a tool nothing declared, which then refuses to run.
-   `Brewfile.core` declares bun/uv and the other core utilities for every cwd; these are
-   Homebrew tools, not global mise versions. Enforced by `mise run test:mise-scope`.
+   `[bootstrap.packages]` declares bun/uv and the other core utilities for every cwd; these are
+   Homebrew formulas on the PATH, not global mise versions. Enforced by `mise run test:mise-scope`.
 7. **Core dev utilities, everywhere, at once; experiments belong to the repo.** On any machine —
    the Mac, R99, a rented GPU box, a fresh VM — dotfiles' job is to make the core dev utilities
-   (brew, herdr, mise, jj, gh, the shell and its aliases, the search/VCS CLIs — `Brewfile.core` — Rust's cargo, and the agent CLIs Claude Code, Codex and Antigravity's agy)
-   usable immediately, reachable with `herdr --remote`. **ONE installer: Homebrew**, through
-   `brew bundle --file=Brewfile.core` on every OS. Linux defaults to `/home/linuxbrew/.linuxbrew`;
-   `tools/repo/config-registry.ts`'s `LAND_HOSTS` declares `~/.linuxbrew` for no-root hosts such as sol.
-   Standard-prefix bottles are preferred; source builds are allowed, including herdr and
-   non-standard-prefix dependencies. At a nonstandard Linux prefix, Bun uses its official
-   `oven-sh/bun/bun` Homebrew tap release instead of compiling WebKit; Bundle supplies its bunx
-   alias. Both providers are Homebrew-managed. Claude Code uses its native self-updating installer.
-   On macOS and ordinary Linux, Codex uses its standalone installer. Brewfile.core declares the
+   (herdr, mise, jj, gh, the shell and its aliases, the search/VCS CLIs — `[bootstrap.packages]` — Rust's cargo, and the agent CLIs Claude Code, Codex and Antigravity's agy)
+   usable immediately, reachable with `herdr --remote`. **ONE entrance: mise.** `mise bootstrap`
+   installs the packages as Homebrew would, without Homebrew, and a Homebrew that is there sees and manages them. They lie at
+   `/opt/homebrew` and `/home/linuxbrew/.linuxbrew`, the two prefixes for which Homebrew publishes bottles. Claude Code uses its native self-updating installer.
+   On macOS and ordinary Linux, Codex uses its standalone installer. mise.toml declares the
    Homebrew CLI only on WSL, where plain `codex` stays native while Windows Desktop remains the
    explicit `codex.exe` through a runtime-owned launcher with a separate Windows config home.
    It is not a portable container image, and
@@ -324,34 +318,24 @@ Claude and Codex lives in [`AGENTS.md`](AGENTS.md).
 
 ## Setup
 
-### macOS
+The same on a Mac, on WSL and on every other Linux:
 
 ```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-git clone https://github.com/fuyutarow/dotfiles.git ~/dotfiles
-cd ~/dotfiles && brew install mise && mise run mac:init
+curl -fsSL https://mise.run | MISE_INSTALL_PATH=/tmp/mise sh
+/tmp/mise bootstrap --from https://github.com/fuyutarow/dotfiles.git --from-dir ~/dotfiles
 exec zsh
 ```
+
+mise clones this repository (and first installs git where there is none), installs the core packages, a mise among them, and runs the task
+`bootstrap` (`tools/repo/machine-init.ts`): links, agent CLIs, services, and at the end what `mise run doctor` still reports, each with its
+fix. On-demand packages come later through `tool:get` / `install:tools`. On Linux at a terminal it asks for the sudo password once and
+then does the root steps itself (zsh from apt, the login shell, the `/etc` links); without a terminal it never waits and prints those
+commands instead. Afterwards `mise bootstrap` in `~/dotfiles` does the same again and changes only what is missing; `mise bootstrap status`
+only looks, and updating is `mise run up`. It needs sudo on Linux and an Apple Silicon Mac.
 
 ### WSL
 
-```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-git clone https://github.com/fuyutarow/dotfiles.git ~/dotfiles
-cd ~/dotfiles && brew install mise && mise run linux:init
-exec zsh
-```
-
-That is the whole first run. WSL uses the same `linux:init` as every Linux box: it installs
-`Brewfile.core` only (on-demand formulas come later through `tool:get` / `install:tools`), runs
-the declared deployment, and on WSL enables the WSL user services. At a terminal it asks for the
-sudo password once and then does the root steps itself (zsh from apt, the login shell, the `/etc`
-links); without a terminal it never waits and prints those commands instead. It ends by printing
-what `mise run doctor` still reports, each with its fix. Re-running is safe; updating is
-`mise run up`.
-
-On WSL, `Brewfile.core` declares the Homebrew `codex` cask. Install the Windows Codex Desktop
+On WSL, `mise.toml` declares the Homebrew `codex` cask. Install the Windows Codex Desktop
 app too, then run `mise run install:ai-clis` from the WSL checkout to deploy explicit `codex.exe`.
 The task keeps Claude native to WSL, retains the two distinct config homes, and retires only its
 old managed plain-Codex facade. macOS and ordinary Linux retain the standalone Codex installer.
@@ -375,29 +359,15 @@ stored in this repository.
 
 ### Throwaway Linux box (rented GPU, fresh VM, container)
 
-dotfiles gives such a box the **core dev utilities** only — `Brewfile.core` (shell, search, VCS,
-herdr, mise …) via `brew bundle --file=Brewfile.core`, plus the agent CLIs and the dotfile
+dotfiles gives such a box the **core dev utilities** only — `[bootstrap.packages]` (shell, search, VCS,
+herdr, mise …) via `mise bootstrap`, plus the agent CLIs and the dotfile
 links — so it is usable at once and reachable with `herdr --remote`. Verify it from your machine with
 `mise run doctor:remote -- <alias>`; `mise run box:init -- <alias> [--gh] [--repo owner/name …]`
 runs the bootstrap, the repos' setup and both doctors in one idempotent pass. It does **not** build experiment environments: Julia, CUDA, Python
 and their versions belong to each repo's `mise.toml` (`mise install` inside that repo).
 
-Root bootstrap prepares the user and build prerequisites once; Homebrew and bundle run as the
-user. On an existing host, run `mise run linux:migrate-brew -- --dry-run`, then
-`mise run linux:migrate-brew`. A declared no-root host installs Homebrew into its home-relative
-prefix without sudo; longer HOME paths use Homebrew's manual Git checkout layout. Source builds
-may take a long time; migration reports elapsed install/build time.
-Downloads and source-build scratch use a private `/var/tmp` directory rather than HOME quota.
-The installer uses at most two allowed CPUs, with Make/Go worker limits, and streams verbose
-progress. Scratch is removed on success and its location is reported on failure.
-Brewfile.core selects Bun's official Homebrew tap at nonstandard Linux prefixes; no system
-compiler repair is needed for Bun. Other formulas may still build from source.
-
-Migration verifies core command provenance in login and SSH command shells before retiring
-legacy downloader links. It checks `/proc` executable links, mapped files and inherited PATHs,
-prints deferred links, and leaves them until their jobs/sessions finish. It never deletes mise
-installations, including Julia experiment toolchains. Re-run migration later to complete cleanup.
-Doctor requires brew and checks core command paths against the host's declared prefix.
+Root bootstrap prepares the user and build prerequisites once; `mise bootstrap` runs as the user. Doctor checks that the core commands
+resolve from the prefix.
 
 `coredev deploy <approved-alias>` is target-owned: it connects to that approved SSH alias, reads
 the remote checkout's `tools/repo/deployment-selection.ts`, and runs the selected existing `mise`
@@ -408,7 +378,7 @@ copies profiles, credentials, or installers. WSL remains an explicit caller iden
 registry, rather than inferred from the machine issuing the command.
 
 ```bash
-# as root on the box (one line; creates user fuyu, then runs `mise run linux:init` as that user)
+# as root on the box (one line; creates user fuyu, then runs `mise bootstrap` as that user)
 curl -fsSL https://raw.githubusercontent.com/fuyutarow/dotfiles/alpha/tools/repo/bootstrap-linux.sh | bash
 # from the Mac: a Host block in ~/.ssh/config.local (never this repo) — `Host <alias> <alias>-code`
 # plus `Tag smart-open`, so `o`/`oo` there open on the Mac — then
@@ -433,7 +403,7 @@ mise run tools:audit  # audit CLI toolbox     — tools/repo/check-tools.sh
 mise run tool:which tex-fmt # declaration tier and formula
 mise run tool:get tex-fmt  # install a declared formula on first need
 mise run doctor       # does this machine realize the repo? (read-only) — tools/repo/doctor.ts; reports ownerless ref locks in registered repos too
-mise run install:tools  # install core + on-demand formulas and casks — Brewfile union
+mise run install:tools  # install the core and the on-demand packages
 mise run agents:link      # deploy commands + Codex guidance links
 mise run skills:sync       # install Claude plugin + Codex copies + declared vendors
 ```

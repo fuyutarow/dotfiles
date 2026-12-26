@@ -10,7 +10,7 @@
 //   commands   every alias target and topic command (btm, herdr, …) resolves there
 //   smart-open a host tagged `Tag smart-open` gets its forwarded socket bound on attach
 // Every check here was first a hand-run ssh during the 2026-10-05 rentals, and two of them found
-// real defects (a bash pane on sol; a forward refused by a stale socket) — silent until asked.
+// real defects (a bash pane; a forward refused by a stale socket) — silent until asked.
 //
 // Read-only on both ends, with one exception it owns: the smart-open probe binds the forward (that
 // is what it tests) and removes the socket its OWN session bound before leaving, because a host
@@ -33,7 +33,7 @@ type Verdict = "PASS" | "FAIL" | "WARN" | "SKIP";
 type Finding = { name: string; verdict: Verdict; detail: string; fix?: string };
 
 // What `herdr --remote` and an agent session need from a non-interactive ssh command. claude and
-// codex are core since 2026-10-05 (linux:init installs them).
+// codex are core since 2026-10-05 (the bootstrap installs them).
 const SSH_CMD_TOOLS = ["herdr", "mise", "jj", "claude", "codex"] as const;
 const SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"] as const;
 // Markers are assembled by the remote shell (`@@""X`), so the echo of the typed line never matches.
@@ -166,7 +166,7 @@ async function checkSshCmd(host: string): Promise<Finding> {
         "ssh-cmd",
         "FAIL",
         `\`ssh ${host} cmd\` (herdr --remote's bridge) cannot find: ${missing.join(", ")}`,
-        `on ${host}: mise run linux:init (rootless: see tools/repo/linux-init.ts header)`,
+        `on ${host}: cd ~/dotfiles && mise bootstrap (rootless: see tools/repo/machine-init.ts header)`,
       );
 }
 
@@ -224,7 +224,7 @@ export function codexRouteFinding(
       "codex-route",
       "FAIL",
       `remote agx probe is unavailable (exit ${result.code}): ${transportOutput.length > 0 ? transportOutput : "mise or agx is not installed/on PATH"}`,
-      `on ${host}: run mise run linux:init in ~/dotfiles, then verify mise -C ~/dotfiles exec -- agx worker probe --help`,
+      `on ${host}: run mise bootstrap in ~/dotfiles, then verify mise -C ~/dotfiles exec -- agx worker probe --help`,
     );
 
   const raw = [report?.reason, report?.stderr, result.err.trim()]
@@ -406,7 +406,7 @@ async function checkPane(host: string): Promise<Finding> {
 }
 
 // The commands dotfiles itself relies on, beyond the aliases: each topic whose config is linked on
-// every machine names its tool here. A tool missing from Brewfile.core surfaced one at a time on the
+// every machine names its tool here. A tool missing from the core packages surfaced one at a time on the
 // 2026-10-05 boxes (gh, claude, topgrade, btm) — each found by hand. This asks for all of them at once.
 const TOPIC_COMMANDS = [
   "btm",
@@ -459,7 +459,7 @@ async function checkCommands(host: string): Promise<Finding> {
         "commands",
         "FAIL",
         `${missing.length} command(s) the dotfiles use do not resolve: ${missing.join(", ")}`,
-        "a core tool → Brewfile.core, then mise run linux:init there; an alias for a tool this box should not have → define it only when the tool exists",
+        "a core tool → mise.toml [bootstrap.packages], then mise bootstrap there; an alias for a tool this box should not have → define it only when the tool exists",
       );
 }
 
@@ -502,7 +502,7 @@ async function checkSmartOpen(host: string): Promise<Finding> {
       "SKIP",
       `${host} carries no smart-open forward (add \`Tag smart-open\` to its config.local block to opt in)`,
     );
-  // NEVER take a live socket (2026-10-06): on an sshd with StreamLocalBindUnlink (linux:init sets it
+  // NEVER take a live socket (2026-10-06): on an sshd with StreamLocalBindUnlink (the bootstrap sets it
   // where sudo is ours) a new attach does not fail on an existing socket, it STEALS it — and the
   // probe used to remove "its" socket afterwards, which cut the forward of the human's own open
   // `herdr --remote` session. So: look first over a command session (which carries no forward),
@@ -542,7 +542,7 @@ async function checkSmartOpen(host: string): Promise<Finding> {
       "smart-open",
       "FAIL",
       `${host} refused the forward: ${forward} was a dead bind (no listener) a dropped session left, and its sshd has no StreamLocalBindUnlink — removed now`,
-      `reattach; for good: StreamLocalBindUnlink yes in its sshd (linux:init does it where sudo is ours)`,
+      `reattach; for good: StreamLocalBindUnlink yes in its sshd (the bootstrap does it where sudo is ours)`,
     );
   return finding(
     "smart-open",

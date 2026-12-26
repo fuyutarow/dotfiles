@@ -196,7 +196,7 @@ check_global_mise_tools && ok "global mise tool scope obeys INV-6" \
 for tool in fnm nvm volta nodenv asdf; do
   refs=""
   for f in $ROOT/config/zsh/zprofile.mac $ROOT/config/zsh/zprofile.wsl $ROOT/config/zsh/zshenv $ROOT/config/zsh/zshrc \
-           $ROOT/Brewfile $ROOT/Brewfile.core $ROOT/Brewfile.ondemand; do
+           $ROOT/mise.toml; do
     refs+="$(live_refs $f $tool)"
   done
   [[ -n $refs ]] && bad "live '$tool' reference in shell startup: $refs" \
@@ -241,7 +241,7 @@ done
 unset _sh _bin _lp _hits _vm
 
 # --- 8. end to end, in the real ssh-cmd environment ------------------------------------------
-# Brewfile.core declares bun in every cwd; this is distinct from mise's repo-scoped versions.
+# [bootstrap.packages] declares bun in every cwd; this is distinct from mise's repo-scoped versions.
 if [[ -d $SHIMS && -f $ROOT/mise.toml && -e $SHIMS/bun ]]; then
   out=$(env -i HOME=$HOME TERM=dumb PATH=$BASE $ZSH_BIN -c "source ${(q)ROOT}/config/zsh/zshenv; cd ${(q)ROOT} && bun --version" 2>&1)
   [[ $out == [0-9]*.[0-9]* ]] && ok "ssh-cmd env, declared dir: bun runs ($out)" \

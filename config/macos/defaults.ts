@@ -68,7 +68,7 @@ const SETTINGS: Setting[] = [
     value: ["-string", SCREENSHOTS],
     why: "Screenshot location",
   },
-  // Maccy (clipboard history; Brewfile cask "maccy"): popup on Cmd+B — carbonKeyCode 11 = B,
+  // Maccy (clipboard history; cask "maccy" of mise.ondemand.toml): popup on Cmd+B — carbonKeyCode 11 = B,
   // carbonModifiers 256 = Cmd. `defaults write` creates the domain even if Maccy never launched.
   {
     domain: "org.p0deje.Maccy",

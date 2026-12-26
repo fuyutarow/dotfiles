@@ -2,7 +2,7 @@
 // tools/repo/bootstrap-linux.sh? Builds tools/repo/fresh-machine/Dockerfile from the files jj tracks in
 // this checkout (uncommitted edits included), so an init change is tried before it is pushed.
 //
-// Not part of `test`: the build installs Homebrew and Brewfile.core from nothing and takes many
+// Not part of `test`: the build installs the core packages from nothing and takes many
 // minutes. Run it when the init path changes. A container cannot show systemd user units, /etc
 // links, the login shell or WSL's services; a pass here does not cover those.
 // Exit: 0 the image built · 1 the bootstrap failed (its output says where) · 2 no runner or usage.

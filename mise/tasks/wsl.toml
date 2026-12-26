@@ -86,7 +86,7 @@ run = "bun tools/repo/wsl-distro.ts repair-config"
 description = "READ-ONLY resource evidence for the WSL2 guest AND the Windows host under it, in one shot, with a threshold verdict (CPU/PSI, memory, swap, guest disk, C:, vmmemWSL, spinning processes, service crashes, vhdx allocated-vs-apparent). Deletes nothing. --json for machine use; --guest/--host take ssh aliases or 'local'."
 run = 'bun ~/dotfiles/tools/repo/wsl-audit.ts'
 
-# The Windows half of the tool declarations. Brewfiles are the source of truth for Homebrew tools on macOS and
+# The Windows half of the tool declarations. mise.toml and mise.ondemand.toml are the source of truth for the packages on macOS and
 # WSL; the Windows host underneath had none — 113 winget-managed packages (2026-09-11) lived only
 # on the machine. `winget export` / `winget import` give the same source-of-truth shape, so the
 # tracked file is config/wsl/winget.win.json and these two verbs are the plumbing. dump and restore are each

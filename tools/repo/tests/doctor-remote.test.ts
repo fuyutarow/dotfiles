@@ -126,7 +126,7 @@ test("missing remote agx is FAIL with an installation repair", async () => {
     verdict: "FAIL",
     detail:
       "remote agx probe is unavailable (exit 127): mise: command not found",
-    fix: "on r99-u26: run mise run linux:init in ~/dotfiles, then verify mise -C ~/dotfiles exec -- agx worker probe --help",
+    fix: "on r99-u26: run mise bootstrap in ~/dotfiles, then verify mise -C ~/dotfiles exec -- agx worker probe --help",
   });
 });
 

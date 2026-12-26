@@ -20,7 +20,7 @@ import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { type Kind, type Surface, surfaces } from "#root/config-registry.ts";
 
 // What "config-shaped" means for the gate: the extensions a declaration in this repo uses. A file
-// without one (config/zsh/zshenv, config/git/gitconfig, Brewfile) is still registered; the gate just cannot
+// without one (config/zsh/zshenv, config/git/gitconfig) is still registered; the gate just cannot
 // discover it by name.
 const CONFIG_PATH = /\.(?:toml|json|jsonc|yml|yaml|conf|plist|win|mac|wsl)$/u;
 

@@ -7,7 +7,9 @@ import { z } from "@dotfiles/shared/src/zod.ts";
 import { declaredBinaries, roots } from "#root/knip-gate.ts";
 
 test("binary allowances follow declared packages and installer commands", () => {
-  const brew = ['brew "vendor/tap/example"\ncask "widget"\n# brew "commented"'];
+  const brew = [
+    '[bootstrap.packages]\n"brew:vendor/tap/example" = "latest"\n"brew-cask:widget" = { os = "macos" }\n# "brew:commented" = "latest"\n',
+  ];
   const mapping = "example\texample-cli\nother\tother-cli\n";
   const installer =
     'const cccBin = values.cccBin ?? "ccc";\n["tool", "install", "--upgrade", "cocoindex-code[full]"]';
@@ -38,7 +40,7 @@ test("production roots follow the repository's entry declarations", async () => 
   const entries = (await roots(REPO_ROOT)).unwrap();
   for (const entry of [
     "tools/baseline/src/baseline.ts", // package bin
-    "tools/repo/linux-init.ts", // mise task
+    "tools/repo/machine-init.ts", // mise task
     "tools/repo/post-merge.ts", // mise task using mise which bun
     "agents/hooks/enforce-storage-headroom.ts", // shared hook
     "agents/codex/hooks/enforce-dispatch-contract.ts", // vendor hook

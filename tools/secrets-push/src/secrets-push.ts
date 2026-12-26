@@ -275,7 +275,7 @@ async function main(): Promise<void> {
   }
   if (found === "missing") {
     fail(
-      `fnox is not installed on ${host} (it is Brewfile.core: mise run linux:init there)`,
+      `fnox is not installed on ${host} (it is a core package: mise bootstrap in ~/dotfiles there)`,
     );
     return;
   }

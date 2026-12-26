@@ -1069,7 +1069,7 @@ alias du2='dust -d 2 2>/dev/null || du -ah --max-depth=2'
 
 alias wttr="curl wttr.in/Tokyo"
 
-# On-demand (Brewfile.ondemand): defined only where TeX is installed, so a core-only box reports no dead alias.
+# On-demand (mise.ondemand.toml): defined only where TeX is installed, so a core-only box reports no dead alias.
 if command_exists latexmk; then
   alias x='latexmk'
   alias xp='latexmk -pv'

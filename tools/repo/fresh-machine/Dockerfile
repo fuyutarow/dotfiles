@@ -1,7 +1,7 @@
 # A bare Ubuntu, then the README's one line. `mise run test:fresh` builds this from the checkout.
 #
 # No tool list lives here: the image is whatever tools/repo/bootstrap-linux.sh makes of an empty
-# machine, so this file cannot disagree with Brewfile.core or COREDEV_SELECTION. What a container
+# machine, so this file cannot disagree with mise.toml or COREDEV_SELECTION. What a container
 # cannot show stays unproven: systemd user units and timers, /etc links, the login shell, WSL's
 # own services.
 FROM ubuntu:26.04

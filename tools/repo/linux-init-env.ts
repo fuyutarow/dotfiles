@@ -1,10 +1,10 @@
-/** Build the environment used by every command spawned during linux:init. */
+/** Build the environment used by every command spawned by the bootstrap task. */
 import { brewPrefix, prefixPaths } from "#root/core-tools.ts";
 
 export function buildLinuxInitEnv(
   home: string,
   inherited: NodeJS.ProcessEnv,
-  prefix = brewPrefix(home),
+  prefix = brewPrefix(),
 ): NodeJS.ProcessEnv {
   const localBin = `${home}/.local/bin`;
   const inheritedPath = inherited["PATH"];

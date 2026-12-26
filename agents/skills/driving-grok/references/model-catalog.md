@@ -146,9 +146,8 @@ or `ssh R99-wsl 'eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"; grok ..
 `grok 0.2.101 (5bc4b5dfad) [stable]`, installed 2026-07-15. 898 installs/30d per
 `formulae.brew.sh/cask/grok-build` [probe-verified].
 
-**Brewfile policy**: this repo's `Brewfile` tracks brew **formulae only** (`grep -c '^cask'
-Brewfile` = 0, by design). `grok-build` is a cask — it is **NOT** Brewfile-managed; do not add a
-lone `cask "grok-build"` line. Install/track it manually on whichever host needs it (R99, here).
+**Declaration**: `grok-build` is a cask and is declared nowhere in dotfiles; install it by hand on
+whichever host needs it (R99, here).
 
 ## DON'T-CONFLATE
 
@@ -175,5 +174,5 @@ lone `cask "grok-build"` line. Install/track it manually on whichever host needs
 | EXFIL-RISK full incident | third-party, heavily corroborated — 5 outlets + primary wire-capture gist; no first-party xAI report exists |
 | `grok-composer-2.5-fast` lineage (Cursor/Anysphere) | third-party, well-corroborated financial press, not xAI-confirmed |
 | CLI-subscription usage quotas, SuperGrok Lite eligibility | third-party / UNVERIFIED — no stable official table |
-| 898 installs/30d, 0-cask Brewfile policy | probe-verified — formulae.brew.sh + `grep -c '^cask' Brewfile` run directly |
+| 898 installs/30d | probe-verified — formulae.brew.sh |
 | ccusage support for grok | UNVERIFIED — do not assert either way |

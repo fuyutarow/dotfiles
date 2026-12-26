@@ -4,32 +4,15 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  brewPrefix,
-  coreCommands,
-  corePathProblems,
-} from "#root/core-tools.ts";
-import {
-  legacyLinks,
-  legacyPathUsers,
-  removeLegacyLinks,
-  buildCpuList,
-} from "#root/linux-brew.ts";
+import { coreCommands, corePathProblems } from "#root/core-tools.ts";
 
 const roots: string[] = [];
-test("installer affinity honors sparse or restricted CPU sets", () => {
-  expect(buildCpuList("8-15,32-63")).toBe("8,9");
-  expect(buildCpuList("3,11,19")).toBe("3,11");
-  expect(buildCpuList("7")).toBe("7");
-  expect(buildCpuList("")).toBe("");
-});
 afterEach(() => {
   for (const root of roots.splice(0))
     rmSync(root, { recursive: true, force: true });
@@ -44,22 +27,11 @@ function exe(path: string): void {
   chmodSync(path, 0o755);
 }
 
-test("host declarations select shared-user or standard Linux prefix", () => {
-  expect(brewPrefix("/home/user", "sol.cc.uec.ac.jp", "linux")).toBe(
-    "/home/user/.linuxbrew",
-  );
-  expect(brewPrefix("/home/user", "R99", "linux")).toBe(
-    "/home/linuxbrew/.linuxbrew",
-  );
-  expect(brewPrefix("/home/user", "fresh", "linux")).toBe(
-    "/home/linuxbrew/.linuxbrew",
-  );
-});
-test("core Brewfile commands include agx and semlint on every host", async () => {
+test("core commands include agx and semlint on every host", async () => {
   const root = fixture();
   writeFileSync(
-    join(root, "Brewfile.core"),
-    'tap "fuyutarow/tap"\nbrew "fuyutarow/tap/agx"\nbrew "fuyutarow/tap/semlint"\n',
+    join(root, "mise.toml"),
+    '[bootstrap.packages]\n"brew:fuyutarow/tap/agx" = "latest"\n"brew:fuyutarow/tap/semlint" = "latest"\n',
   );
   expect(await coreCommands(root, { isWsl: false })).toStrictEqual([
     "agx",
@@ -101,43 +73,6 @@ test("core provenance rejects legacy shadowing and an outside-target symlink", a
   symlinkSync(join(old, "bat"), join(prefix, "bun"));
   expect(await corePathProblems(["bun"], prefix, prefix)).toHaveLength(1);
 });
-test("legacy cleanup retires only replaced downloader links and preserves experiment installs", async () => {
-  const home = fixture();
-  const prefix = join(home, "brew");
-  const old = join(home, ".local/share/mise/installs/bat");
-  const bin = join(home, ".local/bin");
-  for (const directory of [join(prefix, "bin"), old, bin])
-    mkdirSync(directory, { recursive: true });
-  exe(join(old, "bat"));
-  exe(join(prefix, "bin/bat"));
-  symlinkSync(join(old, "bat"), join(bin, "bat"));
-  exe(join(bin, "codex"));
-  const links = await legacyLinks(home, join(home, "dotfiles"), prefix);
-  expect(links).toStrictEqual([join(bin, "bat")]);
-  await removeLegacyLinks(links, home);
-  expect(readFileSync(join(old, "bat"), "utf8")).toContain("exit 0");
-  expect(readFileSync(join(bin, "codex"), "utf8")).toContain("exit 0");
-});
-test("process scan guards executable, mapped runtime and inherited PATH without ps", async () => {
-  const home = fixture();
-  const proc = join(home, "proc");
-  const prefix = join(home, "brew");
-  for (const pid of ["10", "11", "12", "13"])
-    mkdirSync(join(proc, pid), { recursive: true });
-  const runtime = join(home, ".local/share/mise/installs/bun/1.4/bin/bun");
-  symlinkSync(runtime, join(proc, "10/exe"));
-  writeFileSync(join(proc, "11/maps"), `001 001 r-xp ${runtime}\n`);
-  writeFileSync(join(proc, "12/environ"), `PATH=${home}/.local/bin:/usr/bin\0`);
-  writeFileSync(
-    join(proc, "13/environ"),
-    `PATH=${prefix}/bin:${home}/.local/bin\0`,
-  );
-  expect(await legacyPathUsers(home, 99, prefix, proc)).toStrictEqual([
-    "10: executable/mappings use mise runtime",
-    "11: executable/mappings use mise runtime",
-    "12: inherited legacy PATH",
-  ]);
-});
 test("quiet zshenv uses the rendered prefix in both shell modes", () => {
   const home = fixture();
   const prefix = join(home, "brew");
@@ -163,8 +98,8 @@ test("quiet zshenv uses the rendered prefix in both shell modes", () => {
 test("command count includes extra runtime entrypoints", async () => {
   const root = fixture();
   writeFileSync(
-    join(root, "Brewfile.core"),
-    'brew "bun"\nbrew "uv"\nbrew "rustup"\n',
+    join(root, "mise.toml"),
+    '[bootstrap.packages]\n"brew:bun" = "latest"\n"brew:uv" = "latest"\n"brew:rustup" = "latest"\n',
   );
   expect(await coreCommands(root)).toStrictEqual([
     "bun",
@@ -183,8 +118,8 @@ test("WSL core command inventory includes the Homebrew Codex cask", async () => 
   exe(join(prefix, "bin/brew"));
   exe(join(prefix, "bin/codex"));
   writeFileSync(
-    join(root, "Brewfile.core"),
-    'if OS.linux? && File.read("/proc/sys/kernel/osrelease").match?(/microsoft/iu)\n  cask "codex"\nend\n',
+    join(root, "mise.toml"),
+    '[bootstrap.packages]\n"brew-cask:codex" = { os = "linux", env = "wsl" }\n',
   );
   expect(await coreCommands(root, { isWsl: true })).toStrictEqual(["codex"]);
   expect(
@@ -193,17 +128,11 @@ test("WSL core command inventory includes the Homebrew Codex cask", async () => 
   expect(await coreCommands(root, { isWsl: false })).toStrictEqual([]);
 });
 
-test("conditional Bun providers retain one pair of Homebrew runtime commands", async () => {
-  const root = fixture();
-  writeFileSync(
-    join(root, "Brewfile.core"),
-    'if OS.linux?\n  brew "oven-sh/bun/bun", trusted: true\nelse\n  brew "bun"\nend\nbrew "uv"\n',
-  );
-  expect(await coreCommands(root)).toStrictEqual(["bun", "bunx", "uv", "uvx"]);
+test("every declared core command is named once", async () => {
   const commands = await coreCommands(REPO_ROOT, {
     isWsl: false,
   });
-  // The property, not a count: a count restates Brewfile.core and went stale with every edit.
+  // The property, not a count: a count restates mise.toml and went stale with every edit.
   expect(new Set(commands).size).toBe(commands.length);
   expect(commands.filter((name) => /^bunx?$/u.test(name))).toStrictEqual([
     "bun",

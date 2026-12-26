@@ -9,6 +9,9 @@ _dbg "Starting .zshrc"
 # (doctor:remote, 2026-10-05: zsh, but no `l`). Put Homebrew on PATH first when a prefix exists.
 if [[ -n $HOMEBREW_PREFIX && -x $HOMEBREW_PREFIX/bin/brew ]]; then
   eval "$("$HOMEBREW_PREFIX/bin/brew" shellenv)"
+elif [[ -d $HOMEBREW_PREFIX/share/zsh/site-functions ]]; then
+  # mise set this machine up: zshenv has the PATH, and only the completions of the packages are left.
+  fpath=("$HOMEBREW_PREFIX/share/zsh/site-functions" $fpath)
 fi
 # Bun/uv are declared core tools from Homebrew. Legacy runtime links remain only for old jobs.
 if ! type z &>/dev/null && command -v sheldon &>/dev/null; then
@@ -183,7 +186,7 @@ _dbg "Finished .zshrc"
 # self-contained even where mise is not otherwise on PATH.
 _mise_bin=""
 # Core takes precedence over legacy links in new shells, including Mac cargo env additions.
-if [[ -n $HOMEBREW_PREFIX && -x $HOMEBREW_PREFIX/bin/brew ]]; then
+if [[ -n $HOMEBREW_PREFIX && -d $HOMEBREW_PREFIX/Cellar ]]; then
   path=("$HOMEBREW_PREFIX/bin" "$HOMEBREW_PREFIX/sbin" "$HOMEBREW_PREFIX/opt/rustup/bin" $path)
 fi
 if command -v mise &>/dev/null; then

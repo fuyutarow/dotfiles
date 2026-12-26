@@ -91,7 +91,7 @@ async function main(): Promise<void> {
   const result = await getTool(REPO_ROOT, command);
   if (result.status === "undeclared") {
     process.stderr.write(
-      "declare it in Brewfile.core or Brewfile.ondemand first, or run it via uvx/bunx\n",
+      "declare it in mise.toml (core) or mise.ondemand.toml first, or run it via uvx/bunx\n",
     );
     process.exitCode = 1;
     return;

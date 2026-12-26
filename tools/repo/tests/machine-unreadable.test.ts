@@ -10,7 +10,6 @@ import { hasBuildProcess } from "#root/guest-capacity-recover.ts";
 import { updateConfigLocal } from "#root/wsl-distro.ts";
 import { managedDistrosFromConfig } from "#root/wsl-keepalive.ts";
 import { loadMcpServers } from "#root/install-mcp.ts";
-import { legacyPathUsers } from "#root/linux-brew.ts";
 import {
   listProcesses,
   readLastAttemptMs,
@@ -46,12 +45,6 @@ describe.skipIf(process.getuid?.() === 0)("could not look", () => {
   test("install-mcp does not register nothing from a list it cannot read", async () => {
     const { inside } = await sealed(".mcp.json");
     expect((await loadMcpServers(inside)).isErr()).toBe(true);
-  });
-
-  test("linux-brew keeps the legacy links when HOME cannot be resolved", async () => {
-    const { inside } = await sealed();
-    const users = await legacyPathUsers(inside, 0, "/prefix", tmpdir());
-    expect(users.join("\n")).toContain("cannot resolve");
   });
 
   test("guest recovery cleans nothing when it cannot list processes", async () => {

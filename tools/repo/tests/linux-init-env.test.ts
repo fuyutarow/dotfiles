@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { buildLinuxInitEnv } from "#root/linux-init-env.ts";
 
-describe("linux:init child environment", () => {
+describe("bootstrap child environment", () => {
   test("puts declared Homebrew ahead of legacy executable directories", () => {
     const home = "/tmp/linux-init-home";
     const env = buildLinuxInitEnv(

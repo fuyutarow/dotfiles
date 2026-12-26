@@ -1,5 +1,8 @@
 // Minimum versions required by this checkout; shared by post-merge and doctor.
+import { realpath } from "node:fs/promises";
 import { run } from "@dotfiles/shared/src/program.ts";
+import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { upgradeCommand } from "#src/installer.ts";
 
 export const CORE_FLOORS = { agx: "1.22.8", semlint: "0.2.1" } as const;
 type Tool = keyof typeof CORE_FLOORS;
@@ -51,20 +54,13 @@ export const coreFloorIO: FloorIO = {
     return trustError(result) ?? (result.code === 0 ? result.out : undefined);
   },
   installed: async (tool) => {
-    const result = await command(
-      ["brew", "list", `fuyutarow/tap/${tool}`],
-      15000,
-    );
-    return (
-      trustError(result) ??
-      (result.timeout
-        ? { stderr: result.err, timeout: true }
-        : result.code === 0)
-    );
+    // Whoever installed it, a formula of Homebrew's lies in the Cellar under its name.
+    const path = Bun.which(tool);
+    return path !== null && (await realpath(path)).includes(`/Cellar/${tool}/`);
   },
   upgrade: async (tool) => {
     const result = await command(
-      ["brew", "upgrade", `fuyutarow/tap/${tool}`],
+      upgradeCommand(REPO_ROOT, `fuyutarow/tap/${tool}`),
       15000,
     );
     return trustError(result);

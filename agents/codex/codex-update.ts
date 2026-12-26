@@ -18,7 +18,7 @@ import { consola } from "consola";
  *    trap does not exist, and the JSON below is parsed natively instead of shelling out to jq.
  *
  * UPDATE OWNERSHIP
- * WSL's declared standalone provider is the Homebrew `codex` cask (Brewfile.core), so Topgrade's
+ * WSL's declared standalone provider is the Homebrew `codex` cask (mise.toml), so Topgrade's
  * `brew_cask` step owns its version transition. Calling `codex update` there duplicates that work
  * and is unsupported by the cask. macOS and ordinary Linux retain the standalone self-update;
  * the Windows Desktop package owns its bundle update lifecycle.
@@ -110,7 +110,7 @@ async function main(): Promise<number> {
 
   let updateCode = 0;
   if (hostKind() === "wsl") {
-    // Brewfile.core declares the WSL standalone CLI as a Homebrew cask. Topgrade's brew_cask
+    // mise.toml declares the WSL standalone CLI as a Homebrew cask. Topgrade's brew_cask
     // step owns errors from that update; this follow-up must not mask them with a second updater.
     consola.log("codex: Homebrew owns WSL CLI updates — self-update skipped");
   } else {

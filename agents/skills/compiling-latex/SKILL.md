@@ -27,7 +27,7 @@ Use executable repo configuration over long natural-language procedures. For pro
 - Use `latexmk` for builds; do not hand-roll repeated `lualatex`/`bibtex` loops for normal projects.
 - Use `tex-fmt` as the formatter for new LaTeX setup.
 - Use `chktex` for LaTeX linting, with explicit suppressions for known Beamer noise rather than accepting arbitrary warnings.
-- Get the base TeX distribution from Homebrew via the repo `Brewfile` (`mactex-no-gui` on mac, `texlive` on linuxbrew); get non-TeX tools (`tex-fmt`, `pdf-oxide`) from Homebrew too; read and render PDFs with `pdf-oxide`, not poppler's `pdftotext`/`pdftoppm`. See **Environment** below.
+- Get the base TeX distribution through `mise.ondemand.toml` of dotfiles (`mactex-no-gui` on mac, `texlive` on linuxbrew); get non-TeX tools (`tex-fmt`, `pdf-oxide`) from Homebrew too; read and render PDFs with `pdf-oxide`, not poppler's `pdftotext`/`pdftoppm`. See **Environment** below.
 - Use `tlmgr` for extra TeX Live packages — but on linuxbrew it MUST be **user mode** (`tlmgr --usermode install`), not system mode (which is blocked there). See **Environment**.
 - Put generated PDFs and aux files under a build directory whenever possible.
 - Name each paper/slide directory `{yymm}_{seq}-{title_name}`, where `title_name` uses underscores.
@@ -57,7 +57,7 @@ Install differs by OS. **Rule: Homebrew owns the base distribution; `tlmgr` only
 
 - **macOS** — `mactex-no-gui` cask (full TeX Live, no GUI). Binaries via `/Library/TeX/texbin` (stable across year upgrades; add once to shell PATH). Add packages with `sudo tlmgr install <pkg>` — the tree is root-owned, so **sudo is required** (running without it fails).
 - **WSL / linuxbrew (default)** — `texlive` formula. Effectively full TeX Live: complete `texmf-dist` tree incl. Japanese (`luatexja` + Harano Aji), only docs stripped. All binaries are already on PATH at `$(brew --prefix)/bin` — **no TEXBIN, no PATH export, no sudo**. Update the base with `brew upgrade texlive`, never `tlmgr update`.
-- **WSL escape hatch** — only when you need full *system-mode* `tlmgr` (`update --self --all`) or a package that ships executables (user mode can't): TUG `install-tl --texdir="$HOME/texlive/<year>"` (user-owned → sudo-free), then add `…/bin/<arch>-linux` to PATH (glob the year/arch — not added automatically on Unix). Not captured by `Brewfile`.
+- **WSL escape hatch** — only when you need full *system-mode* `tlmgr` (`update --self --all`) or a package that ships executables (user mode can't): TUG `install-tl --texdir="$HOME/texlive/<year>"` (user-owned → sudo-free), then add `…/bin/<arch>-linux` to PATH (glob the year/arch — not added automatically on Unix). Not captured by `mise.ondemand.toml`.
 
 ### tlmgr: system vs user mode (the linuxbrew gotcha)
 

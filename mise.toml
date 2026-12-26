@@ -3,10 +3,10 @@
 # mise-contract: waive place:standard-presets -- the source of the copies that other repositories hold
 # Mise configuration for dotfiles management — the ONLY task runner for this repo.
 # (justfile was retired; `j`/`jl` aliases remain for per-project justfiles elsewhere.)
-# Single sources of truth: symlinks -> tools/repo/link-dots.ts, tools -> Brewfiles,
+# Single sources of truth: symlinks -> tools/repo/link-dots.ts, packages -> [bootstrap.packages] below,
 # tool check -> tools/repo/check-tools.sh. Tasks -> mise/tasks/<domain>.toml, included below.
 # The verbs are the shared ones of standard-presets, read through the links .publishing and .oxlint, so that push and check refuse a gate
-# that was replaced without a reason here as well. `setup` installs the packages; a machine is set up by mac:init or linux:init.
+# that was replaced without a reason here as well. `setup` installs the packages of Bun; a machine is set up by `mise bootstrap`.
 
 # RUNTIME-DECLARED (wiring-mise-tasks, 2026-07-25). Task bodies invoke `bun`; declaring
 # it here is what makes those bodies correct on a machine that has not run `brew bundle` yet.
@@ -30,3 +30,59 @@ rumdl = "0.2.79"
 [task_config]
 # A later file wins: mise/tasks replaces a shared task only with a line `# replaces <task> -- <reason>`.
 includes = [".publishing/tasks.toml", ".oxlint/tasks.toml", "mise/tasks"]
+
+# The core dev utilities (README invariant 7): what every machine gets, the Mac, WSL, a rented box. `mise bootstrap` installs
+# them where Homebrew would, without Homebrew: no brew command is needed, and one that is there sees and manages them. They are on every
+# PATH, unlike [tools]. Experiment toolchains belong to each repository's mise.toml. Commands of a package: tools/tool-tiers/src/tool-commands.tsv.
+# `env = "wsl"` is given by tools/repo/packages.ts.
+[bootstrap.packages]
+"brew:bat" = "latest" # better cat (alias: p)
+"brew:eza" = "latest" # better ls (l, ll, la)
+"brew:fd" = "latest" # better find (f)
+"brew:gh" = "latest" # GitHub CLI — login is per box; never leave its token on a rented one
+"brew:git-delta" = "latest" # better diff
+"brew:jq" = "latest"
+"brew:just" = "latest" # task runner (j)
+"brew:mise" = "latest"
+"brew:neovim" = "latest" # nvim — shared view, vd, sp and vs aliases
+"brew:ripgrep" = "latest" # better grep (gr)
+"brew:rm-improved" = "latest" # rip — the ONLY sanctioned file remover (rm is disabled)
+"brew:sheldon" = "latest" # zsh plugins → config/zsh/aliases.zsh
+"brew:herdr" = "latest" # agent multiplexer; `herdr --remote <host>` needs it on the remote too
+"brew:topgrade" = "latest" # `mise run up` (m up)
+"brew:zoxide" = "latest" # better cd (,)
+"brew:rustup" = "latest" # Rust manager and cargo proxies; opt/rustup/bin is exposed, toolchains stay per repo
+"brew:sccache" = "latest" # compiler cache; RUSTC_WRAPPER names it
+"brew:fnox" = "latest" # secrets: Keychain (mac), age files elsewhere — tools/secrets-push fills a box
+# fnox uses age-encrypted files on WSL; keep its provider available on every host.
+"brew:age" = "latest"
+# The Linux sandbox that agx's Claude workers start in refuses to run without both; a missing
+# one ends every dispatch at spawn ("sandbox required but unavailable", 2026-11-20).
+"brew:bubblewrap" = { os = "linux" } # bwrap; grok --sandbox needs it too
+"brew:socat" = { os = "linux" }
+# Owner decision (2026-10-25): every host gets agx and semlint from the shared public tap.
+"brew:fuyutarow/tap/agx" = "latest"
+"brew:fuyutarow/tap/semlint" = "latest"
+# WSL alone uses the Homebrew Codex cask for unqualified `codex`; macOS and ordinary Linux
+# retain their standalone installer.
+"brew-cask:codex" = { os = "linux", env = "wsl" }
+"brew:bun" = "latest" # declared core JS runtime everywhere: hooks, SSH commands and repo bins
+"brew:node" = "latest" # Serena's TypeScript language server requires Node.js and npm on PATH
+"brew:uv" = "latest" # declared core Python runner everywhere; Python versions stay per repo
+"brew:atuin" = "latest" # shell history (Ctrl+R)
+"brew:lazygit" = "latest" # git TUI (lg)
+"brew:jj" = "latest" # Jujutsu (config: jj/)
+"brew:direnv" = "latest"
+"brew:fzf" = "latest"
+"brew:dust" = "latest" # better du (du2)
+"brew:duf" = "latest" # better df; the command-routes hook sends agent df here
+"brew:procs" = "latest" # better ps
+"brew:gping" = "latest" # ping with a graph
+"brew:sd" = "latest" # sed replacement
+"brew:choose-rust" = "latest" # cut replacement, binary `choose`
+"brew:broot" = "latest" # tree/navigator
+"brew:bottom" = "latest" # btm — config in bottom/, linked on every machine (declared nowhere until 2026-10-05)
+"brew:btop" = "latest" # system monitor (tmux prefix+G popup)
+"brew:tealdeer" = "latest" # better man (h), binary `tldr`
+"brew:shfmt" = "latest" # shell formatter — `mise run fmt:sh` / `fmt:check` / `lint:sh` (file discovery)
+"brew:shellcheck" = "latest" # bash static analysis — `mise run lint:sh`; core with shfmt (same reason)

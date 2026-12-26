@@ -42,8 +42,8 @@ their executable details.
 
 ## Toolchains and consumer ownership
 
-- Homebrew is the core utility installer across supported OSes. `Brewfile.core` and
-  `Brewfile.ondemand` declare tiers; `Brewfile` is their union. Check `mise tasks` and the
+- A new machine is set up by `mise bootstrap`: mise installs the core utilities as Homebrew formulas, without Homebrew.
+  `[bootstrap.packages]` of `mise.toml` declares the core tier and `mise.ondemand.toml` the on-demand one. Check `mise tasks` and the
   declarations before suggesting manual installs. Use `mise run tool:get <cmd>` for a
   declared on-demand formula, `mise run install:tools` for the full install, and `uvx` or
   `bunx` for one-shot CLIs. Prefer Bun for JavaScript tooling and uv for Python tooling.
@@ -52,7 +52,7 @@ their executable details.
   globally or remove existing experiment runtimes while migrating core utilities.
 - A mise-managed tool is reachable only where declared. Never use `mise use -g`, add a
   second login-shell version manager, or expose mise shims on interactive PATH.
-  INV-6 allows no global tool rows. A-class agx and semlint are Homebrew core tools from the
+  INV-6 allows no global tool rows. A-class agx and semlint are core packages from the
   shared public tap; release procedures check `agx -V` and `semlint --version` on PATH.
   The semlint floor is 0.2.1 and requires jj 0.46.0 or later. Its commands are `check`, `review`,
   `admit`, `ls`, and `view` (`admit` replaced `land`). Use `semlint.toml` with `edition = 1` and
@@ -86,7 +86,7 @@ their executable details.
 - Windows-host `*.win` declarations are copied by the owning WSL task, never symlinked.
   Keep native plain `codex` separate from the WSL `codex.exe` Windows Desktop launcher and
   Windows configuration home; never replace Herdr's `codex` function with that launcher.
-  README Setup and `Brewfile.core` own provider/install details. Use VS Code's declared
+  README Setup and `mise.toml` own provider/install details. Use VS Code's declared
   launchers; do not reintroduce Cursor.
 - `config/zsh/mac.zsh` and `config/zsh/wsl.zsh` load after common aliases and may override them.
   Sheldon sources only `config/zsh/aliases.zsh`, never a `*.zsh` glob.

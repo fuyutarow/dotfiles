@@ -18,11 +18,10 @@ const consola = createConsola({ level: 4 });
 // config/wsl/winget.win.json, or restore the host from it. Consumer: human/agent running
 // `mise run wsl:winget:dump` / `mise run wsl:winget:restore`; output is verdict lines.
 //
-// WHY THIS EXISTS. Brewfile.core and Brewfile.ondemand declare Homebrew tiers for macOS and WSL;
-// root Brewfile evaluates their union. The Windows host underneath WSL had no such record:
+// WHY THIS EXISTS. mise.toml and mise.ondemand.toml declare the packages of macOS and WSL. The Windows host underneath WSL had no such record:
 // 113 winget-managed packages (measured
 // 2026-09-11) existed only on the machine, and nothing here could rebuild them. `winget export`
-// emits a JSON manifest that `winget import` replays, so the same shape as Brewfile is possible
+// emits a JSON manifest that `winget import` replays, so the same shape is possible
 // — this task is the plumbing that makes it a tracked file rather than a one-off dump.
 //
 // WHAT IT CANNOT COVER, stated so nobody expects it. `winget export` writes only packages whose

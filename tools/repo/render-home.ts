@@ -65,14 +65,10 @@ import {
   errorMessage,
 } from "@dotfiles/shared/src/result.ts";
 import { obj } from "@dotfiles/hooks/narrow.ts";
-import { jsonText, z } from "@dotfiles/hooks/zod.ts";
+import { jsonText } from "@dotfiles/hooks/zod.ts";
 import { loadSlugs } from "@dotfiles/hooks/slugs.ts";
-import {
-  LAND_HOSTS,
-  renderedForPlatform,
-  roleSystemdEnvironment,
-} from "#root/config-registry.ts";
-import { brewPrefix, machineRole } from "#root/core-tools.ts";
+import { RENDERED } from "#root/config-registry.ts";
+import { brewPrefix } from "#root/core-tools.ts";
 import { prepareRenderSource } from "#root/render-source.ts";
 import {
   type HookSpec,
@@ -85,10 +81,8 @@ import {
 import {
   exists,
   fileFailure,
-  isLink,
   type FileFailure,
 } from "@dotfiles/shared/src/files.ts";
-import { run } from "@dotfiles/shared/src/program.ts";
 
 // A render that must write nothing. `lines` are printed to stderr in order; the exit code is 1.
 class RenderRefused extends TaggedError("RenderRefused")<{
@@ -463,52 +457,13 @@ async function main(): Promise<number> {
     } else tzNote = ` (no /usr/share/zoneinfo/${zone}: env.TZ not set)`;
   }
 
-  const rolePath = join(dotfiles, "config/roles/roles.toml");
-  const roleInput = await Result.tryPromise({
-    try: async () => Bun.TOML.parse(await Bun.file(rolePath).text()),
-    catch: fileFailure(rolePath),
-  });
-  const roleSchema = z.strictObject({
-    workstation: z.strictObject({
-      tokio_worker_threads: z.union([
-        z.literal(""),
-        z.number().int().positive(),
-      ]),
-      rustc_wrapper: z.enum(["sccache", "none"]),
-    }),
-    "shared-light": z.strictObject({
-      tokio_worker_threads: z.union([
-        z.literal(""),
-        z.number().int().positive(),
-      ]),
-      rustc_wrapper: z.enum(["sccache", "none"]),
-    }),
-  });
-  if (!roleInput.isOk())
-    return refuse(
-      `FATAL: cannot read ${rolePath} — ${errorMessage(roleInput.error)}`,
-    );
-  const roles = roleSchema.safeParse(roleInput.value);
-  if (!roles.success)
-    return refuse(`FATAL: invalid ${rolePath} — ${roles.error.message}`);
-  for (const host of LAND_HOSTS) {
-    if (!Object.hasOwn(roles.data, host.role))
-      return refuse(`FATAL: unknown role for ${host.alias}: ${host.role}`);
-  }
-  const role = machineRole(home).role;
-  const defaults = roles.data[role];
   const claudeWired = withHooks(settings, specs, "claude", basePath, dotfiles);
   if (claudeWired.isErr()) return refuse(...claudeWired.error.lines);
   const outputs: Output[] = [
     {
-      dest: `${home}/.config/dotfiles/role.env`,
-      text: `DOTFILES_ROLE=${role}\nDOTFILES_ROLE_TOKIO_WORKER_THREADS=${defaults.tokio_worker_threads}\nDOTFILES_ROLE_RUSTC_WRAPPER=${defaults.rustc_wrapper}\n`,
-      from: `${rolePath} + LAND_HOSTS`,
-    },
-    {
       dest: `${home}/.config/dotfiles/brew-prefix`,
-      text: `${brewPrefix(commandTargetHome)}\n`,
-      from: "tools/repo/config-registry.ts LAND_HOSTS + machine OS/hostname",
+      text: `${brewPrefix()}\n`,
+      from: "tools/repo/core-tools.ts + machine OS",
     },
     {
       dest: `${home}/.claude/settings.json`,
@@ -516,31 +471,6 @@ async function main(): Promise<number> {
       from: `${basePath}${overlayKeys.length > 0 ? ` + ${overlayPath} [${overlayKeys.join(", ")}]` : " (no private overlay)"}${tzNote}`,
     },
   ];
-  if (process.platform === "linux") {
-    const directory = `${home}/.config/environment.d`;
-    const linked = await isLink(directory);
-    if (linked.isErr()) return refuse(`FATAL: ${linked.error.message}`);
-    if (linked.value)
-      return refuse(
-        `FATAL: ${directory} is a symlink; refusing to render through it`,
-      );
-    const cpuProbe = await run(["/usr/bin/getconf", "_NPROCESSORS_ONLN"], {
-      timeoutMs: 5_000,
-    });
-    // Like the shell reader, retain the role value if the CPU count is unavailable.
-    const cpuText = cpuProbe.isOk() ? cpuProbe.value.stdout.trim() : "";
-    const cpus = /^[0-9]+$/u.test(cpuText) ? Number(cpuText) : 0;
-    const threads = defaults.tokio_worker_threads;
-    const capped =
-      threads !== "" && cpus > 0 ? Math.min(threads, cpus) : threads;
-    outputs.push({
-      dest: `${directory}/60-dotfiles-role.conf`,
-      text:
-        roleSystemdEnvironment(capped) +
-        (defaults.rustc_wrapper === "sccache" ? "RUSTC_WRAPPER=sccache\n" : ""),
-      from: `${rolePath} + LAND_HOSTS`,
-    });
-  }
 
   // ── ~/.codex/hooks.json ────────────────────────────────────────────────────────────────────
   const codexPath = `${dotfiles}/agents/codex/hooks.json`;
@@ -582,9 +512,7 @@ async function main(): Promise<number> {
   // ── write ──────────────────────────────────────────────────────────────────────────────────
   // The registry (tools/repo/config-registry.ts RENDERED) is what doctor and lint:one-writer check; a
   // render that writes a path it does not list, or skips one it lists, is a bug caught here.
-  const declared = renderedForPlatform(process.platform === "linux")
-    .map((r) => `${home}/${r.dest}`)
-    .toSorted();
+  const declared = RENDERED.map((r) => `${home}/${r.dest}`).toSorted();
   const produced = outputs.map((o) => o.dest).toSorted();
   if (!Bun.deepEquals(declared, produced)) {
     return refuse(

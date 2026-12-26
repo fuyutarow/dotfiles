@@ -39,7 +39,7 @@ The user noted strict ephemerality is *not* required: `uvx` caches the tool's en
 ## Recipes
 
 ```bash
-# PDF text: no Python needed — the pdf-oxide CLI (`mise run tool:get pdf-oxide`, Brewfile.ondemand)
+# PDF text: no Python needed — the pdf-oxide CLI (`mise run tool:get pdf-oxide`, mise.ondemand.toml)
 pdf-oxide text doc.pdf                 # plain text; Japanese punctuation kept
 pdf-oxide markdown doc.pdf -o doc.md   # headings and lists kept; it dropped 。 in a 2026-12-03 check
 pdf-oxide text doc.pdf --pages 1-3     # a page range

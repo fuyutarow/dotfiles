@@ -177,11 +177,8 @@ to 1.1.2.
 
 ## Install / provenance
 
-- Cask: `antigravity-cli` (binary artifact `antigravity` → `agy`), installed on this host. This
-  repo's `Brewfile` tracks `brew` FORMULAE only (zero casks as of 2026-07-14), so agy — like the
-  other installed casks (`google-gemini`, `antigravity`) — is NOT Brewfile-managed here, and it
-  self-updates out-of-band anyway (see VERSION-DRIFT). Do NOT add a lone `cask` line without first
-  adopting a cask convention for the whole Brewfile.
+- Cask: `antigravity-cli` (binary artifact `antigravity` → `agy`), declared for the Mac in
+  `mise.ondemand.toml` of dotfiles; it self-updates out-of-band (see VERSION-DRIFT).
 - Distinct from cask `antigravity` (the 426MB desktop IDE, `Antigravity.app`) and from
   `google-gemini` (the separate consumer desktop app) — do not conflate the three.
 - Google deprecation context: gemini-cli's consumer OAuth path died 2026-06-18; the cask is

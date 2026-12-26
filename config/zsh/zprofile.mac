@@ -42,7 +42,7 @@ fi
 # login shell is an implicit global toolchain by construction. Measured before removal —
 # `fnm list` held nothing but `* system`, so `fnm env` prepended a PATH entry for zero
 # installed nodes and had accumulated 1672 stale dirs under ~/.local/state/fnm_multishells.
-# Brewfile.core supplies Node only as Serena's TypeScript language-server runtime.
+# mise.toml supplies Node only as Serena's TypeScript language-server runtime.
 # Projects that use Node still pin their own version in their mise.toml.
 # Do not reintroduce fnm, nvm, volta, or a `mise use -g`; `mise run test:mise-scope` fails.
 
@@ -70,27 +70,7 @@ fi
 _dbg "Setting up bun completions"
 [ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"
 
-# Profiles preserve the workstation default when role.env has not been deployed. Parse its plain
-# KEY=value data with zsh builtins; never source the generated file as shell code.
-_role_env=${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/role.env
-if [[ -r $_role_env ]]; then
-  _role_wrapper=''
-  while IFS='=' read -r _role_key _role_value; do
-    if [[ $_role_key == DOTFILES_ROLE_RUSTC_WRAPPER ]]; then
-      _role_wrapper=$_role_value
-      break
-    fi
-  done < $_role_env
-  if [[ $_role_wrapper == sccache ]]; then
-    export RUSTC_WRAPPER=sccache
-  elif [[ $_role_wrapper == none ]]; then
-    unset RUSTC_WRAPPER
-  fi
-  unset _role_wrapper _role_key _role_value
-else
-  export RUSTC_WRAPPER=sccache
-fi
-unset _role_env
+export RUSTC_WRAPPER=sccache
 
 # Antigravity IDE (macOS-only; guarded so absence is harmless)
 if [[ -d "$HOME/.antigravity-ide/antigravity-ide/bin" ]]; then
@@ -99,7 +79,7 @@ fi
 
 # Cargo env and other profile contributors can prepend legacy user bins. Login command shells
 # skip zshrc's core precedence pass, so finish the Mac profile with the same Homebrew order.
-if [[ -n $HOMEBREW_PREFIX && -x $HOMEBREW_PREFIX/bin/brew ]]; then
+if [[ -n $HOMEBREW_PREFIX && -d $HOMEBREW_PREFIX/Cellar ]]; then
   path=("$HOMEBREW_PREFIX/bin" "$HOMEBREW_PREFIX/sbin" "$HOMEBREW_PREFIX/opt/rustup/bin" $path)
 fi
 typeset -U path PATH

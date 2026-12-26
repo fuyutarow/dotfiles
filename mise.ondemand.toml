@@ -1,0 +1,50 @@
+# Packages installed only when first needed: `mise run tool:get <cmd>` for one, `mise run install:tools` for all. mise reads this file only with
+# `-E ondemand`, and then together with mise.toml.
+[bootstrap.packages]
+# Command-line utilities
+"brew:coreutils" = "latest"
+# LFS for large research-store objects; run `git lfs install --local` inside the repo that needs it (never global)
+"brew:git-lfs" = "latest"
+# fnm removed 2026-08-06 (INV-6): a second version manager that hooks every login shell is an
+# implicit global toolchain. Node is declared per project in mise.toml, or it does not exist.
+"brew:git" = "latest"
+"brew:tmux" = "latest"
+
+# Linux-desktop clipboard backends for tmux (WSL uses clip.exe, mac uses pbcopy — neither needs these)
+"brew:xclip" = { os = "linux" } # X11 clipboard
+"brew:wl-clipboard" = { os = "linux" } # Wayland clipboard (wl-copy/wl-paste)
+"brew:yq" = "latest"
+"brew:hunk" = "latest" # review-first terminal diff viewer for agent-authored changesets (alias: d)
+
+# TeX / LaTeX — base distribution differs by OS (see skill: compiling-latex → Environment).
+#   mac:  mactex-no-gui cask  = full TeX Live, binaries via /Library/TeX/texbin; tlmgr needs sudo.
+#   WSL:  texlive formula     = effectively full TeX Live (Japanese incl.), binaries already on PATH;
+#         tlmgr is system-mode read-only → use `tlmgr --usermode install` for extras.
+"brew-cask:mactex-no-gui" = { os = "macos" }
+"brew:texlive" = { os = "linux" }
+"brew:tex-fmt" = "latest" # Rust LaTeX formatter (NOT in TeX Live) — formula, bottles on both OSes
+"brew:rumdl" = "latest" # Rust Markdown linter+formatter ("ruff for markdown", markdownlint-compatible) — dotfiles & example-repo `mise run fmt:md`/`lint:md`
+# PDF → text/Markdown (owner choice 2026-12-03): one Rust binary, no model download, MIT/Apache-2.0.
+# `pdf-oxide text f.pdf`, `pdf-oxide markdown f.pdf -o f.md`, `pdf-oxide render f.pdf -o p.png`;
+# poppler is not declared (tools/tool-tiers/src/command-routes.tsv routes its commands here).
+"brew:yfedoseev/tap/pdf-oxide" = "latest"
+"brew:biber" = "latest" # BibLaTeX backend — brew `texlive` bundles bibtex but NOT biber; match its version to TeX Live's biblatex
+# Note: chktex DOES ship inside TeX Live (already on PATH) — do not add a separate formula for it.
+
+# macOS-only GUI apps (skipped automatically on Linux/WSL)
+"brew-cask:android-platform-tools" = { os = "macos" } # adb/fastboot for android:line policy reproduction
+"brew-cask:iterm2" = { os = "macos" }
+"brew-cask:karabiner-elements" = { os = "macos" }
+# The editor `e`/`ee` open (config/zsh/aliases.zsh `editor()`), so it is a hard dependency, not taste.
+# WSL has no cask: there `code` is a symlink to the Windows VS Code WSL launcher, wired by
+# config/zsh/zprofile.wsl's _WIN_EXES allowlist — which is why check-tools.sh does not check `code`.
+"brew-cask:visual-studio-code" = { os = "macos" }
+# agy (Antigravity CLI; aliases a / aa) is a core agent CLI. Linux gets it from tools/repo/machine-init.ts.
+"brew-cask:antigravity-cli" = { os = "macos" }
+# Clipboard history (Cmd+B popup, paste-on-select). Its four defaults live in config/macos/defaults.ts.
+# Was an orphan ~/.config/mise/tasks/setup-maccy.sh (Apr 2026) outside this repo — folded in
+# 2026-09-11 so install has one home (here) and configuration has one home (defaults.ts).
+"brew-cask:maccy" = { os = "macos" }
+# Text expander; private matches live in Personal-Drive and are linked by that vault's
+# mise run link:espanso — never put matches in this repo.
+"brew-cask:espanso" = { os = "macos" }

@@ -3,6 +3,9 @@ import { homedir } from "node:os";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { join, resolve } from "node:path";
 import { lstat, realpath, stat } from "node:fs/promises";
+import { decoded } from "@dotfiles/shared/src/decode.ts";
+import { z } from "@dotfiles/shared/src/zod.ts";
+import { installCommand } from "#src/installer.ts";
 import { commandsForFormula, readToolCommandMap } from "#src/tool-commands.ts";
 
 export type ToolTier = "core" | "ondemand";
@@ -98,11 +101,6 @@ export async function findToolCommandShadows(
   return grouped.flat().filter((shadow) => shadow !== null);
 }
 
-type ConditionalFrame = {
-  parentActive: boolean;
-  condition: boolean;
-};
-
 export function currentToolHost(): ToolHost {
   const isLinux = process.platform === "linux";
   return {
@@ -112,51 +110,46 @@ export function currentToolHost(): ToolHost {
   };
 }
 
-function conditionFor(line: string, host: ToolHost): boolean {
-  if (line.includes("/proc/sys/kernel/osrelease")) return host.isWsl;
-  if (line.includes("OS.mac?")) return host.isMac;
-  if (line.includes("OS.linux?")) return host.isLinux;
-  return true;
-}
+/** Where each tier is declared. */
+export const DECLARATIONS: Readonly<Record<ToolTier, string>> = {
+  core: "mise.toml",
+  ondemand: "mise.ondemand.toml",
+};
 
+const Package = z.union([
+  z.string().transform(() => ({ os: undefined, env: undefined })),
+  z.strictObject({
+    os: z.enum(["linux", "macos"]).optional(),
+    env: z.literal("wsl").optional(),
+  }),
+]);
+const Declared = z.object({
+  bootstrap: z.object({
+    packages: z.record(
+      z.templateLiteral([z.enum(["brew", "brew-cask"]), ":", z.string()]),
+      Package,
+    ),
+  }),
+});
+
+/** The packages that a declaration names; those of this host alone when one is given. */
 export function parseBrewEntries(
   text: string,
   tier: ToolTier,
-  host: ToolHost = currentToolHost(),
+  host?: ToolHost,
 ): BrewEntry[] {
-  const entries: BrewEntry[] = [];
-  const conditions: ConditionalFrame[] = [];
-  let active = true;
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim();
-    const branch = /^if\s+(.+)$/u.exec(trimmed)?.[1];
-    if (branch !== undefined) {
-      const condition = conditionFor(branch, host);
-      conditions.push({ parentActive: active, condition });
-      active = active && condition;
-      continue;
-    }
-    if (trimmed === "else") {
-      const frame = conditions.at(-1);
-      active =
-        frame === undefined ? active : frame.parentActive && !frame.condition;
-      continue;
-    }
-    if (trimmed === "end") {
-      const frame = conditions.pop();
-      active = frame?.parentActive ?? active;
-      continue;
-    }
-    if (!active) continue;
-    const formula = /^brew\s+"([^"]+)"/u.exec(trimmed)?.[1];
-    if (formula !== undefined) {
-      entries.push({ tier, kind: "formula", name: formula });
-      continue;
-    }
-    const cask = /^cask\s+"([^"]+)"/u.exec(trimmed)?.[1];
-    if (cask !== undefined) entries.push({ tier, kind: "cask", name: cask });
-  }
-  return entries;
+  const { packages } = decoded(Declared, Bun.TOML.parse(text)).bootstrap;
+  return Object.entries(packages)
+    .filter(
+      ([, { os, env }]) =>
+        host === undefined ||
+        ((os === undefined || (os === "macos" ? host.isMac : host.isLinux)) &&
+          (env === undefined || host.isWsl)),
+    )
+    .map(([key]) => {
+      const [manager = "", name = ""] = key.split(/:(.*)/u);
+      return { tier, kind: manager === "brew" ? "formula" : "cask", name };
+    });
 }
 
 export async function brewEntries(
@@ -165,10 +158,8 @@ export async function brewEntries(
 ): Promise<BrewEntry[]> {
   const entries: BrewEntry[] = [];
   for (const tier of TOOL_TIERS) {
-    const file = tier === "core" ? "Brewfile.core" : "Brewfile.ondemand";
-    entries.push(
-      ...parseBrewEntries(await Bun.file(join(root, file)).text(), tier, host),
-    );
+    const file = join(root, DECLARATIONS[tier]);
+    entries.push(...parseBrewEntries(await Bun.file(file).text(), tier, host));
   }
   return entries;
 }
@@ -253,9 +244,8 @@ export async function getTool(
   const install =
     options.install ??
     (async (kind, packageName) =>
-      kind === "cask"
-        ? (await Bun.$`brew install --cask ${packageName}`.nothrow()).exitCode
-        : (await Bun.$`brew install ${packageName}`.nothrow()).exitCode);
+      (await Bun.$`${installCommand(root, kind, packageName)}`.nothrow())
+        .exitCode);
   const exitCode = await install(declaration.kind, declaration.package);
   return exitCode === 0
     ? { status: "installed", declaration }

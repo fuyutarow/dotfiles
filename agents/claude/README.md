@@ -34,7 +34,7 @@ hook to the house form: `sh ~/.claude/hooks/herdr-agent-state.sh session`.
 
 ## Hooks (`hooks/` — TypeScript on bun)
 
-Hook logic is TypeScript run by **bun** (in `Brewfile`, both OSes); the only shell left
+Hook logic is TypeScript run by **bun** (a core package, both OSes); the only shell left
 is `hooks/run.sh`, a ~30-line runner that locates bun (hooks can run with a narrow PATH)
 and execs the named `.ts` with stdin passed through.
 

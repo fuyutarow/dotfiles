@@ -16,8 +16,8 @@ import { render, type Finding } from "@dotfiles/shared/src/finding.ts";
 //                                                ~/.claude/CLAUDE.md == a fresh render
 //   skills      tools/repo/skills-doctor.ts + tool homes
 //                                                repo skill policy, copied Codex skills, no repo links
-//   brew        Brewfile.core                    core tools installed on every OS
-//   brew-ondemand Brewfile.ondemand              on-demand formulas and casks installed (INFO only)
+//   brew        mise.toml                        core packages installed on every OS
+//   brew-ondemand mise.ondemand.toml            on-demand packages installed (INFO only)
 //   deps        package.json + node_modules      every pinned dependency installed at its pin
 //   smart-copy  PATH                     the one clipboard route resolves (round trip: doctor:clipboard)
 //   bins        package.json `bin`               each PATH command in ~/.bun/bin resolves here;
@@ -87,7 +87,7 @@ import {
 } from "@dotfiles/shared/src/files.ts";
 export { checkBunRuntime } from "#root/bun-runtime.ts";
 import { ownerlessRefLocks } from "@dotfiles/shared/src/ref-locks.ts";
-import { homedir, hostname, tmpdir, userInfo } from "node:os";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { registeredRepos } from "#root/workspace-repos.ts";
@@ -100,13 +100,12 @@ import {
   errorMessage,
   TaggedError,
 } from "@dotfiles/shared/src/result.ts";
-import { renderedForPlatform } from "#root/config-registry.ts";
+import { RENDERED } from "#root/config-registry.ts";
 import { googleDriveTargets } from "#root/link-dots.ts";
 import {
   brewPrefix,
   coreCommands,
   corePathProblems,
-  machineRole,
 } from "#root/core-tools.ts";
 import {
   checkCoreFloor,
@@ -116,6 +115,10 @@ import {
 import {
   declaredToolCommands,
   findToolCommandShadows,
+  DECLARATIONS,
+  currentToolHost,
+  parseBrewEntries,
+  type ToolTier,
 } from "@dotfiles/tool-tiers/src/tool-tiers.ts";
 import { configHome, declaredProvider } from "@dotfiles/codex/runtime.ts";
 import { danglingRepoBins } from "#root/deps-prune.ts";
@@ -550,7 +553,7 @@ async function renderedDiff(
 }
 
 export async function checkRendered(ctx: Ctx): Promise<Finding> {
-  const renderedFiles = renderedForPlatform(!ctx.isMac).map((r) => ({
+  const renderedFiles = RENDERED.map((r) => ({
     rel: r.dest,
     json: r.dest.endsWith(".json"),
   }));
@@ -659,76 +662,44 @@ export async function checkSkills(ctx: Ctx): Promise<Finding> {
   );
 }
 
+/** The declared packages of a tier that are not installed on this machine. */
+async function absentPackages(ctx: Ctx, tier: ToolTier): Promise<string[]> {
+  const prefix = brewPrefix();
+  const declared = parseBrewEntries(
+    await Bun.file(join(ctx.dotfiles, DECLARATIONS[tier])).text(),
+    tier,
+    { ...currentToolHost(), isWsl: ctx.isWsl },
+  );
+  const absent = await Promise.all(
+    declared.map(async ({ kind, name }) => {
+      const folder = kind === "formula" ? "opt" : "Caskroom";
+      const path = join(prefix, folder, name.split("/").at(-1) ?? name);
+      return (await exists(path)) ? [] : [name];
+    }),
+  );
+  return absent.flat();
+}
+
 export async function checkBrew(ctx: Ctx): Promise<Finding> {
-  const file = "Brewfile.core";
-  const r = await run(
-    [
-      "brew",
-      "bundle",
-      "check",
-      "--file",
-      join(ctx.dotfiles, file),
-      "--no-upgrade",
-      "--verbose",
-    ],
-    { ms: 180_000 },
-  );
-  if (r.missing)
-    return fail(
-      "brew",
-      "Homebrew is required for core tools but is not on PATH",
-      "install Homebrew (README → bootstrap), then mise run install:tools; Linux: mise run linux:migrate-brew",
-    );
-  if (r.timedOut) return warn("brew", "brew bundle check timed out after 180s");
-  if (r.code === 0) return pass("brew", `every ${file} entry is installed`);
-  const missing = (r.out + r.err)
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l.startsWith("→"))
-    .map((l) => l.replace(/^→\s*/u, ""));
-  return fail(
-    "brew",
-    `${missing.length > 0 ? missing.length : "some"} Brewfile.core entr(y/ies) not installed`,
-    "mise run install:tools",
-    missing,
-  );
+  const missing = await absentPackages(ctx, "core");
+  return missing.length === 0
+    ? pass("brew", "every core package of mise.toml is installed")
+    : fail(
+        "brew",
+        `${missing.length} core package(s) of mise.toml not installed`,
+        "mise run core:install",
+        missing,
+      );
 }
 
 export async function checkBrewOndemand(ctx: Ctx): Promise<Finding> {
-  const file = "Brewfile.ondemand";
-  const result = await run(
-    [
-      "brew",
-      "bundle",
-      "check",
-      "--file",
-      join(ctx.dotfiles, file),
-      "--no-upgrade",
-      "--verbose",
-    ],
-    { ms: 180_000 },
-  );
-  if (result.missing)
-    return info(
-      "brew-ondemand",
-      "Homebrew is unavailable; on-demand declarations were not checked (formulas: mise run tool:get <cmd>; casks: mise run install:tools)",
-    );
-  if (result.timedOut)
-    return warn("brew-ondemand", "brew bundle check timed out after 180s");
-  if (result.code === 0)
-    return pass(
-      "brew-ondemand",
-      "all on-demand formulas and casks are installed",
-    );
-  const missing = (result.out + result.err)
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("→"))
-    .map((line) => line.replace(/^→\s*/u, ""));
-  return info(
-    "brew-ondemand",
-    `${missing.length > 0 ? missing.join(", ") : "on-demand declarations are missing"}; formulas: mise run tool:get <cmd>; casks: mise run install:tools`,
-  );
+  const missing = await absentPackages(ctx, "ondemand");
+  return missing.length === 0
+    ? pass("brew-ondemand", "all on-demand packages are installed")
+    : info(
+        "brew-ondemand",
+        `${missing.join(", ")}; formulas: mise run tool:get <cmd>; casks: mise run install:tools`,
+      );
 }
 
 export async function checkDeps(ctx: Ctx): Promise<Finding> {
@@ -953,7 +924,7 @@ export async function checkLoginShell(ctx: Ctx): Promise<Finding> {
     return warn("login-shell", "could not read the account's login shell");
   if (basename(shell) === "zsh")
     return pass("login-shell", `login shell is ${shell}`);
-  // Where chsh is not ours (a shared server, sol): bash stays the login shell and hands every
+  // Where chsh is not ours (a shared server): bash stays the login shell and hands every
   // interactive shell to zsh — config/zsh/bash_profile for a login, config/zsh/bashrc for a herdr pane. Healthy
   // only when BOTH handoffs are this repo's; doctor:remote checks the result from outside.
   const handoffChecks = await Promise.all(
@@ -1777,7 +1748,7 @@ async function checkWslGpuPath(): Promise<Finding> {
     return fail(
       "wsl-gpu-path",
       "systemctl is not on PATH",
-      "mise run linux:init",
+      "cd ~/dotfiles && mise bootstrap",
     );
   if (result.timedOut)
     return warn("wsl-gpu-path", "systemctl --user show-environment timed out");
@@ -2033,7 +2004,7 @@ async function trackedOldPin(
 
 export async function checkBunFloor(
   ctx: Ctx,
-  homebrew = brewPrefix(ctx.home),
+  homebrew = brewPrefix(),
   path = process.env["PATH"] ?? "",
 ): Promise<Finding> {
   const required = await bunRequirement(ctx);
@@ -2398,14 +2369,10 @@ async function loginShellPath(ctx: Ctx): Promise<string | undefined> {
 // Probe a login shell in HOME so a doctor launched via mise does not mistake its repo toolchain
 // PATH for the owner's core environment. SSH command reach is additionally tested by migration.
 export async function checkCoreTools(ctx: Ctx): Promise<Finding> {
-  if (!(await exists(join(ctx.dotfiles, "Brewfile.core"))))
-    return fail(
-      "core-tools",
-      "no Brewfile.core in this checkout",
-      "jj/git pull",
-    );
+  if (!(await exists(join(ctx.dotfiles, DECLARATIONS.core))))
+    return fail("core-tools", "no mise.toml in this checkout", "jj/git pull");
   const names = await coreCommands(ctx.dotfiles, { isWsl: ctx.isWsl });
-  const prefix = brewPrefix(ctx.home);
+  const prefix = brewPrefix();
   const path = await loginShellPath(ctx);
   if (path === undefined)
     return warn("core-tools", "cannot inspect login shell PATH");
@@ -2414,11 +2381,11 @@ export async function checkCoreTools(ctx: Ctx): Promise<Finding> {
   return missing.length === 0
     ? pass(
         "core-tools",
-        `all ${names.length} Brewfile.core commands resolve from ${prefix}`,
+        `all ${names.length} core commands resolve from ${prefix}`,
       )
     : fail(
         "core-tools",
-        `${missing.length} Brewfile.core command(s) missing or outside ${prefix}`,
+        `${missing.length} core command(s) missing or outside ${prefix}`,
         repair,
         missing,
       );
@@ -2535,17 +2502,8 @@ export async function checkToolFloor(
     ? pass("core-floor", result.detail)
     : fail("core-floor", result.detail, result.fix ?? "mise run up");
 }
-export function checkRole(
-  ctx?: Ctx,
-  host = hostname(),
-  home = ctx?.home,
-): Promise<Finding> {
-  const { role, source } = machineRole(home, host);
-  return Promise.resolve(info("role", `${role} (${source})`));
-}
 export const CHECKS: Check[] = [
   { name: "core-floor", run: checkToolFloor, applies: always },
-  { name: "role", run: checkRole, applies: always },
   { name: "rip-graveyard", run: checkRipGraveyard, applies: always },
   {
     name: "rip-graveyard-tmp",
@@ -2659,7 +2617,7 @@ export const CHECKS: Check[] = [
     name: "ccc-db-map",
     run: checkCccDbMap,
     applies: (c) =>
-      c.isCoreBox && !c.isWsl ? "ccc is not a core tool (Brewfile.core)" : null,
+      c.isCoreBox && !c.isWsl ? "ccc is not a core tool (mise.toml)" : null,
   },
   { name: "git-ref-locks", run: checkGitRefLocks, applies: always },
   { name: "agx", run: checkAgx, applies: always },

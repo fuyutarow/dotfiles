@@ -31,7 +31,6 @@ import { applies, sshSupportsAttachMatch } from "#root/link-dots.ts";
 import {
   checkAgx,
   checkToolFloor,
-  checkRole,
   checkStatuslineOwners,
   CHECKS,
   checkCccDbMap,
@@ -198,32 +197,6 @@ test("doctor fails on unexpected semlint output", async () => {
   );
 });
 
-test("role doctor reports bound and unbound host resolution", async () => {
-  const bare = join(tmpdir(), `role-bare-${process.pid}`);
-  expect(await checkRole(undefined, "sol.cc.uec.ac.jp", bare)).toMatchObject({
-    verdict: "INFO",
-    detail: "shared-light (host sol.cc.uec.ac.jp)",
-  });
-  expect(await checkRole(undefined, "unknown.example", bare)).toMatchObject({
-    verdict: "INFO",
-    detail: "workstation (unbound host unknown.example; default)",
-  });
-});
-
-test("the machine's own profile file decides its role, whatever its hostname", async () => {
-  const home = join(tmpdir(), `role-own-${process.pid}`);
-  const path = join(home, ".config/dotfiles/profile");
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, "shared-light\n");
-  expect(await checkRole(undefined, "renamed-box", home)).toMatchObject({
-    detail: `shared-light (${path})`,
-  });
-  // An unknown word is not a profile: fall back instead of inventing one.
-  await writeFile(path, "gpu-farm\n");
-  expect(await checkRole(undefined, "renamed-box", home)).toMatchObject({
-    detail: "workstation (unbound host renamed-box; default)",
-  });
-});
 import {
   inspectRipGraveyard,
   RIP_GRAVEYARD_MAX_BYTES,
@@ -497,6 +470,16 @@ async function fixtureBunHome(
   await symlink(join(repo, "mise.toml"), join(tracked, "abc123"));
   return home;
 }
+
+/** A checkout that declares one package which no machine has. */
+const declaring = (file: string): string => {
+  const dotfiles = tmp("doctor-declaring-");
+  writeFileSync(
+    join(dotfiles, file),
+    '[bootstrap.packages]\n"brew:no/such/formula-1226" = "latest"\n',
+  );
+  return dotfiles;
+};
 
 describe("doctor", () => {
   test("git-ref-locks discovers registered repos and names stale ownerless locks", async () => {
@@ -1064,20 +1047,15 @@ describe("doctor", () => {
     rmSync(target, { recursive: true, force: true });
   });
 
-  test("brew: missing executable gives a named repair rather than a crash", () => {
-    const home = tmp("doctor-home-");
+  test("brew: a core package that is not there is named with its repair, without a brew command", () => {
     const r = doctor("brew", {
-      HOME: home,
-      DOTFILES: REPO_ROOT,
+      HOME: tmp("doctor-home-"),
+      DOTFILES: declaring("mise.toml"),
       PATH: tmp("doctor-empty-path-"),
     });
     expect(r.code).toBe(1);
-    expect(r.out).toContain("Homebrew is required");
-    expect(r.out).toContain(
-      process.platform === "linux"
-        ? "mise run linux:migrate-brew"
-        : "mise run install:tools",
-    );
+    expect(r.out).toContain("no/such/formula-1226");
+    expect(r.out).toContain("mise run core:install");
     expect(r.out).not.toContain("check crashed");
   });
 
@@ -1094,43 +1072,17 @@ describe("doctor", () => {
     expect(r.out).not.toMatch(/^FAIL\s/mu);
   });
 
-  test("brew-ondemand: missing formulae and casks are one INFO line", () => {
-    const home = tmp("doctor-home-");
-    const bin = tmp("doctor-fake-brew-");
-    writeFileSync(
-      join(bin, "brew"),
-      "#!/bin/sh\nprintf '→ poppler\\n→ Cask maccy is not installed\\n'\nexit 1\n",
-    );
-    chmodSync(join(bin, "brew"), 0o755);
+  test("brew-ondemand: missing packages are one INFO line", () => {
     const r = doctor("brew-ondemand", {
-      HOME: home,
-      DOTFILES: REPO_ROOT,
-      PATH: bin,
+      HOME: tmp("doctor-home-"),
+      DOTFILES: declaring("mise.ondemand.toml"),
+      PATH: tmp("doctor-empty-path-"),
     });
     expect(r.code).toBe(0);
-    expect(r.out).toContain("INFO  brew-ondemand");
-    expect(r.out).toContain("poppler, Cask maccy is not installed");
-    expect(r.out).toContain("mise run tool:get <cmd>");
+    expect(r.out).toContain("INFO  brew-ondemand  no/such/formula-1226;");
     expect(r.out).toContain("mise run install:tools");
     expect(r.out).not.toMatch(/^FAIL\s/mu);
   });
-
-  test.skipIf(process.platform !== "linux")(
-    "brew: a legacy runtime directory never exempts Linux from Homebrew",
-    () => {
-      const home = tmp("doctor-home-");
-      mkdirSync(join(home, ".local/share/dotfiles/runtime/bin"), {
-        recursive: true,
-      });
-      const r = doctor("brew", {
-        HOME: home,
-        DOTFILES: REPO_ROOT,
-        PATH: tmp("doctor-empty-path-"),
-      });
-      expect(r.code).toBe(1);
-      expect(r.out).toContain("Homebrew is required");
-    },
-  );
 
   test("codex-remote: unmanaged server follows platform ownership", () => {
     const home = tmp("doctor-home-");

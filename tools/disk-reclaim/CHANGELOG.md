@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.2 — 2026-12-26
+
+- plan vhdx prints wsl --manage --compact, and says that nothing else frees C: on a disk that is not sparse
+
 ## 2.1.1 — 2026-12-25
 
 - A lock that another process holds, and a run that reaches its deadline, are failures with a name.

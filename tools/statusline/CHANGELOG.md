@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.3 — 2026-12-26
+
+- The sampler's service no longer looks for a Homebrew below the home folder.
+
 ## 0.26.2 — 2026-12-25
 
 - The action row names agx ws store --apply for finished workspaces, and no longer an option that agx does not have.

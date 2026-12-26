@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 — 2026-12-26
+
+- The service no longer looks for a Homebrew below the home folder.
+
 ## 0.1.2 — 2026-11-25
 
 - Error handling uses better-result instead of neverthrow

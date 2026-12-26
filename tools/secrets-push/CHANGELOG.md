@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.6 — 2026-12-26
+
+- The repair for a missing fnox names mise bootstrap.
+
 ## 0.2.5 — 2026-12-24
 
 - A failure of the command itself is reported as in the other tools.

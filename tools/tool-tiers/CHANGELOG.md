@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 — 2026-12-26
+
+- Packages are declared in mise.toml and mise.ondemand.toml and installed by mise; Homebrew is no longer needed.
+
 ## 0.2.10 — 2026-12-24
 
 - A version check that fails names its cause.

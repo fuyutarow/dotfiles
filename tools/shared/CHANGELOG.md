@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.5 — 2026-12-26
+
+- The GPU sampler's service no longer looks for a Homebrew below the home folder.
+
 ## 0.26.4 — 2026-12-25
 
 - writeFleetSession returns a Result with its named failure.

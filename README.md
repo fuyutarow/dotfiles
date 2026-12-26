@@ -36,18 +36,18 @@ Who changes a value decides where it stands, and it stands there once.
 
 `hhh` prints the full cheat sheet.
 
-| Instead of | Type           |                                           |
-| ---------- | -------------- | ----------------------------------------- |
-| `ls`       | `l` `ll` `la`  | eza; `lt` as a tree, `lll` by time        |
-| `cat`      | `p`            | bat                                       |
-| `grep`     | `gr`           | ripgrep                                   |
-| `find`     | `f`            | fd; `ff <ext>` shows the matches with bat |
-| `cd`       | `,` `,,`       | zoxide                                    |
-| `du`       | `du2`          | dust                                      |
-| `diff`     | `diff`         | delta                                     |
-| `man`      | `h <cmd>`      | tldr                                      |
-| git        | `lg`           | lazygit; `Ctrl+A` writes the message      |
-| copy       | `c` `pp` `pwdc` | to the clipboard of the screen you sit at |
+| Instead of | Type | You get |
+| --- | --- | --- |
+| `ls` | `l` `ll` `la` | files in colour with their git state; `lt` as a tree, `lll` by time |
+| `cat` | `p` | a file with its syntax coloured |
+| `grep` | `gr` | a text search that leaves out ignored files |
+| `find` | `f` | files by name; `ff <ext>` also prints them |
+| `cd` | `,` | a jump to a folder you use, by a part of its name |
+| `du` | `dust` | folder sizes as a tree, the largest marked |
+| `diff` | `diff` | differences with their syntax coloured |
+| `man` | `h <cmd>` | examples of a command |
+| `git` | `lg` | git on one screen; `Ctrl+A` writes the message |
+| copying by mouse | `c` `pp` `pwdc` | input, a file, or this path in the clipboard of the screen you sit at |
 
 Some commands refuse, because an agent takes silence for success:
 

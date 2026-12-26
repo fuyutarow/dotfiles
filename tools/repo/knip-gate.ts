@@ -268,7 +268,6 @@ export async function roots(
       "config/wsl/wsl-capacity-recover.service.wsl",
       "tools/repo/wsl-capacity-recover.ts",
     ],
-    ["config/topgrade/topgrade.toml", "agents/codex/codex-update.ts"],
     ["agents/codex/codex-runtime.ts", "agents/codex/codex-wsl.ts"],
     ["agents/codex/windows-assets.ts", "agents/codex/windows-hook.ts"],
     [

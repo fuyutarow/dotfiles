@@ -407,7 +407,7 @@ async function checkPane(host: string): Promise<Finding> {
 
 // The commands dotfiles itself relies on, beyond the aliases: each topic whose config is linked on
 // every machine names its tool here. A tool missing from the core packages surfaced one at a time on the
-// 2026-10-05 boxes (gh, claude, topgrade, btm) — each found by hand. This asks for all of them at once.
+// 2026-10-05 boxes (gh, claude, btm) — each found by hand. This asks for all of them at once.
 const TOPIC_COMMANDS = [
   "btm",
   "bun", // interactive only: Claude Code hooks run `bun …` (config/zsh/zshrc runtime dir)
@@ -417,7 +417,6 @@ const TOPIC_COMMANDS = [
   "jj",
   "lazygit",
   "sheldon",
-  "topgrade",
   "tmux",
 ] as const;
 // Words that start an alias but are not the command it needs.

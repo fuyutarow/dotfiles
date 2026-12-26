@@ -49,7 +49,6 @@ includes = [".publishing/tasks.toml", ".oxlint/tasks.toml", "mise/tasks"]
 "brew:rm-improved" = "latest" # rip — the ONLY sanctioned file remover (rm is disabled)
 "brew:sheldon" = "latest" # zsh plugins → config/zsh/aliases.zsh
 "brew:herdr" = "latest" # agent multiplexer; `herdr --remote <host>` needs it on the remote too
-"brew:topgrade" = "latest" # `mise run up` (m up)
 "brew:zoxide" = "latest" # better cd (,)
 "brew:rustup" = "latest" # Rust manager and cargo proxies; opt/rustup/bin is exposed, toolchains stay per repo
 "brew:sccache" = "latest" # compiler cache; RUSTC_WRAPPER names it

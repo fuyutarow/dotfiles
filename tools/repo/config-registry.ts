@@ -265,8 +265,7 @@ export const LINKS: readonly (readonly [When, string, string])[] = [
     ".config/environment.d/99-zz-wsl-gpu.conf",
   ],
 
-  // --- update steps, process monitor, jj ---
-  ["all", "config/topgrade/topgrade.toml", ".config/topgrade.toml"],
+  // --- process monitor, jj ---
   ["all", "config/bottom/bottom.toml", ".config/bottom/bottom.toml"],
   // jj reads every conf.d/*.toml beside its user config; `jj config set --user` writes config.toml
   // (TOOL_OWNED below) — but conf.d when config.toml is missing, hence the empty file (measured).
@@ -318,6 +317,8 @@ export const ETC_LINKS: readonly (readonly [string, string, string])[] = [
 // them). Until 2026-09-13 three .ts CLIs were hand-symlinked into ~/.local/bin; they are now
 // package.json `bin` entries that `bun link` (mise run deps) installs into ~/.bun/bin.
 export const RETIRED = [
+  // `mise run up` raises what is declared, without topgrade.
+  ".config/topgrade.toml",
   // Private agx file watches were replaced by the public refresh timer.
   ".config/systemd/user/agx-doctor.path",
   ".config/systemd/user/default.target.wants/agx-doctor.path",

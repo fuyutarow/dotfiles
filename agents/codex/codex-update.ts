@@ -3,23 +3,11 @@ import { consola } from "consola";
 /**
  * Reconcile the declared Codex CLI update with the app-server version gap it can leave behind.
  *
- * Invoked as a topgrade custom step (see config/topgrade/topgrade.toml). It lives here, as a real
- * file, rather than inline in that TOML for two measured reasons:
- *
- * 1. Code inside a config string is invisible to every linter. This repo lints shell via
- *    `mise run lint:sh` over tools/repo/ config/tmux/scripts agents/claude lazygit .githooks — a
- *    snippet in topgrade.toml is in none of them. A step that had NEVER once succeeded was
- *    committed and went unnoticed until 2026-08-24. As a .ts file it is covered by the
- *    existing `fmt:ts` / `lint:bun` tasks (`fd -e ts -E agents/skills .`).
- * 2. topgrade runs custom commands through `/usr/bin/zsh -c`, and zsh has read-only special
- *    parameters that bash does not. The original snippet used `status=$?`, which aborts with
- *    "read-only variable: status" because zsh defines `status` as a csh-compatible synonym
- *    for `$?`. shellcheck could not have caught it either: it does not analyse zsh. In TS the
- *    trap does not exist, and the JSON below is parsed natively instead of shelling out to jq.
+ * The task up:codex of `mise run up` runs it.
  *
  * UPDATE OWNERSHIP
- * WSL's declared standalone provider is the Homebrew `codex` cask (mise.toml), so Topgrade's
- * `brew_cask` step owns its version transition. Calling `codex update` there duplicates that work
+ * WSL's declared standalone provider is the Homebrew `codex` cask (mise.toml), so the
+ * task up:packages owns its version transition. Calling `codex update` there duplicates that work
  * and is unsupported by the cask. macOS and ordinary Linux retain the standalone self-update;
  * the Windows Desktop package owns its bundle update lifecycle.
  *
@@ -59,7 +47,7 @@ const DaemonVersionSchema = z.object({
 type DaemonVersion = z.output<typeof DaemonVersionSchema>;
 
 // Every spawn below is bounded. This runs unattended inside `mise run up`, where a hung child
-// would stall the whole topgrade run with no one watching; the updater in particular reaches
+// would stall the whole run with no one watching; the updater in particular reaches
 // the network. Values are generous enough that a slow link is not mistaken for a hang.
 const UPDATE_TIMEOUT_MS = 10 * 60_000;
 const QUERY_TIMEOUT_MS = 30_000;
@@ -102,7 +90,7 @@ async function main(): Promise<number> {
     return config.exited;
   }
 
-  // Shared with macOS, where codex may simply be absent: skip, never fail the topgrade run.
+  // Shared with macOS, where codex may simply be absent: skip, never fail the run.
   if (Bun.which(CODEX) === null) {
     consola.log("codex absent — skipped");
     return 0;
@@ -110,8 +98,8 @@ async function main(): Promise<number> {
 
   let updateCode = 0;
   if (hostKind() === "wsl") {
-    // mise.toml declares the WSL standalone CLI as a Homebrew cask. Topgrade's brew_cask
-    // step owns errors from that update; this follow-up must not mask them with a second updater.
+    // mise.toml declares the WSL standalone CLI as a Homebrew cask. The task
+    // up:packages owns errors from that update; this follow-up must not mask them with a second updater.
     consola.log("codex: Homebrew owns WSL CLI updates — self-update skipped");
   } else {
     updateCode = (await run(["update"])).code;

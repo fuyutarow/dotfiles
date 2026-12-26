@@ -1,10 +1,80 @@
 # First install and upgrades of tools.
 
+# Raises what is declared here for a machine, each by its one owner, and nothing else: no program looks through the PATH for things to
+# raise. One failure does not stop the others; the run ends nonzero and names it. New tools: a package in mise.toml, else a step here.
 [up]
 alias = "u"
-description = "Update this machine through topgrade. The packages this repository pins are up:deps"
-# tools/repo/up.ts: never a silent success, and never a sudo attempt where we have no sudo.
-run = "bun ~/dotfiles/tools/repo/up.ts"
+description = "Raise everything this repository declares for a machine to its newest. The packages it pins are up:deps"
+run = "mise run --continue-on-error up:machine"
+
+["up:machine"]
+hide = true
+description = "The steps of up"
+depends = ["up:system", "up:packages", "up:claude", "up:codex", "up:antigravity", "up:reason-network", "up:ccc", "up:skills", "up:shell", "up:rust"]
+
+# First and alone: sudo may ask for the password. macOS raises itself.
+["up:system"]
+hide = true
+description = "The packages of the Linux distribution"
+raw = true
+run = "command -v apt-get > /dev/null || exit 0; sudo apt-get update -qq && sudo apt-get upgrade"
+
+# The other steps wait for it: it may replace the programs that they run.
+["up:packages"]
+hide = true
+description = "The installed packages of mise.toml and mise.ondemand.toml; names the ones that nothing declares"
+wait_for = ["up:system"]
+run = "bun tools/repo/packages.ts --upgrade"
+
+["up:claude"]
+hide = true
+wait_for = ["up:packages"]
+timeout = "10m"
+run = "claude update"
+
+["up:codex"]
+hide = true
+wait_for = ["up:packages"]
+timeout = "15m"
+run = "bun agents/codex/codex-update.ts"
+
+["up:antigravity"]
+hide = true
+wait_for = ["up:packages"]
+timeout = "10m"
+run = "agy update"
+
+["up:reason-network"]
+hide = true
+wait_for = ["up:packages"]
+timeout = "5m"
+run = "bun agents/reason-network/install.ts upgrade"
+
+["up:ccc"]
+hide = true
+wait_for = ["up:packages"]
+timeout = "30m"
+run = "bun config/cocoindex/upgrade.ts"
+
+["up:skills"]
+hide = true
+wait_for = ["up:packages"]
+timeout = "10m"
+run = [{ task = "skills:sync" }, { task = "skills:mise" }]
+
+["up:shell"]
+hide = true
+description = "The plugins of zsh and tmux, and the pages of tldr"
+wait_for = ["up:packages"]
+timeout = "10m"
+run = ["sheldon lock --update", "~/.tmux/plugins/tpm/bin/update_plugins all", "tldr --update"]
+
+["up:rust"]
+hide = true
+description = "The Rust channels such as stable; a numbered toolchain stays"
+wait_for = ["up:packages"]
+timeout = "15m"
+run = "rustup update"
 
 ["up:deps"]
 description = "Move every package this repository pins to its newest version, and the bundle hooks import from; then run check"
@@ -86,7 +156,7 @@ run = "bun install --frozen-lockfile && bun link && bun tools/repo/deps-prune.ts
 # An npm-installed claude self-updates by shelling out to `npm view`, and on a box where npm has
 # no global toolchain version (INV-6) that dies as
 # "Unable to fetch latest version from npm registry" while the registry answers 200. That is how
-# topgrade's Claude Code step failed on r99 and not on the Mac (native since install) until
+# the update of Claude Code failed on r99 and not on the Mac (native since install) until
 # 2026-09-23. WSL updates Codex with the rest of Homebrew; other hosts retain Codex's standalone
 # installer. This task also deploys WSL's explicit Windows Desktop `codex.exe` launcher.
 # gemini-cli dropped: Gemini is reached through agy (driving-antigravity).

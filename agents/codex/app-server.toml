@@ -1,6 +1,6 @@
 # Declared state of the long-lived Codex app-server daemon on this machine. The SOLE source of
 # truth: agents/codex/remote-control.ts reads it, `mise run codex:remote-control` converges the
-# machine to it, `mise run doctor` (codex-remote) reports drift, and the topgrade codex step
+# machine to it, `mise run doctor` (codex-remote) reports drift, and the task up:codex
 # re-converges after every update.
 #
 # remote_control: the ChatGPT MOBILE app reaches this machine only through the chatgpt.com relay,

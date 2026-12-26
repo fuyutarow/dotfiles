@@ -14,7 +14,7 @@ function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-// `upgrade` is the `mise run up` (topgrade) step: the installed binary updates itself. A machine
+// `upgrade` is the task up:reason-network of `mise run up`: the installed binary updates itself. A machine
 // without Reason Network has nothing to update, so that is a skip, not a failed step.
 async function upgrade(): Promise<string | undefined> {
   const present = Bun.which("reason-network");

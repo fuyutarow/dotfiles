@@ -1,4 +1,4 @@
-// `mise run up` (topgrade) step: upgrade cocoindex-code (ccc), prove the new version still carries
+// The task up:ccc of `mise run up`: upgrade cocoindex-code (ccc), prove the new version still carries
 // what dotfiles patches, and restart the daemon; nothing changes while a project is indexing.
 // Exit: 0 when ccc is current, upgraded and verified, absent, or deferred by an index build; 1 when
 // the upgrade failed or a new version failed verification and was rolled back to the old one.

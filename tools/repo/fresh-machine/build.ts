@@ -45,8 +45,19 @@ async function capture(argv: string[], cwd: string) {
       );
 }
 
-/** What the virtual machine of wslc took during a build on 2026-12-26 was 13.5 GB, beside what WSL holds. */
-const WINDOWS_FREE_MB_MIN = 16_384;
+/**
+ * The virtual machine of wslc may take half of the memory of Windows when nothing limits it: 13.5 GB of it on 2026-12-26, which left
+ * Windows 0.9. It takes these values when it starts.
+ */
+const WSLC_MEMORY_MB = 4096;
+const WSLC_SETTINGS = `# Written by mise run test:fresh of dotfiles, the only user of wslc on this machine.
+session:
+  cpuCount: 4
+  memorySize: ${WSLC_MEMORY_MB}MB
+  maxStorageSize: 60GB
+`;
+/** Its limit, and 2 GB that stay free for Windows. */
+const WINDOWS_FREE_MB_MIN = WSLC_MEMORY_MB + 2048;
 const Measured = z.object({ windows_available_mb: z.number().nullable() });
 
 /** The free memory of Windows as the timer wsl-capacity-recover measured it within the last minutes. */
@@ -66,6 +77,28 @@ const REMOVE_DISK = String.raw`Remove-Item -Force "$env:LOCALAPPDATA\wslc\sessio
 
 const run = (...argv: string[]) =>
   ending(argv, { cwd: REPO_ROOT, timeoutMs: 60_000 });
+
+/** Limits the virtual machine of wslc, and ends one that started without the limit. */
+async function limitWslc(): Promise<Result<undefined, ContextInputUnreadable>> {
+  const folder = await capture(
+    [
+      "powershell.exe",
+      "-NoProfile",
+      "-Command",
+      'Write-Output "$env:LOCALAPPDATA\\wslc\\settings.yaml"',
+    ],
+    REPO_ROOT,
+  );
+  if (folder.isErr()) return Result.err(folder.error);
+  const path = await capture(["wslpath", "-u", folder.value.trim()], REPO_ROOT);
+  if (path.isErr()) return Result.err(path.error);
+  const settings = Bun.file(path.value.trim());
+  if ((await settings.exists()) && (await settings.text()) === WSLC_SETTINGS)
+    return Result.ok(undefined);
+  await Bun.write(settings, WSLC_SETTINGS);
+  await run("wslc.exe", "system", "session", "terminate");
+  return Result.ok(undefined);
+}
 
 /** Give Windows its memory and disk back: the machine of wslc and its disk stay until someone removes them. */
 async function endWslc(): Promise<void> {
@@ -241,6 +274,11 @@ async function main(): Promise<number> {
       );
       return 2;
     }
+    const limited = await limitWslc();
+    if (limited.isErr()) {
+      say(limited.error.message);
+      return 2;
+    }
   }
   const context = await mkdtemp(join(tmpdir(), "dotfiles-fresh-"));
   await using _cleanup = {
@@ -274,7 +312,16 @@ async function main(): Promise<number> {
   }
   say(`${runner} build: ${copied.value} files of ${source}, ${recipe}`);
   const build = Bun.spawn(
-    [runner, "build", "-t", "dotfiles-fresh", ...args.value, where],
+    [
+      runner,
+      "build",
+      "--progress",
+      "plain",
+      "-t",
+      "dotfiles-fresh",
+      ...args.value,
+      where,
+    ],
     {
       cwd: REPO_ROOT,
       stdin: "ignore",

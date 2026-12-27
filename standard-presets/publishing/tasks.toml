@@ -61,7 +61,8 @@ run = "jj util gc"
 [bootstrap]
 description = "Make a clone ready to work in: jj, the shared branch, and setup"
 hide = true
-run = ["test -d .jj || jj git init --colocate", "jj bookmark track alpha@origin", { task = "setup" }]
+# mise bootstrap starts a task without installing its tools, and a tool that a task installs is not yet on its own PATH.
+run = ["mise install", "test -d .jj || mise exec -- jj git init --colocate", "mise exec -- jj bookmark track alpha@origin", { task = "setup" }]
 
 # For a repository that installs nothing; a later file replaces it.
 [setup]

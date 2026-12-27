@@ -39,6 +39,6 @@ run = 'bun ~/dotfiles/tools/repo/test-mise-scope.ts'
 
 ["test:fresh"]
 hide = true
-description = "Build a bare Ubuntu through tools/repo/bootstrap-linux.sh from this checkout (docker, podman or wslc). Many minutes; run when the init path changes. Not part of test."
+description = "Build a bare Ubuntu through tools/repo/bootstrap-linux.sh from this checkout (docker, podman or wslc). With -- --repo <checkout>, run the start of that repository's README and its check on a bare Ubuntu instead. Many minutes; run when the init path changes. Not part of test."
 run = "bun tools/repo/fresh-machine/build.ts"
 

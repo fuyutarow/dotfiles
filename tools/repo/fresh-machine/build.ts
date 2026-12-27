@@ -2,6 +2,9 @@
 // tools/repo/bootstrap-linux.sh? Builds tools/repo/fresh-machine/Dockerfile from the files jj tracks in
 // this checkout (uncommitted edits included), so an init change is tried before it is pushed.
 //
+// With `-- --repo <checkout> [--task <task>]` it asks the same of another repository: do the first code block of its README, run
+// as it stands, and then the task (check) succeed where nothing but curl is installed? The files are those of that checkout.
+//
 // Not part of `test`: the build installs the core packages from nothing and takes many
 // minutes. Run it when the init path changes. A container cannot show systemd user units, /etc
 // links, the login shell or WSL's services; a pass here does not cover those.
@@ -10,8 +13,9 @@ import { ending } from "@dotfiles/shared/src/program.ts";
 import { exists } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { parseArgs } from "node:util";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { Result, TaggedError } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
@@ -91,7 +95,75 @@ async function endWslc(): Promise<void> {
     say(`the disk of wslc stays: ${removed.stderr.trim()}`);
 }
 
+/** The first code block of a README and the repository that it fetches. */
+export function startOf(
+  readme: string,
+): { block: string; url: string; name: string } | undefined {
+  const block = /^`{3}\w*\n([\s\S]*?)\n`{3}$/mu.exec(readme)?.[1];
+  const [, url, name] =
+    /--from (\S+\/([\w.-]+)\.git) /u.exec(block ?? "") ?? [];
+  return block === undefined || url === undefined || name === undefined
+    ? undefined
+    : { block, url, name };
+}
+
+/** Turns the copied files into a repository to clone from, with alpha as its branch, and writes the block beside it. */
+async function seedOf(
+  context: string,
+  task: string,
+): Promise<Result<string[], ContextInputUnreadable>> {
+  const seed = join(context, "dotfiles");
+  const readme = Bun.file(join(seed, "README.md"));
+  const start = startOf((await readme.exists()) ? await readme.text() : "");
+  if (start === undefined)
+    return Result.err(
+      new ContextInputUnreadable({
+        message:
+          "README.md does not begin with a block that fetches a repository",
+      }),
+    );
+  for (const argv of [
+    ["git", "init", "-q", "-b", "alpha", seed],
+    ["git", "-C", seed, "add", "-A", "-f"],
+    [
+      "git",
+      "-C",
+      seed,
+      "-c",
+      "user.name=fresh",
+      "-c",
+      "user.email=fresh@example.invalid",
+      "commit",
+      "-q",
+      "-m",
+      "seed",
+    ],
+    ["git", "clone", "-q", "--bare", seed, join(context, "origin.git")],
+  ]) {
+    const made = await capture(argv, context);
+    if (made.isErr()) return Result.err(made.error);
+  }
+  await rm(seed, { recursive: true, force: true });
+  await Bun.write(join(context, "start.sh"), `${start.block}\n`);
+  return Result.ok([
+    "--build-arg",
+    `URL=${start.url}`,
+    "--build-arg",
+    `NAME=${start.name}`,
+    "--build-arg",
+    `TASK=${task}`,
+  ]);
+}
+
 async function main(): Promise<number> {
+  const { repo, task } = parseArgs({
+    options: {
+      repo: { type: "string" },
+      task: { type: "string", default: "check" },
+    },
+  }).values;
+  const source = resolve(repo ?? REPO_ROOT);
+  const recipe = repo === undefined ? "Dockerfile" : "repository.Dockerfile";
   // wslc.exe is WSL's own container CLI; it takes a Windows path for the build context.
   const runner = ["docker", "podman", "wslc.exe"].find(
     (name) => Bun.which(name) !== null,
@@ -111,7 +183,7 @@ async function main(): Promise<number> {
   }
   const tracked = await capture(
     ["jj", "file", "list", "-T", 'path ++ "\\0"'],
-    REPO_ROOT,
+    source,
   );
   if (tracked.isErr()) {
     say(tracked.error.message);
@@ -126,18 +198,23 @@ async function main(): Promise<number> {
     const target = join(context, "dotfiles", path);
     await mkdir(dirname(target), { recursive: true });
     // A tracked path deleted in the working copy is simply absent from the seed.
-    if (!(await exists(join(REPO_ROOT, path)))) continue;
+    if (!(await exists(join(source, path)))) continue;
     // Tracked symlinks are copied as their targets: wslc sends the context through a Windows share
     // that cannot read a link ("readlink …: function not implemented").
-    await cp(join(REPO_ROOT, path), target, {
+    await cp(join(source, path), target, {
       dereference: true,
       recursive: true,
     });
   }
   await cp(
-    join(REPO_ROOT, "tools/repo/fresh-machine/Dockerfile"),
+    join(REPO_ROOT, "tools/repo/fresh-machine", recipe),
     join(context, "Dockerfile"),
   );
+  const args = repo === undefined ? Result.ok([]) : await seedOf(context, task);
+  if (args.isErr()) {
+    say(args.error.message);
+    return 2;
+  }
   let where = context;
   if (runner === "wslc.exe") {
     const windows = await capture(["wslpath", "-w", context], REPO_ROOT);
@@ -147,20 +224,21 @@ async function main(): Promise<number> {
     }
     where = windows.value.trim();
   }
-  say(
-    `${runner} build: ${paths.length} tracked files, tools/repo/fresh-machine/Dockerfile`,
+  say(`${runner} build: ${paths.length} tracked files of ${source}, ${recipe}`);
+  const build = Bun.spawn(
+    [runner, "build", "-t", "dotfiles-fresh", ...args.value, where],
+    {
+      cwd: REPO_ROOT,
+      stdin: "ignore",
+      stdout: "inherit",
+      stderr: "inherit",
+      timeout: 3_600_000,
+    },
   );
-  const build = Bun.spawn([runner, "build", "-t", "dotfiles-fresh", where], {
-    cwd: REPO_ROOT,
-    stdin: "ignore",
-    stdout: "inherit",
-    stderr: "inherit",
-    timeout: 3_600_000,
-  });
   const code = await build.exited;
   if (runner === "wslc.exe") await endWslc();
   say(code === 0 ? "PASS — the bootstrap completed" : `FAIL — exit ${code}`);
   return code === 0 ? 0 : 1;
 }
 
-process.exitCode = await main();
+if (import.meta.main) process.exitCode = await main();

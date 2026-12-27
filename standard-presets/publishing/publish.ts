@@ -20,6 +20,9 @@
 // In the tree that leaves:
 //   push:check     required; what must hold. Installs what it needs, since the checkout is new.
 //   push:release   optional; changes files, such as versions, and prints the title of the commit that will hold them.
+//   push:publish   optional; gets the commit id and moves the remote alpha to it, in place of jj git push. Whether the
+//                  commit left, came second or was refused, the remote decides, not the exit code.
+// In mise.toml, [vars] push_leaves_out = "<folder> ..." keeps those top folders out of that checkout: no check of the push sees them.
 // Exit: 0 done, or nothing to push; 1 refused, the shared branch untouched; 2 usage.
 import { rmSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -69,6 +72,8 @@ type Steps = {
     tree: string,
   ) => Promise<Outcome<string, "ReleaseRefused" | "TreeRefused">>;
   check: (tree: string) => Promise<boolean>;
+  /** Moves the remote by the repository's own way; false when it has none. */
+  publish?: (tree: string, target: string) => Promise<boolean>;
 };
 
 const say = (line: string): void => {
@@ -321,10 +326,8 @@ async function operations(
     .map((line) => ({ id: line.slice(0, line.indexOf(" ")), title: line }));
 }
 
-async function publish(
-  root: string,
-  target: string,
-): Promise<Outcome<void, "CameSecond" | "RemoteRefused">> {
+/** Moves the remote alpha to `target` with jj; returns what the remote said against it. */
+async function jjPush(root: string, target: string): Promise<string> {
   // jj git push replaces what jj last saw on the remote. The workspaces of one store share that sight and the bookmark alpha, so a
   // push that ended during our check would be overwritten. Both are therefore taken at one operation, in which alpha@origin is
   // below the target: whoever pushes later has moved the remote away from what this push expects, and the remote refuses it.
@@ -339,7 +342,6 @@ async function publish(
     "-r",
     `${REMOTE} & ::${target}`,
   ]);
-  let refused = "";
   if (below !== "") {
     await jj(root, [
       "--at-op",
@@ -355,18 +357,25 @@ async function publish(
       ({ title }) =>
         title.includes(`bookmark ${BRANCH}`) && title.includes(target),
     );
-    if (moved === undefined)
-      return refuse(
-        "RemoteRefused",
-        `jj kept no operation that moves ${BRANCH}`,
-      );
+    if (moved === undefined) return `jj kept no operation that moves ${BRANCH}`;
     const pushed =
       await $`jj --at-op ${moved.id} git push --remote origin --bookmark ${BRANCH}`
         .cwd(root)
         .nothrow()
         .quiet();
-    refused = pushed.stderr.toString().trim();
+    return pushed.stderr.toString().trim();
   }
+  return "";
+}
+
+async function publish(
+  root: string,
+  target: string,
+  own: () => Promise<boolean>,
+): Promise<Outcome<void, "CameSecond" | "RemoteRefused">> {
+  const refused = (await own())
+    ? `push:publish did not put ${target.slice(0, 12)} on ${REMOTE}`
+    : await jjPush(root, target);
   await $`jj git fetch --remote origin`.cwd(root).nothrow().quiet();
   // Whatever others did to it meanwhile, the bookmark here follows the remote.
   await jj(root, [
@@ -405,12 +414,41 @@ function removedAtTheEnd(folder: string): () => Promise<void> {
 }
 
 /** A checkout of its own that holds one revision and nothing else; it goes when its user is done. */
-async function checkoutOf(root: string, revision: string) {
+async function checkoutOf(
+  root: string,
+  revision: string,
+  without: string[] = [],
+) {
   const scratch = await realpath(await mkdtemp(join(tmpdir(), "push-")));
   const remove = removedAtTheEnd(scratch);
   const tree = join(scratch, "tree");
   const name = `push-${crypto.randomUUID().slice(0, 8)}`;
-  await jj(root, ["workspace", "add", "--name", name, "-r", revision, tree]);
+  const add = ["workspace", "add", "--name", name, "-r", revision, tree];
+  if (without.length === 0) await jj(root, add);
+  else {
+    const paths = await jj(root, [
+      "file",
+      "list",
+      "-r",
+      revision,
+      "-T",
+      'path ++ "\\0"',
+    ]);
+    const top = new Set(
+      paths
+        .split("\0")
+        .filter((path) => path !== "")
+        .map((path) => path.split("/")[0] ?? path),
+    );
+    await jj(root, [...add, "--sparse-patterns", "empty"]);
+    await jj(tree, [
+      "sparse",
+      "set",
+      ...[...top]
+        .filter((folder) => !without.includes(folder))
+        .map((folder) => `--add=${folder}`),
+    ]);
+  }
   return {
     tree,
     [Symbol.asyncDispose]: async () => {
@@ -418,6 +456,20 @@ async function checkoutOf(root: string, revision: string) {
       await remove();
     },
   };
+}
+
+/** The top folders that the revision's mise.toml keeps out of the checkout of a push. */
+async function leftOut(root: string, revision: string): Promise<string[]> {
+  const settings =
+    await $`jj file show -r ${revision} ${exactly(["mise.toml"])}`
+      .cwd(root)
+      .nothrow()
+      .quiet();
+  if (settings.exitCode !== 0) return [];
+  const { vars }: { vars?: { push_leaves_out?: string } } = Bun.TOML.parse(
+    settings.stdout.toString(),
+  );
+  return (vars?.push_leaves_out ?? "").split(/\s+/u).filter(Boolean);
 }
 
 async function attempt(
@@ -441,7 +493,9 @@ async function attempt(
       await $`jj abandon ${unpublished}`.cwd(root).nothrow().quiet();
     },
   };
-  await using checkout = await checkoutOf(root, top);
+  const without = await leftOut(root, top);
+  if (without.length > 0) say(`no check sees ${without.join(", ")}`);
+  await using checkout = await checkoutOf(root, top, without);
   const { tree } = checkout;
   const released = await steps.release(tree);
   if (!released.ok) return released;
@@ -461,7 +515,11 @@ async function attempt(
   if (!(await steps.check(tree)))
     return refuse("TreeRefused", "the checks refused this tree");
   const before = await commitId(root, REMOTE);
-  const published = await publish(root, target);
+  const published = await publish(
+    root,
+    target,
+    async () => (await steps.publish?.(tree, target)) ?? false,
+  );
   if (!published.ok) return published;
   unpublished = "none()";
   for (const left of await commitsIn(root, `${before}..${target}`))
@@ -582,17 +640,22 @@ export async function refusalsBeforeTasks(tree: string): Promise<string[]> {
   return [...(await replacedGates(tree)), ...(await unlocked(tree))];
 }
 
+/** Whether the tree defines this task; one that is left out silently would be worse than a refusal. */
+async function defines(tree: string, task: string): Promise<boolean> {
+  const names = await $`mise tasks ls --hidden --no-header`
+    .cwd(tree)
+    .env(inTree(tree))
+    .quiet()
+    .text();
+  return names.split("\n").some((line) => line.split(/\s/u)[0] === task);
+}
+
 /** The repository's own tasks, in a checkout that holds nothing but the tree that leaves. */
 const declared: Steps = {
   release: async (tree) => {
     const refusals = await refusalsBeforeTasks(tree);
     if (refusals.length > 0) return refuse("TreeRefused", refusals.join("\n"));
-    const names = await $`mise tasks ls --hidden --no-header`
-      .cwd(tree)
-      .env(inTree(tree))
-      .quiet()
-      .text();
-    if (!/^push:release(?:\s|$)/mu.test(names)) return done("");
+    if (!(await defines(tree, "push:release"))) return done("");
     const run = await $`mise run --quiet push:release`
       .cwd(tree)
       .env(inTree(tree))
@@ -608,6 +671,14 @@ const declared: Steps = {
       .env(inTree(tree))
       .nothrow();
     return run.exitCode === 0;
+  },
+  publish: async (tree, target) => {
+    if (!(await defines(tree, "push:publish"))) return false;
+    await $`mise run push:publish ${target}`
+      .cwd(tree)
+      .env(inTree(tree))
+      .nothrow();
+    return true;
   },
 };
 

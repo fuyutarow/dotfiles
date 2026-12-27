@@ -341,6 +341,73 @@ test.concurrent("a release is checked, leaves as a commit of its own, and is not
   expect(await Bun.file(join(at, "version.txt")).text()).toBe("2\n");
 });
 
+test.concurrent("a repository moves the remote by its own task, and the remote says whether the commit left", async () => {
+  const program = join(REPO_ROOT, "standard-presets/publishing/publish.ts");
+  const origin = await remoteWith({
+    "mise.toml": `[vars]
+push_leaves_out = "documents"
+[tasks]
+"push:check" = "test -f code.txt && test -f nested/code.txt && test ! -e documents"
+[tasks."push:publish"]
+run = '''
+echo tried >> "$TRIED"
+if test -f "$FIRST"; then sh "$FIRST"; rm "$FIRST"; exit 1; fi
+if test -f "$NEVER"; then exit 0; fi
+jj bookmark set alpha -r {{arg(name="commit")}} && jj git push --remote origin --bookmark alpha
+'''
+`,
+    "code.txt": "1\n",
+    "nested/code.txt": "1\n",
+    "documents/a.md": "a\n",
+  });
+  const one = await origin.clone("one");
+  const two = await origin.clone("two");
+  const [tried, first, never] = ["tried", "first", "never"].map((name) =>
+    join(dirname(one), name),
+  );
+  const pushOne = async () => {
+    const child = await $`${process.execPath} ${program} push`
+      .cwd(one)
+      .env({
+        ...process.env,
+        MISE_TRUSTED_CONFIG_PATHS: dirname(one),
+        TRIED: tried,
+        FIRST: first,
+        NEVER: never,
+      })
+      .nothrow()
+      .quiet();
+    return {
+      exit: child.exitCode,
+      text: child.stdout.toString() + child.stderr.toString(),
+    };
+  };
+  await Bun.write(join(one, "documents/a.md"), "mine\n");
+  await commit(one, "one", ["documents/a.md"]);
+  // The task says it is done and nothing has left: the remote is believed.
+  await Bun.write(never ?? "", "");
+  const unsent = await pushOne();
+  expect(unsent.exit).toBe(1);
+  expect(unsent.text).toContain("RemoteRefused");
+  expect(await origin.log()).toStrictEqual(["base"]);
+  await rm(never ?? "");
+  // Someone comes first while the task runs: the push starts again on top of it.
+  await Bun.write(join(two, "code.txt"), "2\n");
+  await commit(two, "two", ["code.txt"]);
+  await Bun.write(
+    first ?? "",
+    `cd ${two} && jj bookmark set alpha -r @- && jj git push --remote origin --bookmark alpha\n`,
+  );
+  const sent = await pushOne();
+  expect(sent.exit, sent.text).toBe(0);
+  expect(sent.text).toContain("no check sees documents");
+  expect(await origin.log()).toStrictEqual(["one", "two", "base"]);
+  expect(await origin.published("documents/a.md")).toBe("mine\n");
+  expect((await Bun.file(tried ?? "").text()).trim().split("\n")).toHaveLength(
+    3,
+  );
+});
+
 test.concurrent("a repository that holds only a copy commits, releases, is refused and pushes through the included tasks", async () => {
   const preset = join(REPO_ROOT, "standard-presets");
   // The task that releases is found in the tree that leaves, beside those that come from the copy: skipping it would be silent.

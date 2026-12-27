@@ -18,6 +18,8 @@ clone, without this checkout:
 bun .publishing/publish.ts sums .oxlint/SHA256SUMS
 ```
 
+`apply` also brings every other copy that the repository holds to the present version: they rely on each other.
+
 After a change to a preset, `mise run pull` in dotfiles names every repository in `~/Workspace` whose copy is old
 (`mise run preset -- stale`, which exits with 1 when there is one). Tell its owner; whoever works there applies it, and that repository's checks judge the change.
 

@@ -140,6 +140,25 @@ test("apply says when the repository's formatter would rewrite the copy", async 
   expect(again).toStrictEqual({ text: "", exit: 0 });
 });
 
+test("applying one preset brings the other copies of the repository to the same version, and adds none", async () => {
+  const repo = await mkdtemp(join(scratch, "both-"));
+  for (const name of ["publishing", "typescript"])
+    await preset("apply", name, "--to", repo);
+  const old = join(repo, ".publishing/tasks.toml");
+  await Bun.write(old, "# old\n");
+  await Bun.write(join(repo, ".oxlintrc.json"), "{}\n"); // its own
+  const again = await preset("apply", "typescript", "--to", repo);
+  expect(again.exit, again.text).toBe(0);
+  expect(again.text).toContain("updated .publishing/tasks.toml");
+  expect((await preset("diff", "publishing", "--to", repo)).exit).toBe(0);
+  expect(await Bun.file(join(repo, ".oxlintrc.json")).text()).toBe("{}\n");
+  const alone = await mkdtemp(join(scratch, "alone-"));
+  await preset("apply", "publishing", "--to", alone);
+  expect(await Bun.file(join(alone, ".oxlint/tasks.toml")).exists()).toBe(
+    false,
+  );
+});
+
 test("a symlink on the way is refused before anything is written", async () => {
   const repo = await mkdtemp(join(scratch, "linked-"));
   const outside = await mkdtemp(join(scratch, "outside-"));

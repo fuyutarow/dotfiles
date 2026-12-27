@@ -99,6 +99,20 @@ test.each([
   },
 );
 
+test("push asks for the lock although no copy brings the task lint:lock", async () => {
+  const repo = await repository();
+  const tasks = Bun.file(join(repo, ".publishing/tasks.toml"));
+  const kept = (await tasks.text()).replace(
+    /\["lint:lock"\]\n[\s\S]*?\n\n/u,
+    "",
+  );
+  expect(kept).not.toContain('["lint:lock"]');
+  await Bun.write(join(repo, ".publishing/tasks.toml"), kept);
+  expect(await refusalsBeforeTasks(repo)).toStrictEqual([]);
+  await append(join(repo, "mise.toml"), '\n[tools]\nshfmt = "3.8.0"\n');
+  expect((await refusalsBeforeTasks(repo)).join("\n")).toContain("shfmt");
+});
+
 test("dotfiles runs on the Bun that it gives to every repository", async () => {
   const [own, given] = await Promise.all(
     ["mise.toml", "standard-presets/publishing/tools.toml"].map(

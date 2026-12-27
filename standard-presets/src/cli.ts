@@ -340,6 +340,23 @@ async function stale(folder: string, presets: Preset[]): Promise<boolean> {
   return told.flat().length > 0;
 }
 
+/** The other presets whose copy the repository holds: what one copy leaves to another is there only when both are of one version. */
+async function heldBeside(
+  target: string,
+  presets: Preset[],
+  applied: Preset,
+): Promise<Preset[]> {
+  const held = await Promise.all(
+    [...checkedPresets(presets)].map(async ([sums, preset]) =>
+      sums !== applied.checksums &&
+      (await current(join(target, sums))) !== undefined
+        ? [preset]
+        : [],
+    ),
+  );
+  return held.flat();
+}
+
 async function run(
   action: string,
   name: string | undefined,
@@ -394,6 +411,10 @@ async function run(
       (await current(join(target, preset.checksums))) !== undefined;
     const applied = await apply(target, files, again);
     if (applied.isErr()) return Result.err(applied.error);
+    const beside = await heldBeside(target, catalog.presets, preset);
+    const others = await Promise.all(beside.map((held) => copies(held)));
+    const also = await apply(target, others.flat(), true);
+    if (also.isErr()) return Result.err(also.error);
     for (const line of await toDo(target, preset)) say(`still to do: ${line}`);
     // Whoever installs the publisher learns at once which of the tasks beside it are still to be written.
     if (preset.checksums?.startsWith(".publishing/") === true)
@@ -411,7 +432,7 @@ const parsed = cli({
   parameters: ["<action>", "[preset]"],
   help: {
     description:
-      "list the presets; apply one to a repository (its own files are kept); diff a repository's copy, exit 1 when it differs; stale names the repositories below ~/Workspace (or --to) with an old copy on alpha, exit 1 when there is one, or without a task that the contract requires.",
+      "list the presets; apply one to a repository, and bring the other copies it holds to the same version (its own files are kept); diff a repository's copy, exit 1 when it differs; stale names the repositories below ~/Workspace (or --to) with an old copy on alpha, exit 1 when there is one, or without a task that the contract requires.",
   },
   flags: {
     to: { type: String, description: "The repository" },

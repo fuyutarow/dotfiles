@@ -232,7 +232,15 @@ async function seedOf(
       "-m",
       "seed",
     ],
-    ["git", "clone", "-q", "--bare", seed, join(context, "origin.git")],
+    [
+      "git",
+      "clone",
+      "-q",
+      "--bare",
+      "--no-local",
+      seed,
+      join(context, "origin.git"),
+    ],
   ]) {
     const made = await capture(argv, context);
     if (made.isErr()) return Result.err(made.error);

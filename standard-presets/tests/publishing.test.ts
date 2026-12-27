@@ -180,6 +180,109 @@ test.concurrent("push checks the tree that leaves, on the newest alpha, without 
   expect(await $`jj workspace list`.cwd(two).text()).not.toContain("push-");
 });
 
+/** A repository with two commits that nobody has published, and a remote that holds nothing. */
+async function unpublished() {
+  const home = await mkdtemp(join(scratch, "first-"));
+  const at = join(home, "one");
+  const origin = join(home, "origin.git");
+  await $`jj git init --colocate ${at}`.quiet();
+  for (const name of ["first", "second"]) {
+    await Bun.write(join(at, `${name}.txt`), `${name}\n`);
+    await commit(at, name, [`${name}.txt`]);
+  }
+  await $`git init --quiet --bare ${origin}`.quiet();
+  const connect = () => $`jj git remote add origin ${origin}`.cwd(at).quiet();
+  const branches = async () =>
+    (
+      await $`git --git-dir ${origin} for-each-ref --format=${"%(refname:short)"}`
+        .quiet()
+        .text()
+    ).trim();
+  const log = async () =>
+    (await $`git --git-dir ${origin} log --format=%s alpha`.quiet().text())
+      .trim()
+      .split("\n");
+  return { at, origin, connect, branches, log };
+}
+
+test.concurrent("the first push of a repository makes alpha, and the second one adds to it", async () => {
+  const { at, connect, log } = await unpublished();
+  await connect();
+  let checked = "";
+  const first = await push(at, async (tree) => {
+    checked = await Bun.file(join(tree, "second.txt")).text();
+    return true;
+  });
+  expect(why(first)).toBe("");
+  expect(checked).toBe("second\n");
+  expect(await log()).toStrictEqual(["second", "first"]);
+  expect(await push(at, passes)).toStrictEqual({ ok: true, value: undefined });
+  await Bun.write(join(at, "third.txt"), "third\n");
+  await commit(at, "third", ["third.txt"]);
+  expect(tag(await push(at, passes))).toBeUndefined();
+  expect(await log()).toStrictEqual(["third", "second", "first"]);
+});
+
+test.concurrent("a first push whose tree is refused leaves the remote empty", async () => {
+  const { at, connect, branches } = await unpublished();
+  await connect();
+  expect(tag(await push(at, () => Promise.resolve(false)))).toBe("TreeRefused");
+  expect(await branches()).toBe("");
+});
+
+test.concurrent("a session makes the first push from a workspace of its own, never from the shared checkout", async () => {
+  const { at, connect, log } = await unpublished();
+  await connect();
+  expect(tag(await push(at, passes, "claude:s1"))).toBe("SharedCheckout");
+  await $`jj new ${"root()"}`.cwd(at).quiet();
+  const own = join(`${at}.ws`, "ws_first");
+  await mkdir(`${at}.ws`, { recursive: true });
+  await $`jj workspace add --name ws_first -r ${"description(substring:second)"} ${own}`
+    .cwd(at)
+    .quiet();
+  await Bun.write(join(own, "mine.txt"), "mine\n");
+  await commit(own, "mine", ["mine.txt"], "claude:s1");
+  expect(why(await push(own, passes, "claude:s1"))).toBe("");
+  expect(await log()).toStrictEqual(["mine", "second", "first"]);
+});
+
+test.concurrent("of two repositories that make their first push at once, one is refused by name and nothing is mixed", async () => {
+  const one = await unpublished();
+  const two = await unpublished();
+  await one.connect();
+  await $`jj git remote add origin ${one.origin}`.cwd(two.at).quiet();
+  await Bun.write(join(two.at, "two.txt"), "two\n");
+  await commit(two.at, "two", ["two.txt"]);
+  const winner: string[] = [];
+  const late = await push(two.at, async () => {
+    winner.push(why(await push(one.at, passes)));
+    return true;
+  });
+  expect(winner).toStrictEqual([""]);
+  expect(tag(late)).toBe("UnrelatedHistory");
+  expect(await one.log()).toStrictEqual(["second", "first"]);
+  expect(await $`jj file list -r @-`.cwd(two.at).text()).toBe(
+    "first.txt\nsecond.txt\ntwo.txt\n",
+  );
+});
+
+test.concurrent("a push without a remote says how to make one", async () => {
+  const { at } = await unpublished();
+  const result = await push(at, passes);
+  expect(tag(result)).toBe("NoRemote");
+  expect(why(result)).toContain("gh repo create <owner>/one --private");
+});
+
+test.concurrent("a remote that holds another branch and no alpha is left as it is", async () => {
+  const { at, origin, connect, branches } = await unpublished();
+  await $`git push --quiet ${origin} HEAD:refs/heads/main`.cwd(at).quiet();
+  await connect();
+  const result = await push(at, passes);
+  expect(tag(result)).toBe("NoSharedBranch");
+  expect(why(result)).toContain("holds main");
+  expect(await branches()).toBe("main");
+});
+
 test.concurrent("a refused tree reaches nobody", async () => {
   const origin = await remoteWith({ "a.txt": "a\n" });
   const at = await origin.clone("one");

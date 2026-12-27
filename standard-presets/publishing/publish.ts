@@ -37,6 +37,8 @@ import { $ } from "bun";
 const ATTEMPTS = 3;
 const BRANCH = "alpha";
 const REMOTE = `${BRANCH}@origin`;
+/** What a push rests on: the shared branch, or, before the first push, the empty history. */
+const BASE = `heads(present(${REMOTE}) | root())`;
 
 /** A refusal is a value with a tag; a jj that fails where it has nothing to refuse is a defect and throws. */
 type Refused<Tag extends string> = { ok: false; tag: Tag; message: string };
@@ -53,6 +55,12 @@ const refuse = <Tag extends string>(
 ): Refused<Tag> => ({ ok: false, tag, message });
 
 type Refusal =
+  /** The repository has no remote to publish to. */
+  | "NoRemote"
+  /** The remote holds something, but no alpha: it may be another repository. */
+  | "NoSharedBranch"
+  /** alpha@origin and these commits have no commit in common; a rebase would mix two repositories. */
+  | "UnrelatedHistory"
   /** A session, in the checkout that its owner and other sessions share. */
   | "SharedCheckout"
   /** A commit that another checkout also stands on would leave with this push. */
@@ -264,7 +272,7 @@ async function leaving(
   if (!isOwnWorkspace(root)) return done(commits);
   const elsewhere = await commitsIn(
     root,
-    `${REMOTE}..@- & ::(working_copies() ~ @)`,
+    `${BASE}..@- & ::(working_copies() ~ @)`,
   );
   const foreign = new Set(elsewhere.map(({ change }) => change));
   const first = commits.findIndex(({ change }) => foreign.has(change));
@@ -287,7 +295,7 @@ async function leaving(
 async function rebaseOnRemote(
   root: string,
 ): Promise<Outcome<void, "DoesNotFit">> {
-  const behind = await commitId(root, `${REMOTE} ~ ::@-`);
+  const behind = await commitId(root, `${BASE} ~ ::@-`);
   if (behind === "") return done(undefined);
   await jj(root, ["rebase", "-b", "@", "-d", REMOTE]);
   const operation = (
@@ -343,7 +351,7 @@ async function jjPush(root: string, target: string): Promise<string> {
     "-T",
     "commit_id",
     "-r",
-    `${REMOTE} & ::${target}`,
+    `${BASE} & ::${target}`,
   ]);
   if (below !== "") {
     await jj(root, [
@@ -380,6 +388,8 @@ async function publish(
     ? `push:publish did not put ${target.slice(0, 12)} on ${REMOTE}`
     : await jjPush(root, target);
   await $`jj git fetch --remote origin`.cwd(root).nothrow().quiet();
+  if ((await commitId(root, `present(${REMOTE})`)) === "")
+    return refuse("RemoteRefused", refused);
   // Whatever others did to it meanwhile, the bookmark here follows the remote.
   await jj(root, [
     "bookmark",
@@ -475,13 +485,52 @@ async function leftOut(root: string, revision: string): Promise<string[]> {
   return (vars?.push_leaves_out ?? "").split(/\s+/u).filter(Boolean);
 }
 
+/** Brings the newest alpha here. A remote that holds nothing yet is fine: the first push makes its alpha. */
+async function fetchShared(
+  root: string,
+): Promise<Outcome<void, "NoRemote" | "NoSharedBranch">> {
+  const remotes = await jj(root, ["git", "remote", "list"]);
+  if (!/^origin /mu.test(remotes))
+    return refuse(
+      "NoRemote",
+      `there is no remote named origin. Make an empty one and push again:
+  gh repo create <owner>/${basename(root)} --private
+  jj git remote add origin https://github.com/<owner>/${basename(root)}.git`,
+    );
+  await jj(root, ["git", "fetch", "--remote", "origin"]);
+  if ((await commitId(root, `present(${REMOTE})`)) !== "")
+    return done(undefined);
+  const others = await jj(root, [
+    "bookmark",
+    "list",
+    "--remote",
+    "origin",
+    "-T",
+    'if(remote, name ++ "\\n")',
+  ]);
+  if (others === "") return done(undefined);
+  return refuse(
+    "NoSharedBranch",
+    `origin has no ${BRANCH}, but holds ${others.trim().split("\n").join(", ")}: is it the right repository? ${remotes.trim()}`,
+  );
+}
+
 async function attempt(
   root: string,
   steps: Steps,
 ): Promise<Outcome<string | undefined, Refusal>> {
-  await jj(root, ["git", "fetch", "--remote", "origin"]);
-  const commits = await commitsIn(root, `${REMOTE}..@-`);
+  const shared = await fetchShared(root);
+  if (!shared.ok) return shared;
+  const commits = await commitsIn(root, `${BASE}..@-`);
   if (commits.length === 0) return done(undefined);
+  if (
+    (await commitId(root, `present(${REMOTE}) ~ root()`)) !== "" &&
+    (await commitId(root, `fork_point(${REMOTE} | @-) ~ root()`)) === ""
+  )
+    return refuse(
+      "UnrelatedHistory",
+      `${REMOTE} shares no commit with this repository. Either origin is another repository, or someone published first from a separate start: clone origin and bring your changes there`,
+    );
   const own = await leaving(root, commits);
   if (!own.ok) return own;
   const top = own.value.at(-1)?.change ?? "@-";
@@ -517,7 +566,7 @@ async function attempt(
   if (title !== "") unpublished = target;
   if (!(await steps.check(tree)))
     return refuse("TreeRefused", "the checks refused this tree");
-  const before = await commitId(root, REMOTE);
+  const before = await commitId(root, BASE);
   const published = await publish(
     root,
     target,

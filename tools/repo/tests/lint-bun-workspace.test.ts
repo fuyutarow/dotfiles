@@ -66,16 +66,15 @@ test("lint:bun admits tsconfig-path and package-alias imports, and nothing undec
   const good = run();
   expect(good.exitCode, good.stdout.toString()).toBe(0);
 
-  await writeFile(source, 'import "#lib/local.ts";\n');
-  const alias = run();
-  expect(alias.exitCode).toBe(1);
-  expect(alias.stdout.toString()).toContain("'#lib/local.ts' is not declared");
-
-  await writeFile(source, 'import "@dotfiles/unmapped/src/x.ts";\n');
-  expect(run().exitCode).toBe(1);
-
-  await writeFile(source, 'import "unlisted-external";\n');
-  const external = run();
-  expect(external.exitCode).toBe(1);
-  expect(external.stdout.toString()).toContain("unlisted-external");
+  // One run names them all: four runs in a row took more than 30 s on a loaded machine.
+  await writeFile(
+    source,
+    'import "#lib/local.ts";\nimport "@dotfiles/unmapped/src/x.ts";\nimport "unlisted-external";\n',
+  );
+  const bad = run();
+  expect(bad.exitCode).toBe(1);
+  const said = bad.stdout.toString();
+  expect(said).toContain("'#lib/local.ts' is not declared");
+  expect(said).toContain("@dotfiles/unmapped");
+  expect(said).toContain("unlisted-external");
 });

@@ -3,7 +3,8 @@
 // this checkout (uncommitted edits included), so an init change is tried before it is pushed.
 //
 // With `-- --repo <checkout> [--task <task>]` it asks the same of another repository: do the first code block of its README, run
-// as it stands, and then the task (check) succeed where nothing but curl is installed? The files are those of that checkout.
+// as it stands, and then the task (check) succeed where nothing but curl is installed? The files are those of its alpha on the remote,
+// as last fetched: what a new machine would get, whatever lies in the checkout.
 //
 // Not part of `test`: the build installs the core packages from nothing and takes many
 // minutes. Run it when the init path changes. A container cannot show systemd user units, /etc
@@ -107,6 +108,66 @@ export function startOf(
     : { block, url, name };
 }
 
+/** Copies the files that jj tracks in this checkout, as they lie there, edits included; returns how many. */
+async function copyTracked(
+  source: string,
+  seed: string,
+): Promise<Result<number, ContextInputUnreadable>> {
+  const tracked = await capture(
+    ["jj", "file", "list", "-T", 'path ++ "\\0"'],
+    source,
+  );
+  if (tracked.isErr()) return Result.err(tracked.error);
+  const paths = tracked.value.split("\0").filter(Boolean);
+  for (const path of paths) {
+    const target = join(seed, path);
+    await mkdir(dirname(target), { recursive: true });
+    // A tracked path deleted in the working copy is simply absent from the seed.
+    if (!(await exists(join(source, path)))) continue;
+    // Tracked symlinks are copied as their targets: wslc sends the context through a Windows share
+    // that cannot read a link ("readlink …: function not implemented").
+    await cp(join(source, path), target, {
+      dereference: true,
+      recursive: true,
+    });
+  }
+  return Result.ok(paths.length);
+}
+
+/** Writes the files of the repository's alpha on the remote, as last fetched, and touches nothing of the repository. */
+export async function copyPublished(
+  source: string,
+  seed: string,
+): Promise<Result<number, ContextInputUnreadable>> {
+  const archive = `${seed}.tar`;
+  const store = await capture(
+    ["jj", "--ignore-working-copy", "git", "root"],
+    source,
+  );
+  if (store.isErr()) return Result.err(store.error);
+  await mkdir(seed, { recursive: true });
+  for (const argv of [
+    [
+      "git",
+      "--git-dir",
+      store.value.trim(),
+      "archive",
+      "-o",
+      archive,
+      "refs/remotes/origin/alpha",
+    ],
+    ["tar", "-xf", archive, "-C", seed],
+  ]) {
+    const done = await capture(argv, source);
+    if (done.isErr()) return Result.err(done.error);
+  }
+  const listed = await capture(["tar", "-tf", archive], source);
+  await rm(archive, { force: true });
+  if (listed.isErr()) return Result.err(listed.error);
+  const files = listed.value.split("\n").filter((name) => /[^/]$/u.test(name));
+  return Result.ok(files.length);
+}
+
 /** Turns the copied files into a repository to clone from, with alpha as its branch, and writes the block beside it. */
 async function seedOf(
   context: string,
@@ -181,30 +242,17 @@ async function main(): Promise<number> {
       return 2;
     }
   }
-  const tracked = await capture(
-    ["jj", "file", "list", "-T", 'path ++ "\\0"'],
-    source,
-  );
-  if (tracked.isErr()) {
-    say(tracked.error.message);
-    return 2;
-  }
   const context = await mkdtemp(join(tmpdir(), "dotfiles-fresh-"));
   await using _cleanup = {
     [Symbol.asyncDispose]: () => rm(context, { recursive: true, force: true }),
   };
-  const paths = tracked.value.split("\0").filter(Boolean);
-  for (const path of paths) {
-    const target = join(context, "dotfiles", path);
-    await mkdir(dirname(target), { recursive: true });
-    // A tracked path deleted in the working copy is simply absent from the seed.
-    if (!(await exists(join(source, path)))) continue;
-    // Tracked symlinks are copied as their targets: wslc sends the context through a Windows share
-    // that cannot read a link ("readlink …: function not implemented").
-    await cp(join(source, path), target, {
-      dereference: true,
-      recursive: true,
-    });
+  const seed = join(context, "dotfiles");
+  const copied = await (repo === undefined
+    ? copyTracked(source, seed)
+    : copyPublished(source, seed));
+  if (copied.isErr()) {
+    say(copied.error.message);
+    return 2;
   }
   await cp(
     join(REPO_ROOT, "tools/repo/fresh-machine", recipe),
@@ -224,7 +272,7 @@ async function main(): Promise<number> {
     }
     where = windows.value.trim();
   }
-  say(`${runner} build: ${paths.length} tracked files of ${source}, ${recipe}`);
+  say(`${runner} build: ${copied.value} files of ${source}, ${recipe}`);
   const build = Bun.spawn(
     [runner, "build", "-t", "dotfiles-fresh", ...args.value, where],
     {

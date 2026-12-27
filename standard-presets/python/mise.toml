@@ -1,6 +1,5 @@
 # A uv project. Never `pip install` or `uv pip install`; a bare `ruff` or `uvx ruff` drifts from the locked version.
 [tools]
-bun = "1.5.0"
 uv = "0.13"
 
 [task_config]

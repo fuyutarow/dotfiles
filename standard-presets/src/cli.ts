@@ -1,6 +1,6 @@
 // `mise run preset`: put a language's shared configuration into a repository, or show how its copy differs.
 // Consumer: a person or an agent setting up or updating a repository; `stale` runs after every pull here (the task preset:stale).
-// Exit: 0 done or equal; 1 differs; 2 usage. `stale` tells and exits 0: whether to take a change is the repository's decision.
+// Exit: 0 done or equal; 1 differs, or for `stale` a repository has an old copy on its alpha; 2 usage.
 import {
   exists,
   fileFailure,
@@ -214,16 +214,45 @@ function checkedPresets(presets: Preset[]): Map<string, Preset> {
   return owners;
 }
 
-async function isStale(
+/** Reads the files of a repository as its alpha on the remote was last seen, or as they lie there when it has none. */
+async function publishedFiles(
   repository: string,
+): Promise<(path: string) => Promise<string | undefined>> {
+  const shown = (...words: string[]) =>
+    ending(["jj", "--ignore-working-copy", ...words], {
+      cwd: repository,
+      timeoutMs: 20_000,
+    });
+  const alpha = await shown(
+    "log",
+    "--no-graph",
+    "-r",
+    "alpha@origin",
+    "-T",
+    '"."',
+  );
+  if (alpha.code !== 0 || alpha.stdout !== ".")
+    return (path) => current(join(repository, path));
+  return async (path) => {
+    const file = await shown(
+      "file",
+      "show",
+      "-r",
+      "alpha@origin",
+      `root-file:${JSON.stringify(path)}`,
+    );
+    return file.code === 0 ? file.stdout : undefined;
+  };
+}
+
+async function isStale(
+  read: (path: string) => Promise<string | undefined>,
   checksums: string,
   preset: Preset,
 ): Promise<boolean> {
-  if ((await current(join(repository, checksums))) === undefined) return false;
+  if ((await read(checksums)) === undefined) return false;
   const owned = (await copies(preset)).filter((file) => !file.createOnly);
-  const now = await Promise.all(
-    owned.map(({ path }) => current(join(repository, path))),
-  );
+  const now = await Promise.all(owned.map(({ path }) => read(path)));
   return owned.some(({ content }, index) => now[index] !== content);
 }
 
@@ -281,33 +310,38 @@ async function gaps(folder: string, names: readonly string[]): Promise<void> {
   for (const line of told.flat()) say(line);
 }
 
-/** One line for each repository directly below `folder` whose copy of a preset is not the present one. */
-async function stale(folder: string, presets: Preset[]): Promise<void> {
+/** One line for each repository directly below `folder` whose copy of a preset is not the present one; returns whether any is. */
+async function stale(folder: string, presets: Preset[]): Promise<boolean> {
   const entries = await readdir(folder, { withFileTypes: true });
   const names = entries
     .filter((entry) => entry.isDirectory())
     .map(({ name }) => name);
-  const pairs = names.flatMap((name) =>
-    [...checkedPresets(presets)].map(([sums, preset]) => ({
-      name,
-      sums,
-      preset,
-    })),
-  );
-  for (const { name, sums, preset } of pairs) {
-    const repository = join(folder, name);
-    if (await isStale(repository, sums, preset))
-      say(
-        `stale copy: ${name} ${preset.name}; tell its owner: mise run preset -- diff ${preset.name} --to ${repository}`,
+  const told = await Promise.all(
+    names.map(async (name) => {
+      const repository = join(folder, name);
+      const read = await publishedFiles(repository);
+      const judged = await Promise.all(
+        [...checkedPresets(presets)].map(async ([sums, preset]) =>
+          (await isStale(read, sums, preset))
+            ? [
+                `stale copy: ${name} ${preset.name}; tell its owner: mise run preset -- diff ${preset.name} --to ${repository}`,
+              ]
+            : [],
+        ),
       );
-  }
+      return judged.flat();
+    }),
+  );
+  for (const line of told.flat()) say(line);
   await gaps(folder, names);
+  return told.flat().length > 0;
 }
 
 async function run(
   action: string,
   name: string | undefined,
   to: string | undefined,
+  onlyTell: boolean,
 ): Promise<Result<number, RequestRefused | DestinationIsLink | FileUnusable>> {
   const refused = (message: string) =>
     Result.err(new RequestRefused({ message }));
@@ -327,7 +361,7 @@ async function run(
     // A machine without that folder holds no copies.
     if (readable.isErr() && readable.error._tag === "FileUnusable")
       return Result.err(readable.error);
-    return Result.ok(0);
+    return Result.ok(readable.isOk() && readable.value && !onlyTell ? 1 : 0);
   }
   if (action !== "apply" && action !== "diff")
     return refused(`unknown action ${action}: list, apply, diff or stale`);
@@ -375,11 +409,23 @@ const parsed = cli({
   parameters: ["<action>", "[preset]"],
   help: {
     description:
-      "list the presets; apply one to a repository (its own files are kept); diff a repository's copy, exit 1 when it differs; stale names the repositories below ~/Workspace (or --to) with an old copy, or without a task that the contract requires.",
+      "list the presets; apply one to a repository (its own files are kept); diff a repository's copy, exit 1 when it differs; stale names the repositories below ~/Workspace (or --to) with an old copy on alpha, exit 1 when there is one, or without a task that the contract requires.",
   },
-  flags: { to: { type: String, description: "The repository" } },
+  flags: {
+    to: { type: String, description: "The repository" },
+    onlyTell: {
+      type: Boolean,
+      default: false,
+      description: "stale: exit 0 although a copy is old",
+    },
+  },
 });
-const outcome = await run(parsed._.action, parsed._.preset, parsed.flags.to);
+const outcome = await run(
+  parsed._.action,
+  parsed._.preset,
+  parsed.flags.to,
+  parsed.flags.onlyTell,
+);
 if (outcome.isOk()) process.exitCode = outcome.value;
 else {
   process.stderr.write(`preset: ${outcome.error.message}\n`);

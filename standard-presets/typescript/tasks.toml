@@ -56,7 +56,7 @@ alias = "u"
 description = "Raise the tools of mise.toml and the packages to their newest releases; Bun excepted"
 run = [
   # --no-global: or it also raises, and rewrites, the tools in the personal settings of whoever types it.
-  "mise upgrade --bump --no-global --exclude bun",
+  "mise upgrade --bump --no-global --exclude bun --exclude jj",
   "bun update --latest",
-  "echo \"up: Bun stays at $(bun --version); dotfiles raises it for every repository\"",
+  "echo \"up: Bun stays at $(bun --version) and jj where it is; dotfiles raises them in .config/mise for every repository\"",
 ]

@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// C-C HOUSE-PINNED: bun matches the exact house pin, with a temporary previous-house warning.
+// C-C HOUSE-PINNED: bun matches the exact house pin.
 const script = fileURLToPath(import.meta.resolve("#scripts/mise-contract.ts"));
 const dirs: string[] = [];
 afterEach(async () => {
@@ -35,7 +35,7 @@ async function run(dir: string): Promise<{ output: string; exit: number }> {
 }
 
 describe("mise-contract pins", () => {
-  test.each([['"1.4.2"'], ['"1.4.4"'], ['"1.4.0"'], ['"1.2.22"'], ['"1.3"']])(
+  test.each([['"1.4"'], ['"1.4.3"'], ['"1.4.0"'], ['"latest"'], ['"1.3"']])(
     "bun = %s is a FAIL naming the house pin",
     async (pin) => {
       const result = await run(await repo(`bun = ${pin}`));
@@ -46,24 +46,6 @@ describe("mise-contract pins", () => {
       expect(result.output).toContain(
         'edit mise.toml [tools] to bun = "1.5.0"',
       );
-    },
-  );
-
-  test.each([["1.4"], ["1.4.3"]])(
-    'previous house bun = "%s" warns with the new pin and edit path during migration',
-    async (pin) => {
-      const result = await run(await repo(`bun = "${pin}"`));
-      expect(result.exit).toBe(0);
-      expect(result.output).toContain(
-        `WARN  pin: bun = "${pin}" — the house pin is bun = "1.5.0"`,
-      );
-      expect(result.output).toContain(
-        'edit mise.toml [tools] to bun = "1.5.0"',
-      );
-      expect(result.output).toContain(
-        "previous house pin temporarily accepted during migration",
-      );
-      expect(result.output).not.toContain("FAIL");
     },
   );
 

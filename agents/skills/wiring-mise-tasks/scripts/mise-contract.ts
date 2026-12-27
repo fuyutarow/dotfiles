@@ -329,8 +329,7 @@ function declaredTools(source: string): Set<string> {
 
 // --- C-C HOUSE-PINNED (added 2026-10-05; owner decision revised 2026-10-17) ---------------
 // Bun must equal the dotfiles mise.toml house value, now an exact patch pin raised deliberately.
-// Transition: the previous house value "1.4" warns until registered consumers migrate.
-// A later ticket removes that exception; all other mismatches fail now.
+// A repository that holds the copies of dotfiles declares no Bun: .config/mise/conf.d/publishing.toml does, and its push refuses a second.
 // How precisely another tool is pinned is its owner's choice: the shared up raises "1.0.0" as well as "1.0" (tried 2026-12-25).
 const HouseTools = z.object({ tools: z.object({ bun: z.string().min(1) }) });
 function toolPins(source: string): Map<string, string> {
@@ -344,38 +343,34 @@ function toolPins(source: string): Map<string, string> {
   }
   return out;
 }
-function checkPins(source: string): [number, number] {
+function checkPins(source: string): number {
   let failures = 0;
-  let warnings = 0;
   const read = HouseTools.safeParse(houseToml);
   if (!read.success) {
     process.stdout.write(
       `FAIL  pin: this mise-contract was built without the house bun pin: ${read.error.message}\n`,
     );
-    return [1, 0];
+    return 1;
   }
   const house = read.data.tools.bun;
   for (const [tool, pin] of toolPins(source)) {
     if (tool === "bun" && pin !== house) {
-      const migrating = house === "1.5.0" && (pin === "1.4" || pin === "1.4.3");
       process.stdout.write(
-        `${migrating ? "WARN" : "FAIL"}  pin: bun = "${pin}" — the house pin is bun = "${house}"; edit mise.toml [tools] to bun = "${house}"${migrating ? " (previous house pin temporarily accepted during migration)" : " (raise the house pin deliberately)"}\n`,
+        `FAIL  pin: bun = "${pin}" — the house pin is bun = "${house}"; edit mise.toml [tools] to bun = "${house}" (raise the house pin deliberately)\n`,
       );
-      warnings += migrating ? 1 : 0;
-      failures += migrating ? 0 : 1;
+      failures += 1;
     }
   }
-  return [failures, warnings];
+  return failures;
 }
 
 // Returns [failures, warnings] and prints its own lines, matching this script's style.
 function checkBodies(
-  source: string,
-  bodies = taskBodies(source),
+  bodies: ReturnType<typeof taskBodies>,
+  tools: Set<string>,
 ): [number, number] {
   let failures = 0;
   const warnings = 0;
-  const tools = declaredTools(source);
 
   const needed = new Map<string, string[]>();
   for (const { name, body } of bodies) {
@@ -689,13 +684,16 @@ async function check(
         ),
       );
     }
-    const [bodyFailures, bodyWarnings] = checkBodies(source, bodies);
+    // The copies of dotfiles bring the runtimes that every repository has alike.
+    const shared = Bun.file(join(root, ".config/mise/conf.d/publishing.toml"));
+    const tools = declaredTools(source).union(
+      declaredTools((await shared.exists()) ? await shared.text() : ""),
+    );
+    const [bodyFailures, bodyWarnings] = checkBodies(bodies, tools);
     warnings += await reportPlaces(root, bodies, waiver.active);
     failures += bodyFailures;
     warnings += bodyWarnings;
-    const [pinFailures, pinWarnings] = checkPins(source);
-    failures += pinFailures;
-    warnings += pinWarnings;
+    failures += checkPins(source);
   }
 
   // Where a name has a colon, a hyphen joins the words of one part: lint:fmt-rust, since the shared lint:* does not take lint:fmt:rust.

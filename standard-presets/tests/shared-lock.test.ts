@@ -104,7 +104,7 @@ test.each([
     expect((await compare()).code).toBe(0);
     await Bun.write(join(repo, ".config/mise/mise.lock"), `${before[0]}#\n`);
     expect((await compare()).stderr).toContain(
-      ".config/mise/mise.lock: FAILED; an install rewrote it: delete lockfile_platforms",
+      ".config/mise/mise.lock: FAILED; an install rewrote it: delete lockfile_platforms, bun and jj",
     );
   },
   60_000,

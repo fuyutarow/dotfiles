@@ -53,6 +53,14 @@ test("up raises the tools of the repository and none of the person's own setting
   );
   expect(commands).toHaveLength(1);
   const [command = ""] = commands;
+  // What the copy declares is raised in dotfiles: here the upgrade would edit the copy.
+  const { tools }: { tools?: object } = Bun.TOML.parse(
+    await Bun.file(
+      join(REPO_ROOT, "standard-presets/publishing/tools.toml"),
+    ).text(),
+  );
+  for (const tool of Object.keys(tools ?? {}))
+    expect(command).toContain(`--exclude ${tool}`);
   const plan = await planned(command);
   expect(plan).toContain(join(scratch, "repo/mise.toml"));
   expect(plan).not.toContain(join(scratch, "settings"));

@@ -98,7 +98,8 @@ hide = true
 description = "Name the repositories whose copy of a preset is old"
 wait_for = ["deps"]
 timeout = "30s"
-run = "bun standard-presets/src/cli.ts stale"
+# Told, not failed: whether to take a change is the decision of each repository.
+run = "bun standard-presets/src/cli.ts stale --only-tell"
 
 [deploy]
 description = "Put the alpha that passed `check` on this machine and on each configured host"

@@ -36,12 +36,9 @@ async function repository(): Promise<string> {
   }
   await symlink(join(REPO_ROOT, "node_modules"), join(repo, "node_modules"));
   await rm(join(repo, "src/zod.ts"));
-  // What mise lock writes for the template, which declares only Bun.
-  const [locked = ""] = (
-    await Bun.file(join(REPO_ROOT, "mise.lock")).text()
-  ).split("[[tools.rumdl]]");
   const files: Record<string, string> = {
-    "mise.lock": locked,
+    // What mise lock writes for the template, which declares no tool of its own.
+    "mise.lock": "lockfile_version = 6\n",
     "package.json":
       '{ "type": "module", "private": true, "imports": { "#src/*": "./src/*" } }\n',
     "tools/hello.ts":
@@ -83,6 +80,33 @@ test("the untouched repository passes, and reads every gate from the copies", as
   expect(passed.stdout + passed.stderr).not.toContain("ERROR");
   expect(passed.code).toBe(0);
   expect(await refusalsBeforeTasks(repo)).toStrictEqual([]);
+});
+
+test.each([
+  ["[tools]", 'bun = "1.4"', "bun"],
+  ["[tools]", 'bun = "1.4.3"', "bun"],
+  ["[tools]", 'bun = "latest"', "bun"],
+  ["[tools]", 'jj = "0.46"', "jj"],
+  ["[settings]", 'lockfile_platforms = ["linux-x64"]', "lockfile_platforms"],
+])(
+  "push refuses a mise.toml that declares in %s what the copy does: %s",
+  async (table, line, name) => {
+    const repo = await repository();
+    await append(join(repo, "mise.toml"), `\n${table}\n${line}\n`);
+    expect((await refusalsBeforeTasks(repo)).join("\n")).toContain(
+      `${table} ${name}: .config/mise/conf.d/publishing.toml holds it`,
+    );
+  },
+);
+
+test("dotfiles runs on the Bun that it gives to every repository", async () => {
+  const [own, given] = await Promise.all(
+    ["mise.toml", "standard-presets/publishing/tools.toml"].map(
+      async (name): Promise<{ tools?: { bun?: string } }> =>
+        Bun.TOML.parse(await Bun.file(join(REPO_ROOT, name)).text()),
+    ),
+  );
+  expect(given?.tools?.bun).toBe(own?.tools?.bun ?? "");
 });
 
 const CODE = "src/greeting.ts";

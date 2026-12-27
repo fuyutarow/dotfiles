@@ -227,7 +227,11 @@ test("stale names the repositories with an old copy, once for the publisher, and
   await Bun.write(join(folder, "old/.publishing/publish.ts"), "// old\n");
   await Bun.write(join(folder, "level/.oxlintrc.json"), "{}\n"); // its own
   const told = await preset("stale", "--to", folder);
-  expect(told.exit).toBe(0);
+  expect(told.exit).toBe(1);
+  expect(await preset("stale", "--only-tell", "--to", folder)).toStrictEqual({
+    ...told,
+    exit: 0,
+  });
   expect(told.text).toBe(
     `stale copy: old publishing; tell its owner: mise run preset -- diff publishing --to ${join(folder, "old")}\n`,
   );

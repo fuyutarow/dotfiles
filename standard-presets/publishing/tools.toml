@@ -1,9 +1,9 @@
-# A copy that dotfiles owns, like .publishing. mise reads it beside mise.toml and joins the two; a version in mise.toml wins.
-# The shared tasks call jj, so a new machine needs it. jj runs git to fetch and push; mise bootstrap offers to install that one.
+# A copy that dotfiles owns, like .publishing. mise reads it beside mise.toml and joins the two. What stands here is the same in every
+# repository, so push and check refuse a mise.toml that declares it too: its value would win, and nobody would see the difference.
 [settings]
-# Every lock of the repository holds these. Another list in mise.toml wins, and an install then rewrites the lock beside this file,
-# which lint:publishing refuses: delete that list.
 lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64"]
 
+# The shared tasks run on Bun and call jj. jj runs git to fetch and push; mise bootstrap offers to install that one.
 [tools]
+bun = "1.5.0"
 jj = "0.48.0"

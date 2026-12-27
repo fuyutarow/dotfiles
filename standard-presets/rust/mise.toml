@@ -1,7 +1,6 @@
 # One Cargo workspace with default features; add tasks for other workspaces or feature sets.
 # mise-contract: waive setup -- cargo resolves deps at build
 [tools]
-bun = "1.5.0"
 rust = "1.100"
 
 [task_config]

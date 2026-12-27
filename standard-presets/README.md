@@ -19,7 +19,7 @@ bun .publishing/publish.ts sums .oxlint/SHA256SUMS
 ```
 
 After a change to a preset, `mise run pull` in dotfiles names every repository in `~/Workspace` whose copy is old
-(`mise run preset -- stale`). Tell its owner; whoever works there applies it, and that repository's checks judge the change.
+(`mise run preset -- stale`, which exits with 1 when there is one). Tell its owner; whoever works there applies it, and that repository's checks judge the change.
 
 ## Publishing
 
@@ -59,8 +59,9 @@ includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]   # in this order, b
   the block of a private repository stands: "Private: set the machine up with [dotfiles](https://github.com/fuyutarow/dotfiles) and run
   `gh auth login` first." dotfiles brings gh and lets git ask it, so nothing else is needed. In a
   clone made by hand, `commit`, `push` and `pull` say what is missing.
-- `.config/mise/` declares and locks jj, which these tasks call. A version of jj or a
-  `lockfile_platforms` in `mise.toml` wins over it: delete that line, or an install rewrites the lock and `lint` refuses it.
+- `.config/mise/` holds what is the same in every repository: the Bun that runs the copies, jj, and the platforms of the locks. `push` and
+  `check` refuse a `mise.toml` that declares one of them too. To raise Bun, change `publishing/tools.toml` and `mise.toml` here and apply
+  the preset again; `stale` names who has not.
 - `push:publish <commit id>`, if there is one, moves the remote `alpha` in place of `jj git push`, for a repository where another program
   must admit the commit. `push` then asks the remote whether the commit is there, whatever the task said, and starts again when
   someone came first.
@@ -105,5 +106,5 @@ depend on them. A manifest below the root needs its path in each command
   Where semlint is strict about files, add `.mise/` to `[files] ignore` of `semlint.toml`.
 - `mise.toml`: the tasks `setup`, `fmt`, `lint`, `test`, `fix`, `up` and `check`.
 
-It needs Bun >= 1.5.0, whose `bun lint` reads these files. Which rules apply is decided with the
+`bun lint` reads these files from Bun 1.5.0 on, which the publishing preset brings. Which rules apply is decided with the
 `configuring-typescript-projects` skill.

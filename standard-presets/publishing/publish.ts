@@ -639,8 +639,42 @@ async function unlocked(tree: string): Promise<string[]> {
 
 /** Why this tree may not leave, as far as it shows before any task runs in it; empty when nothing speaks against it. Whoever pushes or
  * checks asks this one function and asks it first: mise run installs what is missing and writes it into mise.lock, and after it nothing is. */
+/** What every repository has alike: the tools and settings that the copies need. */
+const SHARED_SETTINGS = ".config/mise/conf.d/publishing.toml";
+
+/** What mise.toml declares although the copy does: its value wins, so the repository would differ and only look alike. */
+async function declaredTwice(tree: string): Promise<string[]> {
+  const files = [SHARED_SETTINGS, "mise.toml"].map((name) =>
+    Bun.file(join(tree, name)),
+  );
+  const present = await Promise.all(files.map((file) => file.exists()));
+  if (present.includes(false)) return [];
+  const [shared, own] = await Promise.all(
+    files.map(
+      async (
+        file,
+      ): Promise<{
+        tools?: Record<string, unknown>;
+        settings?: Record<string, unknown>;
+      }> => Bun.TOML.parse(await file.text()),
+    ),
+  );
+  return (["tools", "settings"] as const).flatMap((table) =>
+    Object.keys(shared?.[table] ?? {})
+      .filter((name) => own?.[table]?.[name] !== undefined)
+      .map(
+        (name) =>
+          `[${table}] ${name}: ${SHARED_SETTINGS} holds it for every repository; delete it from mise.toml and run mise lock`,
+      ),
+  );
+}
+
 export async function refusalsBeforeTasks(tree: string): Promise<string[]> {
-  return [...(await replacedGates(tree)), ...(await unlocked(tree))];
+  return [
+    ...(await replacedGates(tree)),
+    ...(await declaredTwice(tree)),
+    ...(await unlocked(tree)),
+  ];
 }
 
 /** Whether the tree defines this task; one that is left out silently would be worse than a refusal. */
@@ -778,7 +812,7 @@ export function waitedFor(seconds: number): string {
 /** Where a program, not a person, changes a copy, what in the repository makes it do so. */
 const HINTS: Record<string, string> = {
   ".config/mise/mise.lock":
-    "; an install rewrote it: delete lockfile_platforms and jj from mise.toml, then restore this file",
+    "; an install rewrote it: delete lockfile_platforms, bun and jj from mise.toml, then restore this file",
 };
 
 /** The files whose content is not what the list says; a small Linux has no shasum. */

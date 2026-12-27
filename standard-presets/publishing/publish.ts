@@ -626,6 +626,7 @@ async function replacedGates(tree: string): Promise<string[]> {
 
 /** What mise says of a declared tool or skill that is not locked, where the repository has the task that asks it. */
 async function unlocked(tree: string): Promise<string[]> {
+  // Without the copy, as in a repository that only runs this program, nothing says that there is a lock.
   if (!(await taskSources(tree)).has("lint:lock")) return [];
   const asked = await $`mise lock --check`
     .cwd(tree)

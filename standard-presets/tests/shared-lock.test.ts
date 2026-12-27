@@ -37,7 +37,7 @@ async function repository(): Promise<string> {
   const repo = await mkdtemp(join(scratch, "repo-"));
   await Bun.write(
     join(repo, "mise.toml"),
-    '[task_config]\nincludes = [".oxlint/tasks.toml"]\n',
+    '[task_config]\nincludes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]\n',
   );
   await apply("typescript", repo);
   await apply("publishing", repo);
@@ -127,7 +127,6 @@ includes = [".publishing/tasks.toml"]
 [tasks]
 setup = "touch installed"
 "fmt:check" = "true"
-"lint:lock" = "mise lock --check"
 # replaces lint:start -- this fixture has no README
 "lint:start" = "true"
 test = "true"

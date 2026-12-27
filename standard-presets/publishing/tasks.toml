@@ -42,6 +42,12 @@ description = "Refuse an edited copy of the files in .publishing"
 hide = true
 run = "bun .publishing/publish.ts sums .publishing/SHA256SUMS"
 
+# push and check ask this first, of the tree that leaves: an install would write what is missing into the lock and hide it.
+["lint:lock"]
+description = "Refuse a tool or an agent skill that is declared and not locked; mise lock records it"
+hide = true
+run = "mise lock --check"
+
 ["lint:start"]
 description = "Refuse a README whose first code block is not the shared way to start; the refusal prints it"
 hide = true

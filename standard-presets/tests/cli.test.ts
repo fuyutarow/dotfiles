@@ -133,7 +133,9 @@ test("apply says when the repository's formatter would rewrite the copy", async 
   expect(first.text).toContain(
     "still to do: name .publishing/ in .prettierignore or .oxfmtrc.json, if a formatter runs here; one that rewrites the copy breaks its checksum",
   );
+  expect(first.text).toContain("still to do: run mise lock");
   await Bun.write(join(repo, ".prettierignore"), ".publishing/\n");
+  await Bun.write(join(repo, "mise.lock"), "lockfile_version = 6\n");
   const again = await preset("apply", "publishing", "--to", repo);
   expect(again).toStrictEqual({ text: "", exit: 0 });
 });

@@ -117,21 +117,24 @@ async function formattedFolder(
     : folder;
 }
 
-/** What a repository that takes the agent skills must hold itself, and does not yet. */
-async function skillsToDo(target: string, preset: Preset): Promise<string[]> {
-  if (!preset.files.some((file) => file.destination === ".mise/mise.lock"))
-    return [];
+/** What a repository that takes the copies must hold itself, and does not yet. */
+async function toDo(target: string, preset: Preset): Promise<string[]> {
+  const brings = (path: string): boolean =>
+    preset.files.some((file) => file.destination === path);
   const ignored = (await current(join(target, ".gitignore"))) ?? "";
-  const links = ["/.agents/skills/", "/.claude/skills/"].filter(
-    (folder) => !ignored.split("\n").includes(folder),
-  );
+  const links = brings(".mise/mise.lock")
+    ? ["/.agents/skills/", "/.claude/skills/"].filter(
+        (folder) => !ignored.split("\n").includes(folder),
+      )
+    : [];
   return [
     ...(links.length === 0
       ? []
       : [
           `put ${links.join(" and ")} into .gitignore: setup links the agent skills there`,
         ]),
-    ...((await current(join(target, "mise.lock"))) === undefined
+    ...(brings(".config/mise/mise.lock") &&
+    (await current(join(target, "mise.lock"))) === undefined
       ? ["run mise lock and commit mise.lock: lint:lock compares with it"]
       : []),
   ];
@@ -391,8 +394,7 @@ async function run(
       (await current(join(target, preset.checksums))) !== undefined;
     const applied = await apply(target, files, again);
     if (applied.isErr()) return Result.err(applied.error);
-    for (const line of await skillsToDo(target, preset))
-      say(`still to do: ${line}`);
+    for (const line of await toDo(target, preset)) say(`still to do: ${line}`);
     // Whoever installs the publisher learns at once which of the tasks beside it are still to be written.
     if (preset.checksums?.startsWith(".publishing/") === true)
       await tellMissing(target);

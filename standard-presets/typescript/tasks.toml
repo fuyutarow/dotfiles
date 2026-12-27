@@ -26,11 +26,6 @@ description = "Refuse an edited copy of the shared level; a difference of this r
 hide = true
 run = "bun .publishing/publish.ts sums .oxlint/SHA256SUMS"
 
-["lint:lock"]
-description = "Refuse a tool or an agent skill that is declared and not locked; mise lock records it"
-hide = true
-run = "mise lock --check"
-
 # The level itself is in .oxlint/house.oxlintrc.json. Only this flag is here: Bun 1.5.0 ignores reportUnusedDisableDirectives in a file
 # that is reached through extends. standard-presets/tests/refused-mistakes.test.ts in dotfiles tells when that has changed.
 ["lint:ts"]

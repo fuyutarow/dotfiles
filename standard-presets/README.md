@@ -62,6 +62,9 @@ includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]   # in this order, b
 - `.config/mise/` holds what is the same in every repository: the Bun that runs the copies, jj, and the platforms of the locks. `push` and
   `check` refuse a `mise.toml` that declares one of them too. To raise Bun, change `publishing/tools.toml` and `mise.toml` here and apply
   the preset again; `stale` names who has not.
+- `lint:lock` refuses a tool or a skill that is declared and not locked. `push` and `check` ask it before any task, because an install
+  writes what is missing into `mise.lock`. In a CI, where nobody has settings of their own, use `mise install --locked`; on a person's
+  machine that flag also asks for a lock of their own skills, and refuses a sound repository.
 - `push:publish <commit id>`, if there is one, moves the remote `alpha` in place of `jj git push`, for a repository where another program
   must admit the commit. `push` then asks the remote whether the commit is there, whatever the task said, and starts again when
   someone came first.
@@ -99,8 +102,7 @@ depend on them. A manifest below the root needs its path in each command
 - `tsconfig.json`: the compiler options; `tsconfig.vendored.json` holds the repository's own excludes.
 - `.mise/conf.d/typescript.toml` and `.mise/mise.lock`: the agent skills of the tools that the preset brings, now knip. mise joins them with the
   `[skills]` of the repository, which names only the skills of its own tools: when you add a tool, look whether it ships one. Never put
-  them into personal settings. `lint:lock` refuses a skill or a tool that is declared and not locked; `push` and `check` ask it before
-  any task, because mise writes what is missing into `mise.lock` when it installs.
+  them into personal settings. `lint:lock` refuses one that is not locked.
 - To take the preset, or after a change to `[tools]` or `[skills]`: run `mise lock`, commit `mise.lock`, then `mise run setup`. When setup
   warns that a skill "exists and is not a link mise made", look into that folder, remove it, and run setup again.
   Where semlint is strict about files, add `.mise/` to `[files] ignore` of `semlint.toml`.

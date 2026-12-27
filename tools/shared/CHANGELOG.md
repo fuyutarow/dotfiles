@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.6 — 2026-12-27
+
+- The tasks of a repository are read also where one is written as its command alone or as a list of commands.
+
 ## 0.26.5 — 2026-12-26
 
 - The GPU sampler's service no longer looks for a Homebrew below the home folder.

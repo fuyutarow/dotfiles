@@ -12,6 +12,9 @@ import {
 
 // Each case builds a remote and real jj checkouts, and all run at once: a loaded machine needs more than a minute.
 setDefaultTimeout(180_000);
+// Whoever runs the tests, the cases that name no writer are the owner's.
+delete process.env["CLAUDE_CODE_SESSION_ID"];
+delete process.env["CODEX_SESSION_ID"];
 process.env["JJ_USER"] = "Fixture";
 process.env["JJ_EMAIL"] = "fixture@example.test";
 const scratch = await mkdtemp(join(tmpdir(), "push-test-"));
@@ -173,21 +176,23 @@ test.concurrent("two workspaces of one store that push at once both stay on alph
 test.concurrent("workspaces of one store that push together at full speed lose nothing", async () => {
   const origin = await remoteWith({ "base.txt": "base\n" });
   const first = await origin.clone("w0");
-  const names = ["w0", "w1", "w2"];
-  for (const name of names.slice(1))
-    await $`jj workspace add --name ${name} -r alpha@origin ${join(dirname(first), name)}`
+  const names = ["ws_1", "ws_2", "ws_3"];
+  const place = (name: string): string => join(`${first}.ws`, name);
+  await mkdir(`${first}.ws`, { recursive: true });
+  for (const name of names)
+    await $`jj workspace add --name ${name} -r alpha@origin ${place(name)}`
       .cwd(first)
       .quiet();
   for (const name of names) {
-    const at = join(dirname(first), name);
+    const at = place(name);
     await Bun.write(join(at, `${name}.txt`), name);
-    await commit(at, name, [`${name}.txt`]);
+    await commit(at, name, [`${name}.txt`], `claude:${name}`);
   }
   // Nobody waits for anybody: whoever says it is done must be on alpha, whatever the others did meanwhile.
   const results = await Promise.all(
     names.map(async (name) => ({
       name,
-      result: await push(join(dirname(first), name), passes),
+      result: await push(place(name), passes, `claude:${name}`),
     })),
   );
   const said = results
@@ -215,60 +220,66 @@ test.concurrent("a conflict with alpha leaves no conflict marker here and nothin
   expect(await origin.log()).toStrictEqual(["one", "base"]);
 });
 
-test.concurrent("in a shared checkout only the pusher's own commits leave", async () => {
+test.concurrent.each(["claude:s1", "codex:s1"])(
+  "%s neither records nor publishes in a shared checkout, and nothing changes",
+  async (session) => {
+    const origin = await remoteWith({ "a.txt": "a\n" });
+    const at = await origin.clone("shared");
+    await Bun.write(join(at, "a.txt"), "by hand\n");
+    await $`jj commit -m unsigned`.cwd(at).quiet();
+    await Bun.write(join(at, "a.txt"), "unfinished\n");
+    const state = () =>
+      $`jj log --no-graph -r ${"all()"} -T ${'commit_id ++ bookmarks ++ "\n"'}`
+        .cwd(at)
+        .text();
+    const before = await state();
+    const recorded = await commit(at, "mine", ["a.txt"], session);
+    expect(why(recorded)).toContain("agx ws add");
+    expect(tag(await push(at, passes, session))).toBe("SharedCheckout");
+    expect(await state()).toBe(before);
+    expect(await Bun.file(join(at, "a.txt")).text()).toBe("unfinished\n");
+    expect(await origin.log()).toStrictEqual(["base"]);
+  },
+);
+
+test.concurrent("the owner publishes from a shared checkout whatever it holds, whoever wrote it", async () => {
   const origin = await remoteWith({ "a.txt": "a\n", "b.txt": "b\n" });
   const at = await origin.clone("shared");
-  const as = (writer: string) => push(at, passes, writer);
-  await Bun.write(join(at, "a.txt"), "theirs\n");
-  await commit(at, "theirs, wrong", ["a.txt"], "claude:s1");
-  // Nothing of the pusher's: the newest commit is not taken for theirs.
-  const alone = await as("claude:s2");
-  expect(why(alone)).toContain("theirs, wrong (claude:s1)");
-  await Bun.write(join(at, "b.txt"), "mine\n");
-  await commit(at, "mine", ["b.txt"], "claude:s2");
-  expect(tag(await as("claude:s2"))).toBe("OthersUnpushed");
-  expect(await origin.log()).toStrictEqual(["base"]);
-  // The way out it names: mine go below theirs, and only mine leave.
-  const id = async (title: string): Promise<string> =>
-    $`jj log --no-graph -r ${`description(substring:${JSON.stringify(title)}) & alpha@origin..@`} -T commit_id`
-      .cwd(at)
-      .text();
-  await $`jj rebase -r ${await id("mine")} --insert-after alpha@origin --insert-before ${await id("theirs")}`
-    .cwd(at)
-    .quiet();
-  expect(tag(await as("claude:s2"))).toBeUndefined();
-  expect(await origin.log()).toStrictEqual(["mine", "base"]);
-  expect(await Bun.file(join(at, "a.txt")).text()).toBe("theirs\n");
-  // Their own push still finds it.
-  expect(tag(await as("claude:s1"))).toBeUndefined();
-  expect(await origin.log()).toStrictEqual(["theirs, wrong", "mine", "base"]);
-});
-
-test.concurrent("a commit nobody signed is refused in a shared checkout, whatever its message claims", async () => {
-  const origin = await remoteWith({ "a.txt": "a\n" });
-  const at = await origin.clone("shared");
   await Bun.write(join(at, "a.txt"), "by hand\n");
-  await $`jj commit -m ${"by hand\n\nClaude-Session: https://example.test/x\n"}`
-    .cwd(at)
-    .quiet();
-  const result = await push(at, passes, "claude:s1");
-  expect(why(result)).toContain("writer unknown");
+  await $`jj commit -m unsigned`.cwd(at).quiet();
+  await Bun.write(join(at, "b.txt"), "theirs\n");
+  await $`jj commit -m ${"theirs\n\nWritten-In: claude:s1\n"}`.cwd(at).quiet();
+  expect(tag(await push(at, passes, "person:owner"))).toBeUndefined();
+  expect(await origin.log()).toStrictEqual(["theirs", "unsigned", "base"]);
 });
 
-test.concurrent("the same session after a new login still owns its commits", async () => {
-  const origin = await remoteWith({ "a.txt": "a\n" });
-  const at = await origin.clone("shared");
-  for (const url of ["one", "two"]) {
-    await Bun.write(join(at, "a.txt"), `${url}\n`);
-    await commit(
-      at,
-      `${url}\n\nClaude-Session: https://example.test/${url}\n`,
-      ["a.txt"],
-      "claude:s1",
-    );
-  }
-  expect(tag(await push(at, passes, "claude:s1"))).toBeUndefined();
-  expect(await origin.log()).toStrictEqual(["two", "one", "base"]);
+const changed = (at: string) => $`jj diff --name-only`.cwd(at).text();
+
+test.concurrent("the commands that the refusal names move a session's files, and leave the others'", async () => {
+  const origin = await remoteWith({ "a.txt": "a\n", "b.txt": "b\n" });
+  const shared = await origin.clone("repo");
+  await Bun.write(join(shared, "a.txt"), "mine\n");
+  await Bun.write(join(shared, "new.txt"), "mine\n");
+  await Bun.write(join(shared, "b.txt"), "theirs\n");
+  const refused = await commit(shared, "x", ["a.txt"], "claude:s1");
+  const squash =
+    /jj (squash .*) -- <your files>/u.exec(why(refused))?.[1] ?? "";
+  // As `agx ws add task` makes it.
+  const own = join(`${shared}.ws`, "ws_task");
+  await mkdir(`${shared}.ws`, { recursive: true });
+  await $`jj workspace add --name ws_task -r alpha@origin ${own}`
+    .cwd(shared)
+    .quiet();
+  await $`jj ${squash.replace("<slug>", "task").split(" ")} -- a.txt new.txt`
+    .cwd(shared)
+    .quiet();
+  await $`jj workspace update-stale`.cwd(own).quiet();
+  expect(await changed(shared)).toBe("b.txt\n");
+  expect(await changed(own)).toBe("a.txt\nnew.txt\n");
+  expect((await commit(own, "mine", ["."], "claude:s1")).ok).toBe(true);
+  expect(tag(await push(own, passes, "claude:s1"))).toBeUndefined();
+  expect(await origin.log()).toStrictEqual(["mine", "base"]);
+  expect(await Bun.file(join(shared, "b.txt")).text()).toBe("theirs\n");
 });
 
 test.concurrent("in a workspace of its own a worker's commit leaves, but not one another checkout stands on", async () => {
@@ -286,7 +297,7 @@ test.concurrent("in a workspace of its own a worker's commit leaves, but not one
 
   await $`jj new alpha@origin`.cwd(shared).quiet();
   await Bun.write(join(shared, "b.txt"), "theirs\n");
-  await commit(shared, "theirs", ["b.txt"], "claude:s1");
+  await commit(shared, "theirs", ["b.txt"]);
   await $`jj new ${"default@-"}`.cwd(own).quiet();
   await Bun.write(join(own, "a.txt"), "on top\n");
   await commit(own, "on top", ["."], "claude:worker");

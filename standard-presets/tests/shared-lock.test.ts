@@ -154,11 +154,12 @@ async function pushed(own: string) {
   await jj(repo, "git", "push", "--remote", "origin", "--bookmark", "alpha");
   const settings = Bun.file(join(repo, "mise.toml"));
   await Bun.write(settings, `${await settings.text()}\n${own}`);
-  const writer = { ...env, CLAUDE_CODE_SESSION_ID: "fixture" };
+  // The owner, whoever runs the tests: a session is refused in a shared checkout.
+  const owner = { ...env, CLAUDE_CODE_SESSION_ID: "", CODEX_SESSION_ID: "" };
   const run = (...words: string[]) =>
     ending([...PUBLISH, ...words], {
       cwd: repo,
-      env: writer,
+      env: owner,
       timeoutMs: 60_000,
     });
   const recorded = await run("commit", "-m", "own", "--", "mise.toml");

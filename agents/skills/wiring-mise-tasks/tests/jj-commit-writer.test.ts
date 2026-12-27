@@ -1,4 +1,4 @@
-// A commit of jj-commit.ts goes out through the shared push, from a checkout in which several sessions write.
+// A commit of jj-commit.ts tells who recorded it, and its owner publishes it through the shared push.
 import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
 import { $ } from "bun";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -31,6 +31,7 @@ async function shared(program: string) {
     JJ_USER: "Fixture",
     JJ_EMAIL: "fixture@example.test",
     CLAUDE_CODE_SESSION_ID: session,
+    CODEX_SESSION_ID: "",
     MISE_TRUSTED_CONFIG_PATHS: home,
   });
   const jj = (cwd: string, ...args: string[]) =>
@@ -64,6 +65,7 @@ async function shared(program: string) {
     write: (name: string, text: string) => Bun.write(join(at, name), text),
     commit: (session: string, message: string, name: string) =>
       run(session, program, "-m", message, "--", name),
+    /** "" is the owner. */
     push: (session: string) => run(session, publisher, "push"),
     log: (revset: string) =>
       jj(at, "log", "--no-graph", "-r", revset, "-T", "description"),
@@ -78,25 +80,22 @@ test.each([
   ["source", source],
   ["deployed copy", deployed],
 ])(
-  "%s: a session publishes what it committed, and nobody else's",
+  "%s: the owner publishes what sessions committed; a session does not",
   async (_form, program) => {
     const repo = await shared(program);
     await repo.write("a.txt", "mine\n");
     const recorded = await repo.commit("one", "mine", "a.txt");
     expect(recorded.exit, recorded.text).toBe(0);
     expect(await repo.log("@-")).toBe("mine\n\nWritten-In: claude:one\n");
-    const pushed = await repo.push("one");
-    expect(pushed.exit, pushed.text).toBe(0);
-    expect(await repo.published()).toStrictEqual(["mine", "base"]);
-    // Another session's commit below one's own.
     await repo.write("b.txt", "theirs\n");
     await repo.commit("two", "theirs", "b.txt");
-    await repo.write("a.txt", "mine again\n");
-    await repo.commit("one", "mine again", "a.txt");
     const refused = await repo.push("one");
-    expect(refused.exit).not.toBe(0);
-    expect(refused.text).toContain("theirs (claude:two)");
-    expect(await repo.published()).toStrictEqual(["mine", "base"]);
+    expect(refused.exit).toBe(1);
+    expect(refused.text).toContain("SharedCheckout");
+    expect(await repo.published()).toStrictEqual(["base"]);
+    const pushed = await repo.push("");
+    expect(pushed.exit, pushed.text).toBe(0);
+    expect(await repo.published()).toStrictEqual(["theirs", "mine", "base"]);
   },
 );
 

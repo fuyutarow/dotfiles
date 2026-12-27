@@ -51,6 +51,8 @@ includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]   # in this order, b
 
 - The shared `fmt` and `lint` leave out the copies and `.agents`. Before the first `mise run fmt`, add other records that stay as they were
   written, such as evidence, to `ignorePatterns`.
+- `commit` and `push` refuse a session in the shared checkout and name the commands that move its files to a workspace of its own. The
+  owner publishes from there whatever it holds. A session whose environment names no session counts as the owner.
 - `push:release`, if there is one, changes files such as versions in the tree that leaves and prints the title of their commit.
 - A test that failed and passed on its second try does not stop a check; the record names it, and `require` prints it.
 - A deploy starts with `bun .publishing/publish.ts require <revision>`, which refuses a content that `check` has not passed.

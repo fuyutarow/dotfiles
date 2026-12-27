@@ -2,9 +2,12 @@
 // Recording and publishing in a jj repository. Consumer: the tasks `commit` and `push`; dotfiles runs this file, others hold a
 // copy (`mise run preset -- apply publishing --to <repo>`), so it imports nothing but Bun.
 //
+// A session records and publishes only in a workspace of its own (`agx ws add`); the shared checkout is its owner's, who
+// publishes there whatever it holds.
+//
 //   publish.ts commit -m "<message>" -- <path>...   record exactly the named files; nothing shared moves, nothing is checked
 //   publish.ts push                                 the only way to the shared alpha: put the commits below @ on the newest
-//     alpha@origin, take the pusher's own from the bottom up, check that very tree in a checkout of its own, and push it.
+//     alpha@origin, leave out what another checkout stands on, check that very tree in a checkout of its own, and push it.
 //     When someone came first it starts again, up to ATTEMPTS times. No option skips the check.
 //   publish.ts check [<revision>]                   run check:parts here, or on a checkout of that revision, and record that
 //                                                   the content passed
@@ -44,7 +47,9 @@ const refuse = <Tag extends string>(
 ): Refused<Tag> => ({ ok: false, tag, message });
 
 type Refusal =
-  /** Commits that are not the pusher's, or whose writer is unknown, would leave with this push. */
+  /** A session, in the checkout that its owner and other sessions share. */
+  | "SharedCheckout"
+  /** A commit that another checkout also stands on would leave with this push. */
   | "OthersUnpushed"
   /** The commits do not fit on the newest alpha@origin. */
   | "DoesNotFit"
@@ -123,8 +128,29 @@ export function writerId(env: NodeJS.ProcessEnv = process.env): string {
   return `person:${userInfo().username}`;
 }
 
-/** The trailer commit.ts writes and push.ts reads; never typed by hand. */
+/** The trailer that tells who recorded a commit; never typed by hand, and no gate reads it. */
 export const WRITER = "Written-In";
+
+/**
+ * Refuses a session in a shared checkout: what several write there leaves together. A session whose environment does not
+ * name it counts as a person, so this stops a mistake, not an intent.
+ */
+function ownPlace(
+  root: string,
+  writer: string,
+): Outcome<void, "SharedCheckout"> {
+  if (writer.startsWith("person:") || isOwnWorkspace(root))
+    return done(undefined);
+  return refuse(
+    "SharedCheckout",
+    `${root} is shared; a session works in a workspace of its own. Nothing changed. Here:
+  agx ws add <slug>
+  jj squash --from @ --into ws_<slug>@ -- <your files>    # moves them there; name only yours
+then in ${root}.ws/ws_<slug>:
+  jj workspace update-stale
+What is already committed here, the owner publishes with mise run push.`,
+  );
+}
 
 const under = (path: string, file: string): boolean =>
   path === "." ||
@@ -146,8 +172,10 @@ export async function commit(
   message: string,
   named: string[],
   writer = writerId(),
-): Promise<Outcome<string, "CommitRefused">> {
+): Promise<Outcome<string, "CommitRefused" | "SharedCheckout">> {
   const root = (await jj(cwd, ["root"])).trim();
+  const place = ownPlace(root, writer);
+  if (!place.ok) return place;
   // jj leaves a new file above snapshot.max-new-file-size out with a warning; the commit would lose it silently.
   const snapshot = await $`jj status`.cwd(root).nothrow().quiet();
   const warning = snapshot.stderr.toString().trim();
@@ -218,18 +246,18 @@ async function commitsIn(root: string, revset: string): Promise<Unpushed[]> {
 }
 
 /**
- * The pusher's own commits from the bottom up; refuses when one of theirs rests on another's, or none is theirs. Another's
- * is, in a workspace of one's own, a commit that another checkout also stands on; in a shared checkout, one that commit.ts
- * did not sign for this session or person.
+ * What leaves, from the bottom up. From a shared checkout, everything. From a workspace of one's own, not what another
+ * checkout also stands on; refuses when such a commit lies below one's own, or nothing else is there.
  */
-async function ownCommits(
+async function leaving(
   root: string,
   commits: Unpushed[],
-  writer: string,
 ): Promise<Outcome<Unpushed[], "OthersUnpushed">> {
-  const elsewhere = isOwnWorkspace(root)
-    ? await commitsIn(root, `${REMOTE}..@- & ::(working_copies() ~ @)`)
-    : commits.filter((entry) => entry.writer !== writer);
+  if (!isOwnWorkspace(root)) return done(commits);
+  const elsewhere = await commitsIn(
+    root,
+    `${REMOTE}..@- & ::(working_copies() ~ @)`,
+  );
   const foreign = new Set(elsewhere.map(({ change }) => change));
   const first = commits.findIndex(({ change }) => foreign.has(change));
   if (first === -1) return done(commits);
@@ -244,7 +272,7 @@ async function ownCommits(
     );
   return refuse(
     "OthersUnpushed",
-    `not yours to publish:\n${list.join("\n")}\nPut your commits below them, then push again: jj rebase -r <yours> --insert-after ${REMOTE} --insert-before ${above[0]?.id ?? ""}`,
+    `another checkout stands on these too:\n${list.join("\n")}\nThey leave from there, or your own go below them: jj rebase -r <yours> --insert-after ${REMOTE} --insert-before ${above[0]?.id ?? ""}`,
   );
 }
 
@@ -395,17 +423,15 @@ async function checkoutOf(root: string, revision: string) {
 async function attempt(
   root: string,
   steps: Steps,
-  writer: string,
 ): Promise<Outcome<string | undefined, Refusal>> {
   await jj(root, ["git", "fetch", "--remote", "origin"]);
   const commits = await commitsIn(root, `${REMOTE}..@-`);
   if (commits.length === 0) return done(undefined);
-  const own = await ownCommits(root, commits, writer);
+  const own = await leaving(root, commits);
   if (!own.ok) return own;
   const top = own.value.at(-1)?.change ?? "@-";
   const fits = await rebaseOnRemote(root);
   if (!fits.ok) return fits;
-  for (const { title } of own.value) say(title);
   if (own.value.length < commits.length)
     say(`${commits.length - own.value.length} commit(s) of others stay here`);
   // A release belongs to the push that made it; one that did not happen leaves none behind.
@@ -428,18 +454,18 @@ async function attempt(
         ? `push:release changed ${changed.map(({ to }) => to).join(", ")} without a title`
         : `push:release changed nothing for "${title}"`,
     );
-  if (title !== "") {
-    say(title);
-    await jj(tree, ["describe", "-m", title]);
-  }
+  if (title !== "") await jj(tree, ["describe", "-m", title]);
   // Fixed before the check: what a check writes into its checkout never leaves.
   const target = await commitId(tree, title === "" ? "@-" : "@");
   if (title !== "") unpublished = target;
   if (!(await steps.check(tree)))
     return refuse("TreeRefused", "the checks refused this tree");
+  const before = await commitId(root, REMOTE);
   const published = await publish(root, target);
   if (!published.ok) return published;
   unpublished = "none()";
+  for (const left of await commitsIn(root, `${before}..${target}`))
+    say(`published ${left.id} ${left.title}`);
   // What stays here now rests on what was published.
   if (title !== "") await jj(root, ["rebase", "-b", "@", "-d", REMOTE]);
   return done(target);
@@ -451,8 +477,10 @@ export async function push(
   steps: Steps,
   writer = writerId(),
 ): Promise<Outcome<string | undefined, Refusal>> {
+  const place = ownPlace(root, writer);
+  if (!place.ok) return place;
   for (let left = ATTEMPTS; ; left -= 1) {
-    const result = await attempt(root, steps, writer);
+    const result = await attempt(root, steps);
     if (result.ok || result.tag !== "CameSecond" || left <= 1) return result;
     say(`${result.message}; again on top of it`);
   }

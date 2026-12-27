@@ -1,8 +1,8 @@
 // PreToolUse gate (matcher: Bash), Claude and Codex — in a repository whose mise tasks define `commit`, deny the jj commands
 // that go around it.
 //
-// Where the repository checks at the push (it has a `push:check` task), only a bare `jj commit` is denied: `commit` signs what
-// it records, and a push refuses an unsigned commit in a shared checkout. Reworking one's own unpublished commits is free there.
+// Where the repository checks at the push (it has a `push:check` task), only a bare `jj commit` is denied: it leaves out who
+// wrote the commit and goes around what the repository's own `commit` refuses. Reworking one's own unpublished commits is free there.
 // Elsewhere the check runs at the commit, so `jj commit`, `jj squash` and `jj split` would all skip it: on 2026-11-16..17 a
 // firedancer session committed for days past a failing lint. A deny rule in .claude/settings.json cannot carry this: Claude
 // applies it to every directory of the session, also to repositories that prescribe a bare `jj commit`.
@@ -122,7 +122,7 @@ if (import.meta.main)
         );
       if (site.verb === "commit")
         return Result.ok(
-          `bare \`jj commit\` leaves out the writer that ${root.value.root} asks for at the push. ${TASK}`,
+          `bare \`jj commit\` goes around the task of ${root.value.root}: it leaves out who wrote the commit, and what the task refuses. ${TASK}`,
         );
     }
     return Result.ok(undefined);

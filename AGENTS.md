@@ -140,7 +140,8 @@ their executable details.
 
 ## Publication, safety and verification
 
-- Agents do not run Git in this colocated jj repo. Record
+- Agents do not run Git in this colocated jj repo. A session works in a workspace of its own (`agx ws add <slug>`);
+  `commit` and `push` refuse it in the shared checkout. Record
   through `mise run commit -- -m "<msg>" -- <path>...`, publish through `mise run push`, and sync through
   `mise run pull`. These tasks supply checks/hooks jj itself does not run. The default
   bookmark is `alpha`; mise tasks may call Git internally. Human lazygit remains supported.

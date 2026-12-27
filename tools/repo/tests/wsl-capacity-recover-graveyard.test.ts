@@ -9,7 +9,7 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { expireGraveyard, expiryIsDue } from "#root/wsl-capacity-recover.ts";
 import { cliEnv } from "@dotfiles/disk-reclaim/tests/fixtures/cli-env.ts";
@@ -27,7 +27,10 @@ test("the timer of every minute walks the graveyard once an hour", () => {
 });
 
 test("timer expiry bounds a fresh graveyard oldest-first, then preserves its restore record", async () => {
-  const root = await mkdtemp(join(tmpdir(), "timer-graveyard-cap-"));
+  // On a disk: expiry comes sooner where little is free, and /tmp in memory is often nearly full.
+  const cache = join(homedir(), ".cache");
+  await mkdir(cache, { recursive: true });
+  const root = await mkdtemp(join(cache, "timer-graveyard-cap-"));
   await using _cleanup = {
     [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
   };

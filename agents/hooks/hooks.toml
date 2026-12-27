@@ -180,7 +180,8 @@ command = "{reason-network} hook codex session-end"
 owner = "reason-network"
 reason = "Removes the Codex session from the Reason Network registry at SessionEnd."
 
-# Claude and Codex: in a repo whose mise.toml defines the gated `commit` task, deny bare jj commit/squash/split.
+# Claude and Codex: in a repo whose mise.toml defines the gated `commit` task, deny bare jj commit/squash/split;
+# where it defines `push`, deny bare jj git push.
 [[hook]]
 slug = "gated-commit"
 script = "enforce-gated-commit.ts"

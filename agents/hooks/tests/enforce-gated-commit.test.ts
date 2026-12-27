@@ -22,6 +22,12 @@ const bash = (command: string, cwd: string) =>
     runHook(HOOK, { tool_name: "Bash", tool_input: { command }, cwd }).stdout,
   );
 
+function pushes(tasks: string): string {
+  const root = tempDir("gated-push-");
+  writeFileSync(join(root, "mise.toml"), tasks);
+  return root;
+}
+
 describe("enforce-gated-commit", () => {
   test("the segment parser finds bare commit verbs and nothing else", () => {
     expect(bareCommitVerb("jj commit -m x")).toBe("commit");
@@ -83,6 +89,52 @@ describe("enforce-gated-commit", () => {
     expect(
       bash(`cd ${plain} && jj commit records/a.md -m x`, repo(true)),
     ).toBeNull();
+  });
+  describe("jj git push", () => {
+    const withTask = pushes('[tasks.push]\nrun = "bun push.ts"\n');
+    const without = pushes('[tasks.check]\nrun = "true"\n');
+    const forms = [
+      "jj git push",
+      "jj --no-pager git push --deleted",
+      "jj --config 'git.private-commits=none()' git push --allow-private x",
+      "jj --at-op=@- git --color never push -b alpha",
+      "command jj git push",
+      "env JJ_USER=x jj git push",
+      "mise exec -- jj git push",
+    ];
+    test.each(forms)(
+      "%s is denied where a push task is, and passes elsewhere",
+      (form) => {
+        const denied = bash(form, withTask);
+        expect(denied?.permissionDecision).toBe("deny");
+        expect(denied?.permissionDecisionReason).toContain("mise run push");
+        expect(bash(form, without)).toBeNull();
+      },
+    );
+    test("the repository that -R or cd names is the one that is judged", () => {
+      for (const flag of [
+        `-R ${withTask}`,
+        `-R${withTask}`,
+        `--repository=${withTask}`,
+      ])
+        expect(bash(`jj ${flag} git push`, without)?.permissionDecision).toBe(
+          "deny",
+        );
+      expect(
+        bash(`cd ${withTask} && jj git push`, without)?.permissionDecision,
+      ).toBe("deny");
+      expect(bash(`jj -R ${without} git push`, withTask)).toBeNull();
+    });
+    test.each([
+      "jj git push --help",
+      "mise run push",
+      "jj git fetch",
+      "jj log -r 'git push'",
+      "echo 'jj git push'",
+      "cat > t.sh <<'EOF'\njj git push\nEOF",
+    ])("%s passes", (form) => {
+      expect(bash(form, withTask)).toBeNull();
+    });
   });
   test("a heredoc body or a quoted word that mentions jj commit is data, not a commit", () => {
     const root = repo(true);

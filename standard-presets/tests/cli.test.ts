@@ -250,7 +250,11 @@ async function tasked(
     join(repo, "mise.toml"),
     `[tasks]\n${tasks.map((task) => `"${task}" = "true"\n`).join("")}`,
   );
-  if (moved) await preset("apply", "publishing", "--to", repo);
+  if (moved) {
+    await preset("apply", "publishing", "--to", repo);
+    // As whoever works there has done: mise reads the settings of the copy only then.
+    await run(repo, "mise", "trust", "--quiet");
+  }
   return repo;
 }
 const REQUIRED = "fmt f fmt:check lint test up check commit push".split(" ");

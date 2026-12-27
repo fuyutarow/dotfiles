@@ -59,7 +59,8 @@ includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]   # in this order, b
   the block of a private repository stands: "Private: set the machine up with [dotfiles](https://github.com/fuyutarow/dotfiles) and run
   `gh auth login` first." dotfiles brings gh and lets git ask it, so nothing else is needed. In a
   clone made by hand, `commit`, `push` and `pull` say what is missing.
-- `.config/mise/` declares and locks jj, which these tasks call. A version in `mise.toml` wins over it: delete that line.
+- `.config/mise/` declares and locks jj, which these tasks call. A version of jj or a
+  `lockfile_platforms` in `mise.toml` wins over it: delete that line, or an install rewrites the lock and `lint` refuses it.
 - `push:publish <commit id>`, if there is one, moves the remote `alpha` in place of `jj git push`, for a repository where another program
   must admit the commit. `push` then asks the remote whether the commit is there, whatever the task said, and starts again when
   someone came first.

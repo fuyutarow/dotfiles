@@ -13,19 +13,7 @@ checksum_source = "mise-versions"
 url = "https://github.com/jj-vcs/jj/releases/download/v0.48.0/jj-v0.48.0-aarch64-unknown-linux-musl.tar.gz"
 url_api = "https://api.github.com/repos/jj-vcs/jj/releases/assets/828652801"
 
-[tools.jj."platforms.linux-arm64-musl"]
-checksum = "sha256:70e76772b37f5ef6bab8f896958b9bff9c9ace880b7219f7ca22a31887603dd9"
-checksum_source = "mise-versions"
-url = "https://github.com/jj-vcs/jj/releases/download/v0.48.0/jj-v0.48.0-aarch64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/jj-vcs/jj/releases/assets/828652801"
-
 [tools.jj."platforms.linux-x64"]
-checksum = "sha256:8b9f6a597d9c06a6e12cc4462438ce0b19c8bf493344423f8d66a099601ffd2e"
-checksum_source = "mise-versions"
-url = "https://github.com/jj-vcs/jj/releases/download/v0.48.0/jj-v0.48.0-x86_64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/jj-vcs/jj/releases/assets/828663007"
-
-[tools.jj."platforms.linux-x64-musl"]
 checksum = "sha256:8b9f6a597d9c06a6e12cc4462438ce0b19c8bf493344423f8d66a099601ffd2e"
 checksum_source = "mise-versions"
 url = "https://github.com/jj-vcs/jj/releases/download/v0.48.0/jj-v0.48.0-x86_64-unknown-linux-musl.tar.gz"
@@ -42,9 +30,3 @@ checksum = "sha256:1e7073ad1a591eec68cbdbe00706fcb2f1078505c5f687af3cb3b66e8a8d3
 checksum_source = "mise-versions"
 url = "https://github.com/jj-vcs/jj/releases/download/v0.48.0/jj-v0.48.0-x86_64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/jj-vcs/jj/releases/assets/828662900"
-
-[tools.jj."platforms.windows-x64"]
-checksum = "sha256:aa752a2ec0f9c71495b7f8a2aaf26c0f5569597a2dcd42b9172089e2da4ca6c5"
-checksum_source = "mise-versions"
-url = "https://github.com/jj-vcs/jj/releases/download/v0.48.0/jj-v0.48.0-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/jj-vcs/jj/releases/assets/828663008"

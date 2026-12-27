@@ -775,6 +775,12 @@ export function waitedFor(seconds: number): string {
     : `${took}, more than ${PUSH_CHECK_SECONDS_EXPECTED} s: take the tests out of it and put them in the check before a release or a deploy`;
 }
 
+/** Where a program, not a person, changes a copy, what in the repository makes it do so. */
+const HINTS: Record<string, string> = {
+  ".config/mise/mise.lock":
+    "; an install rewrote it: delete lockfile_platforms and jj from mise.toml, then restore this file",
+};
+
 /** The files whose content is not what the list says; a small Linux has no shasum. */
 async function changedCopies(list: string): Promise<string[]> {
   const lines = (await Bun.file(list).text()).trim().split("\n");
@@ -787,7 +793,7 @@ async function changedCopies(list: string): Promise<string[]> {
             .update(await file.bytes())
             .digest("hex")
         : "";
-      return now === sum ? [] : [`${path}: FAILED`];
+      return now === sum ? [] : [`${path}: FAILED${HINTS[path] ?? ""}`];
     }),
   );
   return found.flat();

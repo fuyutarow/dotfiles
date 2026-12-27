@@ -3,7 +3,7 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { ending } from "@dotfiles/shared/src/program.ts";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 const scratch = await mkdtemp(join(tmpdir(), "shared-lock-"));
@@ -44,10 +44,17 @@ async function repository(): Promise<string> {
   return repo;
 }
 
+/** What this machine has installed is used, so that no test fetches it again. */
+const installed = {
+  ...env,
+  MISE_DATA_DIR:
+    process.env["MISE_DATA_DIR"] ?? join(homedir(), ".local/share/mise"),
+};
+
 async function mise(repo: string, ...words: string[]) {
   const { code, stdout, stderr } = await ending(["mise", ...words], {
     cwd: repo,
-    env,
+    env: installed,
     timeoutMs: 30_000,
   });
   return { code, text: stdout + stderr };
@@ -64,6 +71,44 @@ test("a repository that only took the copy passes, and installs without the netw
     expect(result.code, result.text).toBe(0);
   }
 }, 60_000);
+
+test.each([
+  ["names no platforms", ""],
+  [
+    "names the same platforms",
+    '[settings]\nlockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64"]\n',
+  ],
+])(
+  "an install leaves the locks of the copies as they are in a repository that %s",
+  async (_kind, own) => {
+    const repo = await repository();
+    const settings = Bun.file(join(repo, "mise.toml"));
+    await Bun.write(settings, `${own}${await settings.text()}`);
+    const locks = [".config/mise/mise.lock", ".mise/mise.lock"].map((name) =>
+      Bun.file(join(repo, name)),
+    );
+    const read = () => Promise.all(locks.map((lock) => lock.text()));
+    const before = await read();
+    for (const words of [["install"], ["install"], ["run", "lint:level"]]) {
+      const result = await mise(repo, ...words);
+      expect(result.code, result.text).toBe(0);
+    }
+    expect(await read()).toStrictEqual(before);
+    const sums = [
+      process.execPath,
+      ".publishing/publish.ts",
+      "sums",
+      ".publishing/SHA256SUMS",
+    ];
+    const compare = () => ending(sums, { cwd: repo, env, timeoutMs: 30_000 });
+    expect((await compare()).code).toBe(0);
+    await Bun.write(join(repo, ".config/mise/mise.lock"), `${before[0]}#\n`);
+    expect((await compare()).stderr).toContain(
+      ".config/mise/mise.lock: FAILED; an install rewrote it: delete lockfile_platforms",
+    );
+  },
+  60_000,
+);
 
 const PUBLISH = [process.execPath, ".publishing/publish.ts"];
 

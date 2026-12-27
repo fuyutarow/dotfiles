@@ -201,7 +201,7 @@ describe("jj gated commit (J1)", () => {
     writeFileSync(join(worker, "selected.txt"), "trunk edit\n");
     const trunk = runWorkerCommit("alpha");
     expect(trunk.exitCode).toBe(1);
-    expect(trunk.stderr.toString()).toContain("use mise run land");
+    expect(trunk.stderr.toString()).toContain("publishing task");
     expect(
       f.jj(
         "log",
@@ -278,7 +278,7 @@ describe("jj gated commit (J1)", () => {
     expect(result.exitCode).toBe(1);
     expect(result.stderr.toString()).toContain("--bookmark <name>");
     expect(result.stderr.toString()).toContain("BOOKMARK");
-    expect(result.stderr.toString()).toContain("mise run land");
+    expect(result.stderr.toString()).toContain("publishing task");
   });
 
   test("unrelated missing and stale workspaces do not block a default commit", () => {

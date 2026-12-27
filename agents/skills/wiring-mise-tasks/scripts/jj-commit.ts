@@ -109,7 +109,7 @@ const agxWorkspace = isAgxWorkspace(root);
 const explicitBookmark = parsed.flags.bookmark !== "";
 if (agxWorkspace && !explicitBookmark)
   die(
-    "agx workspace commit needs an explicit target: pass `--bookmark <name>` or set `BOOKMARK`; trunk targets must go through `mise run land`",
+    "agx workspace commit needs an explicit target: pass `--bookmark <name>` or set `BOOKMARK`; only the repository's own publishing task moves the trunk",
     1,
   );
 const bookmark = parsed.flags.bookmark !== "" ? parsed.flags.bookmark : "alpha";
@@ -133,7 +133,7 @@ if (agxWorkspace) {
   );
   if (isTrunk)
     die(
-      `cannot move trunk bookmark '${bookmark}' from an agx workspace; use mise run land`,
+      `cannot move trunk bookmark '${bookmark}' from an agx workspace; the repository's own publishing task does`,
       1,
     );
 }

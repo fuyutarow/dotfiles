@@ -12,7 +12,13 @@ export class MiseTasksUnreadable extends TaggedError("MiseTasksUnreadable")<{
   message: string;
 }> {}
 
-const Task = z.looseObject({ run: z.unknown().optional() });
+/** A table, or the command or list of commands alone: `"lint:data" = "bun tools/check-data.ts"`. */
+const Task = z.union([
+  z.looseObject({ run: z.unknown().optional() }),
+  z
+    .union([z.string(), z.array(z.unknown())])
+    .transform((run): { [key: string]: unknown; run?: unknown } => ({ run })),
+]);
 export type MiseTasks = Record<string, z.infer<typeof Task>>;
 const Tasks = z.record(z.string(), Task);
 const Config = z.looseObject({

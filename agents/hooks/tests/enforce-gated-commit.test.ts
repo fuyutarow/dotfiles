@@ -70,6 +70,29 @@ describe("enforce-gated-commit", () => {
     expect(bash("jj split a.ts", root)).toBeNull();
     expect(bash("jj commit -m x", root)?.permissionDecision).toBe("deny");
   });
+  test("a task written as its command alone, or as a list of commands, is read", () => {
+    const root = pushes(
+      '[tasks]\ncommit = "bun x.ts"\npush = ["bun a.ts", "bun b.ts"]\n',
+    );
+    for (const command of ["jj commit -m x", "jj git push"])
+      expect(bash(command, root)?.permissionDecisionReason).toContain(
+        "Use the task",
+      );
+    expect(bash("jj log", root)).toBeNull();
+  });
+  test.each(["commit -m x", "squash", "split a.ts b.ts"])(
+    "jj %s is judged in the repository that -R names, wherever it stands",
+    (words) => {
+      const [gated, plain] = [repo(true), repo(false)];
+      for (const command of [
+        (at: string) => `jj -R ${at} ${words}`,
+        (at: string) => `jj ${words} -R ${at}`,
+      ]) {
+        expect(bash(command(gated), plain)?.permissionDecision).toBe("deny");
+        expect(bash(command(plain), gated)).toBeNull();
+      }
+    },
+  );
   test("the gated commit and read-only jj pass inside a gated repo", () => {
     const root = repo(true);
     expect(bash("mise run commit -- -m x -- a.ts", root)).toBeNull();

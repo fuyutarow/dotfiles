@@ -80,7 +80,9 @@ export function callOfWords(words: readonly string[]): JjCall | undefined {
   if (start === -1) return undefined;
   const plain: string[] = [];
   let found: { repository?: string } = {};
-  for (let k = start + 1; k < words.length && plain.length < 2; k += 1) {
+  // -R may also stand after the verb and its files; what follows -- is no flag.
+  const end = words.indexOf("--", start);
+  for (let k = start + 1; k < (end === -1 ? words.length : end); k += 1) {
     const word = words[k] ?? "";
     if (!word.startsWith("-")) {
       plain.push(word);

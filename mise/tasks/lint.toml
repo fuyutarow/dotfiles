@@ -6,6 +6,11 @@
 hide = true
 run = "true"
 
+# replaces lint:start -- this repository is the machine itself: its line applies every part and puts mise into place
+["lint:start"]
+hide = true
+run = "true"
+
 # replaces lint:level -- .oxlint is a link to the source of the level here, so there is no copy to compare
 ["lint:level"]
 hide = true

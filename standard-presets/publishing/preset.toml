@@ -5,5 +5,7 @@ description = "commit and push for a jj repository whose alpha several sessions 
 files = [
   { source = "publish.ts", destination = ".publishing/publish.ts" },
   { source = "tasks.toml", destination = ".publishing/tasks.toml" },
+  { source = "tools.toml", destination = ".config/mise/conf.d/publishing.toml" },
+  { source = "tools.lock", destination = ".config/mise/mise.lock" },
 ]
 checksums = ".publishing/SHA256SUMS"

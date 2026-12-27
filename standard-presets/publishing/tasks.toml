@@ -10,7 +10,7 @@ run = "bun .publishing/publish.ts commit"
 
 [pull]
 description = "Fetch origin, rebase this checkout onto its shared branch, and install what that needs"
-run = ["jj git fetch --remote origin", "jj rebase -b @ -d 'trunk()'", { task = "setup" }]
+run = ["jj root > /dev/null 2>&1 || { echo 'pull: this clone is no jj repository yet; make it ready with: mise run bootstrap' >&2; exit 1; }", "jj git fetch --remote origin", "jj rebase -b @ -d 'trunk()'", { task = "setup" }]
 
 [push]
 description = "Put the commits onto the shared branch after push:check passed on the tree that leaves"
@@ -40,11 +40,22 @@ depends = ["lint:*"]
 ["lint:publishing"]
 description = "Refuse an edited copy of the files in .publishing"
 hide = true
-run = "shasum -a 256 --check --quiet .publishing/SHA256SUMS"
+run = "bun .publishing/publish.ts sums .publishing/SHA256SUMS"
+
+["lint:start"]
+description = "Refuse a README whose first code block is not the shared way to start; the refusal prints it"
+hide = true
+run = "bun .publishing/publish.ts start"
 
 [gc]
 description = "Drop the objects of this repository that nothing refers to any more; undo stays possible"
 run = "jj util gc"
+
+# What the README's line runs in a fresh clone; safe to repeat.
+[bootstrap]
+description = "Make a clone ready to work in: jj, the shared branch, and setup"
+hide = true
+run = ["test -d .jj || jj git init --colocate", "jj bookmark track alpha@origin", { task = "setup" }]
 
 # For a repository that installs nothing; a later file replaces it.
 [setup]

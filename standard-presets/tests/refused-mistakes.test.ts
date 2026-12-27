@@ -47,7 +47,8 @@ async function repository(): Promise<string> {
     "tools/hello.ts":
       'import { greeting } from "#src/greeting.ts";\n\nprocess.stdout.write(`${greeting}\\n`);\n',
     "src/greeting.ts": 'export const greeting = "hello";\n',
-    "README.md": "# Repository\n",
+    "README.md":
+      '# Repository\n\n```bash\ncommand -v mise || { curl -fsSL https://mise.run | sh; export PATH="$HOME/.local/bin:$PATH"; }\nmise bootstrap --from https://github.com/example/repository.git --from-dir ~/Workspace/repository --only task\n```\n',
     // Requests that agents keep are left as they were sent; what else is left out joins that.
     ".agents/tickets/a.md": "#  Sent\n\n\n\n*  so\n",
     "records/a.md": "#  Kept\n\n\n\n*  so\n",

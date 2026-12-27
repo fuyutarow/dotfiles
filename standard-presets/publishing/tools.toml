@@ -1,0 +1,4 @@
+# A copy that dotfiles owns, like .publishing. mise reads it beside mise.toml and joins the two; a version in mise.toml wins.
+# The shared tasks call jj, so a new machine needs it. jj runs git to fetch and push; mise bootstrap offers to install that one.
+[tools]
+jj = "0.48.0"

@@ -12,5 +12,7 @@ files = [
   { source = "examples/script.py", destination = "examples/script.py", createOnly = true },
   { source = "publish.ts", destination = ".publishing/publish.ts" },
   { source = "publishing-tasks.toml", destination = ".publishing/tasks.toml" },
+  { source = "publishing-tools.toml", destination = ".config/mise/conf.d/publishing.toml" },
+  { source = "publishing-tools.lock", destination = ".config/mise/mise.lock" },
 ]
 checksums = ".publishing/SHA256SUMS"

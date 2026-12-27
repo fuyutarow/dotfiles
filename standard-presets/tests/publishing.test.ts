@@ -7,6 +7,7 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import {
   commit,
   push as publish,
+  startRefusal,
   waitedFor,
 } from "#root/publishing/publish.ts";
 
@@ -64,6 +65,70 @@ const release: Steps["release"] = async (tree) => {
   await Bun.write(join(tree, "version.txt"), "2\n");
   return { ok: true, value: "Release 2" };
 };
+
+const started = (name: string) =>
+  startRefusal("", `origin https://github.com/example/${name}.git`)
+    .split("\n")
+    .slice(1)
+    .join("\n");
+const page = (block: string) =>
+  `# Repository\n\nWhat it is.\n\n\`\`\`bash\n${block}\n\`\`\`\n`;
+
+test.each([
+  ["the shared way", page(started("one")), true],
+  [
+    "another way first",
+    page("cargo install one") + page(started("one")),
+    false,
+  ],
+  ["the way of the repository it was copied from", page(started("two")), false],
+  ["no way", "# Repository\n", false],
+])("a README that begins with %s", (_kind, readme, passed) => {
+  // The URL as jj prints it for a clone over SSH.
+  const refusal = startRefusal(readme, "origin git@github.com:example/one.git");
+  // A refusal names the repository of the remote, whatever the page says.
+  expect(refusal.includes("example/one.git --from-dir")).toBe(!passed);
+  expect(refusal === "").toBe(passed);
+});
+
+test.concurrent("a clone made with Git alone is made ready by the command that commit names", async () => {
+  const origin = await remoteWith({
+    "mise.toml": '[task_config]\nincludes = [".publishing/tasks.toml"]\n',
+    ".publishing/tasks.toml": await Bun.file(
+      join(REPO_ROOT, "standard-presets/publishing/tasks.toml"),
+    ).text(),
+    ".publishing/publish.ts": await Bun.file(
+      join(REPO_ROOT, "standard-presets/publishing/publish.ts"),
+    ).text(),
+  });
+  const at = join(dirname(await origin.clone("other")), "by-hand");
+  await $`git clone --quiet --branch alpha ${join(dirname(at), "origin.git")} ${at}`.quiet();
+  const run = async (...words: string[]) => {
+    const child = await $`mise run ${words}`
+      .cwd(at)
+      .env({ ...process.env, MISE_TRUSTED_CONFIG_PATHS: at })
+      .nothrow()
+      .quiet();
+    return {
+      exit: child.exitCode,
+      text: child.stdout.toString() + child.stderr.toString(),
+    };
+  };
+  for (const words of [["commit", "--", "-m", "x", "--", "a.txt"], ["pull"]]) {
+    const refused = await run(...words);
+    expect(refused.exit).toBe(1);
+    expect(refused.text).toContain("mise run bootstrap");
+  }
+  for (const _time of [1, 2]) {
+    const ready = await run("bootstrap");
+    expect(ready.exit, ready.text).toBe(0);
+  }
+  await Bun.write(join(at, "a.txt"), "a\n");
+  const recorded = await run("commit", "--", "-m", "x", "--", "a.txt");
+  expect(recorded.exit, recorded.text).toBe(0);
+  const pulled = await run("pull");
+  expect(pulled.exit, pulled.text).toBe(0);
+});
 
 test("a push says how long its checks took, and what to do when that is long", () => {
   expect(waitedFor(14.4)).toBe("push:check took 14 s");
@@ -415,7 +480,7 @@ test.concurrent("a repository that holds only a copy commits, releases, is refus
 includes = [".publishing/tasks.toml"]
 [tasks]
 # replaces push:check -- a repository without formatter and linter
-"push:check" = "shasum -a 256 --check --quiet .publishing/SHA256SUMS && ! grep -q broken a.txt"
+"push:check" = "bun .publishing/publish.ts sums .publishing/SHA256SUMS && ! grep -q broken a.txt"
 "push:release" = "bun ${join(REPO_ROOT, "tools/repo/release-tools.ts")}"
 `;
   const origin = await remoteWith({
@@ -452,7 +517,13 @@ includes = [".publishing/tasks.toml"]
   await Bun.write(join(at, "a.txt"), "broken\n");
   const record = (message: string, ...paths: string[]) =>
     run("mise", "run", "commit", "--", "-m", message, "--", ...paths);
-  const recorded = await record("adopt", ".publishing", "tools", "a.txt");
+  const recorded = await record(
+    "adopt",
+    ".publishing",
+    ".config",
+    "tools",
+    "a.txt",
+  );
   expect(recorded.exit, recorded.text).toBe(0);
   const refused = await run("mise", "run", "push");
   expect(refused.exit).not.toBe(0);

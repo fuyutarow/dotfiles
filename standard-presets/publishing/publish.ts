@@ -11,6 +11,8 @@
 //     When someone came first it starts again, up to ATTEMPTS times. No option skips the check.
 //   publish.ts check [<revision>]                   run check:parts here, or on a checkout of that revision, and record that
 //                                                   the content passed
+//   publish.ts sums <file>                          refuse a file that differs from its line in a SHA256SUMS
+//   publish.ts start                                refuse a README that does not begin with the shared way to start
 //   publish.ts require <revision>                   print where that content passed, or exit 1; a deploy asks
 //
 // What differs between repositories is in their tasks. In the checkout itself:
@@ -24,6 +26,7 @@
 //                  commit left, came second or was refused, the remote decides, not the exit code.
 // In mise.toml, [vars] push_leaves_out = "<folder> ..." keeps those top folders out of that checkout: no check of the push sees them.
 // Exit: 0 done, or nothing to push; 1 refused, the shared branch untouched; 2 usage.
+import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
@@ -772,10 +775,54 @@ export function waitedFor(seconds: number): string {
     : `${took}, more than ${PUSH_CHECK_SECONDS_EXPECTED} s: take the tests out of it and put them in the check before a release or a deploy`;
 }
 
+/** The files whose content is not what the list says; a small Linux has no shasum. */
+async function changedCopies(list: string): Promise<string[]> {
+  const lines = (await Bun.file(list).text()).trim().split("\n");
+  const found = await Promise.all(
+    lines.map(async (line) => {
+      const [sum = "", path = ""] = line.split("  ");
+      const file = Bun.file(path);
+      const now = (await file.exists())
+        ? createHash("sha256")
+            .update(await file.bytes())
+            .digest("hex")
+        : "";
+      return now === sum ? [] : [`${path}: FAILED`];
+    }),
+  );
+  return found.flat();
+}
+
+/** How anyone starts with a repository when the machine has only curl. */
+const startOf = (owner: string, name: string): string =>
+  [
+    'command -v mise || { curl -fsSL https://mise.run | sh; export PATH="$HOME/.local/bin:$PATH"; }',
+    `mise bootstrap --from https://github.com/${owner}/${name}.git --from-dir ~/Workspace/${name} --only task`,
+  ].join("\n");
+
+const GITHUB = /github\.com[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\s|$)/u;
+
+/** What is wrong with the first code block of the README, or "". */
+export function startRefusal(readme: string, origin: string): string {
+  const block = /^`{3}\w*\n([\s\S]*?)\n`{3}$/mu.exec(readme)?.[1] ?? "";
+  // Without a remote on GitHub, as in a test, the block itself says whose it is.
+  const [, owner = "<owner>", name = "<name>"] =
+    GITHUB.exec(origin) ?? GITHUB.exec(block) ?? [];
+  const wanted = startOf(owner, name);
+  return block === wanted
+    ? ""
+    : `the first code block of README.md must be:\n${wanted}`;
+}
+
+const NOT_READY =
+  "this clone is no jj repository yet; make it ready with: mise run bootstrap";
+
 const USAGE = `usage:
   publish.ts commit (-m <message> | -F <file>) -- <path>...
   publish.ts push
   publish.ts check [<revision>]
+  publish.ts sums <file>
+  publish.ts start
   publish.ts require <revision>`;
 
 const usage = (problem: string): number => {
@@ -802,6 +849,13 @@ async function main(argv: string[]): Promise<number> {
     process.stdout.write(`${USAGE}\n`);
     return 0;
   }
+  if (
+    (action === "commit" || action === "push") &&
+    (await $`jj root`.nothrow().quiet()).exitCode !== 0
+  ) {
+    process.stderr.write(`${action}: ${NOT_READY}\n`);
+    return 1;
+  }
   if (action === "commit") {
     const text =
       file === undefined ? (message ?? "") : await Bun.file(file).text();
@@ -821,6 +875,24 @@ async function main(argv: string[]): Promise<number> {
     if (revision === undefined) return check(root);
     await using checkout = await checkoutOf(root, revision);
     return await check(checkout.tree, inTree(checkout.tree));
+  }
+  if (action === "sums" && paths.length === 1) {
+    const [list = ""] = paths;
+    const changed = await changedCopies(list);
+    if (changed.length === 0) return 0;
+    process.stderr.write(`${changed.join("\n")}\n`);
+    return 1;
+  }
+  if (action === "start" && paths.length === 0) {
+    const remotes = await $`jj git remote list`.nothrow().quiet();
+    const readme = Bun.file(join(process.cwd(), "README.md"));
+    const refusal = startRefusal(
+      (await readme.exists()) ? await readme.text() : "",
+      /^origin .*$/mu.exec(remotes.stdout.toString())?.[0] ?? "",
+    );
+    if (refusal === "") return 0;
+    process.stderr.write(`start: ${refusal}\n`);
+    return 1;
   }
   if (action === "require" && paths.length === 1) {
     const [revision = ""] = paths;

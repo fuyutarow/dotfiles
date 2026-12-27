@@ -40,6 +40,7 @@ async function repository(): Promise<string> {
     '[task_config]\nincludes = [".oxlint/tasks.toml"]\n',
   );
   await apply("typescript", repo);
+  await apply("publishing", repo);
   return repo;
 }
 
@@ -82,6 +83,8 @@ includes = [".publishing/tasks.toml"]
 setup = "touch installed"
 "fmt:check" = "true"
 "lint:lock" = "mise lock --check"
+# replaces lint:start -- this fixture has no README
+"lint:start" = "true"
 test = "true"
 
 ${own}`,

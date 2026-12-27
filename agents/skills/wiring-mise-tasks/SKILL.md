@@ -40,11 +40,13 @@ commands of every verb; `standard-presets/README.md` there says how to include t
 2. Include the copies and delete every task of the repository that does the same, with `land`, `commit --push`, `hook:pre-commit` and
    every task that nothing calls any more. What stays is `lint:<name>` for each check of its own, and a difference with its line
    `# replaces <task> -- <reason>`.
-3. Run them. Relax only what they report ([configuring-typescript-projects](../configuring-typescript-projects/SKILL.md)).
-4. Put in, one at a time, each mistake of `standard-presets/tests/refused-mistakes.test.ts`, and see the repository refuse it by name.
-   Take the repository's own promises too: a failing test stops a release, a push refuses while another person's unpushed commit
-   lies below it. Give the command that measures one case that must be found; if it reports nothing there, it measures nothing.
-5. Report what was put in and refused, what differs and why, and what remains.
+3. Begin the README with the block that `lint:start` prints, and delete every other way to install: `[tools]` and `setup` hold
+   them all. It is proven where nothing is installed, not on your machine.
+4. Run them. Relax only what they report ([configuring-typescript-projects](../configuring-typescript-projects/SKILL.md)).
+5. Put in, one at a time, each mistake of `standard-presets/tests/refused-mistakes.test.ts`, and see the repository refuse it by name.
+   Take the repository's own promises too: a failing test stops a release, a session's push is refused in the
+   shared checkout. Give the command that measures one case that must be found; if it reports nothing there, it measures nothing.
+6. Report what was put in and refused, what differs and why, and what remains.
 
 ## What the verbs guarantee
 
@@ -94,5 +96,5 @@ that a task calls. `mise-contract.ts` proves names, pins and places (0 holds, 1 
 |---|---|
 | the skill `mise`, which ships with the installed version | how mise itself behaves: its commands, configuration files and documentation |
 | [tasks started by a git hook](references/tasks-in-hooks.md) | a hook calls `mise run`, or `fmt:staged` refuses |
-| [repository setup](references/repository-presets.md) | setting up jj in `setup`; an SDK that must load without Bun |
+| [an SDK for other runtimes](references/repository-presets.md) | a package promises to load without Bun |
 | [the earlier commit interface](references/earlier-commit-interface.md) | the `commit` task runs `jj-commit.ts` |

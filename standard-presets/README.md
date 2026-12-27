@@ -15,7 +15,7 @@ file where `apply` records the SHA-256 of the files that belong here, so a repos
 clone, without this checkout:
 
 ```sh
-shasum -a 256 --check --quiet .oxlint/SHA256SUMS
+bun .publishing/publish.ts sums .oxlint/SHA256SUMS
 ```
 
 After a change to a preset, `mise run pull` in dotfiles names every repository in `~/Workspace` whose copy is old
@@ -53,6 +53,11 @@ includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]   # in this order, b
   written, such as evidence, to `ignorePatterns`.
 - `commit` and `push` refuse a session in the shared checkout and name the commands that move its files to a workspace of its own. The
   owner publishes from there whatever it holds. A session whose environment names no session counts as the owner.
+- A README begins with the shared way to start, and `lint:start` prints it when it does not. It installs mise when that is missing,
+  fetches the repository and runs `bootstrap`, which makes the clone a jj repository that follows `alpha` and runs `setup`. What a
+  machine needs stands in `[tools]` and `setup`, nowhere else. A private repository says before the block how to sign in. In a
+  clone made by hand, `commit`, `push` and `pull` say what is missing.
+- `.config/mise/` declares and locks jj, which these tasks call. A version in `mise.toml` wins over it: delete that line.
 - `push:publish <commit id>`, if there is one, moves the remote `alpha` in place of `jj git push`, for a repository where another program
   must admit the commit. `push` then asks the remote whether the commit is there, whatever the task said, and starts again when
   someone came first.

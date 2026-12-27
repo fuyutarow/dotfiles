@@ -31,6 +31,8 @@ setup = "touch installed"
 "fmt:check" = "test -f installed"
 "lint:own" = "test -f installed"
 test = "test -f installed"
+# replaces lint:start -- this fixture has no README
+"lint:start" = "true"
 `,
   );
   await Bun.write(join(repo, ".gitignore"), "installed\n");

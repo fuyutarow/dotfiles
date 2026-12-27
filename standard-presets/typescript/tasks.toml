@@ -24,7 +24,7 @@ run = ["bun lint --fix --ignore-pattern .publishing --ignore-pattern .oxlint --i
 ["lint:level"]
 description = "Refuse an edited copy of the shared level; a difference of this repository goes to .oxlintrc.json with its reason"
 hide = true
-run = "shasum -a 256 --check --quiet .oxlint/SHA256SUMS"
+run = "bun .publishing/publish.ts sums .oxlint/SHA256SUMS"
 
 ["lint:lock"]
 description = "Refuse a tool or an agent skill that is declared and not locked; mise lock records it"

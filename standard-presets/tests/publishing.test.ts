@@ -474,6 +474,24 @@ test.concurrent("in a workspace of its own a worker's commit leaves, but not one
   expect(await origin.log()).toStrictEqual(["worker", "base"]);
 });
 
+test.concurrent("a check that has the commit checked out does not keep it from leaving, a person's workspace does", async () => {
+  const origin = await remoteWith({ "a.txt": "a\n" });
+  const shared = await origin.clone("repo");
+  const own = join(`${shared}.ws`, "ws_task");
+  await mkdir(`${shared}.ws`, { recursive: true });
+  const add = (name: string, revision: string, at: string) =>
+    $`jj workspace add --name ${name} -r ${revision} ${at}`.cwd(shared).quiet();
+  await add("ws_task", "alpha@origin", own);
+  await Bun.write(join(own, "a.txt"), "mine\n");
+  await commit(own, "mine", ["a.txt"], "claude:s1");
+  await add("push-0a1b2c3d", "ws_task@-", `${shared}-checked`);
+  await add("push-to-talk", "ws_task@-", `${shared}-person`);
+  expect(tag(await push(own, passes, "claude:s1"))).toBe("OthersUnpushed");
+  await $`jj workspace forget push-to-talk`.cwd(shared).quiet();
+  expect(why(await push(own, passes, "claude:s1"))).toBe("");
+  expect(await origin.log()).toStrictEqual(["mine", "base"]);
+});
+
 test.concurrent("a release is checked, leaves as a commit of its own, and is not left behind by a refused push", async () => {
   const origin = await remoteWith({ "version.txt": "1\n", "a.txt": "a\n" });
   const at = await origin.clone("one");

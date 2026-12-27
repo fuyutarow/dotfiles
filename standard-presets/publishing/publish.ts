@@ -144,6 +144,9 @@ export function writerId(env: NodeJS.ProcessEnv = process.env): string {
   return `person:${userInfo().username}`;
 }
 
+/** The workspace names of checkoutOf. */
+const CHECKOUT = /^push-[0-9a-f]{8}$/u;
+
 /** The trailer that tells who recorded a commit; never typed by hand, and no gate reads it. */
 export const WRITER = "Written-In";
 
@@ -270,9 +273,15 @@ async function leaving(
   commits: Unpushed[],
 ): Promise<Outcome<Unpushed[], "OthersUnpushed">> {
   if (!isOwnWorkspace(root)) return done(commits);
+  const names = await jj(root, ["workspace", "list", "-T", 'name ++ "\\n"']);
+  // A push or a check that runs now has its commit checked out too, and nobody writes there.
+  const own = names
+    .split("\n")
+    .filter((name) => CHECKOUT.test(name))
+    .map((name) => ` ~ present("${name}"@)`);
   const elsewhere = await commitsIn(
     root,
-    `${BASE}..@- & ::(working_copies() ~ @)`,
+    `${BASE}..@- & ::(working_copies() ~ @${own.join("")})`,
   );
   const foreign = new Set(elsewhere.map(({ change }) => change));
   const first = commits.findIndex(({ change }) => foreign.has(change));

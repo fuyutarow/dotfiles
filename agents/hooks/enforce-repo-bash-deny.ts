@@ -36,6 +36,9 @@ type Rule = { text: string; prefix: string; exact: boolean };
 
 const SEGMENT_SPLIT = /&&|\|\||[;|\n]|\$\(|`|\(|\)/u;
 
+const isRepository = async (folder: string): Promise<boolean> =>
+  (await exists(join(folder, ".jj"))) || (await exists(join(folder, ".git")));
+
 async function settingsRoot(
   start: string,
 ): Promise<Result<string | null, FileUnusable>> {
@@ -55,9 +58,12 @@ async function settingsRoot(
       try: () => stat(settings),
       catch: fileFailure(settings),
     });
-    if (found.isOk()) return Result.ok(current);
+    // The sandbox of Claude Code leaves empty files of this name where a command ran, such as in /tmp.
+    if (found.isOk() && (found.value.size > 0 || (await isRepository(current))))
+      return Result.ok(current);
     // Rules that may be there and cannot be looked at are not taken as no rules.
-    if (found.error._tag === "FileUnusable") return Result.err(found.error);
+    if (found.isErr() && found.error._tag === "FileUnusable")
+      return Result.err(found.error);
     const parent = dirname(current);
     if (parent === current) return Result.ok(null);
     current = parent;

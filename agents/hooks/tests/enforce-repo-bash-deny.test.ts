@@ -65,6 +65,16 @@ describe("enforce-repo-bash-deny", () => {
     expect(bash("git status", repo(["Read(./.env)"]))).toBeNull();
   });
 
+  test("an empty settings file is no declaration outside a repository, and is refused in one", () => {
+    const outside = tempDir("empty-");
+    const inside = repo(GIT_BAN);
+    mkdirSync(join(outside, ".claude"));
+    for (const root of [outside, inside])
+      writeFileSync(join(root, ".claude", "settings.json"), "");
+    expect(bash("git status", outside)).toBeNull();
+    expect(bash("git status", inside)?.permissionDecision).toBe("deny");
+  });
+
   test("an exact rule matches only the exact command; no jj advice without .jj", () => {
     const root = repo(["Bash(make deploy)"], false);
     const d = bash("make deploy", root);

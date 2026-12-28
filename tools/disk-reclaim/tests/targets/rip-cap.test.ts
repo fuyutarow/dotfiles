@@ -12,7 +12,7 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { RIP_GRAVEYARD_MAX_BYTES } from "#src/lib/graveyards.ts";
 import { expireGraveyard } from "@dotfiles/repo/wsl-capacity-recover.ts";
@@ -163,7 +163,10 @@ test("an old large payload starts deletion after a bounded measurement slice", a
 });
 
 test("timer expires nested eligible rip payloads by ctime record order until bounded", async () => {
-  const root = await mkdtemp(join(tmpdir(), "timer-rip-nested-ctime-"));
+  // On a disk: expiry comes sooner where little is free, and /tmp in memory is often nearly full.
+  const cache = join(homedir(), ".cache");
+  await mkdir(cache, { recursive: true });
+  const root = await mkdtemp(join(cache, "timer-rip-nested-ctime-"));
   await using _cleanup = {
     [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
   };
@@ -297,6 +300,8 @@ test("capacity expiry ignores process evidence and preserves restore metadata", 
     root,
     {
       now: now.epochMilliseconds,
+      // Enough: only the size of the graveyard makes anything expire here.
+      availableBytes: () => Number.MAX_SAFE_INTEGER,
     },
   );
   // Metadata consumes bytes too, so expire the first two 5 GiB entries.

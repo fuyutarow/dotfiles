@@ -88,6 +88,8 @@ async function expireCapacity(
     now,
     config,
     context: ctx,
+    // Enough: only the size of the graveyard makes anything expire here.
+    availableBytes: () => Number.MAX_SAFE_INTEGER,
   });
   const selected: string[] = [];
   for (const candidate of candidates) {

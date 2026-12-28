@@ -152,10 +152,13 @@ export async function produceMac(options: Options) {
     ]);
   const firstRaw = await sample();
   if (firstRaw === null) return null;
+  const firstAt = options.clock();
   const first = parsePs(firstRaw);
   await options.sleep(2000);
   const secondRaw = await sample();
   if (secondRaw === null) return null;
+  // The wait and what ps itself took, which is long where memory is short.
+  const elapsedMs = options.clock() - firstAt;
   const second = parsePs(secondRaw);
   if (first.size === 0 || second.size === 0) return null;
   const at = options.now();
@@ -180,8 +183,8 @@ export async function produceMac(options: Options) {
   for (const p of second.values()) {
     const old = first.get(p.pid);
     const cpu =
-      old !== undefined && old.start === p.start
-        ? Math.max(0, p.seconds - old.seconds) * 50
+      old !== undefined && old.start === p.start && elapsedMs > 0
+        ? (Math.max(0, p.seconds - old.seconds) * 100_000) / elapsedMs
         : 0;
     hostCpu += cpu;
     const { worker, agent } = ownership(p, second, workerRoots);
@@ -240,7 +243,7 @@ export async function produceMac(options: Options) {
   return {
     schema: 2,
     at,
-    window_ms: 2000,
+    window_ms: Math.round(elapsedMs),
     host: {
       cpu_pct: Math.round(hostCpu),
       cores: cpus().length,

@@ -52,6 +52,8 @@ export type Proc = {
   pid: number;
   parent: number;
   ticks: number;
+  /** When its ticks were read, in milliseconds of Options.clock. */
+  readAt: number;
   start: string;
   name: string;
   args: string[];
@@ -67,6 +69,8 @@ export type Options = {
   home: string;
   hz: number;
   now: () => string;
+  /** Milliseconds that pass, whatever anyone does to the time of day. */
+  clock: () => number;
   sleep: (ms: number) => Promise<void>;
   agx: string;
   timeout: number;

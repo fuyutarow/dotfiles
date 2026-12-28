@@ -480,27 +480,27 @@ test("agent CPU snapshot projects contract tokens and invalid snapshots clear th
         session_id: "sid-1",
         vendor: "claude",
         pid: 1,
-        cpu_pct: 32,
+        cpu_pct: 128, // of one core; on four that is 32% of the machine
         workers: { count: 2, cpu_pct: 53 },
       },
       {
         session_id: "sid-2",
         vendor: "codex",
         pid: 2,
-        cpu_pct: 4,
+        cpu_pct: 16,
         workers: { count: 0, cpu_pct: 0 },
       },
       {
         session_id: "sid-3",
         vendor: "codex",
         pid: 3,
-        cpu_pct: 7,
+        cpu_pct: 28,
         workers: null,
       },
     ],
     unowned: [
-      { label: "orphan:foo", cpu_pct: 8 },
-      { label: "bar.service", cpu_pct: 5 },
+      { label: "orphan:foo", cpu_pct: 32 },
+      { label: "bar.service", cpu_pct: 20 },
     ],
   };
   const env = { XDG_STATE_HOME: root, HOME: root };

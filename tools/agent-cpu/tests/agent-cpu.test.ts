@@ -100,13 +100,18 @@ async function fixture(mode = "ok", codexCommand = "codex\0") {
     );
   }
   await setSample(false);
+  let elapsed = 0;
   const options: Options = {
     proc,
     cgroup,
     home,
     hz: 100,
     now: () => "2026-01-01T00:00:02Z",
-    sleep: async () => setSample(true),
+    clock: () => elapsed,
+    sleep: async (ms) => {
+      elapsed += ms;
+      await setSample(true);
+    },
     agx,
     timeout: mode === "timeout" ? 1000 : 2000,
     nvidia,
@@ -114,6 +119,25 @@ async function fixture(mode = "ok", codexCommand = "codex\0") {
   };
   return { root, options, reset: () => setSample(false) };
 }
+test("a sample that took longer than its window is divided by the time it took", async () => {
+  const usual = await fixture();
+  const late = await fixture();
+  // Of a machine that is short of memory: 47 seconds passed between the two readings (2026-12-28).
+  const doc = await produce({
+    ...late.options,
+    sleep: () => late.options.sleep(20_000),
+  });
+  const expected = await produce(usual.options);
+  expect(doc?.window_ms).toBe(20_000);
+  expect(expected?.host.cpu_pct).toBe(100);
+  expect(doc?.host.cpu_pct).toBe(10);
+  expect(doc?.sessions.map(({ cpu_pct }) => cpu_pct)).toStrictEqual(
+    expected?.sessions.map(({ cpu_pct }) => cpu_pct / 10) ?? [],
+  );
+  expect(doc?.sessions[0]?.workers?.cpu_pct).toBe(
+    (expected?.sessions[0]?.workers?.cpu_pct ?? 0) / 10,
+  );
+});
 test("attributes nearest agents, worker cgroups and top unowned", async () => {
   const f = await fixture();
   const doc = await produce(f.options);
@@ -313,7 +337,10 @@ test("macOS attributes ps trees and worker lease without proc or cgroups", async
     vmstat: vm,
     sysctl,
     lsof,
-    sleep: async () => set(true),
+    sleep: async (ms) => {
+      await f.options.sleep(ms);
+      await set(true);
+    },
   });
   expect(doc?.sessions[0]).toStrictEqual({
     session_id: id,
@@ -351,7 +378,10 @@ test("macOS attributes ps trees and worker lease without proc or cgroups", async
     vmstat: vm,
     sysctl,
     lsof,
-    sleep: async () => set(true),
+    sleep: async (ms) => {
+      await f.options.sleep(ms);
+      await set(true);
+    },
   });
   expect(unavailable?.agx).toBe("unavailable");
   expect(unavailable?.sessions[0]?.workers).toBeNull();

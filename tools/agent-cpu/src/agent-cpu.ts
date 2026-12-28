@@ -24,16 +24,33 @@ import {
   runsWithDispatcher,
 } from "#src/agents.ts";
 
+/** How long to wait between the two readings. What passed is longer, by seconds where memory is short, so nothing is divided by this. */
 const WINDOW = 2000;
+
+/** Percent of one core, for work of `busyMs` done in `elapsedMs`. */
+const pctOfCore = (busyMs: number, elapsedMs: number): number =>
+  elapsedMs > 0 ? (Math.max(0, busyMs) / elapsedMs) * 100 : 0;
 
 type Sample = {
   processes: Map<number, Proc>;
   host: number;
   idle: number;
   cores: number;
-  units: Map<string, number>;
+  readAt: number;
+  units: Map<string, { micros: number; readAt: number }>;
   unitPaths: Map<string, string>;
 };
+
+function pctOfUnit(first: Sample, second: Sample, unit: string): number {
+  const end = second.units.get(unit);
+  if (end === undefined) return 0;
+  // A unit that was not there yet has used all it has since then.
+  const begin = first.units.get(unit) ?? { micros: 0, readAt: first.readAt };
+  return pctOfCore(
+    (end.micros - begin.micros) / 1000,
+    end.readAt - begin.readAt,
+  );
+}
 
 const defaults = (): Options => ({
   proc: "/proc",
@@ -41,6 +58,7 @@ const defaults = (): Options => ({
   home: process.env["HOME"] ?? "",
   hz: 100,
   now: () => Temporal.Now.instant().toString(),
+  clock: () => performance.now(),
   sleep: (ms) => Bun.sleep(ms),
   agx: "agx",
   timeout: 15000,
@@ -53,6 +71,7 @@ async function sample(options: Options, rows: Row[]): Promise<Sample | null> {
     read(join(options.proc, "stat")),
     readdir(options.proc),
   ]);
+  const readAt = options.clock();
   const cpuLines = stat.split("\n");
   const totalLine = cpuLines.find((line) => line.startsWith("cpu "));
   if (totalLine === undefined) return null;
@@ -70,11 +89,15 @@ async function sample(options: Options, rows: Row[]): Promise<Sample | null> {
       .filter((name) => /^[1-9]\d*$/u.test(name))
       .map(async (name) => {
         const base = join(options.proc, name);
-        const [s, command, groupText] = await Promise.all([
-          optional(join(base, "stat")),
-          optional(join(base, "cmdline")),
-          optional(join(base, "cgroup")),
-        ]);
+        const [{ s, readAt: procReadAt }, command, groupText] =
+          await Promise.all([
+            optional(join(base, "stat")).then((text) => ({
+              s: text,
+              readAt: options.clock(),
+            })),
+            optional(join(base, "cmdline")),
+            optional(join(base, "cgroup")),
+          ]);
         const close = s.lastIndexOf(")");
         if (close < 0) return;
         const fields = s
@@ -103,6 +126,7 @@ async function sample(options: Options, rows: Row[]): Promise<Sample | null> {
           pid: Number(name),
           parent,
           ticks,
+          readAt: procReadAt,
           start,
           name: basename(args[0] ?? s.slice(s.indexOf("(") + 1, close)),
           args,
@@ -137,18 +161,23 @@ async function sample(options: Options, rows: Row[]): Promise<Sample | null> {
       );
     }
   }
-  const units = new Map<string, number>();
+  const units: Sample["units"] = new Map();
   await Promise.all(
     [...groups].map(async ([unit, group]) => {
       const raw = await optional(join(options.cgroup, group, "cpu.stat"));
       const match = /^usage_usec\s+(\d+)/mu.exec(raw);
-      if (match?.[1] !== undefined) units.set(unit, Number(match[1]));
+      if (match?.[1] !== undefined)
+        units.set(unit, {
+          micros: Number(match[1]),
+          readAt: options.clock(),
+        });
     }),
   );
   return {
     processes,
     host,
     idle,
+    readAt,
     cores: cpuLines.filter((line) => /^cpu\d+\s/u.test(line)).length,
     units,
     unitPaths: groups,
@@ -298,8 +327,10 @@ export async function produce(options: Options) {
   for (const p of second.processes.values()) {
     const old = first.processes.get(p.pid);
     if (old === undefined || old.start !== p.start) continue;
-    const pct =
-      (((Math.max(0, p.ticks - old.ticks) / options.hz) * 1000) / WINDOW) * 100;
+    const pct = pctOfCore(
+      ((p.ticks - old.ticks) / options.hz) * 1000,
+      p.readAt - old.readAt,
+    );
     if (p.group.split("/").some((s) => /^agt_.*\.service$/u.test(s))) continue;
     let ancestor: Proc | undefined = p;
     const seen = new Set<number>();
@@ -360,14 +391,13 @@ export async function produce(options: Options) {
         ?.map((row) => row.lease?.unit)
         .flatMap((unit) => (unit === null || unit === undefined ? [] : [unit])),
     );
-    let micros = 0;
+    const workersCpu = [...unitNames].reduce(
+      (sum, unit) => sum + pctOfUnit(first, second, unit),
+      0,
+    );
     let workersRam = 0;
     let workersVram = 0;
     for (const unit of unitNames) {
-      micros += Math.max(
-        0,
-        (second.units.get(unit) ?? 0) - (first.units.get(unit) ?? 0),
-      );
       workersRam += unitRam.get(unit) ?? 0;
       workersVram += vramByUnit.get(unit) ?? 0;
     }
@@ -382,7 +412,7 @@ export async function produce(options: Options) {
       const workersVramBytes = gpuAvailable ? workersVram : null;
       workerStats = {
         count: owned.length,
-        cpu_pct: Math.round((micros / (WINDOW * 1000)) * 100),
+        cpu_pct: Math.round(workersCpu),
         ram_bytes: workersRam,
         vram_bytes: workersVramBytes,
         runs: runStarts(owned),
@@ -397,14 +427,15 @@ export async function produce(options: Options) {
   return {
     schema: 2,
     at,
-    window_ms: WINDOW,
+    window_ms: Math.round(second.readAt - first.readAt),
     host: {
       cpu_pct: Math.round(
-        (((Math.max(0, second.host - first.host - (second.idle - first.idle)) /
-          options.hz) *
-          1000) /
-          WINDOW) *
-          100,
+        pctOfCore(
+          ((second.host - first.host - (second.idle - first.idle)) /
+            options.hz) *
+            1000,
+          second.readAt - first.readAt,
+        ),
       ),
       cores: second.cores,
       ...hostRam,

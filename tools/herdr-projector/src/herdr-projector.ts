@@ -1561,9 +1561,12 @@ export async function projectAgents(
     const parsedCpu =
       AgentCpuSchemaV1.shape.sessions.element.safeParse(resource);
     const cpuSession = parsedCpu.success ? parsedCpu.data : undefined;
+    // The sample counts one core as 100. Shown is the share of the whole machine, as the status line's CPU is, so that the two compare.
+    const ofMachine = (pctOfCore: number): number =>
+      Math.round(pctOfCore / (cpuSnapshot?.host.cores ?? 1));
     const unowned =
       cpuSnapshot?.unowned
-        .map((row) => `${row.label} ${row.cpu_pct}%`)
+        .map((row) => `${row.label} ${ofMachine(row.cpu_pct)}%`)
         .join(" · ") ?? "";
     const cpuArgs: string[] = [];
     const retiredArgs: string[] = [];
@@ -1599,7 +1602,7 @@ export async function projectAgents(
       );
       const tokens = resourceTokens(
         ownRuns?.length ?? cpuSession?.workers?.count,
-        resource?.cpu_pct,
+        resource === undefined ? undefined : ofMachine(resource.cpu_pct),
         ram,
         vram,
         shells,

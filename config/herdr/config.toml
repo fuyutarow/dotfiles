@@ -119,7 +119,8 @@ agent_panel_sort = "spaces"
 # CPU is its own token so it can be colored alone
 # (herdr strips control characters from reported values and styles per token): the projector reports
 # exactly one of $cpu_idle / $cpu_lo / $cpu_mid / $cpu_hi (the others are cleared and unreported tokens
-# disappear). $cpu_idle is the rounded reading below 10% (CPU_IDLE_BELOW_PCT in the projector; Grey30);
+# disappear). The reading is the share of the whole machine, as in the status line's CPU: on 12 cores, one busy core
+# reads 8%. $cpu_idle is the rounded reading below 10% (CPU_IDLE_BELOW_PCT in the projector; Grey30);
 # from 10% the statusline's thresholds apply (tools/shared/src/usage-level.ts: green <70, yellow 70-89,
 # red >=90), and lo / mid / hi are styled with the statusline's colors (ANSI-256 idx 71 / 178 / 167 =
 # #5faf5f / #d7af00 / #d75f5f). The rest of row 3 is three more tokens: $ram ("ram 20G" or

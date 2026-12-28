@@ -319,3 +319,23 @@ test.each(["rust", "python", "julia"])(
     expect(pull.text).toContain("jj git fetch");
   },
 );
+
+const byCommit = (ref: string) =>
+  `[task_config]\nincludes = ["git::https://github.com/fuyutarow/dotfiles.git//standard-presets/for-typescript?ref=${ref}"]\n`;
+test("stale names a repository whose commit of dotfiles is old, and raise names the published one", async () => {
+  const folder = await mkdtemp(join(scratch, "commits-"));
+  const settings = join(folder, "one/mise.toml");
+  await Bun.write(settings, byCommit("0".repeat(40)));
+  const told = `stale commit: one; tell its owner: mise run preset -- raise --to ${join(folder, "one")}`;
+  const before = await preset("stale", "--to", folder);
+  expect(before.exit).toBe(1);
+  expect(before.text).toContain(told);
+  expect((await preset("raise", "--to", join(folder, "one"))).exit).toBe(0);
+  expect(await Bun.file(settings).text()).toMatch(
+    /\?ref=(?!0{40})[0-9a-f]{40}"/u,
+  );
+  const after = await preset("stale", "--to", folder);
+  expect(after.exit, after.text).toBe(0);
+  await Bun.write(settings, "[tools]\n");
+  expect((await preset("raise", "--to", join(folder, "one"))).exit).toBe(2);
+});

@@ -4,8 +4,15 @@
 # No command names a folder of the repository's own: only the copies and .agents, where agents keep requests as they were sent, are left
 # out here. What else a repository leaves out is in ignorePatterns of .oxlintrc.json, [fmt] of bunfig.toml and knip.jsonc.
 
+# Whatever reads .oxlint asks for this first. A copy lies there already; for-typescript/0-level.toml replaces this for a repository
+# that holds none.
+["link:level"]
+hide = true
+run = "true"
+
 [setup]
 alias = "i"
+depends = ["link:level"]
 # The last two fetch the declared agent skills and link them; Git ignores the links.
 run = ["bun install --frozen-lockfile", "mise install", "mise skills sync"]
 
@@ -18,6 +25,7 @@ run = "bun fmt --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pa
 run = "bun fmt --check --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents"
 
 [fix]
+depends = ["link:level"]
 description = "Apply the fixes that lint offers, then format"
 run = ["bun lint --fix --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents", "bun fmt --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents"]
 
@@ -30,16 +38,19 @@ run = "bun .publishing/publish.ts sums .oxlint/SHA256SUMS"
 # that is reached through extends. standard-presets/tests/refused-mistakes.test.ts in dotfiles tells when that has changed.
 ["lint:ts"]
 hide = true
+depends = ["link:level"]
 run = "bun lint --report-unused-disable-directives-severity=error --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents"
 
 ["lint:types"]
 hide = true
+depends = ["link:level"]
 run = "bun check"
 
 # --bun: or it starts whatever node the machine has.
 ["lint:unused"]
 description = "Files, exports and packages that nothing reaches; knip finds the programs in the tasks"
 hide = true
+depends = ["link:level"]
 run = "bun --bun knip"
 
 [test]
@@ -53,5 +64,5 @@ run = [
   # --no-global: or it also raises, and rewrites, the tools in the personal settings of whoever types it.
   "mise upgrade --bump --no-global --exclude bun --exclude jj",
   "bun update --latest",
-  "echo \"up: Bun stays at $(bun --version) and jj where it is; dotfiles raises them in .config/mise for every repository\"",
+  "echo \"up: Bun stays at $(bun --version) and jj where it is; dotfiles raises them for every repository\"",
 ]

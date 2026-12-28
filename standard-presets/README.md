@@ -23,6 +23,25 @@ bun .publishing/publish.ts sums .oxlint/SHA256SUMS
 After a change to a preset, `mise run pull` in dotfiles names every repository in `~/Workspace` whose copy is old
 (`mise run preset -- stale`, which exits with 1 when there is one). Tell its owner; whoever works there applies it, and that repository's checks judge the change.
 
+## Without copies
+
+A repository can name the shared tasks by a commit of dotfiles and hold none of the files below. mise fetches them once and keeps them;
+only that first time needs the network. agx tries this form; the others hold copies until it has shown itself there.
+
+```toml
+[task_config]
+includes = ["git::https://github.com/fuyutarow/dotfiles.git//standard-presets/for-typescript?ref=<commit id>"]
+```
+
+- It is one line, so the parts cannot be of two versions. A repository without TypeScript names `publishing/tasks.toml` in place of
+  `for-typescript`.
+- `.oxlint` is a link that a task makes, and `/.oxlint` stands in `.gitignore`. `.oxlintrc.json` extends `./.oxlint/house.oxlintrc.json` as with a
+  copy, `tsconfig.json` extends `./.oxlint/tsconfig.json`.
+- Bun, jj, the platforms of the locks and the shared agent skill stand in the repository's own `mise.toml`, and in its one `mise.lock`.
+  `push` and `check` refuse another value, and say which it must be. They also refuse a branch in place of the commit, a second version
+  and a copy that was left.
+- `mise run preset -- raise --to <repository>` names the published version; `stale` tells who is behind.
+
 ## Publishing
 
 `commit`, `pull`, `push`, `check`, `lint` and `gc` for a jj repository whose `alpha` several sessions share. It needs only Bun, jj

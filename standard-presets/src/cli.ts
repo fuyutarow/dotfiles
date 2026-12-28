@@ -217,6 +217,62 @@ function checkedPresets(presets: Preset[]): Map<string, Preset> {
   return owners;
 }
 
+/** A repository that holds no copy names the shared tasks in its mise.toml by a commit of dotfiles. */
+const BY_COMMIT =
+  /(dotfiles\.git\/\/standard-presets\/(for-typescript|publishing\/tasks\.toml)\?ref=)([0-9a-f]{40})/u;
+
+const own = (...words: string[]) =>
+  ending(["jj", "--ignore-working-copy", ...words], {
+    cwd: REPO_ROOT,
+    timeoutMs: 20_000,
+  });
+
+/** Whether the shared files have changed since the commit that this mise.toml names; false when it names none. */
+async function isBehind(settings: string): Promise<boolean> {
+  const [, , part, ref = ""] = BY_COMMIT.exec(settings) ?? [];
+  if (part === undefined) return false;
+  const folders =
+    part === "for-typescript"
+      ? ["publishing", "typescript", "for-typescript"]
+      : ["publishing"];
+  const changed = await own(
+    "diff",
+    "--summary",
+    "--from",
+    ref,
+    "--to",
+    "alpha@origin",
+    ...folders.map((folder) => `root:standard-presets/${folder}`),
+  );
+  // A commit that dotfiles does not have is no version of it.
+  return changed.code !== 0 || changed.stdout !== "";
+}
+
+/** Names the published version of dotfiles in place of the one that the repository names now. */
+async function raise(target: string): Promise<Result<number, RequestRefused>> {
+  const file = join(target, "mise.toml");
+  const settings = (await current(file)) ?? "";
+  const alpha = await own(
+    "log",
+    "--no-graph",
+    "-r",
+    "alpha@origin",
+    "-T",
+    "commit_id",
+  );
+  if (!BY_COMMIT.test(settings) || alpha.code !== 0)
+    return Result.err(
+      new RequestRefused({
+        message: BY_COMMIT.test(settings)
+          ? alpha.stderr.trim()
+          : `${file} names no commit of dotfiles`,
+      }),
+    );
+  await Bun.write(file, settings.replace(BY_COMMIT, `$1${alpha.stdout}`));
+  say(`${file} names ${alpha.stdout}; next there: mise lock, mise run check`);
+  return Result.ok(0);
+}
+
 /** Reads the files of a repository as its alpha on the remote was last seen, or as they lie there when it has none. */
 async function publishedFiles(
   repository: string,
@@ -303,7 +359,8 @@ async function gaps(folder: string, names: readonly string[]): Promise<void> {
         return [`tasks unknown: ${name}; run mise-contract ${repository}`];
       if (missing.length === 0) return [];
       // Without the publisher the repository has not taken the shared way of working yet.
-      return (await exists(join(repository, ".publishing/publish.ts")))
+      return (await exists(join(repository, ".publishing/publish.ts"))) ||
+        BY_COMMIT.test((await current(join(repository, "mise.toml"))) ?? "")
         ? [
             `missing tasks: ${name} ${missing.join(" ")}; mise run <name> fails there`,
           ]
@@ -332,7 +389,15 @@ async function stale(folder: string, presets: Preset[]): Promise<boolean> {
             : [],
         ),
       );
-      return judged.flat();
+      const behind = await isBehind((await read("mise.toml")) ?? "");
+      return [
+        ...judged.flat(),
+        ...(behind
+          ? [
+              `stale commit: ${name}; tell its owner: mise run preset -- raise --to ${repository}`,
+            ]
+          : []),
+      ];
     }),
   );
   for (const line of told.flat()) say(line);
@@ -383,8 +448,14 @@ async function run(
       return Result.err(readable.error);
     return Result.ok(readable.isOk() && readable.value && !onlyTell ? 1 : 0);
   }
+  if (action === "raise")
+    return to === undefined
+      ? refused("raise needs --to <directory>")
+      : raise(resolve(to));
   if (action !== "apply" && action !== "diff")
-    return refused(`unknown action ${action}: list, apply, diff or stale`);
+    return refused(
+      `unknown action ${action}: list, apply, diff, raise or stale`,
+    );
   const preset = catalog.presets.find((entry) => entry.name === name);
   if (preset === undefined)
     return refused(`unknown preset ${name ?? "(none)"}: see list`);
@@ -432,7 +503,7 @@ const parsed = cli({
   parameters: ["<action>", "[preset]"],
   help: {
     description:
-      "list the presets; apply one to a repository, and bring the other copies it holds to the same version (its own files are kept); diff a repository's copy, exit 1 when it differs; stale names the repositories below ~/Workspace (or --to) with an old copy on alpha, exit 1 when there is one, or without a task that the contract requires.",
+      "list the presets; apply one to a repository, and bring the other copies it holds to the same version (its own files are kept); diff a repository's copy, exit 1 when it differs; raise lets a repository without copies name the published version; stale names the repositories below ~/Workspace (or --to) with an old copy on alpha, exit 1 when there is one, or without a task that the contract requires.",
   },
   flags: {
     to: { type: String, description: "The repository" },

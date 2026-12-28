@@ -2,7 +2,8 @@
 // says every refusal as a selector. Each prohibition is a rule with a name, never an entry of one no-restricted-* list: whoever
 // relaxes one entry of a list for a path has to copy the others, and a copy misses what is added later.
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { cwd } from "node:process";
 
 /**
  * A rule that reports every node its selectors match.
@@ -43,8 +44,8 @@ const ASSERTS =
 const LIMIT_FIRST =
   "[name=/^(?!(?:maxItems|minItems|maxLength|minLength|minContains|maxContains|maxProperties|minProperties|maxWidth|minWidth|maxHeight|minHeight|maxBuffer)$)(?:(?:MAX|MIN)_|(?:max|min|Max|Min)[A-Z])/]";
 
-/** The repository that holds this file: .oxlint/house-plugin.js in it. */
-const REPOSITORY = dirname(import.meta.dir);
+/** The repository that is linted: this file itself may be reached through a link that leads out of it. */
+const REPOSITORY = cwd();
 // It looks at the checkout in which lint runs: a file that is there and not committed passes here, and push refuses it, since push checks a
 // new checkout.
 const pathExists = {

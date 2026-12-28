@@ -553,11 +553,18 @@ async function joinedTasks(
   );
 }
 
+/** Where mise keeps the tasks of dotfiles that a repository names by a commit: they count as the repository's, like a copy. */
+const SHARED_TASKS = /\/remote-git-tasks-cache\/[^/]+\/standard-presets\//u;
+
 async function taskSources(
   root: string,
   includes: string[],
+  shared: string[],
 ): Promise<string[]> {
-  const files = new Set(await matchingFiles(root, "mise/tasks/**/*.toml"));
+  const files = new Set([
+    ...(await matchingFiles(root, "mise/tasks/**/*.toml")),
+    ...shared,
+  ]);
   for (const include of includes) {
     for (const file of await includedFiles(root, include)) files.add(file);
   }
@@ -591,8 +598,16 @@ async function check(
   const local = listed["tasks"].filter(
     (task) =>
       task.source.startsWith(`${realRoot}/`) ||
-      task.source.startsWith(`${root}/`),
+      task.source.startsWith(`${root}/`) ||
+      SHARED_TASKS.test(task.source),
   );
+  const byCommit = [
+    ...new Set(
+      local
+        .map(({ source }) => source)
+        .filter((path) => SHARED_TASKS.test(path)),
+    ),
+  ];
   if (local.length === 0) {
     process.stdout.write(
       `FAIL  ${root}: no local mise tasks (contract not adopted)\n`,
@@ -666,7 +681,9 @@ async function check(
           includedFiles(root, include),
         ),
       )
-    ).flat();
+    )
+      .flat()
+      .concat(byCommit);
     for (const { name, file } of await joinedTasks(source, included)) {
       process.stdout.write(
         `FAIL  joined: task '${name}' has no run in mise.toml, so mise joins it with the one in ${relative(root, file)} and runs both, its depends first; name a static check lint:<name>, add what only check runs to test, or give it a run\n`,
@@ -674,7 +691,11 @@ async function check(
       failures += 1;
     }
     const bodies = taskBodies(source);
-    for (const file of await taskSources(root, config.task_config.includes)) {
+    for (const file of await taskSources(
+      root,
+      config.task_config.includes,
+      byCommit,
+    )) {
       bodies.push(
         ...taskBodies(await Bun.file(file).text(), true).map(
           ({ name, body }) => ({

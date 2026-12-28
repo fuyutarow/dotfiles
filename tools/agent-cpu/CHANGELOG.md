@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.3 — 2026-12-28
+
+- A reading is divided by the time that passed between its two samples: on a machine short of memory every session read many times too high
+
 ## 0.5.2 — 2026-12-24
 
 - agent-cpu.json says why agx was not read (agx_why).

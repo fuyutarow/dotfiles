@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 — 2026-12-28
+
+- The CPU of a session is its share of the whole machine, like the CPU of the status line, no longer percent of one core
+
 ## 0.7.11 — 2026-12-24
 
 - Row 4 gives the reason when agx was not read.

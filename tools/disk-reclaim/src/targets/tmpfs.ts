@@ -449,6 +449,7 @@ function planEntry(
       entry.replace(/^~(?=\/|$)/u, process.env["HOME"] ?? homedir()),
     );
     return (
+      (root.endsWith("*") && path.startsWith(root.slice(0, -1))) ||
       path === root ||
       path.startsWith(`${root}/`) ||
       root.startsWith(`${path}/`)

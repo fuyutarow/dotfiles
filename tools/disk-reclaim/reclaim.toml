@@ -10,6 +10,8 @@ protected = [
   "~/.rustup/toolchains",
   "~/.local/bin",
   "~/.juliaup",
+  # Only its owner cleans these; a running local network keeps the leases of its ports there. In /tmp an entry may end with "*".
+  "/tmp/coralbase-*",
 ]
 graveyard_min_age_hours = 24
 graveyard_pressure_undo_minutes = 10

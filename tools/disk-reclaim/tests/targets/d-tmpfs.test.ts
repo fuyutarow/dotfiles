@@ -101,6 +101,28 @@ describe("tmpfs target", () => {
     ).toBe("KEEP");
   });
 
+  test("a protected entry that ends with a star keeps every folder that begins so, and no other", async () => {
+    const root = fixtureRoot();
+    const old = Temporal.Now.instant().epochMilliseconds / 1000 - 7200;
+    for (const name of ["theirs-one", "theirs-two", "other"]) {
+      mkdirSync(join(root, name));
+      utimesSync(join(root, name), old, old);
+    }
+    const rows = await createTmpfsTarget({
+      mounts: () => [{ path: root, type: "tmpfs" }],
+      statfs: fixtureFs,
+      isOpen: () => false,
+    }).plan({
+      ...fixtureContext,
+      config: { ...fixtureContext.config, protected: [join(root, "theirs-*")] },
+    });
+    const verdict = (name: string) =>
+      rows.find((row) => row.path === join(root, name))?.verdict;
+    expect(
+      ["theirs-one", "theirs-two", "other"].map((name) => verdict(name)),
+    ).toStrictEqual(["KEEP", "KEEP", "RECLAIM"]);
+  });
+
   test("the folder of an ssh-agent is kept, since nobody can see that the agent uses it", async () => {
     const root = fixtureRoot();
     const old = Temporal.Now.instant().epochMilliseconds / 1000 - 7200;

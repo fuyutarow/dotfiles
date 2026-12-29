@@ -207,6 +207,15 @@ describe("recover", () => {
     });
   });
 
+  test("a /tmp that stays full does not start the stages that only free /", async () => {
+    const h = harness(300, {}, { tmpUse: () => 91 });
+    const outcome = await recover(guest, h.deps, false);
+    expect(h.cmds).toStrictEqual(["disk-reclaim run tmpfs --yes"]);
+    expect(outcome.level).not.toBe("ok");
+    expect(exitCode(outcome)).toBe(1);
+    expect(h.logs.join("\n")).toContain("only /tmp is short");
+  });
+
   test("tmpfs inode pressure alone starts the same recovery", async () => {
     let used = 90;
     const h = harness(

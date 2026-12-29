@@ -170,6 +170,15 @@ export async function recover(
     if (level === "ok") deps.log("STOP pressure gone (above recover line)");
     return level !== "ok";
   };
+  // Every stage but the first frees guest / and nothing of /tmp.
+  const proceedOnDrive = async (): Promise<boolean> => {
+    if (!(await proceed())) return false;
+    if (dryRun) return true;
+    const drive = await guestPressure(guest, { ...probes, tmpUse: () => null });
+    if (drive === "ok")
+      deps.log("STOP only /tmp is short, and no stage that is left frees it");
+    return drive !== "ok";
+  };
   const report = async (
     kind: string,
     label: string,
@@ -194,7 +203,8 @@ export async function recover(
   if (initial === "ok" && !dryRun) return finish();
 
   for (const stage of DISK_RECLAIM_STAGES) {
-    if (!(await proceed())) return finish();
+    const goesOn = stage === "tmpfs" ? proceed : proceedOnDrive;
+    if (!(await goesOn())) return finish();
     const before = await freeNow();
     const cmd = dryRun
       ? ["disk-reclaim", "plan", stage]
@@ -205,7 +215,7 @@ export async function recover(
   }
 
   for (const declared of guest.reclaim_cargo_targets ?? []) {
-    if (!(await proceed())) return finish();
+    if (!(await proceedOnDrive())) return finish();
     const dir = expandHome(declared);
     const label = `cargo-clean ${dir}`;
     // Declared paths are checked at run time: a workspace that moved or was removed is skipped.

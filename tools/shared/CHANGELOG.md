@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.8 — 2026-12-30
+
+- The tasks of a repository that names the shared ones by a commit can be read; its commits and pushes were all refused
+
 ## 0.26.7 — 2026-12-29
 
 - Reading a shell command: command -v runs nothing, and the value of a flag of uv run is not the program

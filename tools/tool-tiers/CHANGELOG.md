@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 — 2026-12-29
+
+- A command that we replaced answers any program that starts it with what to use, not only a person at a shell
+
 ## 0.3.0 — 2026-12-26
 
 - Packages are declared in mise.toml and mise.ondemand.toml and installed by mise; Homebrew is no longer needed.

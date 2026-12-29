@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.7 — 2026-12-29
+
+- Reading a shell command: command -v runs nothing, and the value of a flag of uv run is not the program
+
 ## 0.26.6 — 2026-12-27
 
 - The tasks of a repository are read also where one is written as its command alone or as a list of commands.

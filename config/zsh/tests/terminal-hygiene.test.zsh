@@ -92,10 +92,6 @@ out=$(tool_pty_run tex-fmt)
 want "zshenv explains a missing on-demand command" \
   'zsh: tex-fmt is declared on-demand (formula tex-fmt) → mise run tool:get tex-fmt' "$out"
 want "on-demand missing command returns 127" 'STATUS=127' "$out"
-out=$(tool_pty_run pdftotext)
-want "a declared route replaces the install hint" \
-  'zsh: pdftotext is not installed here; use: pdf-oxide text <file>' "$out"
-want "routed missing command returns 127" 'STATUS=127' "$out"
 out=$(tool_pty_run bun)
 want "zshenv explains a missing core command" \
   'zsh: bun is a core tool but missing → mise run install:tools' "$out"

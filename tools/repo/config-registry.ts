@@ -529,7 +529,7 @@ const OTHER: readonly Surface[] = [
       "tools/tool-tiers/src/command-routes.tsv",
     ],
     deployed:
-      "Homebrew formulas and casks (the core tier is [bootstrap.packages] of mise.toml); the on-demand tier, the shared formula-to-command map, and the routes a missing command's hint names instead of installing it",
+      "Homebrew formulas and casks (the core tier is [bootstrap.packages] of mise.toml); the on-demand tier, the shared formula-to-command map, and the names that we replaced, each with what to use",
     consumer: "every shell, tool lookup, and doctor",
     writer: "human, in the repo; mise run install:tools installs both tiers",
     verify: `${DOCTOR} (brew, brew-ondemand, core-tools) · mise run tools:audit`,

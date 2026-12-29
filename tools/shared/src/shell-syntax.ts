@@ -764,15 +764,27 @@ function dropTimeout(args: string[]): string[] {
   return rest.slice(1); // the duration
 }
 
+/** Those in use here; after any other flag the next word is taken for the program. */
+const UV_RUN_FLAGS_WITH_VALUE = new Set(
+  "--with --with-editable --with-requirements --python -p --extra --group --package --env-file --directory --project".split(
+    " ",
+  ),
+);
+
 function dropUvRun(args: string[]): string[] {
   let rest = args.slice(1);
-  while (rest[0]?.startsWith("--") === true) rest = rest.slice(1);
-  return rest;
+  for (;;) {
+    const flag = rest[0];
+    if (flag?.startsWith("-") !== true) return rest;
+    rest = rest.slice(UV_RUN_FLAGS_WITH_VALUE.has(flag) ? 2 : 1);
+  }
 }
 
 /** What follows a wrapper command, or undefined when `name` is not a wrapper. */
 function unwrap(name: string, rest: string[]): string[] | undefined {
   if (name === "sudo") return dropSudo(rest);
+  // `command -v x` asks where x is and runs nothing.
+  if (name === "command" && /^-p?[vV]/u.test(rest[0] ?? "")) return undefined;
   if (FLAG_ONLY_WRAPPERS.has(name)) return dropFlags(rest);
   if (name === "nice") return dropNice(rest);
   if (name === "env") return dropEnv(rest);
@@ -784,16 +796,19 @@ function unwrap(name: string, rest: string[]): string[] | undefined {
 /**
  * What a command really runs: wrappers (`sudo command time nice exec builtin env timeout`,
  * `uv run`) stripped, the program name reduced to its basename. undefined for a `for` header or an
- * empty command.
+ * empty command. A wrapper named `stopAt` stays: what uv itself is told to fetch stands in its own words.
  */
-export function effective(c: ShellCommand): Effective | undefined {
+export function effective(
+  c: ShellCommand,
+  stopAt?: string,
+): Effective | undefined {
   if (c.header) return undefined;
   let w = c.words;
   for (let guard = 0; guard < 12; guard++) {
     const first = w[0];
     if (first === undefined) return undefined;
     const name = basename(first);
-    const rest = unwrap(name, w.slice(1));
+    const rest = name === stopAt ? undefined : unwrap(name, w.slice(1));
     if (rest === undefined) return { name, args: w.slice(1) };
     w = rest;
   }

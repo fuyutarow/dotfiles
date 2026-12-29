@@ -75,6 +75,7 @@ const expectedUnreadableNames = [
   "polkitd", // The system polkit daemon runs with a different privilege context.
   "sshd", // OpenSSH sshd uses privilege separation for authenticated sessions.
   "sshd-session", // OpenSSH 9.8+ uses this per-connection session process.
+  "ssh-agent", // It is setgid, so the kernel hides its files from its own user.
   "(sd-pam)", // systemd's PAM session monitor can be non-dumpable under procfs.
 ];
 const under = (path: string, dir: string): boolean =>

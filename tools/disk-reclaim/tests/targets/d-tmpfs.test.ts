@@ -101,6 +101,20 @@ describe("tmpfs target", () => {
     ).toBe("KEEP");
   });
 
+  test("the folder of an ssh-agent is kept, since nobody can see that the agent uses it", async () => {
+    const root = fixtureRoot();
+    const old = Temporal.Now.instant().epochMilliseconds / 1000 - 7200;
+    const dir = join(root, "ssh-XXXXABCDEF");
+    mkdirSync(dir);
+    utimesSync(dir, old, old);
+    const rows = await createTmpfsTarget({
+      mounts: () => [{ path: root, type: "tmpfs" }],
+      statfs: fixtureFs,
+      isOpen: () => false,
+    }).plan(fixtureContext);
+    expect(rows.find((row) => row.path === dir)?.verdict).toBe("KEEP");
+  });
+
   test("entry and time bounds fail closed, and configured protection and foreign ownership stay kept", async () => {
     const root = fixtureRoot();
     const dir = join(root, "reclaim-host-cache");

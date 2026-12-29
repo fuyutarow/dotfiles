@@ -118,6 +118,7 @@ test("r99 privilege-boundary processes are expected while unrelated unreadable c
     [2777902, "sshd-session"],
     [2778142, "sshd-session"],
     [417, "(sd-pam)"],
+    [418, "ssh-agent"],
     [415, "systemd"],
     [111, "sshd"],
     [606, "sshd-session-helper"],
@@ -172,7 +173,7 @@ test("r99 privilege-boundary processes are expected while unrelated unreadable c
     ),
   ).toBe(true);
   expect(summaries).toContain(
-    "live-process scan: 0 fds (12 probes) in 6 processes unreadable (EACCES; expected permission boundary (non-dumpable process)) — expected, not a probe problem; excluded from in-use evidence, no effect on targets",
+    "live-process scan: 0 fds (14 probes) in 7 processes unreadable (EACCES; expected permission boundary (non-dumpable process)) — expected, not a probe problem; excluded from in-use evidence, no effect on targets",
   );
   expect(summaries).toContain(
     "live-process scan: 0 fds (2 probes) in 1 processes unreadable (EACCES) — treated as unknown; idle-dependent candidates remain ASK unless positive use proves KEEP",

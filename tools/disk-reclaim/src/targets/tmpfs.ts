@@ -41,7 +41,7 @@ type TmpfsOptions = {
 const TMPFS_MAGIC = 0x01021994n;
 const RAMFS_MAGIC = 0x858458f6n;
 const protectedName =
-  /^(?:claude-|herdr-)|^systemd-private-|scratchpad|^(?:dbus-1|gnupg)$/iu;
+  /^(?:claude-|herdr-|ssh-)|^systemd-private-|scratchpad|^(?:dbus-1|gnupg)$/iu;
 const tempName = /^.+-[A-Za-z0-9]{6,}$/u;
 const TREE_SCAN_ENTRIES_MAX = 1_048_576;
 const TREE_SCAN_MS_MAX = 4000;

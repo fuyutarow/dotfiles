@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 — 2026-12-29
+
+- The CPU of a session includes its workers, as its memory already did
+
 ## 0.8.0 — 2026-12-28
 
 - The CPU of a session is its share of the whole machine, like the CPU of the status line, no longer percent of one core

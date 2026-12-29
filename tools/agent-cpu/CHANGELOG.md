@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 — 2026-12-29
+
+- Commands that began or ended between the two readings count for the session that ran them; most of the work was done by those and belonged to nobody
+
 ## 0.5.3 — 2026-12-28
 
 - A reading is divided by the time that passed between its two samples: on a machine short of memory every session read many times too high

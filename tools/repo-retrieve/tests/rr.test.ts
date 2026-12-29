@@ -168,6 +168,21 @@ test("nothing found is an absence only at the present revision", async () => {
   expect((await rr("absent", "-q", "one")).exit).toBe(2);
 });
 
+test("what is nearest in an index that is behind says nothing about an absence", async () => {
+  const { git, rr } = await repository();
+  const wordings = ["-q", "one", "-q", "two", "-q", "three"];
+  const current = await rr("absent", ...wordings);
+  expect(current.exit).toBe(0);
+  expect(current.out).toContain("RESULT: PASS route=absent");
+  await git("commit", "--quiet", "--allow-empty", "-m", "later");
+  const behind = await rr("absent", ...wordings);
+  expect(behind.exit).toBe(3);
+  expect(behind.err).toContain("RESULT: UNVERIFIED route=absent");
+  expect(behind.out).not.toContain("RESULT: PASS");
+  expect(behind.out).toContain("File: src/a.ts");
+  expect((await rr("about", "one")).exit).toBe(0);
+});
+
 test("an index of a checkout that lacks published commits is not up to date, and no update is started that cannot help", async () => {
   const { at, git, home, rr, calls } = await repository({ rows: [] });
   const first = await git("rev-parse", "HEAD");

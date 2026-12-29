@@ -6,7 +6,7 @@ One door to a repository: `rg` for words, `ccc` for meaning. `rr --help` lists t
   since, in the shared checkout or in `alpha@origin`. The index reads the files of the shared checkout: when that lacks published commits, the line says
   so, and an update cannot help before the checkout is brought forward. An index of any age answers. A row whose file changed or is gone since it was indexed says so.
 - **Finding nothing is not an absence.** `rr absent` with three wordings says `NO_MATCH` only from an index at the present revision; from an older one it
-  says `UNVERIFIED`. `rr text` without a match says that the words are not there, no more.
+  says `UNVERIFIED`, also when it prints the nearest it has. `rr text` without a match says that the words are not there, no more.
 - **What the GPU is asked to do.** One GPU serves all repositories. An update computes what changed, so it is never refused; a first index above 40 MB
   of text is, with its largest folders named.
 

@@ -311,7 +311,8 @@ async function meaning(
       );
   }
   if (left !== "") process.stderr.write(`${left}\n`);
-  if (total > 0) {
+  // The nearest is always found, so only a present index can speak of an absence.
+  if (total > 0 && (current || command !== "absent")) {
     if (values.json !== true)
       process.stdout.write(
         `\nRESULT: PASS route=${command} engine=ccc; the nearest there is, not a proof that it fits: read them. ${cite(age.value)}\n`,
@@ -321,7 +322,7 @@ async function meaning(
   process.stderr.write(
     current
       ? `RESULT: NO_MATCH route=${command} engine=ccc queries=${wanted.length}; ${cite(age.value)}\n`
-      : `RESULT: UNVERIFIED route=${command} engine=ccc queries=${wanted.length}; nothing found, but the index is behind, so this is no absence. ${cite(age.value)}\n`,
+      : `RESULT: UNVERIFIED route=${command} engine=ccc queries=${wanted.length}; the index is behind, so neither what it found nor what it did not find tells whether this is absent. ${cite(age.value)}\n`,
   );
   return Result.ok(current ? EXIT.missed : EXIT.noAnswer);
 }

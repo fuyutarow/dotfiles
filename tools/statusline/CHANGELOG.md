@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.0 — 2026-12-29
+
+- The Sys line says in red when a service that frees the disks or /tmp fails or frees nothing
+
 ## 0.26.3 — 2026-12-26
 
 - The sampler's service no longer looks for a Homebrew below the home folder.

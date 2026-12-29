@@ -37,8 +37,10 @@ const isFile = async (path: string): Promise<boolean> =>
     () => false,
   );
 
-/** The ccc project that holds `start`. A jj workspace has the index of the repository behind it. */
-export async function projectOf(start: string): Promise<string | undefined> {
+/** The ccc project that holds `start`, and the checkout there. A jj workspace has the index of the repository behind it. */
+export async function placeOf(
+  start: string,
+): Promise<{ project: string; checkout: string } | undefined> {
   for (let at = resolve(start); ; at = dirname(at)) {
     const pointer = join(at, ".jj/repo");
     if (await isFile(pointer)) {
@@ -47,13 +49,16 @@ export async function projectOf(start: string): Promise<string | undefined> {
         dirname(await realpath(resolve(dirname(pointer), target))),
       );
       return (await isFile(join(repository, SETTINGS)))
-        ? repository
+        ? { project: repository, checkout: at }
         : undefined;
     }
-    if (await isFile(join(at, SETTINGS))) return at;
+    if (await isFile(join(at, SETTINGS))) return { project: at, checkout: at };
     if (dirname(at) === at) return undefined;
   }
 }
+
+export const projectOf = async (start: string): Promise<string | undefined> =>
+  (await placeOf(start))?.project;
 
 /** The engine itself: `ccc` on PATH is this repository's entry, which sends index work here. */
 const engine = (): string => Bun.which("ccc-backend") ?? "ccc";
@@ -156,10 +161,10 @@ export async function searchMeaning(
       );
 }
 
-/** Whether the project still holds what the index returned: the text of the row, in its file. */
-export async function stillThere(project: string, row: Row): Promise<string> {
+/** Whether the checkout still holds what the index returned: the text of the row, in its file. */
+export async function stillThere(checkout: string, row: Row): Promise<string> {
   const read = await Result.tryPromise({
-    try: () => Bun.file(join(project, row.file_path)).text(),
+    try: () => Bun.file(join(checkout, row.file_path)).text(),
     catch: (cause) => unanswered(errorMessage(cause)),
   });
   if (read.isErr()) return "  [the file is gone since it was indexed]";
@@ -174,9 +179,15 @@ const Watermark = jsonOf(
 export type Age = {
   head: string | undefined;
   indexedAt: string;
+  /** Commits and files that the checkout or the published version has and the index does not. */
   behind: number | undefined;
   changed: number | undefined;
+  /** Published commits that the checkout lacks: an update reads its files, so it cannot bring them in. */
+  unreachable: number;
 };
+
+/** What every session publishes to, as this repository last saw it. */
+const PUBLISHED = "refs/remotes/origin/alpha";
 
 const git = async (project: string, ...args: string[]) =>
   (
@@ -215,22 +226,33 @@ export async function ageOf(
     ? Watermark.safeParse(await mark.text()).data
     : undefined;
   const head = known?.head ?? undefined;
-  const at = `${head ?? ""}..HEAD`;
-  const [behind, changed] =
+  const published = await git(
+    project,
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    PUBLISHED,
+  );
+  const latest = published === undefined ? "HEAD" : PUBLISHED;
+  const tips = ["HEAD", latest];
+  const [behind, lacking = "0", ...names] =
     head === undefined
       ? []
       : await Promise.all([
-          git(project, "rev-list", "--count", at),
-          git(project, "diff", "--name-only", at),
+          git(project, "rev-list", "--count", ...tips, `^${head}`),
+          git(project, "rev-list", "--count", `HEAD..${latest}`),
+          ...tips.map((tip) => git(project, "diff", "--name-only", head, tip)),
         ]);
+  const files = names.flatMap((text) => text?.split("\n") ?? []);
   return Result.ok({
     head,
     indexedAt: known?.indexedAt ?? "unknown",
     behind: behind === undefined ? undefined : Number(behind),
     changed:
-      changed === undefined
+      names.length === 0 || names.includes(undefined)
         ? undefined
-        : changed.split("\n").filter(Boolean).length,
+        : new Set(files.filter(Boolean)).size,
+    unreachable: Number(lacking),
   });
 }
 

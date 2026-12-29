@@ -168,6 +168,44 @@ test("nothing found is an absence only at the present revision", async () => {
   expect((await rr("absent", "-q", "one")).exit).toBe(2);
 });
 
+test("an index of a checkout that lacks published commits is not up to date, and no update is started that cannot help", async () => {
+  const { at, git, home, rr, calls } = await repository({ rows: [] });
+  const first = await git("rev-parse", "HEAD");
+  await Bun.write(join(at, "src/c.ts"), "export const published = 3;\n");
+  await git("add", ".");
+  await git("commit", "--quiet", "-m", "published from a workspace");
+  await git("update-ref", "refs/remotes/origin/alpha", "HEAD");
+  await git("reset", "--quiet", "--hard", first);
+  const status = await rr("index", "--status");
+  expect(status.out).not.toContain("up to date");
+  expect(status.out).toContain("1 commit(s) and 1 file(s) behind");
+  expect(status.out).toContain(
+    `1 of the commits are published and not in ${at}`,
+  );
+  const absent = await rr("absent", "-q", "one", "-q", "two", "-q", "three");
+  expect(absent.exit).toBe(3);
+  expect(absent.err).toContain("RESULT: UNVERIFIED route=absent");
+  expect(absent.out).not.toContain("an update has been started");
+  // An update by hand reads the same old files, so it does not end the lag either.
+  expect((await rr("index")).out).not.toContain("up to date");
+  expect((await calls()).match(/^index$/gmu)).toHaveLength(1);
+  // The checkout catches up: one update is all that is missing.
+  await git("reset", "--quiet", "--hard", "refs/remotes/origin/alpha");
+  expect((await rr("about", "x")).out).toContain("an update has been started");
+  expect(home).not.toBe(at);
+});
+
+test("a row is compared with the files of the workspace that asks", async () => {
+  const { at, home, rr } = await repository();
+  const workspace = join(home, "ws");
+  await mkdir(join(at, ".jj/repo"), { recursive: true });
+  await Bun.write(join(workspace, ".jj/repo"), "../../repo/.jj/repo");
+  await Bun.write(join(workspace, "src/a.ts"), "export const changed = 1;\n");
+  await mkdir(join(workspace, "deep"), { recursive: true });
+  const said = await rr("about", "x", "--project", join(workspace, "deep"));
+  expect(said.out).toContain("[the file changed since it was indexed]");
+});
+
 test("an engine that does not answer in time is busy, not empty", async () => {
   const { home, rr } = await repository();
   await Bun.write(join(home, "stuck"), "");

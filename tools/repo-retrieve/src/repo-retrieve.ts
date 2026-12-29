@@ -14,6 +14,7 @@ import {
   EXIT,
   loadedProjects,
   pathGlob,
+  placeOf,
   projectOf,
   scopeOf,
   searchMeaning,
@@ -171,11 +172,16 @@ async function words(
   return Result.ok(code);
 }
 
-function distance({ behind, changed }: Age): string {
+function distance(project: string, age: Age): string {
+  const { behind, changed, unreachable } = age;
   if (behind === undefined || changed === undefined)
     return "how far behind it is cannot be told";
   if (behind === 0) return "up to date";
-  return `${behind} commit(s) and ${changed} file(s) behind: what they added is not found by meaning yet, use rr text for it`;
+  return `${behind} commit(s) and ${changed} file(s) behind: what they added is not found by meaning yet, use rr text for it${
+    unreachable === 0
+      ? ""
+      : `. ${unreachable} of the commits are published and not in ${project}, whose files the index reads: that checkout has to be brought to alpha@origin before rr index can add them`
+  }`;
 }
 
 /** One line that belongs to every answer by meaning. */
@@ -184,20 +190,20 @@ function ageLine(project: string, age: Age, updating: boolean): string {
     age.head === undefined
       ? "built at a revision nobody recorded"
       : `built at ${age.head.slice(0, 12)}, ${age.indexedAt}`;
-  return `INDEX: ${project} ${built}; ${distance(age)}${updating ? "; an update has been started" : ""}\n`;
+  return `INDEX: ${project} ${built}; ${distance(project, age)}${updating ? "; an update has been started" : ""}\n`;
 }
 
 const cite = (age: Age): string =>
   `head=${age.head ?? "unknown"} indexedAt=${age.indexedAt} behind=${age.behind ?? "unknown"} changed_files=${age.changed ?? "unknown"} cite=${age.indexedAt}+${age.head ?? "unknown"}`;
 
 async function print(
-  project: string,
+  checkout: string,
   rows: Row[],
   first: number,
   heading: string,
 ): Promise<void> {
   process.stdout.write(heading);
-  const notes = await Promise.all(rows.map((row) => stillThere(project, row)));
+  const notes = await Promise.all(rows.map((row) => stillThere(checkout, row)));
   for (const [n, row] of rows.entries())
     process.stdout.write(
       `\n--- Result ${first + n} (score: ${row.score.toFixed(3)}) ---\n` +
@@ -232,14 +238,15 @@ async function meaning(
     );
   if (values.path.length > 1)
     return Result.err(wrongUse("a search by meaning takes one --path"));
-  const project = await projectOf(folder);
-  if (project === undefined)
+  const place = await placeOf(folder);
+  if (place === undefined)
     return Result.err(
       new Unanswered({
         message: `NO_INDEX: ${folder} is in no registered repository; register it with rr index --init, or use rr text`,
         exit: EXIT.noAnswer,
       }),
     );
+  const { project, checkout } = place;
   const age = await ageOf(project);
   if (age.isErr()) return Result.err(age.error);
   if (age.value === undefined)
@@ -284,7 +291,10 @@ async function meaning(
   }
   // Only now, with the answer in hand: an update keeps the engine from answering quickly.
   const current = age.value.behind === 0;
-  const updating = !current && (await updateLater(project));
+  const { behind, unreachable } = age.value;
+  // What the checkout lacks is not added by reading it again.
+  const canCatchUp = behind === undefined || behind > unreachable;
+  const updating = canCatchUp && !current && (await updateLater(project));
   const total = found.reduce((sum, rows) => sum + rows.length, 0);
   if (values.json === true)
     process.stdout.write(
@@ -294,7 +304,7 @@ async function meaning(
     process.stdout.write(ageLine(project, age.value, updating));
     for (const [n, rows] of found.entries())
       await print(
-        project,
+        checkout,
         rows,
         filter.offset + 1,
         wanted.length > 1 ? `\n=== ${wanted[n] ?? ""}\n` : "",

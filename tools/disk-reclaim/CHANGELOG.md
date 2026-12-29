@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.0 — 2026-12-29
+
+- A protected entry may end with *, for the folders of /tmp that only their owner cleans
+
 ## 2.1.3 — 2026-12-29
 
 - A running ssh-agent no longer keeps every idle folder of /tmp from being cleaned; the agent's own folder is kept

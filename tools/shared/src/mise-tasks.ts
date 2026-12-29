@@ -4,6 +4,7 @@
 // in coralbase that way (found 2026-12-23).
 import { readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { REPO_ROOT } from "#src/repo-root.ts";
 import { errorMessage, Result, TaggedError } from "#src/result.ts";
 import { z } from "#src/zod.ts";
 
@@ -51,6 +52,17 @@ async function readToml<T>(
       );
 }
 
+/** The shared tasks that a repository names by a commit of dotfiles. Read from this checkout: their names are what is asked here. */
+const SHARED =
+  /^git::https:\/\/github\.com\/fuyutarow\/dotfiles\.git\/\/(standard-presets\/[\w./-]+)\?ref=[0-9a-f]{40}$/u;
+
+const placeOf = (root: string, include: string): string => {
+  const shared = SHARED.exec(include)?.[1];
+  return shared === undefined
+    ? resolve(root, include)
+    : join(REPO_ROOT, shared);
+};
+
 async function tomlFilesUnder(path: string): Promise<string[]> {
   if ((await stat(path)).isFile()) return [path];
   const entries = await readdir(path, { recursive: true });
@@ -71,7 +83,7 @@ export async function miseTaskFiles(
   return Result.tryPromise({
     try: async () => {
       const included = await Promise.all(
-        includes.map((include) => tomlFilesUnder(resolve(root, include))),
+        includes.map((include) => tomlFilesUnder(placeOf(root, include))),
       );
       return [main, ...included.flat()];
     },

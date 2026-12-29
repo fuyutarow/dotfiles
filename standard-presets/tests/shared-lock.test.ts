@@ -64,7 +64,7 @@ test("a repository that only took the copy passes, and installs without the netw
   const repo = await repository();
   for (const words of [
     ["run", "lint:lock"],
-    ["run", "lint:level"],
+    ["run", "lint:publishing"],
     ["install"],
   ]) {
     const result = await mise(repo, ...words);
@@ -89,7 +89,11 @@ test.each([
     );
     const read = () => Promise.all(locks.map((lock) => lock.text()));
     const before = await read();
-    for (const words of [["install"], ["install"], ["run", "lint:level"]]) {
+    for (const words of [
+      ["install"],
+      ["install"],
+      ["run", "lint:publishing"],
+    ]) {
       const result = await mise(repo, ...words);
       expect(result.code, result.text).toBe(0);
     }

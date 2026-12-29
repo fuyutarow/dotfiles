@@ -38,9 +38,9 @@ description = "Every static check: all tasks named lint:<name>"
 depends = ["lint:*"]
 
 ["lint:publishing"]
-description = "Refuse an edited copy of the files in .publishing"
+description = "Refuse an edited copy of a shared file; what differs here goes to a file of this repository, with its reason"
 hide = true
-run = 'bun "$MISE_TASK_DIR/publish.ts" sums .publishing/SHA256SUMS'
+run = 'bun "$MISE_TASK_DIR/publish.ts" sums'
 
 # push and check ask this first, of the tree that leaves: an install would write what is missing into the lock and hide it.
 ["lint:lock"]
@@ -64,8 +64,19 @@ hide = true
 # mise bootstrap starts a task without installing its tools, and a tool that a task installs is not yet on its own PATH.
 run = ["mise install", "test -d .jj || mise exec -- jj git init --colocate", "mise exec -- jj bookmark track alpha@origin", { task = "setup" }]
 
-# For a repository that installs nothing; a later file replaces it.
+# Every task named setup:<part>, as lint is every lint:<name>. No task is defined twice in the shared files: in a folder mise takes the
+# last that the disk lists, which differs between machines (2026-12-30).
 [setup]
 alias = "i"
+description = "Install what this repository declares: all tasks named setup:<part>"
+depends = ["setup:*"]
+
+["setup:tools"]
 hide = true
-run = "true"
+run = "mise install"
+
+# Whatever reads the shared lint level asks for this first. A copy lies there already; for a repository that names these files by a
+# commit, .oxlint is a link to them, which Git ignores there.
+["link:level"]
+hide = true
+run = 'bun "$MISE_TASK_DIR/publish.ts" link'

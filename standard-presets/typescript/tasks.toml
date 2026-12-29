@@ -4,17 +4,11 @@
 # No command names a folder of the repository's own: only the copies and .agents, where agents keep requests as they were sent, are left
 # out here. What else a repository leaves out is in ignorePatterns of .oxlintrc.json, [fmt] of bunfig.toml and knip.jsonc.
 
-# Whatever reads .oxlint asks for this first. A copy lies there already; for-typescript/0-level.toml replaces this for a repository
-# that holds none.
-["link:level"]
+["setup:packages"]
 hide = true
-run = "true"
-
-[setup]
-alias = "i"
-depends = ["link:level"]
-# The last two fetch the declared agent skills and link them; Git ignores the links.
-run = ["bun install --frozen-lockfile", "mise install", "mise skills sync"]
+depends = ["setup:tools", "link:level"]
+# The last links the agent skills that setup:tools fetched; Git ignores the links.
+run = ["bun install --frozen-lockfile", "mise skills sync"]
 
 [fmt]
 alias = "f"
@@ -28,11 +22,6 @@ run = "bun fmt --check --ignore-pattern .publishing --ignore-pattern .oxlint --i
 depends = ["link:level"]
 description = "Apply the fixes that lint offers, then format"
 run = ["bun lint --fix --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents", "bun fmt --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents"]
-
-["lint:level"]
-description = "Refuse an edited copy of the shared level; a difference of this repository goes to .oxlintrc.json with its reason"
-hide = true
-run = "bun .publishing/publish.ts sums .oxlint/SHA256SUMS"
 
 # The level itself is in .oxlint/house.oxlintrc.json. Only this flag is here: Bun 1.5.0 ignores reportUnusedDisableDirectives in a file
 # that is reached through extends. standard-presets/tests/refused-mistakes.test.ts in dotfiles tells when that has changed.

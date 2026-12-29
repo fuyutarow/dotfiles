@@ -11,11 +11,6 @@ run = "true"
 hide = true
 run = "true"
 
-# replaces lint:level -- .oxlint is a link to the source of the level here, so there is no copy to compare
-["lint:level"]
-hide = true
-run = "true"
-
 ["lint:no-project-names"]
 hide = true
 description = "Reject private deny-listed words in tracked file contents and paths; absent private list is unconfigured"

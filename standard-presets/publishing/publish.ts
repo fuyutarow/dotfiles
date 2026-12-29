@@ -649,9 +649,7 @@ const sharedTasks = (
   readTasks(
     [
       "publishing/tasks.toml",
-      ...(typescript
-        ? ["for-typescript/0-level.toml", "typescript/tasks.toml"]
-        : []),
+      ...(typescript ? ["typescript/tasks.toml"] : []),
     ].map((file) => ({ copy: `the shared ${file}`, at: join(folder, file) })),
   );
 
@@ -999,6 +997,13 @@ const HINTS: Record<string, string> = {
     "; an install rewrote it: delete lockfile_platforms, bun and jj from mise.toml, then restore this file",
 };
 
+/** The lists that apply leaves beside each copy, as far as this repository holds them. */
+async function heldLists(): Promise<string[]> {
+  const lists = [".publishing/SHA256SUMS", ".oxlint/SHA256SUMS"];
+  const held = await Promise.all(lists.map((list) => Bun.file(list).exists()));
+  return lists.filter((_, index) => held[index] === true);
+}
+
 /** The files whose content is not what the list says; a small Linux has no shasum. */
 async function changedCopies(list: string): Promise<string[]> {
   const lines = (await Bun.file(list).text()).trim().split("\n");
@@ -1045,7 +1050,8 @@ const USAGE = `usage:
   publish.ts commit (-m <message> | -F <file>) -- <path>...
   publish.ts push
   publish.ts check [<revision>]
-  publish.ts sums <file>
+  publish.ts sums [<file>...]
+  publish.ts link
   publish.ts start
   publish.ts require <revision>`;
 
@@ -1100,11 +1106,19 @@ async function main(argv: string[]): Promise<number> {
     await using checkout = await checkoutOf(root, revision);
     return await check(checkout.tree, inTree(checkout.tree));
   }
-  if (action === "sums" && paths.length === 1) {
+  const shared = SHARED_FOLDER.exec(import.meta.path)?.[0];
+  if (action === "link" && paths.length === 0) {
+    if (shared === undefined) return 0;
+    return (await $`ln -sfn ${join(shared, "typescript")} .oxlint`.nothrow())
+      .exitCode;
+  }
+  if (action === "sums") {
     // Read from the commit that the repository names, there is no copy to compare.
-    if (SHARED_FOLDER.test(import.meta.path)) return 0;
-    const [list = ""] = paths;
-    const changed = await changedCopies(list);
+    if (shared !== undefined) return 0;
+    const lists = paths.length === 0 ? await heldLists() : paths;
+    const changed = (
+      await Promise.all(lists.map((list) => changedCopies(list)))
+    ).flat();
     if (changed.length === 0) return 0;
     process.stderr.write(`${changed.join("\n")}\n`);
     return 1;

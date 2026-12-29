@@ -108,13 +108,12 @@ function pressurePercent(line: string): number | undefined {
 }
 
 function zeroProgress(line: string, thresholdPercent: number): boolean {
-  const reclaimed = /reclaimed_inodes=(\d+) reclaimed_bytes=([\d.]+)GiB/u.exec(
-    line,
-  );
+  const reclaimed =
+    /reclaimed_inodes=(-?\d+) reclaimed_bytes=(-?[\d.]+)GiB/u.exec(line);
   return (
     reclaimed !== null &&
-    Number(reclaimed[1]) === 0 &&
-    Number(reclaimed[2]) === 0 &&
+    Number(reclaimed[1]) <= 0 &&
+    Number(reclaimed[2]) <= 0 &&
     (pressurePercent(line) ?? 0) >= thresholdPercent
   );
 }

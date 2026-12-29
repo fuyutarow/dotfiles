@@ -14,6 +14,7 @@ import {
   type FieldDisplay,
 } from "#src/field-state.ts";
 import type { DiskEntry, TmpEntry, TmpfsReading } from "#src/storage.ts";
+import type { RecoverHealth } from "#src/recover-health.ts";
 import { diskSegment, tmpSegment } from "#src/storage-display.ts";
 import type { MemReading } from "#src/host-model.ts";
 import type { ReadError } from "#src/errors.ts";
@@ -174,8 +175,17 @@ export function formatBytes(bytes: number): string {
 }
 
 export function sysRow(
-  h: HostLoad & { fields?: DisplayFields },
+  h: HostLoad & {
+    fields?: DisplayFields;
+    recoverHealth?: RecoverHealth | undefined;
+  },
   field: FieldDisplay = fieldDisplay(h.fields),
 ): string {
-  return `${ESC}[38;5;74mSys:${RST} ${sysSegment(h.cpuPct, h.ram, h.vram, h.disks, h.tmp, field, h.tmpfs)}`;
+  const { recoverHealth: failing } = h;
+  // The services that free the disks and /tmp: when one fails, the numbers beside it only get worse.
+  const cleanup =
+    failing === undefined
+      ? ""
+      : ` · ${ESC}[38;5;167mcleanup failing: ${failing.unit.replace("-capacity-recover.service", "")} ${failing.reason}${RST}`;
+  return `${ESC}[38;5;74mSys:${RST} ${sysSegment(h.cpuPct, h.ram, h.vram, h.disks, h.tmp, field, h.tmpfs)}${cleanup}`;
 }

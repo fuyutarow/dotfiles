@@ -21,6 +21,12 @@ const zeroAtWarn = (time: string) =>
     'TMPFS_RECLAIM exit=0 timeout=false before_inodes=900/1000 after_inodes=900/1000 before_bytes=9.0GiB/20.0GiB after_bytes=9.0GiB/20.0GiB reclaimed_inodes=0 reclaimed_bytes=0.0GiB detail=""',
   );
 
+const grew = (time: string) =>
+  zeroAtWarn(time).replace(
+    "reclaimed_inodes=0 reclaimed_bytes=0.0GiB",
+    "reclaimed_inodes=-4 reclaimed_bytes=-0.0GiB",
+  );
+
 const frame: Dataframe = {
   cwd: "/repo",
   model: "Sonnet",
@@ -121,11 +127,23 @@ describe("recover health", () => {
       },
     );
     const badOutput = render({ ...frame, recoverHealth: bad });
-    expect(badOutput).not.toContain(
-      "\u001B[38;5;167mRecover: wsl FATAL\u001B[0m",
+    const sys = badOutput
+      .split("\n")
+      .find((row) => Bun.stripANSI(row).startsWith("Sys:"));
+    expect(sys).toContain(
+      "\u001B[38;5;167mcleanup failing: wsl FATAL\u001B[0m",
     );
     expect(render({ ...frame, recoverHealth: undefined })).not.toContain(
-      "Recover:",
+      "cleanup failing",
+    );
+  });
+
+  test("usage that grew during the cleaning is no progress either", () => {
+    const journal = ["t1", "t2"]
+      .map((time) => `${line(time, `Starting ${unit}...`)}\n${grew(time)}`)
+      .join("\n");
+    expect(recoverJournalFailure(unit, journal)?.reason).toContain(
+      "no progress",
     );
   });
 });

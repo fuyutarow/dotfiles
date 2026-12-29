@@ -8,9 +8,10 @@
 description = "Record exactly the named files locally; moves nothing that others share: mise run commit -- -m <message> -- <path>..."
 run = 'bun "$MISE_TASK_DIR/publish.ts" commit'
 
+# The last step starts mise again: this one read its tasks before the rebase, so it knows only the setup from before.
 [pull]
 description = "Fetch origin, rebase this checkout onto its shared branch, and install what that needs"
-run = ["jj root > /dev/null 2>&1 || { echo 'pull: this clone is no jj repository yet; make it ready with: mise run bootstrap' >&2; exit 1; }", "jj git fetch --remote origin", "jj rebase -b @ -d 'trunk()'", { task = "setup" }]
+run = ["jj root > /dev/null 2>&1 || { echo 'pull: this clone is no jj repository yet; make it ready with: mise run bootstrap' >&2; exit 1; }", "jj git fetch --remote origin", "jj rebase -b @ -d 'trunk()'", "mise run setup"]
 
 [push]
 description = "Put the commits onto the shared branch after push:check passed on the tree that leaves"

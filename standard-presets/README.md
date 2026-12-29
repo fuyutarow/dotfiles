@@ -26,7 +26,7 @@ After a change to a preset, `mise run pull` in dotfiles names every repository i
 ## Without copies
 
 A repository can name the shared tasks by a commit of dotfiles and hold none of the files below. mise fetches them once and keeps them;
-only that first time needs the network. agx tries this form; the others hold copies until it has shown itself there.
+only that first time needs the network. agx uses this form since 2026-12-30; the others hold copies until it has shown itself there.
 
 ```toml
 [task_config]
@@ -40,6 +40,8 @@ includes = ["git::https://github.com/fuyutarow/dotfiles.git//standard-presets/fo
 - Bun, jj, the platforms of the locks and the shared agent skill stand in the repository's own `mise.toml`, and in its one `mise.lock`.
   `push` and `check` refuse another value, and say which it must be. They also refuse a branch in place of the commit, a second version
   and a copy that was left.
+- The first `mise run pull` that brings this form into a checkout with copies may end with "task not found: setup". The rebase is done by
+  then; run it once more.
 - `mise run preset -- raise --to <repository>` names the published version; `stale` tells who is behind.
 
 ## Publishing

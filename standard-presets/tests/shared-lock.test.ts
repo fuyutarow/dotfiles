@@ -185,19 +185,16 @@ test.each([
   90_000,
 );
 
+async function jj(cwd: string, ...words: string[]): Promise<string> {
+  const done = await ending(["jj", ...words], { cwd, env, timeoutMs: 30_000 });
+  expect(done.code, done.stderr).toBe(0);
+  return done.stdout;
+}
+
 /** Pushes a change of mise.toml to a remote of its own; `left` is what the remote has afterwards. */
 async function pushed(own: string) {
   const repo = await published("");
   const origin = await mkdtemp(join(scratch, "origin-"));
-  const jj = async (cwd: string, ...words: string[]): Promise<string> => {
-    const done = await ending(["jj", ...words], {
-      cwd,
-      env,
-      timeoutMs: 30_000,
-    });
-    expect(done.code, done.stderr).toBe(0);
-    return done.stdout;
-  };
   await jj(origin, "git", "init", "--no-colocate");
   await jj(repo, "bookmark", "create", "alpha", "-r", "@-");
   const store = join(origin, ".jj/repo/store/git");
@@ -265,6 +262,37 @@ test.each([
   },
   90_000,
 );
+
+test("a pull runs the setup that it brought, not the one from before", async () => {
+  const first = await published("");
+  const origin = await mkdtemp(join(scratch, "origin-"));
+  await jj(origin, "git", "init", "--no-colocate");
+  const store = join(origin, ".jj/repo/store/git");
+  await jj(first, "bookmark", "create", "alpha", "-r", "@-");
+  await jj(first, "git", "remote", "add", "origin", store);
+  const publish = ["git", "push", "--remote", "origin", "--bookmark", "alpha"];
+  await jj(first, ...publish);
+  const second = join(await mkdtemp(join(scratch, "clone-")), "repo");
+  await jj(scratch, "git", "clone", "--colocate", "-b", "alpha", store, second);
+  // As the settings of everyone here say; the tests run without them.
+  const trunk = 'revset-aliases."trunk()"';
+  await jj(second, "config", "set", "--repo", trunk, "alpha@origin");
+  const settings = Bun.file(join(first, "mise.toml"));
+  await Bun.write(
+    settings,
+    (await settings.text()).replace("touch installed", "touch brought"),
+  );
+  await jj(first, "commit", "-m", "another setup");
+  await jj(first, "bookmark", "set", "alpha", "-r", "@-");
+  await jj(first, ...publish);
+  const pulled = await ending(["mise", "run", "pull"], {
+    cwd: second,
+    env: installed,
+    timeoutMs: 60_000,
+  });
+  expect(pulled.code, pulled.stderr).toBe(0);
+  expect(await Bun.file(join(second, "brought")).exists()).toBe(true);
+}, 90_000);
 
 test("a check that is told to stop leaves no folder behind", async () => {
   const repo = await published(

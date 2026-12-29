@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.0 — 2026-12-29
+
+- The age of an index counts what is published and not in it; an index of a shared checkout that nobody moved is no longer called up to date
+
 ## 2.3.0 — 2026-12-24
 
 - rr absent, and rr about with --path, tell which files the index leaves out; a place left out altogether is NOT_INDEXED (exit 3).

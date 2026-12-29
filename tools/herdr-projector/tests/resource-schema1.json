@@ -9,7 +9,7 @@
       "session_id": "sid-1",
       "vendor": "claude",
       "pid": 1,
-      "cpu_pct": 128,
+      "cpu_pct": 75,
       "workers": { "count": 2, "cpu_pct": 53 }
     }
   ],

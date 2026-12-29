@@ -1602,7 +1602,10 @@ export async function projectAgents(
       );
       const tokens = resourceTokens(
         ownRuns?.length ?? cpuSession?.workers?.count,
-        resource === undefined ? undefined : ofMachine(resource.cpu_pct),
+        // With its workers, as the memory beside it.
+        resource === undefined
+          ? undefined
+          : ofMachine(resource.cpu_pct + (cpuSession?.workers?.cpu_pct ?? 0)),
         ram,
         vram,
         shells,

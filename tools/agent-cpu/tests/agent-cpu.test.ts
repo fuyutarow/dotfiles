@@ -138,6 +138,62 @@ test("a sample that took longer than its window is divided by the time it took",
     (expected?.sessions[0]?.workers?.cpu_pct ?? 0) / 10,
   );
 });
+/** The stat line of a process: what it used itself, and what the children used that it waited for. */
+async function processStat(
+  proc: string,
+  [pid, parent, ticks, reaped]: readonly [number, number, number, number],
+  start = 1,
+) {
+  const dir = join(proc, String(pid));
+  await mkdir(dir, { recursive: true });
+  const fields = ["S", parent, ...Array.from({ length: 9 }, () => 0)];
+  const rest = [
+    ticks,
+    0,
+    reaped,
+    0,
+    ...Array.from({ length: 4 }, () => 0),
+    start,
+  ];
+  await writeFile(
+    join(dir, "stat"),
+    `${pid} (command) ${[...fields, ...rest].join(" ")}\n`,
+  );
+}
+test("commands that ended or began between the readings count for the session that ran them", async () => {
+  const f = await fixture();
+  const { proc } = f.options;
+  // 40 has run for long and ends in the window; 41 begins and ends in it, so no reading ever sees it; 42 begins and stays.
+  await processStat(proc, [40, 11, 500, 0]);
+  const doc = await produce({
+    ...f.options,
+    sleep: async (ms) => {
+      await f.options.sleep(ms);
+      await unlink(join(proc, "40", "stat"));
+      const [ended40, ended41] = [560, 40];
+      await processStat(proc, [11, 10, 40, ended40 + ended41]);
+      await processStat(proc, [42, 10, 20, 0]);
+    },
+  });
+  const usual = await produce((await fixture()).options);
+  // 60 ticks of 40, 40 of 41 and 20 of 42 are 1.2 seconds in a window of two.
+  expect(doc?.sessions[0]?.cpu_pct).toBe(
+    (usual?.sessions[0]?.cpu_pct ?? 0) + 60,
+  );
+});
+test("an old process that the first reading missed does not bring in what it used in its whole life", async () => {
+  const f = await fixture();
+  const { proc } = f.options;
+  const doc = await produce({
+    ...f.options,
+    sleep: async (ms) => {
+      await f.options.sleep(ms);
+      // It started at 0, before the others, which started at 1.
+      await processStat(proc, [40, 10, 9000, 0], 0);
+    },
+  });
+  expect(doc?.sessions[0]?.cpu_pct).toBe(30);
+});
 test("attributes nearest agents, worker cgroups and top unowned", async () => {
   const f = await fixture();
   const doc = await produce(f.options);
@@ -213,9 +269,18 @@ test("resolves a resumed Codex process without an open rollout", async () => {
 });
 test("unowned excludes values below five percent", async () => {
   const f = await fixture();
-  for (const pid of [30, 31, 32])
-    await unlink(join(f.options.proc, String(pid), "stat"));
-  const doc = await produce(f.options);
+  const withoutLargest = async () => {
+    for (const pid of [30, 31, 32])
+      await unlink(join(f.options.proc, String(pid), "stat"));
+  };
+  await withoutLargest();
+  const doc = await produce({
+    ...f.options,
+    sleep: async (ms) => {
+      await f.options.sleep(ms);
+      await withoutLargest();
+    },
+  });
   expect(doc).not.toBeNull();
   if (doc === null) return;
   expect(doc.unowned).toStrictEqual([

@@ -41,6 +41,51 @@ type Sample = {
   unitPaths: Map<string, string>;
 };
 
+/**
+ * What each process there at the end used in between, in percent of one core, with the commands that it ran and that ended. Most work is
+ * done by such commands: no reading finds them, or only the first.
+ */
+function pctOfProcesses(
+  first: Sample,
+  second: Sample,
+  hz: number,
+): Map<number, number> {
+  const livesOn = (p: Proc) => second.processes.get(p.pid)?.start === p.start;
+  // What an ended process had used before the first reading comes back in the time of whoever above it lived on, and is not of this window.
+  const earlier = new Map<number, number>();
+  for (const ended of first.processes.values()) {
+    if (livesOn(ended)) continue;
+    const seen = new Set([ended.pid]);
+    let heir = first.processes.get(ended.parent);
+    while (heir !== undefined && !livesOn(heir) && !seen.has(heir.pid)) {
+      seen.add(heir.pid);
+      heir = first.processes.get(heir.parent);
+    }
+    if (heir !== undefined)
+      earlier.set(
+        heir.pid,
+        (earlier.get(heir.pid) ?? 0) + ended.ticks + ended.reaped,
+      );
+  }
+  const newest = Math.max(
+    ...first.processes.values().map((p) => Number(p.start)),
+  );
+  return new Map(
+    second.processes.values().map((p) => {
+      const found = first.processes.get(p.pid);
+      const old =
+        found?.start === p.start
+          ? found
+          : { ticks: 0, reaped: 0, readAt: first.readAt };
+      // Older than one that was found: the first reading missed it, and what it used since then is not known.
+      if (old !== found && Number(p.start) < newest) return [p.pid, 0];
+      const ended = p.reaped - old.reaped - (earlier.get(p.pid) ?? 0);
+      const ticks = Math.max(0, p.ticks - old.ticks) + Math.max(0, ended);
+      return [p.pid, pctOfCore((ticks / hz) * 1000, p.readAt - old.readAt)];
+    }),
+  );
+}
+
 function pctOfUnit(first: Sample, second: Sample, unit: string): number {
   const end = second.units.get(unit);
   if (end === undefined) return 0;
@@ -106,10 +151,12 @@ async function sample(options: Options, rows: Row[]): Promise<Sample | null> {
           .split(/\s+/u);
         const parent = Number(fields[1]);
         const ticks = Number(fields[11]) + Number(fields[12]);
+        const reaped = Number(fields[13]) + Number(fields[14]);
         const start = fields[19];
         if (
           !Number.isFinite(parent) ||
           !Number.isFinite(ticks) ||
+          !Number.isFinite(reaped) ||
           start === undefined
         )
           return;
@@ -126,6 +173,7 @@ async function sample(options: Options, rows: Row[]): Promise<Sample | null> {
           pid: Number(name),
           parent,
           ticks,
+          reaped,
           readAt: procReadAt,
           start,
           name: basename(args[0] ?? s.slice(s.indexOf("(") + 1, close)),
@@ -322,15 +370,11 @@ export async function produce(options: Options) {
       p.vendor !== undefined &&
       !p.group.split("/").some((s) => /^agt_.*\.service$/u.test(s)),
   );
+  const used = pctOfProcesses(first, second, options.hz);
   const usage = new Map<number, number>();
   const unowned = new Map<string, number>();
   for (const p of second.processes.values()) {
-    const old = first.processes.get(p.pid);
-    if (old === undefined || old.start !== p.start) continue;
-    const pct = pctOfCore(
-      ((p.ticks - old.ticks) / options.hz) * 1000,
-      p.readAt - old.readAt,
-    );
+    const pct = used.get(p.pid) ?? 0;
     if (p.group.split("/").some((s) => /^agt_.*\.service$/u.test(s))) continue;
     let ancestor: Proc | undefined = p;
     const seen = new Set<number>();

@@ -480,7 +480,7 @@ test("agent CPU snapshot projects contract tokens and invalid snapshots clear th
         session_id: "sid-1",
         vendor: "claude",
         pid: 1,
-        cpu_pct: 128, // of one core; on four that is 32% of the machine
+        cpu_pct: 75, // of one core, and 53 of its workers: on four cores 32% of the machine
         workers: { count: 2, cpu_pct: 53 },
       },
       {

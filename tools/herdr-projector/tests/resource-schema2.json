@@ -16,7 +16,7 @@
       "session_id": "sid-1",
       "vendor": "claude",
       "pid": 1,
-      "cpu_pct": 128,
+      "cpu_pct": 75,
       "ram_bytes": 1073741824,
       "vram_bytes": 536870912,
       "workers": {

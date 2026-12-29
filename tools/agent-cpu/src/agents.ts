@@ -52,6 +52,8 @@ export type Proc = {
   pid: number;
   parent: number;
   ticks: number;
+  /** What its ended children used, theirs included: the kernel adds it when a parent waits for a child. */
+  reaped: number;
   /** When its ticks were read, in milliseconds of Options.clock. */
   readAt: number;
   start: string;

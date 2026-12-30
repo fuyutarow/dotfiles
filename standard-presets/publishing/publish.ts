@@ -172,6 +172,26 @@ What is already committed here, the owner publishes with mise run push.`,
   );
 }
 
+/** The link to the shared lint level names a folder of this machine, so no commit may hold it. */
+const LINK = ".oxlint";
+const recordedLink = async (tree: string): Promise<boolean> => {
+  const listed =
+    await $`jj file list -T ${'file_type ++ " " ++ path ++ "\\n"'} ${exactly([LINK])}`
+      .cwd(tree)
+      .nothrow()
+      .quiet();
+  return listed.stdout.toString().startsWith("symlink ");
+};
+
+/**
+ * jj records the link when it looks before .gitignore names it, and an ignored file that is recorded stays so. What is not ignored yet
+ * stays recorded here, and push refuses it.
+ */
+async function forgetLink(root: string): Promise<void> {
+  if (await recordedLink(root))
+    await $`jj file untrack ${exactly([LINK])}`.cwd(root).nothrow().quiet();
+}
+
 const under = (path: string, file: string): boolean =>
   path === "." ||
   file === path ||
@@ -196,6 +216,7 @@ export async function commit(
   const root = (await jj(cwd, ["root"])).trim();
   const place = ownPlace(root, writer);
   if (!place.ok) return place;
+  await forgetLink(root);
   // jj leaves a new file above snapshot.max-new-file-size out with a warning; the commit would lose it silently.
   const snapshot = await $`jj status`.cwd(root).nothrow().quiet();
   const warning = snapshot.stderr.toString().trim();
@@ -760,6 +781,11 @@ async function notShared(
     ...(linked && !/^\/?\.oxlint$/mu.test(lines)
       ? [".gitignore: name /.oxlint, a link that a task makes"]
       : []),
+    ...(linked && (await recordedLink(tree))
+      ? [
+          `${LINK} is recorded, a link into this machine: run mise run link:level and commit its removal`,
+        ]
+      : []),
   ];
 }
 
@@ -919,6 +945,7 @@ async function check(
   root: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<number> {
+  await forgetLink(root);
   const refusals = await refusalsBeforeTasks(root);
   if (refusals.length > 0) {
     process.stderr.write(`check: ${refusals.join("\n")}\n`);
@@ -1126,8 +1153,10 @@ async function main(argv: string[]): Promise<number> {
   if (action === "link" && paths.length === 0) {
     const shared = CACHED.exec(import.meta.path)?.[0];
     if (shared === undefined) return 0;
-    return (await $`ln -sfn ${join(shared, "typescript")} .oxlint`.nothrow())
-      .exitCode;
+    const linked =
+      await $`ln -sfn ${join(shared, "typescript")} ${LINK}`.nothrow();
+    await forgetLink(process.cwd());
+    return linked.exitCode;
   }
   if (action === "skills" && paths.length === 0) return skills();
   if (action === "raise" && paths.length === 0) return raise();

@@ -139,6 +139,44 @@ test("a new commit of dotfiles changes nothing here until mise run up:shared nam
   await publish();
 });
 
+test("the link to the shared level that jj recorded is forgotten by the next task or commit, and push refuses one in a commit", async () => {
+  const repo = await typescript();
+  const link = join(repo, ".oxlint");
+  const recorded = async () =>
+    (await must(repo, "jj", "file", "list")).split("\n").includes(".oxlint");
+  await must(repo, "jj", "git", "init", "--colocate");
+  // As in a repository that held copies there: the link comes while Git does not ignore it yet.
+  await edit(join(repo, ".gitignore"), "/.oxlint\n", "");
+  await Bun.write(join(link, "tasks.toml"), "");
+  await must(repo, "jj", "commit", "-m", "copies");
+  await rm(link, { recursive: true });
+  await must(repo, "mise", "run", "link:level");
+  expect(await recorded()).toBe(true);
+  await append(join(repo, ".gitignore"), "/.oxlint\n");
+  expect(await recorded()).toBe(true);
+  expect((await refusals(repo)).join("\n")).toContain(".oxlint is recorded");
+
+  await must(
+    repo,
+    "mise",
+    "run",
+    "commit",
+    "--",
+    "-m",
+    "x",
+    "--",
+    ".gitignore",
+  );
+  expect(await recorded()).toBe(false);
+  expect(await refusals(repo)).toStrictEqual([]);
+  // The same without a commit: whatever reads the level makes the link first.
+  await edit(join(repo, ".gitignore"), "/.oxlint\n", "");
+  expect(await recorded()).toBe(true);
+  await append(join(repo, ".gitignore"), "/.oxlint\n");
+  await must(repo, "mise", "run", "lint:ts");
+  expect(await recorded()).toBe(false);
+});
+
 test("a skill that cannot be fetched is told, and stops neither the setup nor a check", async () => {
   const repo = await typescript();
   await append(

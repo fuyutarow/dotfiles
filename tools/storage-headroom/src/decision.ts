@@ -1041,7 +1041,10 @@ export type Verdict =
   | { decision: "deny"; reason: string; additionalContext?: string };
 
 /** Decide storage policy without reading hook stdin, printing an envelope, or exiting. */
-export async function decide(payload: unknown): Promise<Verdict> {
+export async function decide(
+  payload: unknown,
+  shortage?: string,
+): Promise<Verdict> {
   const toolName = strAt(payload, "tool_name") ?? "unknown";
   // Codex canonicalizes exec_command, shell, and its code-mode exec wrapper to Bash. Every
   // other tool is outside this disk-write gate unless it is one of the explicit file writers.
@@ -1088,6 +1091,11 @@ export async function decide(payload: unknown): Promise<Verdict> {
 
   const hit =
     command === undefined ? null : matchLauncher(command, config.launcher);
+  if (hit !== null && shortage !== undefined)
+    return finish({
+      decision: "deny",
+      reason: `${hit.label} is not started while the memory runs out. ${shortage}`,
+    });
 
   const drives = await Promise.all(
     Object.values(config.drive).map(async (d) => {

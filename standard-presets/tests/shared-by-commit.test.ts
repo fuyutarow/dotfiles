@@ -196,7 +196,14 @@ absent = { source = "git::file://${store}/none.git", path = "none" }
   );
   await rm(join(repo, "node_modules"));
   await must(repo, "bun", "install", "--lockfile-only");
-  const { code, text } = await run(repo, "mise", "run", "setup");
+  // Said here, since the check that runs this test has turned it off.
+  const { code, text } = await runWith(
+    { MISE_SKILLS_FETCH: "true" },
+    repo,
+    "mise",
+    "run",
+    "setup",
+  );
   expect(code, text).toBe(0);
   expect(text).toContain("some agent skills are missing");
   // As in the checkout of a push, and on a machine that wants none.

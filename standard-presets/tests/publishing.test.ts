@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { $ } from "bun";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { consumers } from "#tests/consumers.ts";
 import {
   commit,
   push as publish,
@@ -19,7 +20,22 @@ delete process.env["CODEX_SESSION_ID"];
 process.env["JJ_USER"] = "Fixture";
 process.env["JJ_EMAIL"] = "fixture@example.test";
 const scratch = await mkdtemp(join(tmpdir(), "push-test-"));
-afterAll(() => rm(scratch, { recursive: true, force: true }));
+const { env, lock, settings, remove } = await consumers("push-shared");
+afterAll(async () => {
+  await remove();
+  await rm(scratch, { recursive: true, force: true });
+});
+/** A repository that names the shared tasks by a commit, with these tasks of its own. */
+const naming = (tasks: string) => ({
+  "mise.toml": settings(tasks),
+  "mise.lock": lock,
+});
+/** The environment in which mise finds the shared tasks, for a checkout of one of the cases. */
+const inCase = {
+  ...env,
+  MISE_CEILING_PATHS: scratch,
+  MISE_TRUSTED_CONFIG_PATHS: scratch,
+};
 
 async function remoteWith(files: Record<string, string>) {
   const home = await mkdtemp(join(scratch, "case-"));
@@ -92,21 +108,13 @@ test.each([
 });
 
 test.concurrent("a clone made with Git alone is made ready by the command that commit names", async () => {
-  const origin = await remoteWith({
-    "mise.toml": '[task_config]\nincludes = [".publishing/tasks.toml"]\n',
-    ".publishing/tasks.toml": await Bun.file(
-      join(REPO_ROOT, "standard-presets/publishing/tasks.toml"),
-    ).text(),
-    ".publishing/publish.ts": await Bun.file(
-      join(REPO_ROOT, "standard-presets/publishing/publish.ts"),
-    ).text(),
-  });
+  const origin = await remoteWith(naming(""));
   const at = join(dirname(await origin.clone("other")), "by-hand");
   await $`git clone --quiet --branch alpha ${join(dirname(at), "origin.git")} ${at}`.quiet();
   const run = async (...words: string[]) => {
     const child = await $`mise run ${words}`
       .cwd(at)
-      .env({ ...process.env, MISE_TRUSTED_CONFIG_PATHS: at })
+      .env(inCase)
       .nothrow()
       .quiet();
     return {
@@ -594,43 +602,25 @@ jj bookmark set alpha -r {{arg(name="commit")}} && jj git push --remote origin -
   );
 });
 
-test.concurrent("a repository that holds only a copy commits, releases, is refused and pushes through the included tasks", async () => {
-  const preset = join(REPO_ROOT, "standard-presets");
-  // The task that releases is found in the tree that leaves, beside those that come from the copy: skipping it would be silent.
-  const tasks = `[task_config]
-includes = [".publishing/tasks.toml"]
-[tasks]
-# replaces push:check -- a repository without formatter and linter
-"push:check" = "bun .publishing/publish.ts sums .publishing/SHA256SUMS && ! grep -q broken a.txt"
-"push:release" = "bun ${join(REPO_ROOT, "tools/repo/release-tools.ts")}"
-`;
+test.concurrent("a repository that names the shared tasks commits, releases, is refused and pushes through them", async () => {
+  // The task that releases is found in the tree that leaves, beside the shared ones: skipping it would be silent.
   const origin = await remoteWith({
-    "mise.toml": tasks,
+    ...naming(`# replaces push:check -- a repository without formatter and linter
+"push:check" = "! grep -q broken a.txt"
+"push:release" = "bun ${join(REPO_ROOT, "tools/repo/release-tools.ts")}"
+`),
     "a.txt": "a\n",
     "tools/demo/package.json":
       '{\n  "name": "demo",\n  "version": "1.0.0"\n}\n',
   });
   const at = await origin.clone("one");
   const run = async (...argv: string[]) => {
-    const child = await $`${argv}`
-      .cwd(at)
-      .env({ ...process.env, MISE_TRUSTED_CONFIG_PATHS: at })
-      .nothrow()
-      .quiet();
+    const child = await $`${argv}`.cwd(at).env(inCase).nothrow().quiet();
     return {
       exit: child.exitCode,
       text: child.stdout.toString() + child.stderr.toString(),
     };
   };
-  const applied = await run(
-    process.execPath,
-    join(preset, "src/cli.ts"),
-    "apply",
-    "publishing",
-    "--to",
-    at,
-  );
-  expect(applied.exit, applied.text).toBe(0);
   await Bun.write(
     join(at, "tools/demo/.changes/say-hello.md"),
     "---\nbump: minor\n---\n\nIt says hello.\n",
@@ -638,13 +628,7 @@ includes = [".publishing/tasks.toml"]
   await Bun.write(join(at, "a.txt"), "broken\n");
   const record = (message: string, ...paths: string[]) =>
     run("mise", "run", "commit", "--", "-m", message, "--", ...paths);
-  const recorded = await record(
-    "adopt",
-    ".publishing",
-    ".config",
-    "tools",
-    "a.txt",
-  );
+  const recorded = await record("adopt", "tools", "a.txt");
   expect(recorded.exit, recorded.text).toBe(0);
   const refused = await run("mise", "run", "push");
   expect(refused.exit).not.toBe(0);
@@ -746,20 +730,20 @@ test("steady", () => { expect(1).toBe(1); });
   });
   const at = await origin.clone("one");
   const file = join(REPO_ROOT, "standard-presets/publishing/publish.ts");
-  const env = {
+  const own = {
     ...process.env,
     MISE_TRUSTED_CONFIG_PATHS: at,
     XDG_STATE_HOME: `${at}-state`,
   };
   const checked = await $`${process.execPath} ${file} check`
     .cwd(at)
-    .env(env)
+    .env(own)
     .nothrow()
     .quiet();
   expect(checked.exitCode, checked.stderr.toString()).toBe(0);
   const record = await $`${process.execPath} ${file} require @`
     .cwd(at)
-    .env(env)
+    .env(own)
     .text();
   expect(record).toContain("only on a second try: a.test.ts: needs two tries");
   expect(record).not.toContain("steady");
@@ -771,43 +755,29 @@ test.concurrent("nothing to push is no failure", async () => {
   expect(result.ok ? result.value : "refused").toBeUndefined();
 });
 
-const gateReplaced = (line: string) =>
-  `[task_config]\nincludes = [".publishing/tasks.toml"]\n[tasks]\n${line}"push:check" = "true"\n`;
-
 test.concurrent("a push stops before any task when a gate was replaced without a reason, and goes out with one", async () => {
-  const origin = await remoteWith({
-    "mise.toml": gateReplaced(""),
-    "a.txt": "a\n",
-  });
+  const replaced = '"push:check" = "true"\n';
+  const origin = await remoteWith({ ...naming(replaced), "a.txt": "a\n" });
   const at = await origin.clone("one");
   const run = async (...argv: string[]) => {
-    const child = await $`${argv}`
-      .cwd(at)
-      .env({ ...process.env, MISE_TRUSTED_CONFIG_PATHS: at })
-      .nothrow()
-      .quiet();
+    const child = await $`${argv}`.cwd(at).env(inCase).nothrow().quiet();
     return child.stdout.toString() + child.stderr.toString();
   };
-  await run(
-    process.execPath,
-    join(REPO_ROOT, "standard-presets/src/cli.ts"),
-    "apply",
-    "publishing",
-    "--to",
-    at,
-  );
-  await run("mise", "run", "commit", "--", "-m", "adopt", "--", ".publishing");
+  const record = (message: string, path: string) =>
+    run("mise", "run", "commit", "--", "-m", message, "--", path);
+  await Bun.write(join(at, "a.txt"), "b\n");
+  await record("change", "a.txt");
   const refused = await run("mise", "run", "push");
   expect(refused).toContain(
-    "push:check: mise.toml replaces the task of .publishing/tasks.toml",
+    "push:check: mise.toml replaces the task of the shared publishing/tasks.toml",
   );
   expect(refused).toContain("TreeRefused");
   expect(await origin.log()).toStrictEqual(["base"]);
   await Bun.write(
     join(at, "mise.toml"),
-    gateReplaced("# replaces push:check -- nothing to check here\n"),
+    settings(`# replaces push:check -- nothing to check here\n${replaced}`),
   );
-  await run("mise", "run", "commit", "--", "-m", "reason", "--", "mise.toml");
+  await record("reason", "mise.toml");
   await run("mise", "run", "push");
-  expect(await origin.log()).toStrictEqual(["reason", "adopt", "base"]);
+  expect(await origin.log()).toStrictEqual(["reason", "change", "base"]);
 });

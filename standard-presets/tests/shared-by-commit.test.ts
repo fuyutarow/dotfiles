@@ -1,189 +1,206 @@
-// A repository that holds no copy: one line of its mise.toml names the shared tasks by a commit of dotfiles. What is fetched is the
-// checkout of these tests, from this machine; everything after that is what mise and the shared files do.
-import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
-import { cp, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+// What naming one commit of dotfiles promises a repository, each promise tried: it stays on its version, it needs no checkout of dotfiles, a
+// file that is gone from the cache of mise is no passed check, and an agent skill that cannot be fetched stops nothing.
+import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
+import { cp, mkdir, readlink, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { ending } from "@dotfiles/shared/src/program.ts";
+import { append, consumers, edit, named } from "#tests/consumers.ts";
 
 setDefaultTimeout(120_000);
-const scratch = await mkdtemp(join(tmpdir(), "shared-by-commit-"));
-afterAll(() => rm(scratch, { recursive: true, force: true }));
-const store = join(scratch, "store");
-const env = {
-  ...process.env,
-  JJ_USER: "Fixture",
-  JJ_EMAIL: "fixture@example.test",
-  MISE_TRUSTED_CONFIG_PATHS: scratch,
-  MISE_CACHE_DIR: join(scratch, "cache"),
-  GIT_CONFIG_COUNT: "1",
-  GIT_CONFIG_KEY_0: `url.file://${store}/.git.insteadOf`,
-  GIT_CONFIG_VALUE_0: "https://github.com/fuyutarow/dotfiles.git",
-};
-const run = async (cwd: string, ...argv: string[]) => {
-  const { code, stdout, stderr } = await ending(argv, {
-    cwd,
-    env,
-    timeoutMs: 110_000,
-  });
-  return { code, text: stdout + stderr, stdout };
-};
+const {
+  ref,
+  store,
+  run,
+  runWith,
+  must,
+  publish,
+  typescript,
+  refusals,
+  remove,
+} = await consumers("shared-by-commit");
+afterAll(remove);
 
-let ref = "";
-beforeAll(async () => {
-  for (const part of ["publishing", "typescript", "for-typescript"])
-    await cp(
-      join(REPO_ROOT, "standard-presets", part),
-      join(store, "standard-presets", part),
-      { recursive: true, verbatimSymlinks: true },
-    );
-  for (const words of [
-    ["git", "init", "--colocate"],
-    ["commit", "-m", "one"],
-  ])
-    expect((await run(store, "jj", ...words)).code).toBe(0);
-  const id = ["log", "--no-graph", "-r", "@-", "-T", "commit_id"];
-  ref = (await run(store, "jj", ...id)).stdout.trim();
-});
-
-const named = (path: string, at = ref) =>
-  `git::https://github.com/fuyutarow/dotfiles.git//standard-presets/${path}?ref=${at}`;
-const settings = (include: string) => `[settings]
-experimental = true
-lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64"]
-
-[settings.skills]
-dirs = [".agents/skills", ".claude/skills"]
-prune = true
-
-[tools]
-bun = "1.5.0"
-jj = "0.48.0"
-
-[skills]
-knip = { source = "github:Fandhe-AI/agent-reference-skills", path = "skills/knip", ref = "d150ecfff98b56fc63843f3e532e6294fa72883c" }
-
-[task_config]
-includes = ["${include}"]
-
-[tasks]
-# replaces lint:start -- this fixture has no README
-"lint:start" = "true"
-`;
-
-/** A repository of that form, with the locks that dotfiles records for the two parts. */
-async function repository(): Promise<string> {
-  const repo = await mkdtemp(join(scratch, "repo-"));
-  const locks = await Promise.all(
-    ["typescript/skills.lock", "publishing/tools.lock"].map((lock) =>
-      Bun.file(join(REPO_ROOT, "standard-presets", lock)).text(),
-    ),
-  );
-  const [first = "", second = ""] = locks;
-  const files: Record<string, string> = {
-    "mise.toml": settings(named("for-typescript")),
-    "mise.lock": `${first}\n${second.replace(/^lockfile_version.*$/mu, "")}`,
-    ".gitignore": "/.oxlint\n/node_modules\n/.agents\n/.claude\n",
-    "package.json":
-      '{ "type": "module", "private": true, "imports": { "#src/*": "./src/*" } }\n',
-    "tsconfig.json":
-      '{ "extends": "./.oxlint/tsconfig.json", "include": ["src"] }\n',
-    ".oxlintrc.json": JSON.stringify({
-      extends: ["./.oxlint/house.oxlintrc.json"],
-      ignorePatterns: ["node_modules"],
-    }),
-    "src/greeting.ts": 'export const greeting = "hello";\n',
-  };
-  for (const [name, content] of Object.entries(files))
-    await Bun.write(join(repo, name), content);
-  await symlink(join(REPO_ROOT, "node_modules"), join(repo, "node_modules"));
-  return repo;
-}
-
-/** What push and check ask before any task runs, in a process that fetches as this file does. */
-async function refusals(repo: string): Promise<string> {
-  const program = join(REPO_ROOT, "standard-presets/publishing/publish.ts");
-  const asked = `const { refusalsBeforeTasks } = await import(${JSON.stringify(program)}); process.stdout.write((await refusalsBeforeTasks(process.cwd())).join("\\n"));`;
-  const { code, text, stdout } = await run(repo, process.execPath, "-e", asked);
-  expect(code, text).toBe(0);
-  return stdout;
-}
-const edit = async (repo: string, name: string, from: string, to: string) => {
-  const file = Bun.file(join(repo, name));
-  const text = await file.text();
-  expect(text).toContain(from);
-  await Bun.write(
-    file,
-    text.replace(from, () => to),
-  );
-};
-
-test("the untouched repository is let through, and has one place for settings and one lock", async () => {
-  const repo = await repository();
-  expect(await refusals(repo)).toBe("");
-  const lint = await run(repo, "mise", "run", "lint:ts");
-  expect(lint.code, lint.text).toBe(0);
-  const types = await run(repo, "mise", "run", "lint:types");
-  expect(types.code, types.text).toBe(0);
-});
-
-test.each([
-  [
-    "lint:ts",
-    "export const a = JSON.stringify({}) as unknown;\n",
-    "no-as-cast",
-  ],
-  ["lint:types", 'export const a: number = "one";\n', "not assignable"],
-])(
-  "%s refuses through the link what it refuses from a copy",
-  async (task, code, words) => {
-    const repo = await repository();
+test("a new repository is let through, and its checks refuse what the shared level refuses", async () => {
+  const repo = await typescript();
+  expect(await refusals(repo)).toStrictEqual([]);
+  await must(repo, "mise", "run", "lint:ts");
+  await must(repo, "mise", "run", "lint:types");
+  for (const [task, code, words] of [
+    [
+      "lint:ts",
+      "export const a = JSON.stringify({}) as unknown;\n",
+      "no-as-cast",
+    ],
+    ["lint:types", 'export const a: number = "one";\n', "not assignable"],
+  ] as const) {
     await Bun.write(join(repo, "src/greeting.ts"), code);
     const refused = await run(repo, "mise", "run", task);
     expect(refused.code).not.toBe(0);
     expect(refused.text).toContain(words);
-  },
-);
+  }
+});
 
 test.each([
-  ["another Bun", 'bun = "1.5.0"', 'bun = "1.4.3"', "[tools] bun is the same"],
+  [
+    "another Bun",
+    'bun = "1.5.0"',
+    'bun = "1.4.3"',
+    "[tools] bun is the same in every repository",
+  ],
   ["no jj", 'jj = "0.48.0"\n', "", "[tools] jj is the same"],
-  ["fewer platforms", '"linux-x64", ', "", "[settings] lockfile_platforms"],
-  ["another version of the skill", "d150ecff", "aaaaaaaa", "[skills] knip"],
+  [
+    "no word that the shared tasks may be read",
+    "experimental = true\n",
+    "",
+    "[settings] experimental = true lets it",
+  ],
+  ["fewer platforms", '"linux-x64",', "", "[settings] lockfile_platforms"],
   [
     "a gate of its own",
     "[tasks]\n",
     '[tasks]\n"lint:ts" = "true"\n',
     "lint:ts: mise.toml replaces the task of the shared typescript/tasks.toml",
   ],
-  [
-    "a branch in place of a commit",
-    /ref=\w+/u,
-    "ref=alpha",
-    "by a whole commit id",
-  ],
+  ["a branch in place of a commit", ref, "alpha", "by a whole commit id"],
 ])("push refuses %s", async (_mistake, from, to, words) => {
-  const repo = await repository();
-  const text = await Bun.file(join(repo, "mise.toml")).text();
-  const found = typeof from === "string" ? from : (from.exec(text)?.[0] ?? "");
-  await edit(repo, "mise.toml", found, to);
-  expect(await refusals(repo)).toContain(words);
+  const repo = await typescript();
+  await edit(join(repo, "mise.toml"), from, to);
+  expect((await refusals(repo)).join("\n")).toContain(words);
 });
 
 test("push refuses two versions, a copy that is left and a link that Git would record", async () => {
-  const repo = await repository();
+  const repo = await typescript();
   await mkdir(join(repo, ".mise/conf.d"), { recursive: true });
   await Bun.write(join(repo, ".mise/conf.d/typescript.toml"), "");
-  await edit(repo, ".gitignore", "/.oxlint\n", "");
-  const said = await refusals(repo);
+  await edit(join(repo, ".gitignore"), "/.oxlint\n", "");
+  const said = (await refusals(repo)).join("\n");
   expect(said).toContain(".mise/conf.d/typescript.toml is left from a copy");
   expect(said).toContain(".gitignore: name /.oxlint");
   await edit(
-    repo,
-    "mise.toml",
+    join(repo, "mise.toml"),
     "includes = [",
     `includes = ["${named("publishing/tasks.toml", "0".repeat(40))}", `,
   );
-  expect(await refusals(repo)).toContain("name the shared tasks once");
+  expect((await refusals(repo)).join("\n")).toContain(
+    "name the shared tasks once",
+  );
+});
+
+test("push refuses when mise has dropped a shared file from its cache, where lint alone passes what it should refuse", async () => {
+  const repo = await typescript();
+  await Bun.write(
+    join(repo, "src/greeting.ts"),
+    "export const greeting: number = 'one';\n",
+  );
+  expect((await run(repo, "mise", "run", "lint")).code).not.toBe(0);
+  const tasks = join(await readlink(join(repo, ".oxlint")), "tasks.toml");
+  const kept = await Bun.file(tasks).text();
+  await rm(tasks);
+  // When this fails, mise notices the loss itself, and the question in publish.ts can go.
+  await must(repo, "mise", "run", "lint");
+  expect((await refusals(repo)).join("\n")).toContain(
+    "typescript/tasks.toml: gone from the cache of mise",
+  );
+  await Bun.write(tasks, kept);
+  expect(await refusals(repo)).toStrictEqual([]);
+});
+
+test("a new commit of dotfiles changes nothing here until mise run up:shared names it", async () => {
+  const repo = await typescript();
+  const config = join(repo, "mise.toml");
+  const task = "standard-presets/publishing/tasks.toml";
+  const tools = "standard-presets/publishing/tools.toml";
+  const before = await Promise.all(
+    [task, tools].map((name) => Bun.file(join(store, name)).text()),
+  );
+  await append(join(store, task), '\n["lint:new"]\nrun = "exit 7"\n');
+  await edit(join(store, tools), '"macos-arm64", ', "");
+  const newest = await publish();
+  const names = () => must(repo, "mise", "tasks", "ls", "--hidden");
+  expect(await names()).not.toContain("lint:new");
+  expect(await refusals(repo)).toStrictEqual([]);
+  await append(config, "# its own remark\n");
+
+  await must(repo, "mise", "run", "up:shared");
+  const text = await Bun.file(config).text();
+  expect(text).toContain(`?ref=${newest}"`);
+  expect(text).toContain("# its own remark\n");
+  expect(await names()).toContain("lint:new");
+  expect(await refusals(repo)).toStrictEqual([]);
+  await must(repo, "mise", "run", "fmt:check");
+  expect(text).toMatch(
+    /lockfile_platforms = \["linux-x64", "linux-arm64", "macos-x64"\]/u,
+  );
+  expect(await must(repo, "mise", "run", "up:shared")).toContain(
+    "is the newest dotfiles",
+  );
+  for (const [index, name] of [task, tools].entries())
+    await Bun.write(join(store, name), before[index] ?? "");
+  await publish();
+});
+
+test("a skill that cannot be fetched is told, and stops neither the setup nor a check", async () => {
+  const repo = await typescript();
+  await append(
+    join(repo, "mise.toml"),
+    `
+[settings.skills]
+dirs = [".agents/skills"]
+
+[skills]
+absent = { source = "git::file://${store}/none.git", path = "none" }
+`,
+  );
+  const config = Bun.file(join(repo, "mise.toml"));
+  await Bun.write(
+    config,
+    (await config.text()).replace('setup = "true"\n', ""),
+  );
+  await rm(join(repo, "node_modules"));
+  await must(repo, "bun", "install", "--lockfile-only");
+  const { code, text } = await run(repo, "mise", "run", "setup");
+  expect(code, text).toBe(0);
+  expect(text).toContain("some agent skills are missing");
+  // As in the checkout of a push, and on a machine that wants none.
+  const silent = await runWith(
+    { MISE_SKILLS_FETCH: "false" },
+    repo,
+    "mise",
+    "run",
+    "setup",
+  );
+  expect(silent.code, silent.text).toBe(0);
+  expect(silent.text).not.toContain("some agent skills are missing");
+});
+
+test("a repository that has to outlive dotfiles holds the folder itself, and passes without any address of dotfiles", async () => {
+  const repo = await typescript();
+  for (const part of ["publishing", "typescript", "for-typescript"])
+    await cp(
+      join(REPO_ROOT, "standard-presets", part),
+      join(repo, "standard-presets", part),
+      { recursive: true, verbatimSymlinks: true },
+    );
+  await symlink("standard-presets/typescript", join(repo, ".oxlint"));
+  await edit(
+    join(repo, ".oxlintrc.json"),
+    '"ignorePatterns": [',
+    '"ignorePatterns": ["standard-presets", ',
+  );
+  await edit(
+    join(repo, "mise.toml"),
+    named("for-typescript", ref),
+    "standard-presets/for-typescript",
+  );
+  expect(await refusals(repo)).toStrictEqual([]);
+  const linted = await runWith(
+    { GIT_CONFIG_COUNT: "0", MISE_OFFLINE: "1" },
+    repo,
+    "mise",
+    "run",
+    "lint:ts",
+  );
+  expect(linted.code, linted.text).toBe(0);
+  await Bun.write(join(repo, "src/greeting.ts"), "let a = 1 as unknown;\n");
+  expect((await run(repo, "mise", "run", "lint:ts")).code).not.toBe(0);
 });

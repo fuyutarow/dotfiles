@@ -1,34 +1,31 @@
-# A copy that dotfiles owns, like the lint level beside it. Read it after the shared tasks:
-#   [task_config]
-#   includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]
-# No command names a folder of the repository's own: only the copies and .agents, where agents keep requests as they were sent, are left
-# out here. What else a repository leaves out is in ignorePatterns of .oxlintrc.json, [fmt] of bunfig.toml and knip.jsonc.
+# The tasks of a repository with TypeScript, beside the shared ones of publishing/tasks.toml.
+# No command names a folder of the repository's own: only the link to the shared level and .agents, where agents keep requests as they were
+# sent, are left out here. What else a repository leaves out is in ignorePatterns of .oxlintrc.json, [fmt] of bunfig.toml and knip.jsonc.
 
 ["setup:packages"]
 hide = true
 depends = ["setup:tools", "link:level"]
-# The last links the agent skills that setup:tools fetched; Git ignores the links.
-run = ["bun install --frozen-lockfile", "mise skills sync"]
+run = "bun install --frozen-lockfile"
 
 [fmt]
 alias = "f"
 description = "Format TypeScript, JSON and Markdown in place"
-run = "bun fmt --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents"
+run = "bun fmt --ignore-pattern .oxlint --ignore-pattern .agents"
 
 ["fmt:check"]
-run = "bun fmt --check --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents"
+run = "bun fmt --check --ignore-pattern .oxlint --ignore-pattern .agents"
 
 [fix]
 depends = ["link:level"]
 description = "Apply the fixes that lint offers, then format"
-run = ["bun lint --fix --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents", "bun fmt --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents"]
+run = ["bun lint --fix --ignore-pattern .oxlint --ignore-pattern .agents", "bun fmt --ignore-pattern .oxlint --ignore-pattern .agents"]
 
 # The level itself is in .oxlint/house.oxlintrc.json. Only this flag is here: Bun 1.5.0 ignores reportUnusedDisableDirectives in a file
 # that is reached through extends. standard-presets/tests/refused-mistakes.test.ts in dotfiles tells when that has changed.
 ["lint:ts"]
 hide = true
 depends = ["link:level"]
-run = "bun lint --report-unused-disable-directives-severity=error --ignore-pattern .publishing --ignore-pattern .oxlint --ignore-pattern .agents"
+run = "bun lint --report-unused-disable-directives-severity=error --ignore-pattern .oxlint --ignore-pattern .agents"
 
 ["lint:types"]
 hide = true
@@ -48,10 +45,10 @@ run = 'bun test --parallel ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter
 
 [up]
 alias = "u"
-description = "Raise the tools of mise.toml and the packages to their newest releases; Bun excepted"
+description = "Raise dotfiles, the tools of mise.toml and the packages to their newest releases"
 run = [
+  { task = "up:shared" },
   # --no-global: or it also raises, and rewrites, the tools in the personal settings of whoever types it.
   "mise upgrade --bump --no-global --exclude bun --exclude jj",
   "bun update --latest",
-  "echo \"up: Bun stays at $(bun --version) and jj where it is; dotfiles raises them for every repository\"",
 ]

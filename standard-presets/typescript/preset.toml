@@ -1,18 +1,11 @@
 name = "typescript"
-description = "The shared lint level, the compiler options, the packages they need and the agent skills of those; checked by Bun >= 1.5.0"
-# Owned here: apply overwrites them, and .oxlint/SHA256SUMS lets the repository refuse an edited copy without dotfiles.
+description = "The shared lint level, the compiler options and the packages they need; checked by Bun >= 1.5.0"
 files = [
-  { source = "house.oxlintrc.json", destination = ".oxlint/house.oxlintrc.json" },
-  { source = "house-plugin.js", destination = ".oxlint/house-plugin.js" },
-  { source = "tasks.toml", destination = ".oxlint/tasks.toml" },
-  { source = "skills.toml", destination = ".mise/conf.d/typescript.toml" },
-  { source = "skills.lock", destination = ".mise/mise.lock" },
-  { source = "tsconfig.json", destination = "tsconfig.json" },
-  { source = "oxlintrc.template.json", destination = ".oxlintrc.json", createOnly = true },
-  { source = "tsconfig.vendored.json", destination = "tsconfig.vendored.json", createOnly = true },
-  { source = "package.json", destination = "package.json", createOnly = true },
-  { source = "knip.jsonc", destination = "knip.jsonc", createOnly = true },
-  { source = "mise.toml", destination = "mise.toml", createOnly = true },
-  { source = "zod.ts", destination = "src/zod.ts", createOnly = true },
+  { source = "tsconfig.template.json", destination = "tsconfig.json" },
+  { source = "gitignore", destination = ".gitignore" },
+  { source = "oxlintrc.template.json", destination = ".oxlintrc.json" },
+  { source = "package.json", destination = "package.json" },
+  { source = "knip.jsonc", destination = "knip.jsonc" },
+  { source = "mise.toml", destination = "mise.toml" },
+  { source = "zod.ts", destination = "src/zod.ts" },
 ]
-checksums = ".oxlint/SHA256SUMS"

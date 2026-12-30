@@ -32,7 +32,7 @@ their executable details.
 - A value has one declaration: for example, `config/zsh/timezone` supplies shell and rendered
   agent timezone settings. Repo tasks live only in `mise/tasks/<domain>.toml`; `mise.toml`
   includes them and holds only tools and settings. The gates and their commands are the shared ones of `standard-presets/`, read
-  through the links `.publishing` and `.oxlint`; replacing one needs its line `# replaces <task> -- <reason>`. Do not add a justfile. A task that a person does not type
+  from the folder `standard-presets/for-typescript`; replacing one needs its line `# replaces <task> -- <reason>`. Do not add a justfile. A task that a person does not type
   (a part, a hook body, a one-time setup step) is `hide = true`; it still runs by name.
 - Tool parts may import only their own `tools/<name>/` directory and `tools/shared/`.
   `tools/repo/` holds the programs of this repository's own tasks; it has no version and may import the parts.
@@ -63,10 +63,10 @@ their executable details.
   Verify scope changes with `mise run test:mise-scope`.
 - Machine-wide operator tools (A) are installed from the pinned root package through
   `bun install` / `bun link`, with agx and semlint supplied by Homebrew core. Repository contract
-  tools (B) are source files of the repository that runs them. Shared lint and compiler settings are
-  applied with `mise run preset -- apply <language> --to <repo>`.
+  tools (B) are source files of the repository that runs them. The shared tasks, lint level and compiler settings are
+  read from `standard-presets/` at the commit that a repository names; do not hand out copies.
   Consumer gates must work on a fresh clone:
-  they must not depend on an A tool, symlink to dotfiles, or name a dotfiles checkout path.
+  they must not depend on an A tool, symlink to dotfiles, or name a dotfiles checkout path. A commit of the public repository is none of these.
   README's Tool installation kinds owns the classification inventory.
 - Named repo CLIs use root `package.json` bin entries and `bun link` (`mise run deps`),
   never hand-made TypeScript links into `~/.local/bin`. Dotfiles tasks and gates invoke

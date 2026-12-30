@@ -1,0 +1,4 @@
+// This repository's differences from the shared compiler options. .oxlint is a link to dotfiles at the commit in mise.toml.
+{
+  "extends": "./.oxlint/tsconfig.json"
+}

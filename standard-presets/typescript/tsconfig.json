@@ -1,11 +1,10 @@
 {
-  // Type-check contract for repos using the house TypeScript preset. `bun check` is the type gate.
-  // These are dotfiles' compilerOptions verbatim.
+  // The compiler options that every repository shares; `bun check` is the type gate. No include and no exclude: they would name files beside
+  // this one, in the cache of mise, and a repository without its own would check those and pass.
   // The two flags that carry most of the strictness burden are `noUncheckedIndexedAccess`
   // (arr[i] is T | undefined) and `exactOptionalPropertyTypes` ({a?: T} refuses explicit undefined).
   // Both remain ON; the measured migration paid down the resulting errors rather than weakening them.
   "$schema": "https://json.schemastore.org/tsconfig",
-  "extends": "./tsconfig.vendored.json",
   "compilerOptions": {
     "target": "ESNext",
     "lib": ["ESNext"],
@@ -36,6 +35,5 @@
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true
-  },
-  "include": ["**/*.ts"]
+  }
 }

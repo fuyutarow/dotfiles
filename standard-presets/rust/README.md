@@ -1,8 +1,7 @@
 # Cargo project configuration
 
-Apply from dotfiles with `mise run preset -- apply rust --to /path/to/repo`;
-compare with `mise run preset -- diff rust --to /path/to/repo`.
-The destination must exist. Files the repository already has are kept, except `.publishing/publish.ts`.
+Apply from dotfiles with `mise run preset -- apply rust --to /path/to/repo`.
+The destination must exist. Files the repository already has are kept.
 
 `Cargo.toml` is a virtual workspace over `crates/*`, with one starter member `crates/app` (Cargo refuses a workspace
 without members). Members inherit its edition. Merge `member-lints.toml` into each new member's manifest; it is an opt-in

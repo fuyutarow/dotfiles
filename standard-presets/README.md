@@ -1,78 +1,99 @@
 # Standard presets
 
-Configuration that other repositories share, one directory per language.
+What several repositories have alike: the tasks that record, check and publish, the TypeScript lint level and the compiler options. It stands
+here once. A repository names one commit of dotfiles in its `mise.toml`, and mise fetches these files from there:
+
+```toml
+[settings]
+experimental = true
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64"]
+
+[tools]
+bun = "1.5.0"
+jj = "0.48.0"
+
+[task_config]
+includes = [
+  "git::https://github.com/fuyutarow/dotfiles.git//standard-presets/for-typescript?ref=<commit id>",
+]
+```
+
+A repository without TypeScript names `publishing/tasks.toml` in place of `for-typescript`.
+
+## What this promises a repository
+
+- **It changes only when it says so.** A commit id names one content for ever. `mise run up` names the newest dotfiles, with the Bun and jj that
+  it brings, and `mise run check` judges it there; a fault here reaches no repository that has not taken it.
+- **It needs no checkout of dotfiles, no sign-in and no personal setting.** dotfiles is public. mise fetches once for each commit and machine;
+  only that first time needs the network, like the first Bun, jj and npm packages.
+- **No gate is weakened in silence.** `push` and `check` refuse, before any task runs: a branch in place of the commit, a second version, a
+  gate that was replaced without a reason, another value for what every repository has alike, a tool or skill that is not locked, and a
+  shared file that is gone from the cache of mise. mise deletes there what nobody read for 30 days; `mise cache clear` brings it back.
+- **No check waits for an agent skill.** `setup` installs the tools first; a skill of `[skills]` that cannot be fetched is told and stops nothing.
+
+What it does not promise: a fresh machine cannot fetch these tasks when dotfiles is gone from GitHub. To make a repository outlive it, commit
+the folder `standard-presets/` with `publishing`, `typescript` and `for-typescript`, write `includes = ["standard-presets/for-typescript"]`, and
+make `.oxlint` a link to `standard-presets/typescript`. Name the folder in the ignore lists of `.oxlintrc.json`, `bunfig.toml` and `knip.jsonc`,
+for it is linted here. dotfiles reads its own tasks in that way.
+
+mise calls task files from Git experimental: without `experimental = true` it leaves all of them out with a warning. If it ever drops them, the
+folder above is the way that stays.
+
+The values above stand in each `mise.toml` because mise takes `[settings]` from no included file, and because the tools would otherwise be
+missing wherever dotfiles cannot be reached. `publishing/tools.toml` is their source.
+
+`mise run pull` in dotfiles names every repository in `~/Workspace` that is behind (`mise run preset -- stale`).
+
+## Start a repository
 
 ```sh
 mise run preset -- list
-mise run preset -- apply typescript --to ~/Workspace/example   # writes; the repository's own files are kept
-mise run preset -- diff typescript --to ~/Workspace/example    # exit 1 when its copy differs from here
+mise run preset -- apply typescript --to <directory>   # or julia, python, rust, latex
+cd <directory> && jj git init --colocate && mise trust && mise lock && mise run setup
 ```
 
-`<language>/preset.toml` names each file and where it goes. A file with `createOnly = true` is a starting point: it is written
-by the first `apply` and belongs to the repository afterwards, also when it moves or removes it. A `"*"` in a template's
-`package.json` becomes the version dotfiles itself runs. Every other file belongs here; `apply` overwrites it. `checksums` names the
-file where `apply` records the SHA-256 of the files that belong here, so a repository can refuse an edited copy on a fresh
-clone, without this checkout:
+`apply` writes the starting files that are not there yet; all of them belong to the repository from then on. A `"*"` in a template becomes the
+version that dotfiles itself runs. `push` also needs a remote named `origin`; the first push makes its `alpha`.
 
-```sh
-bun .publishing/publish.ts sums .oxlint/SHA256SUMS
-```
+## From copies to a commit
 
-`apply` also brings every other copy that the repository holds to the present version: they rely on each other.
+Until 2026-12-30 each repository held copies: `.publishing/`, `.oxlint/`, `.config/mise/` and `.mise/`. They need nothing from here and go on
+working, but they get no change any more. To follow dotfiles again, in that repository:
 
-After a change to a preset, `mise run pull` in dotfiles names every repository in `~/Workspace` whose copy is old
-(`mise run preset -- stale`, which exits with 1 when there is one). Tell its owner; whoever works there applies it, and that repository's checks judge the change.
+1. Delete the four folders. Keep what is its own in `.mise/` and `.config/mise/`.
+2. Write the lines above into `mise.toml`, with the commit that `git ls-remote https://github.com/fuyutarow/dotfiles.git alpha` prints. Delete the
+   old `includes` of the copies, and `[skills]` that only came with them.
+3. Add `/.oxlint` to `.gitignore`. Let `tsconfig.json` extend `./.oxlint/tsconfig.json` and hold only what differs.
+4. Run `mise lock`, `mise run setup` and `mise run check`.
 
-## Without copies
+A repository that already names a commit from 2026-12-30 has no `up:shared` yet: write the newest commit and `experimental = true` once by hand.
 
-A repository can name the shared tasks by a commit of dotfiles and hold none of the files below. mise fetches them once and keeps them;
-only that first time needs the network. agx uses this form since 2026-12-30; the others hold copies until it has shown itself there.
+The first `mise run pull` that brings this into a checkout with copies may end with "task not found: setup". The rebase is done by then; run it
+once more.
+
+## The shared tasks
+
+`commit`, `pull`, `push`, `check`, `lint`, `setup` and `gc` for a jj repository whose `alpha` several sessions share; with `for-typescript` also
+`fmt`, `fix`, `test`, `up` and the parts of `lint`. A repository writes only what is its own:
 
 ```toml
-[task_config]
-includes = ["git::https://github.com/fuyutarow/dotfiles.git//standard-presets/for-typescript?ref=<commit id>"]
-```
-
-- It is one line, so the parts cannot be of two versions. A repository without TypeScript names `publishing/tasks.toml` in place of
-  `for-typescript`.
-- `.oxlint` is a link that a task makes, and `/.oxlint` stands in `.gitignore`. `.oxlintrc.json` extends `./.oxlint/house.oxlintrc.json` as with a
-  copy, `tsconfig.json` extends `./.oxlint/tsconfig.json`.
-- Bun, jj, the platforms of the locks and the shared agent skill stand in the repository's own `mise.toml`, and in its one `mise.lock`.
-  `push` and `check` refuse another value, and say which it must be. They also refuse a branch in place of the commit, a second version
-  and a copy that was left.
-- The first `mise run pull` that brings this form into a checkout with copies may end with "task not found: setup". The rebase is done by
-  then; run it once more.
-- `mise run preset -- raise --to <repository>` names the published version; `stale` tells who is behind.
-
-## Publishing
-
-`commit`, `pull`, `push`, `check`, `lint` and `gc` for a jj repository whose `alpha` several sessions share. It needs only Bun, jj
-and mise. `apply` writes `.publishing/`: `publish.ts`, `tasks.toml` with those tasks, and `SHA256SUMS`. The `typescript` preset adds
-`.oxlint/tasks.toml` with `setup`, `fmt`, `fix`, `test`, `up` and the parts of `lint`. A repository includes them and writes only what
-is its own:
-
-```toml
-[task_config]
-includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]   # in this order, before the repository's own files
-
 [tasks]
 "lint:data" = "bun tools/check-data.ts"   # every lint:<name> is part of lint, and so of push and check
 ```
 
-- What a repository leaves out is in `ignorePatterns` of `.oxlintrc.json`, `[fmt] ignorePatterns` of
-  `bunfig.toml` and `knip.jsonc`. Knip finds the programs
-  in the tasks of `mise.toml`, so name no `tools/*.ts` as an entry; it does not read included files, so
+- What a repository leaves out is in `ignorePatterns` of `.oxlintrc.json`, `[fmt] ignorePatterns` of `bunfig.toml` and `knip.jsonc`. Knip
+  finds the programs in the tasks of `mise.toml`, so name no `tools/*.ts` as an entry; it does not read included files, so
   name `**/*.test.ts`, and write the repository's own tasks in `mise.toml` itself. Before you
   delete a program that it reports, ask whether a person starts it by hand: then it needs a task.
 - `lint:<a>:<b>` is not part of `lint`. Formatters of other languages: `lint:fmt-rust` to verify, `fmt = { depends = ["fmt:rust"] }` to
   write, which mise joins with the shared `fmt`.
-- `push` and `check` refuse a gate (`commit`, `push`, `check`, `lint`, `fmt:check` and their parts) that is not read from the copy.
-  A replacement needs a line in its file: `# replaces <task> -- <reason>`. A task with only `depends` in `mise.toml` adds to the
-  shared one, and what it adds starts first. So what only `check` runs is added to `test`: `test = { depends = ["floor"] }`. `commit`, `pull`,
-  `push`, `check` and the two that install first, `push:check` and `check:parts`, may not be added to (`mise-contract`).
+- A gate (`commit`, `push`, `check`, `lint`, `fmt:check` and their parts) that the repository replaces needs a line in the same file:
+  `# replaces <task> -- <reason>`. A task with only `depends` in `mise.toml` adds to the shared one, and what it adds starts first. So what only
+  `check` runs is added to `test`: `test = { depends = ["floor"] }`. `commit`, `pull`, `push`, `check` and the two that install first,
+  `push:check` and `check:parts`, may not be added to (`mise-contract`).
 - With `includes` mise no longer reads `mise-tasks`, `.mise/tasks` or `mise/tasks` by itself: list the ones the repository uses.
 
-- The shared `fmt` and `lint` leave out the copies and `.agents`. Before the first `mise run fmt`, add other records that stay as they were
+- The shared `fmt` and `lint` leave out `.agents`. Before the first `mise run fmt`, add other records that stay as they were
   written, such as evidence, to `ignorePatterns`.
 - `commit` and `push` refuse a session in the shared checkout and name the commands that move its files to a workspace of its own. The
   owner publishes from there whatever it holds. A session whose environment names no session counts as the owner.
@@ -82,9 +103,6 @@ includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]   # in this order, b
   the block of a private repository stands: "Private: set the machine up with [dotfiles](https://github.com/fuyutarow/dotfiles) and run
   `gh auth login` first." dotfiles brings gh and lets git ask it, so nothing else is needed. In a
   clone made by hand, `commit`, `push` and `pull` say what is missing.
-- `.config/mise/` holds what is the same in every repository: the Bun that runs the copies, jj, and the platforms of the locks. `push` and
-  `check` refuse a `mise.toml` that declares one of them too. To raise Bun, change `publishing/tools.toml` and `mise.toml` here and apply
-  the preset again; `stale` names who has not.
 - `lint:lock` refuses a tool or a skill that is declared and not locked. `push` and `check` ask it before any task, because an install
   writes what is missing into `mise.lock`. In a CI, where nobody has settings of their own, use `mise install --locked`; on a person's
   machine that flag also asks for a lock of their own skills, and refuses a sound repository.
@@ -95,24 +113,11 @@ includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]   # in this order, b
   something else judges. No check of the push sees them, `lint` and `fmt:check` included; `check` still does.
 - `push:release`, if there is one, changes files such as versions in the tree that leaves and prints the title of their commit.
 - A test that failed and passed on its second try does not stop a check; the record names it, and `require` prints it.
-- A deploy starts with `bun .publishing/publish.ts require <revision>`, which refuses a content that `check` has not passed.
-
-The `julia`, `rust` and `python` presets already hold the publisher and include its tasks; nothing is added by hand.
-
-## Julia, Rust and Python
-
-```sh
-mise run preset -- apply rust --to <empty directory>    # or julia, python
-cd <that directory> && jj git init --colocate && mise trust && mise run setup   # rust has no setup
-```
-
-Each gives `mise.toml` with `fmt`, `lint`, `test`, `up`, `commit`, `pull`, `push` and `check`, and the files those tasks read.
-All of them belong to the repository after the first `apply`, except the files in `.publishing/`.
-`push` also needs a remote named `origin` with an `alpha` bookmark.
+- A deploy starts with `mise run check:passed -- <revision>`, which refuses a content that `check` has not passed.
 
 ## Several languages in one repository
 
-Apply one preset, then merge the other language's tasks into its `mise.toml` by hand; a second `apply` keeps the file.
+Apply one preset, then merge the other language's tasks into its `mise.toml` by hand.
 Name the parts by language (`fmt:julia`, `fmt:rust`) and let `fmt`, `fmt:check`, `lint`, `test` and `up`
 depend on them. A manifest below the root needs its path in each command
 (`cargo fmt --manifest-path harness/Cargo.toml --all`). For TeX, take the `latex:*` tasks of the `latex` preset and add
@@ -122,14 +127,8 @@ depend on them. A manifest below the root needs its path in each command
 
 - `house.oxlintrc.json`: the lint level. A rule is in it when the failure it prevents fits in one sentence.
 - `.oxlintrc.json`: the repository's differences, each with its reason.
-- `tsconfig.json`: the compiler options; `tsconfig.vendored.json` holds the repository's own excludes.
-- `.mise/conf.d/typescript.toml` and `.mise/mise.lock`: the agent skills of the tools that the preset brings, now knip. mise joins them with the
-  `[skills]` of the repository, which names only the skills of its own tools: when you add a tool, look whether it ships one. Never put
-  them into personal settings. `lint:lock` refuses one that is not locked.
-- To take the preset, or after a change to `[tools]` or `[skills]`: run `mise lock`, commit `mise.lock`, then `mise run setup`. When setup
-  warns that a skill "exists and is not a link mise made", look into that folder, remove it, and run setup again.
-  Where semlint is strict about files, add `.mise/` to `[files] ignore` of `semlint.toml`.
-- `mise.toml`: the tasks `setup`, `fmt`, `lint`, `test`, `fix`, `up` and `check`.
+- `tsconfig.json`: what differs from the shared compiler options.
+- `.oxlint`: a link that a task makes to the shared files of the commit. Git ignores it.
 
-`bun lint` reads these files from Bun 1.5.0 on, which the publishing preset brings. Which rules apply is decided with the
+`bun lint` reads these files from Bun 1.5.0 on. Which rules apply is decided with the
 `configuring-typescript-projects` skill.

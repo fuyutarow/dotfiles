@@ -4,13 +4,13 @@ description: >-
   Use to set up, migrate, audit or level a TypeScript project's checks: lint rules, types, workspaces, import boundaries,
   formatter, knip. Not for code style (writing-typescript), tasks, push (wiring-mise-tasks), one script (writing-bun-scripts).
   Every difference from the shared level is written with a reason. (1) The level is one shared rules file that repositories
-  extend, not a document or a list in each; a check refuses an edited copy. (2) Exit 0, zero findings and equal counts show
+  extend, not a document or a list in each; each names it by a commit. (2) Exit 0, zero findings and equal counts show
   nothing. Before saying done, compare the rules in force (`lint-level`) and account for each missing one, put mistakes in and
   see them refused, search the code for the same failure in other forms, and run the test files no gate runs. Remove the old
   linter's config before counting. (3) A rule only one repository has goes into the level or is declined there with a reason;
   then do the same for what each other repository has and the level lacks, and for the linter's full list. A rule belongs when
   its failure fits one sentence. The number of findings is never a reason for `off`: fix, or report the rest as remaining. (4)
-  Apply the copy alone and run it before relaxing, by file and rule. Restore records the formatter changed and leave them out.
+  Take the level alone and run it before relaxing, by file and rule. Restore records the formatter changed and leave them out.
   People may run an "unused" file by hand: look first; then it needs a task. (5) Real workspace packages (`#src/*`, `exports`)
   before the ban on relative imports; files copied into other repositories cannot use aliases. (6) Write your own gate only for
   what types and lint cannot refuse.
@@ -26,8 +26,8 @@ description: >-
 | What | Where |
 |---|---|
 | The shared level, and what it declines | `standard-presets/typescript/house.oxlintrc.json` and `declined.toml` in dotfiles |
-| A repository's copy | `.oxlint/`, written by `mise run preset -- apply typescript --to <repo>` in dotfiles; its own `lint:level` refuses an edited one |
-| Its differences, own rules and ignored files | its `.oxlintrc.json`, which `extends` the copy; `[fmt]` of `bunfig.toml`; `knip.jsonc` |
+| The level in a repository | `.oxlint`, a link that a task makes to dotfiles at the commit in `mise.toml` (`standard-presets/README.md`) |
+| Its differences, own rules and ignored files | its `.oxlintrc.json`, which `extends` it; `[fmt]` of `bunfig.toml`; `knip.jsonc` |
 
 ## Show that it is level
 
@@ -54,7 +54,7 @@ Exit 0 and equal numbers show nothing: a rule without findings may not be runnin
   fails when it rises, and also when it falls and the file is out of date (`bun lint --fix --prune-suppressions` lowers it).
 - **Completeness** is judged against the linter's own list (`bun lint --rules`), not only against the repositories. Write at a
   category's `off` the version and date of that look, and after an upgrade look at the difference between the two lists.
-- **A relaxation** is found, not guessed: only the pairs of file and rule that the shared copy reports, by name (`"house/no-try": "off"`).
+- **A relaxation** is found, not guessed: only the pairs of file and rule that the shared level reports, by name (`"house/no-try": "off"`).
 - **A rule or gate of your own** costs maintenance: first show that no type and no ready-made rule refuses the case.
   Read [adding a lint rule](references/adding-a-lint-rule.md) before writing one.
 - **House policy** such as the bans on `try` and `throw` is not a TypeScript norm. Do not carry it into someone else's repository unasked.
@@ -65,7 +65,7 @@ Exit 0 and equal numbers show nothing: a rule without findings may not be runnin
 1. Make `workspaces` match real directories; give each package `imports` (`#src/*`) and `exports`.
 2. Find the files copied into other repositories and keep them free of this repository's aliases. Replace the other relative imports,
    then ban them. A path in a string passes that ban: write paths from one root constant, and check that each named file exists.
-3. Save `bun lint --print-config <file>`. Delete the old config and packages, apply the copy, print again, and account for every rule
+3. Save `bun lint --print-config <file>`. Delete the old config and packages, take the shared level, print again, and account for every rule
    that was lost. Only now count, and relax.
 4. Leave records, such as requests and evidence kept as they were sent, out of the formatter before its first run; if it has already
    changed them, restore them.

@@ -128,7 +128,7 @@
       }
     },
     {
-      // The TypeScript preset is copied flat into a consumer's .oxlint/ (preset sync), where no
+      // Other repositories read these files from a commit, through their link .oxlint, where no
       // dotfiles package or alias exists; its files reach their siblings by relative path.
       "files": ["standard-presets/typescript/**"],
       "rules": {

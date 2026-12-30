@@ -1,7 +1,6 @@
 # Julia package configuration skeleton
 
-Apply from dotfiles with `mise run preset -- apply julia --to <repo>`.
-Compare with `mise run preset -- diff julia --to <repo>`.
+Apply from dotfiles with `mise run preset -- apply julia --to <repo>`. Files that are there are kept.
 
 This is a package skeleton. Set the package name in `Project.toml` and `test/Project.toml` (default `MyPackage`), then
 run `mise run setup` once: `tools/setup-identity.jl` writes a new UUID into both, and creates `src/<Name>.jl` and `test/runtests.jl`. Until then

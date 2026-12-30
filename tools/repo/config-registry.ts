@@ -807,7 +807,7 @@ const OTHER: readonly Surface[] = [
     consumer:
       "preset CLI and per-language configuration consumers; bun lint (mise run lint:ts)",
     writer:
-      "standard-presets/typescript/.oxlintrc.json owns the shared lint config; root extends it locally; consumers receive committed copies",
+      "standard-presets/typescript/house.oxlintrc.json owns the shared lint config; root extends it locally; other repositories name a commit of dotfiles",
     verify: "bun test standard-presets",
   },
   {

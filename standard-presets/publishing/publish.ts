@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-// Recording and publishing in a jj repository. Consumer: the tasks `commit` and `push`; dotfiles runs this file, others hold a
-// copy (`mise run preset -- apply publishing --to <repo>`), so it imports nothing but Bun.
+// Recording and publishing in a jj repository. Consumer: the shared tasks beside it, in dotfiles and in every repository that names them by
+// a commit (standard-presets/README.md). There mise fetches this folder alone and installs no package, so it imports nothing but Bun.
 //
 // A session records and publishes only in a workspace of its own (`agx ws add`); the shared checkout is its owner's, who
 // publishes there whatever it holds.
@@ -11,7 +11,9 @@
 //     When someone came first it starts again, up to ATTEMPTS times. No option skips the check.
 //   publish.ts check [<revision>]                   run check:parts here, or on a checkout of that revision, and record that
 //                                                   the content passed
-//   publish.ts sums <file>                          refuse a file that differs from its line in a SHA256SUMS
+//   publish.ts link                                 make .oxlint a link to the shared lint level of the commit that is named
+//   publish.ts skills                               fetch and link the agent skills of [skills]; a failure is told and stops nothing
+//   publish.ts raise                                name the newest dotfiles in mise.toml, with the Bun and jj that it brings
 //   publish.ts start                                refuse a README that does not begin with the shared way to start
 //   publish.ts require <revision>                   print where that content passed, or exit 1; a deploy asks
 //
@@ -26,7 +28,6 @@
 //                  commit left, came second or was refused, the remote decides, not the exit code.
 // In mise.toml, [vars] push_leaves_out = "<folder> ..." keeps those top folders out of that checkout: no check of the push sees them.
 // Exit: 0 done, or nothing to push; 1 refused, the shared branch untouched; 2 usage.
-import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
@@ -605,14 +606,13 @@ export async function push(
   }
 }
 
-/** mise in a checkout of the repository's own commits, which nobody has trusted by hand. */
+/** mise in a checkout of the repository's own commits, which nobody has trusted by hand and where no agent will read a skill. */
 const inTree = (tree: string) => ({
   ...process.env,
   MISE_TRUSTED_CONFIG_PATHS: tree,
+  MISE_SKILLS_FETCH: "false",
 });
 
-/** The copied task files. What a gate of theirs refuses, a repository may not quietly stop refusing. */
-const TASK_COPIES = [".publishing/tasks.toml", ".oxlint/tasks.toml"];
 const GATE = /^(?:commit|push|check|lint|fmt:check)(?::|$)/u;
 
 /** What mise.toml declares, or nothing when there is none. */
@@ -627,48 +627,22 @@ async function configOf(path: string): Promise<Config> {
   return (await file.exists()) ? Bun.TOML.parse(await file.text()) : {};
 }
 
-/** How a repository names the shared tasks when it holds no copy: once, by a whole commit, so that nothing changes until it says so. */
+/** How a repository names the shared tasks: once, by a whole commit, so that nothing changes until it says so. */
+const DOTFILES = "https://github.com/fuyutarow/dotfiles.git";
 const BY_COMMIT =
-  /^git::https:\/\/github\.com\/fuyutarow\/dotfiles\.git\/\/standard-presets\/(?:publishing\/tasks\.toml|for-typescript)\?ref=[0-9a-f]{40}$/u;
-const FOR_TYPESCRIPT = "/standard-presets/for-typescript";
-const namedTasks = async (tree: string): Promise<string[]> =>
-  (
-    (await configOf(join(tree, "mise.toml"))).task_config?.includes ?? []
-  ).filter((include) => include.includes("/standard-presets/"));
+  /^git::https:\/\/github\.com\/fuyutarow\/dotfiles\.git\/\/(standard-presets\/(?:publishing\/tasks\.toml|for-typescript))\?ref=([0-9a-f]{40})$/u;
+/** Without a commit: the folder in the repository itself, as in dotfiles. */
+const IN_TREE = "standard-presets/for-typescript";
 
-type TaskCopy = { copy: string; path: string; gates: string[] };
-async function taskCopies(tree: string): Promise<TaskCopy[]> {
-  return readTasks(TASK_COPIES.map((copy) => ({ copy, at: join(tree, copy) })));
-}
-
-/** The shared task files that a repository names by a commit, where mise keeps them. */
-const sharedTasks = (
-  folder: string,
-  typescript: boolean,
-): Promise<TaskCopy[]> =>
-  readTasks(
-    [
-      "publishing/tasks.toml",
-      ...(typescript ? ["typescript/tasks.toml"] : []),
-    ].map((file) => ({ copy: `the shared ${file}`, at: join(folder, file) })),
-  );
-
-async function readTasks(
-  files: { copy: string; at: string }[],
-): Promise<TaskCopy[]> {
-  const copies = [];
-  for (const { copy, at } of files) {
-    const file = Bun.file(at);
-    if (!(await file.exists())) continue;
-    copies.push({
-      copy,
-      path: await realpath(at),
-      gates: Object.keys(Bun.TOML.parse(await file.text())).filter((name) =>
-        GATE.test(name),
-      ),
-    });
-  }
-  return copies;
+type TaskFile = { name: string; path: string; gates: string[] };
+async function readTasks(folder: string, name: string): Promise<TaskFile> {
+  const path = await realpath(join(folder, name));
+  const tasks = Bun.TOML.parse(await Bun.file(path).text());
+  return {
+    name: `the shared ${name}`,
+    path,
+    gates: Object.keys(tasks).filter((task) => GATE.test(task)),
+  };
 }
 
 const field = (task: string, name: string): string =>
@@ -696,25 +670,25 @@ async function givesReason(file: string, task: string): Promise<boolean> {
 }
 
 /**
- * The gates of the copies that this tree does not run as they were copied: not included, or replaced by a task of its own without a
- * line `# replaces <task> -- <reason>` in the file that replaces it. Asked before any task runs, so that no replaced task can answer.
+ * The shared gates that this tree does not run as they are: replaced by a task of its own without a line
+ * `# replaces <task> -- <reason>` in the file that replaces it. Asked before any task runs, so that no replaced task can answer.
  */
 async function replacedGates(
   tree: string,
-  copies: TaskCopy[],
+  files: TaskFile[],
   sources: Map<string, string>,
 ): Promise<string[]> {
-  const paths = new Set(copies.map(({ path }) => path));
+  const paths = new Set(files.map(({ path }) => path));
   const judged = await Promise.all(
-    copies.flatMap(({ copy, gates }) =>
+    files.flatMap(({ name, gates }) =>
       gates.map(async (gate) => {
         const source = sources.get(gate) ?? "";
         if (source === "")
-          return [`${gate}: mise.toml does not include ${copy}`];
+          return [`${gate}: mise finds no such task, but ${name} has it`];
         if (paths.has(await realpath(source))) return [];
         if (await givesReason(source, gate)) return [];
         return [
-          `${gate}: ${relative(tree, source)} replaces the task of ${copy}; remove it, or write beside it: # replaces ${gate} -- <reason>`,
+          `${gate}: ${relative(tree, source)} replaces the task of ${name}; remove it, or write beside it: # replaces ${gate} -- <reason>`,
         ];
       }),
     ),
@@ -722,9 +696,8 @@ async function replacedGates(
   return judged.flat();
 }
 
-/** What mise says of a declared tool or skill that is not locked, where the repository has the task that asks it. */
+/** What mise says of a declared tool or skill that is not locked. */
 async function unlocked(tree: string): Promise<string[]> {
-  // Whatever tasks there are: asking for lint:lock let a repository through whose two copies had lost it between them (2026-12-27).
   const asked = await $`mise lock --check`
     .cwd(tree)
     .env(inTree(tree))
@@ -735,73 +708,46 @@ async function unlocked(tree: string): Promise<string[]> {
     : ["mise.lock lacks what is declared", asked.stderr.toString().trim()];
 }
 
-/** Why this tree may not leave, as far as it shows before any task runs in it; empty when nothing speaks against it. Whoever pushes or
- * checks asks this one function and asks it first: mise run installs what is missing and writes it into mise.lock, and after it nothing is. */
-/** What every repository has alike: the tools and settings that the copies need. */
-const SHARED_SETTINGS = ".config/mise/conf.d/publishing.toml";
-
-/** What mise.toml declares although the copy does: its value wins, so the repository would differ and only look alike. */
-async function declaredTwice(tree: string): Promise<string[]> {
-  const files = [SHARED_SETTINGS, "mise.toml"].map((name) =>
-    Bun.file(join(tree, name)),
-  );
-  const present = await Promise.all(files.map((file) => file.exists()));
-  if (present.includes(false)) return [];
-  const [shared, own] = await Promise.all(
-    files.map(
-      async (
-        file,
-      ): Promise<{
-        tools?: Record<string, unknown>;
-        settings?: Record<string, unknown>;
-      }> => Bun.TOML.parse(await file.text()),
-    ),
-  );
-  return (["tools", "settings"] as const).flatMap((table) =>
-    Object.keys(shared?.[table] ?? {})
-      .filter((name) => own?.[table]?.[name] !== undefined)
-      .map(
-        (name) =>
-          `[${table}] ${name}: ${SHARED_SETTINGS} holds it for every repository; delete it from mise.toml and run mise lock`,
-      ),
-  );
-}
-
-/** What a copy leaves in a repository that now names the shared tasks: a second place for settings, or tasks that nothing reads. */
+/** Files of the older form, in which each repository held copies. mise still reads some of them, and nobody would look there. */
 const LEFT_BY_COPIES = [
-  ".publishing/tasks.toml",
+  ".publishing",
   ".oxlint/SHA256SUMS",
-  SHARED_SETTINGS,
+  ".config/mise/conf.d/publishing.toml",
   ".mise/conf.d/typescript.toml",
 ];
 
-/** What a repository that names the shared tasks does not have as every other one. */
+/** What is the same in every repository but stands in its mise.toml, since mise reads tools and settings only there. */
+async function sharedValues(
+  folder: string,
+): Promise<{ key: string; table: "tools" | "settings"; value: unknown }[]> {
+  const wanted = await configOf(join(folder, "publishing/tools.toml"));
+  return (["tools", "settings"] as const).flatMap((table) =>
+    Object.entries(wanted[table] ?? {}).map(([key, value]) => ({
+      key,
+      table,
+      value,
+    })),
+  );
+}
+
+/** What this tree has otherwise than every repository. */
 async function notShared(
   tree: string,
   shared: string,
-  typescript: boolean,
+  linked: boolean,
 ): Promise<string[]> {
   const own = await configOf(join(tree, "mise.toml"));
-  const files = [
-    "publishing/tools.toml",
-    ...(typescript ? ["typescript/skills.toml"] : []),
-  ];
-  const wanted = await Promise.all(
-    files.map((file) => configOf(join(shared, file))),
-  );
-  const differ = wanted.flatMap((file) =>
-    (["tools", "settings", "skills"] as const).flatMap((table) =>
-      Object.entries(file[table] ?? {})
-        .filter(([name, value]) => !Bun.deepEquals(own[table]?.[name], value))
-        .map(
-          ([name, value]) =>
-            `[${table}] ${name} is the same in every repository: write ${JSON.stringify(value)} in mise.toml and run mise lock`,
-        ),
-    ),
-  );
+  const differ = (await sharedValues(shared))
+    .filter(
+      ({ table, key, value }) => !Bun.deepEquals(own[table]?.[key], value),
+    )
+    .map(
+      ({ table, key, value }) =>
+        `[${table}] ${key} is the same in every repository: write ${JSON.stringify(value)} in mise.toml and run mise lock`,
+    );
   const left = await Promise.all(
     LEFT_BY_COPIES.map(async (name) =>
-      (await Bun.file(join(tree, name)).exists())
+      (await $`test -e ${join(tree, name)}`.nothrow().quiet()).exitCode === 0
         ? [`${name} is left from a copy: delete it`]
         : [],
     ),
@@ -811,50 +757,83 @@ async function notShared(
   return [
     ...differ,
     ...left.flat(),
-    ...(typescript && !/^\/?\.oxlint$/mu.test(lines)
+    ...(linked && !/^\/?\.oxlint$/mu.test(lines)
       ? [".gitignore: name /.oxlint, a link that a task makes"]
       : []),
   ];
 }
 
-/** Where mise keeps the files of dotfiles that a repository names by a commit. */
+/** The folder of the shared files, seen from a file in it: in mise's cache of a commit, or in the repository itself. */
 const SHARED_FOLDER =
-  /^.*\/remote-git-tasks-cache\/[^/]+\/standard-presets(?=\/)/u;
+  /^.*\/standard-presets(?=\/(?:for-typescript|publishing|typescript)\/)/u;
+const CACHED = /^.*\/remote-git-tasks-cache\/[^/]+\/standard-presets(?=\/)/u;
 
-/** The same folder for the tasks of this tree, or "". */
-const sharedFolder = (sources: Map<string, string>): string =>
-  sources
-    .values()
-    .map((source) => SHARED_FOLDER.exec(source)?.[0] ?? "")
-    .find((folder) => folder !== "") ?? "";
+/** The shared files that the checks and the tasks read. */
+const needed = (typescript: boolean): string[] => [
+  "publishing/publish.ts",
+  "publishing/tasks.toml",
+  "publishing/tools.toml",
+  ...(typescript
+    ? [
+        "house-plugin.js",
+        "house.oxlintrc.json",
+        "tasks.toml",
+        "tsconfig.json",
+      ].map((name) => `typescript/${name}`)
+    : []),
+];
 
+/**
+ * Why this tree may not leave, as far as it shows before any task runs in it; empty when nothing speaks against it. Whoever pushes or
+ * checks asks this one function and asks it first: mise run installs what is missing and writes it into mise.lock, and after it nothing is.
+ */
 export async function refusalsBeforeTasks(tree: string): Promise<string[]> {
-  const named = await namedTasks(tree);
-  if (named.length > 1 || named.some((include) => !BY_COMMIT.test(include)))
+  const { task_config } = await configOf(join(tree, "mise.toml"));
+  const named = (task_config?.includes ?? []).filter((include) =>
+    /(?:^|\/)standard-presets\//u.test(include),
+  );
+  if (named.length === 0) return [];
+  const [include = "", ...more] = named;
+  const byCommit = BY_COMMIT.test(include);
+  if (more.length > 0 || !(byCommit || include === IN_TREE))
     return [
       `mise.toml: name the shared tasks once, by a whole commit id, not as ${named.join(" and ")}`,
     ];
-  if (named.length === 0) {
-    const copies = await taskCopies(tree);
-    if (copies.length === 0) return [];
-    return [
-      ...(await replacedGates(tree, copies, await taskSources(tree))),
-      ...(await declaredTwice(tree)),
-      ...(await unlocked(tree)),
-    ];
-  }
   const sources = await taskSources(tree);
-  const shared = sharedFolder(sources);
+  const folder = byCommit ? CACHED : SHARED_FOLDER;
+  const shared =
+    sources
+      .values()
+      .map((source) => folder.exec(source)?.[0] ?? "")
+      .find((path) => path !== "") ?? "";
   if (shared === "")
-    return ["mise reads no task from the commit that mise.toml names"];
-  const typescript = named.some((include) => include.includes(FOR_TYPESCRIPT));
+    return [
+      `mise reads no task from ${include}; [settings] experimental = true lets it`,
+    ];
+  const typescript = include.includes(IN_TREE);
+  // mise deletes single files from its cache that nobody read for 30 days, and does not notice. A check without its list passes.
+  const present = await Promise.all(
+    needed(typescript).map(async (name) => ({
+      name,
+      there: await Bun.file(join(shared, name)).exists(),
+    })),
+  );
+  const gone = present.filter(({ there }) => !there).map(({ name }) => name);
+  if (gone.length > 0)
+    return [
+      `${gone.join(", ")}: gone from the cache of mise, which drops what nobody read for 30 days; run mise cache clear, then this again`,
+    ];
+  const files = [
+    "publishing/tasks.toml",
+    ...(typescript ? ["typescript/tasks.toml"] : []),
+  ];
   return [
     ...(await replacedGates(
       tree,
-      await sharedTasks(shared, typescript),
+      await Promise.all(files.map((name) => readTasks(shared, name))),
       sources,
     )),
-    ...(await notShared(tree, shared, typescript)),
+    ...(await notShared(tree, shared, byCommit && typescript)),
     ...(await unlocked(tree)),
   ];
 }
@@ -991,35 +970,72 @@ export function waitedFor(seconds: number): string {
     : `${took}, more than ${PUSH_CHECK_SECONDS_EXPECTED} s: take the tests out of it and put them in the check before a release or a deploy`;
 }
 
-/** Where a program, not a person, changes a copy, what in the repository makes it do so. */
-const HINTS: Record<string, string> = {
-  ".config/mise/mise.lock":
-    "; an install rewrote it: delete lockfile_platforms, bun and jj from mise.toml, then restore this file",
-};
-
-/** The lists that apply leaves beside each copy, as far as this repository holds them. */
-async function heldLists(): Promise<string[]> {
-  const lists = [".publishing/SHA256SUMS", ".oxlint/SHA256SUMS"];
-  const held = await Promise.all(lists.map((list) => Bun.file(list).exists()));
-  return lists.filter((_, index) => held[index] === true);
+/**
+ * Fetches and links the agent skills that mise.toml declares. They help an agent and no check reads them, so a maker's repository that
+ * cannot be reached is told and stops nobody.
+ */
+async function skills(): Promise<number> {
+  const { skills: wanted = {} } = await configOf(
+    join(process.cwd(), "mise.toml"),
+  );
+  if (
+    Object.keys(wanted).length === 0 ||
+    process.env["MISE_SKILLS_FETCH"] === "false"
+  )
+    return 0;
+  const linked = await $`mise install && mise skills sync`.nothrow();
+  if (linked.exitCode !== 0)
+    process.stderr.write(
+      "setup: some agent skills are missing, as said above; no check needs them\n",
+    );
+  return 0;
 }
 
-/** The files whose content is not what the list says; a small Linux has no shasum. */
-async function changedCopies(list: string): Promise<string[]> {
-  const lines = (await Bun.file(list).text()).trim().split("\n");
-  const found = await Promise.all(
-    lines.map(async (line) => {
-      const [sum = "", path = ""] = line.split("  ");
-      const file = Bun.file(path);
-      const now = (await file.exists())
-        ? createHash("sha256")
-            .update(await file.bytes())
-            .digest("hex")
-        : "";
-      return now === sum ? [] : [`${path}: FAILED${HINTS[path] ?? ""}`];
-    }),
+/**
+ * Names the newest published dotfiles in mise.toml, and writes the values that every repository has alike. It fetches dotfiles itself,
+ * so it needs no checkout of it.
+ */
+async function raise(): Promise<number> {
+  const path = join(process.cwd(), "mise.toml");
+  const file = Bun.file(path);
+  const { task_config } = await configOf(path);
+  const [include = "", , before = ""] =
+    task_config?.includes
+      ?.map((named) => BY_COMMIT.exec(named))
+      .find((found) => found !== null) ?? [];
+  if (include === "") {
+    process.stderr.write("raise: mise.toml names no commit of dotfiles\n");
+    return 1;
+  }
+  const scratch = await mkdtemp(join(tmpdir(), "raise-"));
+  await using _scratch = { [Symbol.asyncDispose]: removedAtTheEnd(scratch) };
+  const cloned =
+    await $`git clone --quiet --depth 1 --branch ${BRANCH} ${DOTFILES} ${scratch}`.nothrow();
+  if (cloned.exitCode !== 0) {
+    process.stderr.write(
+      "raise: dotfiles cannot be fetched; nothing changed\n",
+    );
+    return 1;
+  }
+  const ref = (await $`git -C ${scratch} rev-parse HEAD`.text()).trim();
+  if (ref === before) {
+    process.stdout.write(`raise: ${ref.slice(0, 12)} is the newest dotfiles\n`);
+    return 0;
+  }
+  await Bun.write(
+    file,
+    (await file.text()).replace(include, include.replace(before, ref)),
   );
-  return found.flat();
+  const own = await configOf(path);
+  const values = await sharedValues(join(scratch, "standard-presets"));
+  for (const { table, key, value } of values)
+    if (!Bun.deepEquals(own[table]?.[key], value))
+      await $`mise config set --file mise.toml ${`${table}.${key}`} ${String(value)}`;
+  await $`mise lock`;
+  process.stdout.write(
+    `raise: mise.toml names dotfiles ${ref.slice(0, 12)} in place of ${before.slice(0, 12)}; mise run check judges it\n`,
+  );
+  return 0;
 }
 
 /** How anyone starts with a repository when the machine has only curl. */
@@ -1050,8 +1066,9 @@ const USAGE = `usage:
   publish.ts commit (-m <message> | -F <file>) -- <path>...
   publish.ts push
   publish.ts check [<revision>]
-  publish.ts sums [<file>...]
   publish.ts link
+  publish.ts skills
+  publish.ts raise
   publish.ts start
   publish.ts require <revision>`;
 
@@ -1106,23 +1123,14 @@ async function main(argv: string[]): Promise<number> {
     await using checkout = await checkoutOf(root, revision);
     return await check(checkout.tree, inTree(checkout.tree));
   }
-  const shared = SHARED_FOLDER.exec(import.meta.path)?.[0];
   if (action === "link" && paths.length === 0) {
+    const shared = CACHED.exec(import.meta.path)?.[0];
     if (shared === undefined) return 0;
     return (await $`ln -sfn ${join(shared, "typescript")} .oxlint`.nothrow())
       .exitCode;
   }
-  if (action === "sums") {
-    // Read from the commit that the repository names, there is no copy to compare.
-    if (shared !== undefined) return 0;
-    const lists = paths.length === 0 ? await heldLists() : paths;
-    const changed = (
-      await Promise.all(lists.map((list) => changedCopies(list)))
-    ).flat();
-    if (changed.length === 0) return 0;
-    process.stderr.write(`${changed.join("\n")}\n`);
-    return 1;
-  }
+  if (action === "skills" && paths.length === 0) return skills();
+  if (action === "raise" && paths.length === 0) return raise();
   if (action === "start" && paths.length === 0) {
     const remotes = await $`jj git remote list`.nothrow().quiet();
     const readme = Bun.file(join(process.cwd(), "README.md"));

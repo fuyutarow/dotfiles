@@ -1,7 +1,6 @@
 # uv project configuration
 
-Apply with `mise run preset -- apply python --to <repo>` and compare with
-`mise run preset -- diff python --to <repo>`. The target directory must exist.
+Apply with `mise run preset -- apply python --to <repo>`. The target directory must exist; files that are there are kept.
 
 `pyproject.toml` combines the writing-python skill's uv guard, conservative
 Python floor, exact Ruff pin, house Ruff policy, and strict Pyright setting.

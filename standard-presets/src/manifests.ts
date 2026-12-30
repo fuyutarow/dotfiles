@@ -27,12 +27,9 @@ const Manifest = z.strictObject({
       z.strictObject({
         source: RelativePath,
         destination: RelativePath,
-        createOnly: z.boolean().optional(),
       }),
     )
     .min(1),
-  /** Where apply writes the SHA-256 of every file it owns, in the format `shasum --check` reads. */
-  checksums: RelativePath.optional(),
 });
 
 export type Preset = z.infer<typeof Manifest> & { directory: string };

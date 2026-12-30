@@ -1,10 +1,18 @@
 # A uv project. Never `pip install` or `uv pip install`; a bare `ruff` or `uvx ruff` drifts from the locked version.
+[settings]
+experimental = "*"
+lockfile_platforms = "*"
+
 [tools]
+bun = "*"
+jj = "*"
 uv = "0.13"
 
 [task_config]
-# commit, pull, push, check, gc and lint, which runs every lint:<name>. With includes mise reads no mise-tasks folder unless it is listed here too.
-includes = [".publishing/tasks.toml"]
+# commit, pull, push, check, gc and lint, which runs every lint:<name>, from dotfiles at this commit; mise run up raises it. With includes mise reads no mise-tasks folder unless it is listed here too.
+includes = [
+  "git::https://github.com/fuyutarow/dotfiles.git//standard-presets/publishing/tasks.toml?ref=*",
+]
 
 [tasks.setup]
 alias = "i"
@@ -28,11 +36,8 @@ run = "uv run pytest"
 
 [tasks.up]
 alias = "u"
-description = "Move uv.lock forward and sync .venv; run check afterwards"
-run = '''
-uv lock --upgrade
-uv sync
-'''
+description = "Raise dotfiles, move uv.lock forward and sync .venv; run check afterwards"
+run = [{ task = "up:shared" }, "uv lock --upgrade", "uv sync"]
 
 # The checkout is new: --locked refuses a uv.lock that is missing or behind pyproject.toml.
 # replaces push:check -- uv sync alone would write a lock that is missing or behind

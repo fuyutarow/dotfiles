@@ -1,10 +1,3 @@
-# What stands beside the shared gates.
-
-["check:passed"]
-hide = true
-description = "Print where a revision's content passed check, or refuse: mise run check:passed -- <revision>"
-run = "bun standard-presets/publishing/publish.ts require"
-
 # ── git hooks ────────────────────────────────────────────────────────────────────────────────
 # 規律: .githooks/<event> は `mise run hook:<event>` を呼ぶだけの薄い殻。git の各 hook で
 # 何が走るかは、この mise.toml だけ見れば分かる(一元管理)。

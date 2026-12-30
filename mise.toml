@@ -1,11 +1,11 @@
 # mise-contract: waive place:config -- each lies beside the settings it applies (AGENTS.md: one directory per tool)
 # mise-contract: waive place:agents -- each lies beside the agent settings or the skill it serves
-# mise-contract: waive place:standard-presets -- the source of the copies that other repositories hold
+# mise-contract: waive place:standard-presets -- the shared tasks and lint level, which other repositories name by a commit
 # Mise configuration for dotfiles management — the ONLY task runner for this repo.
 # (justfile was retired; `j`/`jl` aliases remain for per-project justfiles elsewhere.)
 # Single sources of truth: symlinks -> tools/repo/link-dots.ts, packages -> [bootstrap.packages] below,
 # tool check -> tools/repo/check-tools.sh. Tasks -> mise/tasks/<domain>.toml, included below.
-# The verbs are the shared ones of standard-presets, read through the links .publishing and .oxlint, so that push and check refuse a gate
+# The verbs are the shared ones of standard-presets, read from the folder that others name by a commit, so that push and check refuse a gate
 # that was replaced without a reason here as well. `setup` installs the packages of Bun; a machine is set up by `mise bootstrap`.
 
 # RUNTIME-DECLARED (wiring-mise-tasks, 2026-07-25). Task bodies invoke `bun`; declaring
@@ -23,13 +23,19 @@
 # census matched inside quoted strings, and the false positive had been written up here as
 # deliberate non-compliance. mise-contract now strips echo/printf arguments before the census.
 # If a body ever really invokes uv or rust, it will FAIL again, and that FAIL will be true.
+# The settings, bun and jj are the values of standard-presets/publishing/tools.toml, as in every repository; push compares them.
+[settings]
+experimental = true
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64"]
+
 [tools]
 bun = "1.5.0"
+jj = "0.48.0"
 rumdl = "0.2.79"
 
 [task_config]
 # A later file wins: mise/tasks replaces a shared task only with a line `# replaces <task> -- <reason>`.
-includes = [".publishing/tasks.toml", ".oxlint/tasks.toml", "mise/tasks"]
+includes = ["standard-presets/for-typescript", "mise/tasks"]
 
 # The core dev utilities (README invariant 7): what every machine gets, the Mac, WSL, a rented box. `mise bootstrap` installs
 # them where Homebrew would, without Homebrew: no brew command is needed, and one that is there sees and manages them. They are on every

@@ -1,11 +1,19 @@
 # The mise.toml of a new Julia repository. `mise run setup` comes first: it gives the package skeleton its UUID.
+[settings]
+experimental = "*"
+lockfile_platforms = "*"
+
 [tools]
+bun = "*"
+jj = "*"
 julia = "1.13"
 rumdl = "0.2"
 
 [task_config]
-# commit, pull, push, check, gc and lint, which runs every lint:<name>. With includes mise reads no mise-tasks folder unless it is listed here too.
-includes = [".publishing/tasks.toml"]
+# commit, pull, push, check, gc and lint, which runs every lint:<name>, from dotfiles at this commit; mise run up raises it. With includes mise reads no mise-tasks folder unless it is listed here too.
+includes = [
+  "git::https://github.com/fuyutarow/dotfiles.git//standard-presets/publishing/tasks.toml?ref=*",
+]
 
 [tasks.setup]
 alias = "i"
@@ -59,5 +67,8 @@ run = "julia --project=. -e 'using Pkg; Pkg.test()'"
 
 [tasks.up]
 alias = "u"
-description = "Update dependencies within [compat]; rewrites Manifest.toml"
-run = "julia --project=. -e 'using Pkg; Pkg.update()'"
+description = "Raise dotfiles, and the dependencies within [compat]; rewrites Manifest.toml"
+run = [
+  { task = "up:shared" },
+  "julia --project=. -e 'using Pkg; Pkg.update()'",
+]

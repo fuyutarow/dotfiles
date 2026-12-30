@@ -1,3 +1,13 @@
-# Every task comes from these two copies. Add lint:<name> for a check of this repository's own.
+[settings]
+experimental = "*"
+lockfile_platforms = "*"
+
+[tools]
+bun = "*"
+jj = "*"
+
+# Every other task comes from dotfiles at this commit; mise run up raises it. Add lint:<name> for a check of this repository's own.
 [task_config]
-includes = [".publishing/tasks.toml", ".oxlint/tasks.toml"]
+includes = [
+  "git::https://github.com/fuyutarow/dotfiles.git//standard-presets/for-typescript?ref=*",
+]

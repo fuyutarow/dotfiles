@@ -3,7 +3,7 @@
   "ignoreExportsUsedInFile": true,
   "entry": ["**/*.test.ts"],
   // Programs are found in the tasks: an entry such as "tools/*.ts" would call every file there used.
-  "project": ["**/*.ts", "!.publishing/**"],
+  "project": ["**/*.ts"],
   // .oxlint/house-plugin.js loads it; knip does not read lint configuration.
   "ignoreDependencies": ["oxlint-plugin-eslint"],
 }

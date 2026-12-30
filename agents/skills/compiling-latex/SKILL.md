@@ -72,7 +72,7 @@ tlmgr --usermode install <pkg>   # → TEXMFHOME; found automatically; survives 
 
 ## Setup Workflow
 
-1. Inspect existing `mise.toml`, `.gitignore`, paper directory layout, and build files. For an empty repo, run `mise run preset -- apply latex --to <repo>` from dotfiles, then `mise run preset -- diff latex --to <repo>`. The preset keeps the example `LATEX_DIR` and places `latexmkrc` there; adapt it for the actual paper. Applying replaces destination files, so merge the fragments into existing configs instead.
+1. Inspect existing `mise.toml`, `.gitignore`, paper directory layout, and build files. For an empty repo, run `mise run preset -- apply latex --to <repo>` from dotfiles. The preset keeps the example `LATEX_DIR` and places `latexmkrc` there; adapt it for the actual paper. A file that is there is kept: merge the fragments into it by hand.
 2. If LaTeX tasks are missing or fragmented, add/adapt [`standard-presets/latex/mise-latex.toml`](../../../standard-presets/latex/mise-latex.toml) into the repo’s `mise.toml`.
 3. Add/adapt [`standard-presets/latex/tex-fmt.toml`](../../../standard-presets/latex/tex-fmt.toml) at the repo root.
 4. Add/adapt [`standard-presets/latex/latexmkrc`](../../../standard-presets/latex/latexmkrc) into the paper/slides directory.

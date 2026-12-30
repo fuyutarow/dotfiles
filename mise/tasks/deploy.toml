@@ -2,7 +2,7 @@
 
 # The shared TypeScript lint level lives in standard-presets/typescript/house.oxlintrc.json.
 [preset]
-description = "Shared configuration for other repositories: mise run preset -- list | apply <language> --to <repo> | diff <language> --to <repo>"
+description = "Shared configuration for other repositories: mise run preset -- list | apply <language> --to <repo> | stale"
 run = "bun standard-presets/src/cli.ts"
 
 ["preset:audit"]
@@ -95,7 +95,7 @@ run = [{ tasks = ["mac:rosetta", "tmux:plugins", "mac:defaults", "mac:obsidian",
 
 ["preset:stale"]
 hide = true
-description = "Name the repositories whose copy of a preset is old"
+description = "Name the repositories that hold copies or name an older dotfiles"
 wait_for = ["deps"]
 timeout = "30s"
 # Told, not failed: whether to take a change is the decision of each repository.

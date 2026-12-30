@@ -25,4 +25,5 @@ sui-move-project = { source = "git::https://github.com/MystenLabs/skills.git", p
 sui-build = { source = "git::https://github.com/MystenLabs/skills.git", path = "sui-build-test" }
 driving-agx = { source = "git::https://github.com/fuyutarow/agx.git", path = "skills/driving-agx" }
 frontend-design = { source = "git::https://github.com/anthropics/skills.git", path = "skills/frontend-design" }
+knip = { source = "git::https://github.com/Fandhe-AI/agent-reference-skills.git", path = "skills/knip" }
 ccc = { source = "git::https://github.com/cocoindex-io/cocoindex-code.git", path = "plugins/cocoindex-code/skills/ccc" }

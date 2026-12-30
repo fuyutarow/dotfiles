@@ -1,0 +1,3 @@
+/node_modules/
+# A link to the shared lint level that a task makes.
+/.oxlint

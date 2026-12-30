@@ -6,7 +6,7 @@
 # hosts, tailnet IPs and private paths. Promote durable conclusions to owned docs.
 /.agents/
 
-# Owner: mise. The links to the agent skills that .mise/conf.d declares; mise run setup makes them.
+# Owner: mise. The links to agent skills that a mise.toml declares; mise skills sync makes them.
 /.claude/skills/
 
 # Owner: agent command framework. System command assets are tool-managed.

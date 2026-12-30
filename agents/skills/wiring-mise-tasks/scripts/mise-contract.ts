@@ -218,7 +218,7 @@ function commandText(body: string): string {
     .replaceAll(/\b(?:echo|printf)\b[^\n;]*/gu, " ");
 }
 
-/** Copies that every repository holds alike; where they lie is not its choice. */
+/** What was handed out as copies until 2026-12-30, and the link to the shared level: where they lie is no choice of the repository. */
 const SHARED_COPIES = new Set([".publishing", ".oxlint", ".preset"]);
 /** Until this day a script outside tools/ is only reported. */
 const PLACE_REFUSED_FROM = "2027-01-07";
@@ -444,7 +444,7 @@ function reportJjTokens(
       continue;
     }
     process.stdout.write(
-      `FAIL  ${token} — unresolved in a jj repo; in dotfiles: mise run preset -- apply publishing --to <this repository>\n`,
+      `FAIL  ${token} — unresolved in a jj repo; name the shared tasks: standard-presets/README.md in dotfiles\n`,
     );
     failures += 1;
   }

@@ -49,10 +49,9 @@ even inside Japanese prose. **LAW**, **gate** (S1–S4), **layer**, **SET / ORDE
 Operator tools and repository contract tools have different delivery contracts. Operator tools
 used machine-wide (for example `agx`, `rr`, `jex`, `xmsg`, `gpu-sampler`, `agent-resource-run`,
 `statusline`, and `herdr-projector`) are installed with Bun and have one machine version.
-Repository contract tools used by `mise run check` or the repo's commit path (for example
-`jj-commit`, `jj-push`, `jj-precommit`, `fmt-staged` and `mise-contract`)
-are source files under that repository's `tools/`, which it owns. A consumer never names a dotfiles path, and a repo gate never calls a machine-wide operator
-tool. The owner skills define the task bodies and copy-out details.
+The tasks that record, check and publish are shared: the repository names them by one commit of dotfiles
+(`standard-presets/README.md` there). A check of its own is a source file under its `tools/`. A consumer never names a dotfiles path, and a repo gate never calls a machine-wide operator
+tool. The owner skills define the task bodies.
 
 A rule about a layer's *contents* appearing in this file is a bug.
 
@@ -121,20 +120,17 @@ exemption. `pre-commit` does not: githooks(5) gives it no parameters.
 ### Under jj — the hooks become verbs (JJ-1..3)
 
 jj runs **no** git hooks. In a jj repo the `.githooks/` shims fire only for a human's git
-command. So the gate and the post-merge step need an entrypoint jj cannot skip.
+command. So the gate and the post-merge step need an entrypoint that jj cannot skip.
 
 | # | Rule | Floor |
 |---|---|---|
-| **JJ-1** | The commit gate is `mise run commit`; the post-merge step is `mise run pull`. Task bodies and the template block: `wiring-mise-tasks` (verbs `commit` / `pull`). `commit` runs `hook:pre-commit` over exactly the named paths, so HOOK-1/1c hold unchanged, then the `post-commit` shim | `mise-contract.ts`: `commit` / `pull` are hard where `.jj/` exists |
+| **JJ-1** | The gate is `mise run push`, which checks the tree that leaves; `mise run commit` only records, and the post-merge step is `mise run pull` (`wiring-mise-tasks`). HOOK-1/1c hold for a person's git command alone | `mise-contract.ts`: `commit` / `push` / `pull` are hard where `.jj/` exists |
 | **JJ-2** | Agents get no git: `.claude/settings.json` denies `Bash(git:*)`, `Bash(command git:*)`, `Bash(env git:*)`. Mise task bodies may still call git | read `.claude/settings.json` |
 | **JJ-3** | Identity, `trunk()`, and the snapshot size cap come from the dotfiles user config (`jj/config.toml`). `jj config set --repo` only for a value specific to this repo (e.g. `trunk()` on `main`), never a copy of the shared one | — (repo config lives outside the checkout) |
 
-**Setup ordering.** When a repo adopts a `setup` aggregate, make its first dependency `setup:jj`.
-The task body, helper behavior and copy-out example belong to
-[`wiring-mise-tasks`' repository preset reference](../wiring-mise-tasks/references/repository-presets.md#jj-first-setup).
+A clone made with Git alone becomes a jj repository through the shared task `bootstrap`; `setup` needs no part of its own for that.
 
-Keep `.githooks/` + `core.hooksPath` in a jj repo. `commit` reuses `hook:pre-commit`. A human's
-git command still runs it. S2 rows 2–3 still apply.
+Keep `.githooks/` + `core.hooksPath` in a jj repo where a person uses git there: the shims then call the same tasks. S2 rows 2–3 still apply.
 
 ## S1 — the layer table
 

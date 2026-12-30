@@ -1,13 +1,12 @@
-// `mise run preset`: put a language's shared configuration into a repository, or show how its copy differs.
-// Consumer: a person or an agent setting up or updating a repository; `stale` runs after every pull here (the task preset:stale).
-// Exit: 0 done or equal; 1 differs, or for `stale` a repository has an old copy on its alpha; 2 usage.
+// `mise run preset`: start a repository from the files of a language, or name the repositories that do not follow the published dotfiles.
+// Consumer: a person or an agent setting up a repository; `stale` runs after every pull here (the task preset:stale).
+// Exit: 0 done; 1 for `stale`, a repository is behind; 2 usage.
 import {
   exists,
   fileFailure,
   type FileUnusable,
   isLink,
 } from "@dotfiles/shared/src/files.ts";
-import { createHash } from "node:crypto";
 import { mkdir, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -34,7 +33,7 @@ class DestinationIsLink extends TaggedError("DestinationIsLink")<{
   message: string;
 }> {}
 
-type Copy = { path: string; content: string; createOnly: boolean };
+type Starter = { path: string; content: string };
 
 const Dependencies = z.record(z.string(), z.string()).optional();
 const Packages = z.looseObject({
@@ -55,31 +54,53 @@ async function pinned(content: string): Promise<string> {
   );
 }
 
+const Shared = z.object({
+  tools: z.record(z.string(), z.unknown()),
+  settings: z.record(z.string(), z.unknown()),
+});
+
+/** A value of tools.toml as bun fmt writes it, or a new repository would refuse its own mise.toml. */
+const written = (value: unknown): string =>
+  Array.isArray(value)
+    ? `[${value.map((item) => written(item)).join(", ")}]`
+    : JSON.stringify(value);
+
+/** A template's mise.toml with "*" replaced by the shared values and by the published commit of dotfiles. */
+async function shared(content: string, commit: string): Promise<string> {
+  const given = Shared.safeParse(
+    Bun.TOML.parse(
+      await Bun.file(
+        join(REPO_ROOT, "standard-presets/publishing/tools.toml"),
+      ).text(),
+    ),
+  );
+  const values = given.success
+    ? { ...given.data.tools, ...given.data.settings }
+    : {};
+  return content
+    .replace("?ref=*", `?ref=${commit}`)
+    .replaceAll(/^(\w+) = "\*"$/gmu, (whole, name: string) =>
+      values[name] === undefined ? whole : `${name} = ${written(values[name])}`,
+    );
+}
+
 const say = (line: string): void => {
   process.stdout.write(`${line}\n`);
 };
 
-async function copies(preset: Preset): Promise<Copy[]> {
-  const files = await Promise.all(
-    preset.files.map(async (file) => ({
-      path: file.destination,
-      content: await (file.source === "package.json"
-        ? Bun.file(join(preset.directory, file.source)).text().then(pinned)
-        : Bun.file(join(preset.directory, file.source)).text()),
-      createOnly: file.createOnly ?? false,
-    })),
+async function starters(preset: Preset, commit: string): Promise<Starter[]> {
+  return Promise.all(
+    preset.files.map(async ({ source, destination }) => {
+      const text = await Bun.file(join(preset.directory, source)).text();
+      if (source === "package.json")
+        return { path: destination, content: await pinned(text) };
+      return {
+        path: destination,
+        content:
+          destination === "mise.toml" ? await shared(text, commit) : text,
+      };
+    }),
   );
-  if (preset.checksums === undefined) return files;
-  const sums = files
-    .filter((file) => !file.createOnly)
-    .map(
-      ({ path, content }) =>
-        `${createHash("sha256").update(content).digest("hex")}  ${path}\n`,
-    );
-  return [
-    ...files,
-    { path: preset.checksums, content: sums.join(""), createOnly: false },
-  ];
 }
 
 const current = async (path: string): Promise<string | undefined> =>
@@ -100,50 +121,10 @@ async function linkOnTheWay(
   return Result.ok(undefined);
 }
 
-/** The folder of a preset's own files, when the repository's formatter would rewrite them. */
-async function formattedFolder(
-  target: string,
-  preset: Preset,
-): Promise<string | undefined> {
-  if (preset.checksums === undefined) return undefined;
-  const folder = dirname(preset.checksums);
-  const ignores = await Promise.all(
-    [".prettierignore", ".oxfmtrc.json"].map((name) =>
-      current(join(target, name)),
-    ),
-  );
-  return ignores.some((text) => text?.includes(folder) === true)
-    ? undefined
-    : folder;
-}
-
-/** What a repository that takes the copies must hold itself, and does not yet. */
-async function toDo(target: string, preset: Preset): Promise<string[]> {
-  const brings = (path: string): boolean =>
-    preset.files.some((file) => file.destination === path);
-  const ignored = (await current(join(target, ".gitignore"))) ?? "";
-  const links = brings(".mise/mise.lock")
-    ? ["/.agents/skills/", "/.claude/skills/"].filter(
-        (folder) => !ignored.split("\n").includes(folder),
-      )
-    : [];
-  return [
-    ...(links.length === 0
-      ? []
-      : [
-          `put ${links.join(" and ")} into .gitignore: setup links the agent skills there`,
-        ]),
-    ...(brings(".config/mise/mise.lock") &&
-    (await current(join(target, "mise.lock"))) === undefined
-      ? ["run mise lock and commit mise.lock: lint:lock compares with it"]
-      : []),
-  ];
-}
-
+/** Writes the files that are not there yet; one that is there belongs to the repository. */
 async function apply(
   target: string,
-  files: Copy[],
-  again: boolean,
+  files: Starter[],
 ): Promise<Result<void, DestinationIsLink | FileUnusable>> {
   for (const { path } of files) {
     const looked = await linkOnTheWay(target, path);
@@ -157,69 +138,22 @@ async function apply(
         }),
       );
   }
-  for (const { path, content, createOnly } of files) {
+  for (const { path, content } of files) {
     const destination = join(target, path);
-    const before = await current(destination);
-    if (before === content) continue;
-    if (createOnly && (before !== undefined || again)) {
-      say(
-        before === undefined
-          ? `left out ${path}: this repository moved or removed it`
-          : `kept ${path}: this repository's own`,
-      );
+    if ((await current(destination)) !== undefined) {
+      say(`kept ${path}: this repository's own`);
       continue;
     }
     await mkdir(dirname(destination), { recursive: true });
     await Bun.write(destination, content);
-    say(`${before === undefined ? "wrote" : "updated"} ${path}`);
+    say(`wrote ${path}`);
   }
   return Result.ok(undefined);
 }
 
-/** Prints a unified diff per owned file that differs; returns whether any did. */
-async function differs(target: string, files: Copy[]): Promise<boolean> {
-  let found = false;
-  for (const { path, content } of files.filter((file) => !file.createOnly)) {
-    const destination = join(target, path);
-    const now = await current(destination);
-    if (now === content) continue;
-    found = true;
-    const diff = Bun.spawn(
-      [
-        "diff",
-        "-u",
-        "--label",
-        `${path} (repository)`,
-        "--label",
-        `${path} (preset)`,
-        "--",
-        now === undefined ? "/dev/null" : destination,
-        "-",
-      ],
-      { stdin: new Blob([content]), stdout: "inherit", stderr: "inherit" },
-    );
-    await diff.exited;
-  }
-  return found;
-}
-
-/** The presets that keep checksums in a repository, one for each such file. */
-function checkedPresets(presets: Preset[]): Map<string, Preset> {
-  // Several presets carry the publisher; the one that is nothing else speaks for it.
-  const owners = new Map<string, Preset>();
-  for (const preset of presets)
-    if (
-      preset.checksums !== undefined &&
-      (!owners.has(preset.checksums) ||
-        preset.files.every((file) => file.createOnly !== true))
-    )
-      owners.set(preset.checksums, preset);
-  return owners;
-}
-
-/** A repository that holds no copy names the shared tasks in its mise.toml by a commit of dotfiles. */
+/** How a repository names the shared tasks in its mise.toml. */
 const BY_COMMIT =
-  /(dotfiles\.git\/\/standard-presets\/(for-typescript|publishing\/tasks\.toml)\?ref=)([0-9a-f]{40})/u;
+  /dotfiles\.git\/\/standard-presets\/(for-typescript|publishing\/tasks\.toml)\?ref=([0-9a-f]{40})/u;
 
 const own = (...words: string[]) =>
   ending(["jj", "--ignore-working-copy", ...words], {
@@ -229,7 +163,7 @@ const own = (...words: string[]) =>
 
 /** Whether the shared files have changed since the commit that this mise.toml names; false when it names none. */
 async function isBehind(settings: string): Promise<boolean> {
-  const [, , part, ref = ""] = BY_COMMIT.exec(settings) ?? [];
+  const [, part, ref = ""] = BY_COMMIT.exec(settings) ?? [];
   if (part === undefined) return false;
   const folders =
     part === "for-typescript"
@@ -248,10 +182,8 @@ async function isBehind(settings: string): Promise<boolean> {
   return changed.code !== 0 || changed.stdout !== "";
 }
 
-/** Names the published version of dotfiles in place of the one that the repository names now. */
-async function raise(target: string): Promise<Result<number, RequestRefused>> {
-  const file = join(target, "mise.toml");
-  const settings = (await current(file)) ?? "";
+/** The published commit of dotfiles. */
+async function published(): Promise<Result<string, RequestRefused>> {
   const alpha = await own(
     "log",
     "--no-graph",
@@ -260,17 +192,9 @@ async function raise(target: string): Promise<Result<number, RequestRefused>> {
     "-T",
     "commit_id",
   );
-  if (!BY_COMMIT.test(settings) || alpha.code !== 0)
-    return Result.err(
-      new RequestRefused({
-        message: BY_COMMIT.test(settings)
-          ? alpha.stderr.trim()
-          : `${file} names no commit of dotfiles`,
-      }),
-    );
-  await Bun.write(file, settings.replace(BY_COMMIT, `$1${alpha.stdout}`));
-  say(`${file} names ${alpha.stdout}; next there: mise lock, mise run check`);
-  return Result.ok(0);
+  return alpha.code === 0
+    ? Result.ok(alpha.stdout)
+    : Result.err(new RequestRefused({ message: alpha.stderr.trim() }));
 }
 
 /** Reads the files of a repository as its alpha on the remote was last seen, or as they lie there when it has none. */
@@ -304,25 +228,10 @@ async function publishedFiles(
   };
 }
 
-async function isStale(
-  read: (path: string) => Promise<string | undefined>,
-  checksums: string,
-  preset: Preset,
-): Promise<boolean> {
-  if ((await read(checksums)) === undefined) return false;
-  const owned = (await copies(preset)).filter((file) => !file.createOnly);
-  const now = await Promise.all(owned.map(({ path }) => read(path)));
-  return owned.some(({ content }, index) => now[index] !== content);
-}
-
 /** The tasks that the contract requires and this repository lacks, as mise-contract says it; undefined when it could not be asked. */
-async function missingTasks(
-  repository: string,
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<string[] | undefined> {
+async function missingTasks(repository: string): Promise<string[] | undefined> {
   const asked = await ending([process.execPath, CONTRACT, repository], {
     cwd: repository,
-    env,
     timeoutMs: 30_000,
   });
   // 0: nothing is missing; 1: the lines say what is; else mise could not list the tasks.
@@ -332,20 +241,8 @@ async function missingTasks(
   );
 }
 
-async function tellMissing(repository: string): Promise<void> {
-  // mise lists the tasks of a configuration with includes only when it is trusted, and nobody has run a task here yet. This
-  // trusts it for the one question.
-  const missing = await missingTasks(repository, {
-    ...process.env,
-    MISE_TRUSTED_CONFIG_PATHS: repository,
-  });
-  if (missing === undefined)
-    say(
-      "the tasks could not be listed (mise trust?): run mise-contract here when they can",
-    );
-  else if (missing.length > 0)
-    say(`tasks still missing here: ${missing.join(" ")}`);
-}
+/** Until 2026-12-30 each repository held copies of the shared files. They work without dotfiles, and get no change any more. */
+const OLD_COPY = ".publishing/publish.ts";
 
 /** One line for each jj repository directly below `folder` that lacks required tasks. Only told: what it adds is its owner's to say. */
 async function gaps(folder: string, names: readonly string[]): Promise<void> {
@@ -358,8 +255,8 @@ async function gaps(folder: string, names: readonly string[]): Promise<void> {
       if (missing === undefined)
         return [`tasks unknown: ${name}; run mise-contract ${repository}`];
       if (missing.length === 0) return [];
-      // Without the publisher the repository has not taken the shared way of working yet.
-      return (await exists(join(repository, ".publishing/publish.ts"))) ||
+      // One that neither names the shared tasks nor holds the older copy of them has not taken the shared way of working yet.
+      return (await exists(join(repository, OLD_COPY))) ||
         BY_COMMIT.test((await current(join(repository, "mise.toml"))) ?? "")
         ? [
             `missing tasks: ${name} ${missing.join(" ")}; mise run <name> fails there`,
@@ -370,56 +267,27 @@ async function gaps(folder: string, names: readonly string[]): Promise<void> {
   for (const line of told.flat()) say(line);
 }
 
-/** One line for each repository directly below `folder` whose copy of a preset is not the present one; returns whether any is. */
-async function stale(folder: string, presets: Preset[]): Promise<boolean> {
+/** One line for each repository directly below `folder` that is not on the published shared files; returns whether any is not. */
+async function stale(folder: string): Promise<boolean> {
   const entries = await readdir(folder, { withFileTypes: true });
   const names = entries
     .filter((entry) => entry.isDirectory())
     .map(({ name }) => name);
   const told = await Promise.all(
     names.map(async (name) => {
-      const repository = join(folder, name);
-      const read = await publishedFiles(repository);
-      const judged = await Promise.all(
-        [...checkedPresets(presets)].map(async ([sums, preset]) =>
-          (await isStale(read, sums, preset))
-            ? [
-                `stale copy: ${name} ${preset.name}; tell its owner: mise run preset -- diff ${preset.name} --to ${repository}`,
-              ]
-            : [],
-        ),
-      );
-      const behind = await isBehind((await read("mise.toml")) ?? "");
-      return [
-        ...judged.flat(),
-        ...(behind
-          ? [
-              `stale commit: ${name}; tell its owner: mise run preset -- raise --to ${repository}`,
-            ]
-          : []),
-      ];
+      const read = await publishedFiles(join(folder, name));
+      if ((await read(OLD_COPY)) !== undefined)
+        return [
+          `holds copies: ${name}; they get no change any more. To follow dotfiles: "From copies to a commit" in standard-presets/README.md`,
+        ];
+      return (await isBehind((await read("mise.toml")) ?? ""))
+        ? [`behind: ${name}; mise run up there takes the published dotfiles`]
+        : [];
     }),
   );
   for (const line of told.flat()) say(line);
   await gaps(folder, names);
   return told.flat().length > 0;
-}
-
-/** The other presets whose copy the repository holds: what one copy leaves to another is there only when both are of one version. */
-async function heldBeside(
-  target: string,
-  presets: Preset[],
-  applied: Preset,
-): Promise<Preset[]> {
-  const held = await Promise.all(
-    [...checkedPresets(presets)].map(async ([sums, preset]) =>
-      sums !== applied.checksums &&
-      (await current(join(target, sums))) !== undefined
-        ? [preset]
-        : [],
-    ),
-  );
-  return held.flat();
 }
 
 async function run(
@@ -440,26 +308,20 @@ async function run(
   if (action === "stale") {
     const folder = resolve(to ?? join(homedir(), "Workspace"));
     const readable = await Result.tryPromise({
-      try: () => stale(folder, catalog.presets),
+      try: () => stale(folder),
       catch: fileFailure(folder),
     });
-    // A machine without that folder holds no copies.
+    // A machine without that folder has no repositories to name.
     if (readable.isErr() && readable.error._tag === "FileUnusable")
       return Result.err(readable.error);
     return Result.ok(readable.isOk() && readable.value && !onlyTell ? 1 : 0);
   }
-  if (action === "raise")
-    return to === undefined
-      ? refused("raise needs --to <directory>")
-      : raise(resolve(to));
-  if (action !== "apply" && action !== "diff")
-    return refused(
-      `unknown action ${action}: list, apply, diff, raise or stale`,
-    );
+  if (action !== "apply")
+    return refused(`unknown action ${action}: list, apply or stale`);
   const preset = catalog.presets.find((entry) => entry.name === name);
   if (preset === undefined)
     return refused(`unknown preset ${name ?? "(none)"}: see list`);
-  if (to === undefined) return refused(`${action} needs --to <directory>`);
+  if (to === undefined) return refused("apply needs --to <directory>");
   const target = resolve(to);
   const directory = await Result.tryPromise({
     try: () => stat(target),
@@ -469,31 +331,13 @@ async function run(
     return refused(
       `no directory at ${target}${directory.isErr() ? `: ${directory.error.message}` : ""}`,
     );
-  const files = await copies(preset);
-  if (action === "apply") {
-    const unprotected = await formattedFolder(target, preset);
-    if (unprotected !== undefined)
-      say(
-        `still to do: name ${unprotected}/ in .prettierignore or .oxfmtrc.json, if a formatter runs here; one that rewrites the copy breaks its checksum`,
-      );
-    // The checksums are what an earlier apply left.
-    const again =
-      preset.checksums !== undefined &&
-      (await current(join(target, preset.checksums))) !== undefined;
-    const applied = await apply(target, files, again);
-    if (applied.isErr()) return Result.err(applied.error);
-    const beside = await heldBeside(target, catalog.presets, preset);
-    const others = await Promise.all(beside.map((held) => copies(held)));
-    const also = await apply(target, others.flat(), true);
-    if (also.isErr()) return Result.err(also.error);
-    for (const line of await toDo(target, preset)) say(`still to do: ${line}`);
-    // Whoever installs the publisher learns at once which of the tasks beside it are still to be written.
-    if (preset.checksums?.startsWith(".publishing/") === true)
-      await tellMissing(target);
-    return Result.ok(0);
-  }
-  if (await differs(target, files)) return Result.ok(1);
-  say(`${to} has the current ${preset.name} preset`);
+  const commit = await published();
+  if (commit.isErr()) return Result.err(commit.error);
+  const applied = await apply(target, await starters(preset, commit.value));
+  if (applied.isErr()) return Result.err(applied.error);
+  say(
+    "next there: jj git init --colocate, mise trust, mise lock, mise run setup",
+  );
   return Result.ok(0);
 }
 
@@ -503,14 +347,14 @@ const parsed = cli({
   parameters: ["<action>", "[preset]"],
   help: {
     description:
-      "list the presets; apply one to a repository, and bring the other copies it holds to the same version (its own files are kept); diff a repository's copy, exit 1 when it differs; raise lets a repository without copies name the published version; stale names the repositories below ~/Workspace (or --to) with an old copy on alpha, exit 1 when there is one, or without a task that the contract requires.",
+      "list the presets; apply one to a new repository (a file that is there is kept); stale names the repositories below ~/Workspace (or --to) that hold copies or name an older dotfiles on alpha, exit 1 when there is one, and those without a task that the contract requires.",
   },
   flags: {
     to: { type: String, description: "The repository" },
     onlyTell: {
       type: Boolean,
       default: false,
-      description: "stale: exit 0 although a copy is old",
+      description: "stale: exit 0 although a repository is behind",
     },
   },
 });

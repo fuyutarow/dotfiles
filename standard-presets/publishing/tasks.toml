@@ -1,8 +1,6 @@
-# A copy that dotfiles owns, like publish.ts beside it. The repository reads it with
-#   [task_config]
-#   includes = [".publishing/tasks.toml"]   # first: a later file, and mise.toml itself, may replace a task
-# and adds lint:<name>, test and what else is its own. Replacing a gate (commit, push, check, lint, fmt:check and their parts) needs
-# a line beside the replacement, or push and check refuse: # replaces <task> -- <reason>
+# The tasks that every repository shares. It names them by a commit of dotfiles (standard-presets/README.md) and adds lint:<name>, test and
+# what else is its own; a later file of its includes, and mise.toml itself, may replace a task. Replacing a gate (commit, push, check,
+# lint, fmt:check and their parts) needs a line beside the replacement, or push and check refuse: # replaces <task> -- <reason>
 
 [commit]
 description = "Record exactly the named files locally; moves nothing that others share: mise run commit -- -m <message> -- <path>..."
@@ -27,21 +25,20 @@ alias = "c"
 description = "Run check:parts on the content of a revision and record that it passed"
 run = 'bun "$MISE_TASK_DIR/publish.ts" check'
 
+["check:passed"]
+description = "Print where the content of a revision passed check, or fail; a deploy asks first: mise run check:passed -- <revision>"
+run = 'bun "$MISE_TASK_DIR/publish.ts" require'
+
 # setup first: a revision is checked in a new checkout, which has no packages.
 ["check:parts"]
 hide = true
 run = [{ task = "setup" }, { tasks = ["fmt:check", "lint", "test"] }]
 
-# Every lint:<name> of the copies and of the repository, so that none is forgotten. lint:<a>:<b> is not among them.
+# Every lint:<name> of the shared files and of the repository, so that none is forgotten. lint:<a>:<b> is not among them.
 [lint]
 alias = "l"
 description = "Every static check: all tasks named lint:<name>"
 depends = ["lint:*"]
-
-["lint:publishing"]
-description = "Refuse an edited copy of a shared file; what differs here goes to a file of this repository, with its reason"
-hide = true
-run = 'bun "$MISE_TASK_DIR/publish.ts" sums'
 
 # push and check ask this first, of the tree that leaves: an install would write what is missing into the lock and hide it.
 ["lint:lock"]
@@ -72,12 +69,22 @@ alias = "i"
 description = "Install what this repository declares: all tasks named setup:<part>"
 depends = ["setup:*"]
 
+# Without the agent skills: a check may not depend on whether the repository of a skill's maker can be reached.
 ["setup:tools"]
 hide = true
-run = "mise install"
+run = "MISE_SKILLS_FETCH=false mise install"
 
-# Whatever reads the shared lint level asks for this first. A copy lies there already; for a repository that names these files by a
-# commit, .oxlint is a link to them, which Git ignores there.
+["setup:skills"]
+hide = true
+depends = ["setup:tools"]
+run = 'bun "$MISE_TASK_DIR/publish.ts" skills'
+
+# First in every up: it edits mise.toml, as mise upgrade does after it.
+["up:shared"]
+description = "Name the newest dotfiles in mise.toml, with the Bun and jj that it brings"
+run = 'bun "$MISE_TASK_DIR/publish.ts" raise'
+
+# Whatever reads the shared lint level asks for this first. Git ignores the link.
 ["link:level"]
 hide = true
 run = 'bun "$MISE_TASK_DIR/publish.ts" link'

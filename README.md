@@ -26,7 +26,7 @@ Who changes a value decides where it stands, and it stands there once.
 | It holds for            | It stands in                                                                                                  | When that is broken                       |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
 | every machine           | here: packages in `mise.toml` and `mise.ondemand.toml`, one folder for each tool in `config/`, agents in `agents/` | `mise run doctor` names the difference    |
-| every repository        | [`standard-presets/`](standard-presets/README.md), copied into each                                           | `push` there refuses an edited copy       |
+| every repository        | [`standard-presets/`](standard-presets/README.md); each names one commit of it                                | `push` there refuses a weakened gate      |
 | one repository          | its own `mise.toml` and settings; a difference from the shared ones with its reason                           | `push` there refuses one without a reason |
 | one machine, or secrets | that machine alone                                                                                            | lint refuses private words here           |
 
@@ -67,7 +67,7 @@ mise/tasks/         every task, one file for each domain
 config/             one folder for each configured tool; what differs by system is inside it: *.mac, *.wsl
 agents/             Claude Code and Codex: hooks, skills, commands, settings
 tools/              the programs, one folder for each; tools/repo/ serves this repository alone
-standard-presets/   what other repositories copy
+standard-presets/   what other repositories share, by a commit
 archives/           retired skills, for reference
 ```
 

@@ -3,7 +3,7 @@ name: wiring-mise-tasks
 description: >-
   Use before adding, naming, removing or levelling (平準化) mise tasks, when push is slow, `check` keeps failing or a task is
   missing; push, gc, up, release, deploy. Not for: lint rules (configuring-typescript-projects), tests (writing-tests). People
-  act on "passed" and "published" unchecked. (1) To level, apply dotfiles' presets (`publishing`, `typescript`; they hold `gc`)
+  act on "passed" and "published" unchecked. (1) To level, name dotfiles' shared tasks by one commit in `mise.toml` (no copies)
   and delete the repository's own tasks that do the same; keep only `lint:*` and differences with a reason. Never edit commands
   to match, nor put a task in personal settings. (2) "Level" is shown by putting each mistake into that repository and seeing it
   refused by name, not by equal names or a passing `check`. (3) `commit` moves nothing shared; only `push` does, no `land`.
@@ -22,7 +22,7 @@ description: >-
 
 **Whoever reads "passed", "published" or "level" acts on it without checking again.** Three rules follow.
 
-1. **Levelling is applying the copies, not making things look alike.** A command written by hand keeps its name and loses its
+1. **Levelling is naming the shared tasks, not making things look alike.** A command written by hand keeps its name and loses its
    strictness: soks and research-record-v3 had a `lint:ts` of the same name and the same shared rules, and let through a suppression
    that hides nothing (2026-12-25).
 2. **A guarantee is shown by breaking it.** Equal names, equal counts and a passing `check` are no evidence.
@@ -32,12 +32,12 @@ description: >-
 ## Level a repository
 
 Every repository has `setup`, `up`, `fmt`, `fmt:check`, `lint`, `test`, `check`, `commit`, `push`, `pull` and `gc`: name first which are
-missing. In dotfiles: `mise run preset -- apply publishing --to <repo>`, and `typescript` (or `julia`, `rust`, `python`). The copies hold the
-commands of every verb; `standard-presets/README.md` there says how to include them and what a repository may write.
+missing. The commands of every verb stand in `standard-presets/` of dotfiles, and a repository names them there by one commit: its README has the
+lines, what a repository may write, and the way from the older copies. Do not copy the files, and do not name a path of a dotfiles checkout.
 
 1. Before the shared `push` replaces another, make a commit with the present commit program and see the shared push take it as
    yours. Otherwise replace both together.
-2. Include the copies and delete every task of the repository that does the same, with `land`, `commit --push`, `hook:pre-commit` and
+2. Name the shared tasks and delete every task of the repository that does the same, with `land`, `commit --push`, `hook:pre-commit` and
    every task that nothing calls any more. What stays is `lint:<name>` for each check of its own, and a difference with its line
    `# replaces <task> -- <reason>`.
 3. Begin the README with the block that `lint:start` prints, and delete every other way to install: `[tools]` and `setup` hold

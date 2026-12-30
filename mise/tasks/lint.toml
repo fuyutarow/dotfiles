@@ -1,11 +1,6 @@
 # Static checks. The shared lint runs every lint:<name>, so a check is part of lint, push and check by its name alone. lint:ts and
 # lint:types are the shared ones.
 
-# replaces lint:publishing -- .publishing is a link to the source of the copies here, so there is no copy to compare
-["lint:publishing"]
-hide = true
-run = "true"
-
 # replaces lint:start -- this repository is the machine itself: its line applies every part and puts mise into place
 ["lint:start"]
 hide = true

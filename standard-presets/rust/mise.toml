@@ -1,11 +1,19 @@
 # One Cargo workspace with default features; add tasks for other workspaces or feature sets.
 # mise-contract: waive setup -- cargo resolves deps at build
+[settings]
+experimental = "*"
+lockfile_platforms = "*"
+
 [tools]
+bun = "*"
+jj = "*"
 rust = "1.100"
 
 [task_config]
-# commit, pull, push, check, gc and lint, which runs every lint:<name>. With includes mise reads no mise-tasks folder unless it is listed here too.
-includes = [".publishing/tasks.toml"]
+# commit, pull, push, check, gc and lint, which runs every lint:<name>, from dotfiles at this commit; mise run up raises it. With includes mise reads no mise-tasks folder unless it is listed here too.
+includes = [
+  "git::https://github.com/fuyutarow/dotfiles.git//standard-presets/publishing/tasks.toml?ref=*",
+]
 
 [tasks.fmt]
 alias = "f"
@@ -25,12 +33,13 @@ run = "cargo test --workspace"
 
 [tasks.up]
 alias = "u"
-description = "Raise the requirements in Cargo.toml to the latest majors and sync Cargo.lock"
-run = '''
-command -v cargo-upgrade >/dev/null 2>&1 || cargo install cargo-edit
-cargo upgrade --incompatible allow
-cargo update
-'''
+description = "Raise dotfiles, the requirements in Cargo.toml to the latest majors, and Cargo.lock"
+run = [
+  { task = "up:shared" },
+  "command -v cargo-upgrade >/dev/null 2>&1 || cargo install cargo-edit",
+  "cargo upgrade --incompatible allow",
+  "cargo update",
+]
 
 [tasks."up:check"]
 description = "List what up would raise, without writing"

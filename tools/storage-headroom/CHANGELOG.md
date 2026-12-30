@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 — 2026-12-30
+
+- While less than ten percent of the memory is available, every session is told which programs hold it and who started them, and no launcher is started
+
 ## 0.2.17 — 2026-12-25
 
 - Below the deny line agx ws store is let through in place of agx ws gc.

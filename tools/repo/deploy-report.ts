@@ -18,10 +18,10 @@ export function doctorReport(output: string | undefined): {
     .split("\n")
     .map((line) => line.replace(/^\[[^\]]+\]\s*/u, ""));
   const lines = rows.filter((line) => /^FAIL\s/u.test(line));
+  // The final RESULT is authoritative; nested tasks may print earlier summaries.
+  const final = rows.findLast((line) => line.includes("RESULT:")) ?? "";
   const summary =
-    /RESULT: [^\n]*? · FAIL (\d+) · WARN \d+ · PASS (\d+) · SKIP \d+/u.exec(
-      text,
-    );
+    /RESULT:.*?\bFAIL (\d+) · WARN \d+ · PASS (\d+) · SKIP \d+/u.exec(final);
   const exit = /__LAND_DOCTOR_EXIT_(\d+)__/u.exec(text)?.[1];
   const pass = Number(summary?.[2] ?? 0);
   let fail = Number(summary?.[1] ?? lines.length);

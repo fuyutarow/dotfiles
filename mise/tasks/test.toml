@@ -9,8 +9,9 @@ depends = ["test:ts", "test:zsh", "test:mise-scope"]
 ["test:ts"]
 hide = true
 description = "Every *.test.ts outside archives/, in parallel; pass paths to run some of them"
+# without-terminal.ts: or a test takes the terminal and Ctrl-C ends nothing. The two suites below need it too.
 # Only check retries, once, and records what needed it.
-run = 'bun test --parallel --timeout 60000 ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"}'
+run = 'bun tools/repo/tests/support/without-terminal.ts bun test --parallel --timeout 60000 ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"}'
 
 # What only this machine can answer: its deployed files and its running index. A fresh clone has neither, so these are outside
 # test and check: run it after a deploy, or when search or the doctor behaves oddly.
@@ -25,7 +26,7 @@ run = "bun test ./tools/repo/tests/doctor-live.ts"
 ["test:zsh"]
 hide = true
 description = "Terminal-state hygiene regression tests (real pty via zsh/zpty; the timeout IS an assertion — one guarded regression is a hang)"
-run = "bun tools/repo/test-zsh.ts"
+run = "bun tools/repo/tests/support/without-terminal.ts bun tools/repo/test-zsh.ts"
 
 # INV-6: no global tool rows; config/mise/dotfiles.toml disables agx and dx to block stale repo pins.
 # See config/zsh/zshenv. zsh again,
@@ -35,7 +36,7 @@ run = "bun tools/repo/test-zsh.ts"
 ["test:mise-scope"]
 hide = true
 description = "Toolchain-scope regression tests (INV-6): non-interactive shims only, zero global tool rows, agx and dx disabled in mise, no second login version manager"
-run = 'bun ~/dotfiles/tools/repo/test-mise-scope.ts'
+run = 'bun tools/repo/tests/support/without-terminal.ts bun ~/dotfiles/tools/repo/test-mise-scope.ts'
 
 ["test:fresh"]
 hide = true

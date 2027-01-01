@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.0 — 2027-01-01
+
+- rr about answers for a folder that the index leaves out, by the words of the question, in place of refusing
+
 ## 2.6.0 — 2027-01-01
 
 - rr about also searches what was published after the index, by the words of the question, and shows it in the same answer

@@ -33,6 +33,7 @@ lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64"]
 bun = "1.5.0"
 jj = "0.48.0"
 rumdl = "0.2.79"
+"aqua:boyter/scc" = "4.1.0" # It counts the lines for mise run loc.
 
 # `mise run pull` deploys alpha to the machine, so nothing stands there that the whole check has not passed.
 [vars]

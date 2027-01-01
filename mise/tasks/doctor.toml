@@ -12,3 +12,7 @@ run = 'bun tools/smart-copy/src/doctor-clipboard.ts'
 ["doctor:remote"]
 description = "From the machine you sit at: is an ssh host usable as dotfiles promises? Key reach, the core CLIs on `ssh host cmd` (herdr --remote's bridge), an interactive login AND a herdr pane landing in zsh with the aliases, and the smart-open forward binding on attach — PASS/FAIL/WARN/SKIP with the fix. Usage: mise run doctor:remote -- <host>"
 run = 'bun ~/dotfiles/tools/repo/doctor-remote.ts'
+
+[loc]
+description = "Show the lines of what ships, of its tests and of the tools"
+run = "bun tools/repo/loc.ts"

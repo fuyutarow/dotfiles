@@ -2,6 +2,7 @@
 # mise-contract: waive setup -- cargo resolves deps at build
 [settings]
 experimental = "*"
+activate_aggressive = "*"
 lockfile_platforms = "*"
 
 [tools]

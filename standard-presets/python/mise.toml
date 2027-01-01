@@ -1,6 +1,7 @@
 # A uv project. Never `pip install` or `uv pip install`; a bare `ruff` or `uvx ruff` drifts from the locked version.
 [settings]
 experimental = "*"
+activate_aggressive = "*"
 lockfile_platforms = "*"
 
 [tools]

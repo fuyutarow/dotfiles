@@ -1,5 +1,6 @@
 [settings]
 experimental = "*"
+activate_aggressive = "*"
 lockfile_platforms = "*"
 
 [tools]

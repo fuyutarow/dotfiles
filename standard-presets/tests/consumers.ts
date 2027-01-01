@@ -32,6 +32,8 @@ export async function consumers(name: string) {
     // The owner, whoever runs the tests: a session is refused in a shared checkout.
     CLAUDE_CODE_SESSION_ID: "",
     CODEX_SESSION_ID: "",
+    // Fixes the output format of `bun lint` to the agent one, whoever runs the tests (it differs without AGENT or CLAUDECODE).
+    AGENT: "1",
     XDG_STATE_HOME: join(scratch, "state"),
     // Nothing of whoever runs the tests is read, except the tools that are installed already.
     MISE_CONFIG_DIR: join(scratch, "settings"),

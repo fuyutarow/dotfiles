@@ -1,6 +1,7 @@
 # The mise.toml of a new Julia repository. `mise run setup` comes first: it gives the package skeleton its UUID.
 [settings]
 experimental = "*"
+activate_aggressive = "*"
 lockfile_platforms = "*"
 
 [tools]

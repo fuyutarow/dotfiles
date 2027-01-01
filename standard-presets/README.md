@@ -6,6 +6,7 @@ here once. A repository names one commit of dotfiles in its `mise.toml`, and mis
 ```toml
 [settings]
 experimental = true
+activate_aggressive = true
 lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64"]
 
 [tools]

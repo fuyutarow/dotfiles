@@ -3,6 +3,7 @@
 # and check refuse another one. Only these programs read this file.
 [settings]
 experimental = true # or mise skips the shared tasks with no more than a warning (tried, mise 2026.12.21)
+activate_aggressive = true # or a tool that stands before the mise shims on PATH runs in place of the declared one
 lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64"]
 
 # The shared tasks run on Bun and call jj. jj runs git to fetch and push; mise bootstrap offers to install that one.

@@ -26,6 +26,7 @@
 # The settings, bun and jj are the values of standard-presets/publishing/tools.toml, as in every repository; push compares them.
 [settings]
 experimental = true
+activate_aggressive = true
 lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64"]
 
 [tools]

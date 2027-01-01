@@ -104,7 +104,6 @@ describe("WSL capacity recovery names only commands that exist", () => {
       const tasks = declaredTasks();
       const calls = controllerCalls(MISE);
       expect(calls.map((call) => call.name)).toStrictEqual([
-        "tmpfs",
         "rip-expire",
         "clean",
         "cargo-clean",

@@ -92,9 +92,13 @@ export async function firstReachable(
   return null;
 }
 
+/** What the state read says of a host that answers and lists no distro of the name. */
+export const NO_SUCH_DISTRO = "NO_SUCH_DISTRO";
+
 // `-l -v` is the only distro-state read that does not itself attach and thus keep the distro alive.
+// No row is no value to call Trim on; only a listing that succeeded says that the distro is not there.
 function stateCmd(distro: string): string {
-  return `$env:WSL_UTF8=1; (((wsl.exe -l -v | Out-String) -split "\`n" | Select-String "${distro}") -replace "\\s+"," ").Trim()`;
+  return `$env:WSL_UTF8=1; $r = @((wsl.exe -l -v | Out-String) -split "\`n" | Select-String "${distro}"); if ($r) { ("$($r[0])" -replace "\\s+"," ").Trim() } elseif ($LASTEXITCODE -eq 0) { "${NO_SUCH_DISTRO}" }`;
 }
 
 async function probeState(
@@ -104,7 +108,9 @@ async function probeState(
   const said = await ssh(host, stateCmd(distro));
   // Only a clean exit whose output names the distro counts as reached: a failed ssh prints its error, and reading that as
   // state kept the tailnet route from being tried (measured off-subnet, 2026-09-17).
-  return said?.includes(distro) === true ? said : null;
+  return said === NO_SUCH_DISTRO || said?.includes(distro) === true
+    ? said
+    : null;
 }
 
 async function guestReachable(guest: string): Promise<boolean> {
@@ -126,16 +132,19 @@ export async function wakeManagedDistros(
   return results;
 }
 
-async function wakeOne(
+export async function wakeOne(
   managed: ManagedDistro,
   candidates: string[],
   statusOnly: boolean,
+  readState: typeof probeState = probeState,
 ): Promise<string> {
   const { alias, distro } = managed;
   const reached = await firstReachable(candidates, (host) =>
-    probeState(host, distro),
+    readState(host, distro),
   );
   if (reached === null) return `${alias}: FAILED — host unreachable`;
+  if (reached.out === NO_SUCH_DISTRO)
+    return `${alias}: FAILED — ${reached.host} has no distro ${distro}; remove the block of ${alias} from ~/.ssh/config.local`;
   const { host } = reached;
   if (statusOnly)
     return `${alias}: ${(await guestReachable(alias)) ? "reachable" : "unreachable"}`;

@@ -2,7 +2,7 @@
 
 import { peek } from "#src/peek.ts";
 import { mkdirSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
-import { mkdir, readFile, rm, statfs, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -42,7 +42,6 @@ export type Drive = {
   name?: string;
   recover_gib?: number;
   recover_pct?: number;
-  tmp_recover_pct?: number;
   reclaim_cargo_targets?: string[];
 };
 
@@ -113,7 +112,6 @@ function parseDrive(name: string, value: unknown, errors: string[]): Drive {
     "rate_yellow_minutes",
     "recover_gib",
     "recover_pct",
-    "tmp_recover_pct",
     "reclaim_cargo_targets",
   ]);
   for (const key of Object.keys(table))
@@ -158,10 +156,6 @@ function parseDrive(name: string, value: unknown, errors: string[]): Drive {
     errors.push(
       `${where}: recover_gib and recover_pct go together (both or neither)`,
     );
-  const tmpRecoverPct =
-    table["tmp_recover_pct"] === undefined
-      ? undefined
-      : percent(table["tmp_recover_pct"], `${where}.tmp_recover_pct`, errors);
   const cargoTargets = z
     .array(z.string().min(1))
     .optional()
@@ -189,7 +183,6 @@ function parseDrive(name: string, value: unknown, errors: string[]): Drive {
     ...durations,
     ...(recoverGib === undefined ? {} : { recover_gib: recoverGib }),
     ...(recoverPct === undefined ? {} : { recover_pct: recoverPct }),
-    ...(tmpRecoverPct === undefined ? {} : { tmp_recover_pct: tmpRecoverPct }),
     ...(cargoTargets.success && cargoTargets.data !== undefined
       ? { reclaim_cargo_targets: cargoTargets.data }
       : {}),
@@ -366,27 +359,9 @@ export function measureStorage(path: string): StorageMeasurement | null {
 }
 
 // --- Guest recovery: pressure level and the once-per-episode queue --------------------------------
-// The gate's inode deny line for tmpfs (tools/storage-headroom/src/decision.ts hard-codes 95).
-export const TMP_PATH = "/tmp";
-export const INODE_DENY_PERCENT = 95;
-
 export type PressureLevel = "ok" | "warn" | "deny";
 
 const LEVEL_RANK: Record<PressureLevel, number> = { ok: 0, warn: 1, deny: 2 };
-
-/** tmpfs use of /tmp in percent: the larger of inode and byte use; null when unmeasurable. */
-export async function measureTmpPercent(
-  path = TMP_PATH,
-): Promise<number | null> {
-  return peek(
-    statfs(path).then(({ files, ffree, blocks, bavail }) => {
-      const inodes = files > 0 ? (1 - ffree / files) * 100 : 0;
-      const bytes = blocks > 0 ? (1 - bavail / blocks) * 100 : 0;
-      return Math.max(inodes, bytes);
-    }),
-    null,
-  );
-}
 
 /** Guest `/` pressure: `deny` below the deny line, `warn` below the recovery line (else warn line). */
 export function drivePressure(
@@ -410,15 +385,6 @@ export function drivePressure(
       reason: `${drive.label} free ${measured.free} B, recover line ${warnLine} B`,
     };
   return { level: "ok", reason: "" };
-}
-
-/** /tmp pressure from its tmpfs use percent against `tmp_recover_pct`. */
-export function tmpPressure(
-  recoverPct: number,
-  usedPct: number,
-): PressureLevel {
-  if (usedPct >= INODE_DENY_PERCENT) return "deny";
-  return usedPct >= recoverPct ? "warn" : "ok";
 }
 
 /**
@@ -499,7 +465,6 @@ export type GuestProbes = {
   measure?: (
     path: string,
   ) => StorageMeasurement | null | Promise<StorageMeasurement | null>;
-  tmpUse?: () => number | null | Promise<number | null>;
 };
 
 /** The declared guest drive, or null when the config is invalid or declares none. */
@@ -509,27 +474,17 @@ export function loadGuestDrive(configPath: string): Drive | null {
   return loaded.drives.find((d) => d.name === "guest") ?? null;
 }
 
-/** Worst of guest `/` and the tmpfs use of /tmp, measured now. */
+/** Pressure of guest `/`, measured now. */
 export async function guestPressure(
   guest: Drive,
   options: GuestProbes = {},
 ): Promise<PressureLevel> {
-  const [m, used] = await Promise.all([
-    (options.measure ?? measureStorage)(guest.path),
-    guest.tmp_recover_pct === undefined
-      ? null
-      : (options.tmpUse ?? measureTmpPercent)(),
-  ]);
-  let level: PressureLevel = m === null ? "ok" : drivePressure(guest, m).level;
-  if (used !== null && guest.tmp_recover_pct !== undefined) {
-    const next = tmpPressure(guest.tmp_recover_pct, used);
-    if (LEVEL_RANK[next] > LEVEL_RANK[level]) level = next;
-  }
-  return level;
+  const m = await (options.measure ?? measureStorage)(guest.path);
+  return m === null ? "ok" : drivePressure(guest, m).level;
 }
 
 /**
- * Judge guest `/` and the tmpfs drive declared in `configPath`, advance the episode ledger and
+ * Judge the guest drive declared in `configPath`, advance the episode ledger and
  * queue the recovery unit when it says so. Returns the worst level seen and whether it queued.
  */
 export async function requestGuestRecovery(

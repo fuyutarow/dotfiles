@@ -10,7 +10,7 @@ old managed plain-Codex facade. macOS and ordinary Linux retain the standalone C
 
 WSL itself keeps the time, for every distribution together. Whoever else corrects the clock makes it run wrong: `config/wsl/clock.conf` says who and how.
 
-The WSL capacity controller runs every minute and reclaims stale `/tmp` directories at 80% inode use, before storage-headroom warns at 85%.
+`/tmp` is on the disk (`tmp.mount` is masked) and systemd-tmpfiles removes what is older than 10 days; all login users together are limited to 85% of the memory without swap (`user-slice-memory.conf`). What `wsl.exe` starts is in the cgroup `/non-systemd`, outside `user.slice`, so the limit does not hold it; what starts through ssh or herdr is inside it.
 
 `/etc/wsl.conf` belongs to each distro (hostname, default user) and is not managed here. WSL
 automounts Windows drives at `/mnt` by default. Google Drive's virtual `G:` is not found by WSL automount. Run `mise run wsl:drive-mount`

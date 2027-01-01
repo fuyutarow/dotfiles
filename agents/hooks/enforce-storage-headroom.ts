@@ -21,7 +21,7 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  // Guest / and /tmp recover without a human or a tool permission: the pressure check runs on every
+  // Guest / recovers without a human or a tool permission: the pressure check runs on every
   // call, whatever the verdict, and only queues the declared systemd unit. Best effort: it can
   // never change the verdict; the unit's timer covers a hook that is not called.
   await Promise.try(() => requestGuestRecovery(CONFIG_PATH)).then(

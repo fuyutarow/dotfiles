@@ -39,31 +39,15 @@ const guest: Drive = {
   deny_pct: 100,
   recover_gib: 48,
   recover_pct: 100,
-  tmp_recover_pct: 85,
   reclaim_cargo_targets: ["/work/a", "/work/b"],
 };
 const free = (gib: number) => () => ({ free: gib * GiB, total: 400 * GiB });
 
 describe("pressure and episode ledger", () => {
   test("guest levels: ok above recover, warn below it, deny below deny", async () => {
-    expect(
-      await guestPressure(guest, { measure: free(60), tmpUse: () => 10 }),
-    ).toBe("ok");
-    expect(
-      await guestPressure(guest, { measure: free(45), tmpUse: () => 10 }),
-    ).toBe("warn");
-    expect(
-      await guestPressure(guest, { measure: free(30), tmpUse: () => 10 }),
-    ).toBe("deny");
-  });
-
-  test("tmpfs use above the declared line is pressure even when / is roomy", async () => {
-    expect(
-      await guestPressure(guest, { measure: free(300), tmpUse: () => 86 }),
-    ).toBe("warn");
-    expect(
-      await guestPressure(guest, { measure: free(300), tmpUse: () => 96 }),
-    ).toBe("deny");
+    expect(await guestPressure(guest, { measure: free(60) })).toBe("ok");
+    expect(await guestPressure(guest, { measure: free(45) })).toBe("warn");
+    expect(await guestPressure(guest, { measure: free(30) })).toBe("deny");
   });
 
   test("an episode queues once, again on escalation, and re-arms when quiet", () => {
@@ -113,7 +97,6 @@ recover_pct = 100
     const options = {
       stateDir,
       measure: free(45),
-      tmpUse: () => null,
       start: () => {
         starts += 1;
         return true;
@@ -134,7 +117,6 @@ recover_pct = 100
       join(REPO_ROOT, "agents/hooks/storage-headroom.toml"),
     );
     expect(drive?.recover_gib).toBeGreaterThan(drive?.deny_gib ?? Infinity);
-    expect(drive?.tmp_recover_pct).toBeDefined();
     expect(drive?.reclaim_cargo_targets?.length).toBeGreaterThan(0);
   });
 });
@@ -150,7 +132,6 @@ function harness(
   const logs: string[] = [];
   const deps: Deps = {
     measure: () => ({ free: current * GiB, total: 400 * GiB }),
-    tmpUse: () => 10,
     run: (cmd) => {
       const key = cmd[0] === "disk-reclaim" ? (cmd[2] ?? "") : "cargo-clean";
       cmds.push(cmd.join(" "));
@@ -205,33 +186,6 @@ describe("recover", () => {
       failed: [],
       reclaimed: 0,
     });
-  });
-
-  test("a /tmp that stays full does not start the stages that only free /", async () => {
-    const h = harness(300, {}, { tmpUse: () => 91 });
-    const outcome = await recover(guest, h.deps, false);
-    expect(h.cmds).toStrictEqual(["disk-reclaim run tmpfs --yes"]);
-    expect(outcome.level).not.toBe("ok");
-    expect(exitCode(outcome)).toBe(1);
-    expect(h.logs.join("\n")).toContain("only /tmp is short");
-  });
-
-  test("tmpfs inode pressure alone starts the same recovery", async () => {
-    let used = 90;
-    const h = harness(
-      300,
-      {},
-      {
-        tmpUse: () => used,
-        run: (cmd) => {
-          if (cmd[2] === "tmpfs") used = 5;
-          return Promise.resolve({ code: 0, output: "" });
-        },
-      },
-    );
-    const outcome = await recover(guest, h.deps, false);
-    expect(outcome.ran).toStrictEqual(["tmpfs"]);
-    expect(outcome.level).toBe("ok");
   });
 
   test("cargo clean runs only in declared workspaces and never beside a build", async () => {

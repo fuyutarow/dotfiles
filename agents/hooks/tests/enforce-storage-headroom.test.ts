@@ -210,7 +210,7 @@ test("explicit scratchpad allow maps its reason to the permission envelope", () 
 
 // GUEST-SELF-HEAL: pressure queues guest-capacity-recover.service through `systemctl --user
 // --no-block start`, once per episode, with no permission prompt in the path.
-function guestFixture(recoverGib: number, tmpPct?: number) {
+function guestFixture(recoverGib: number) {
   const env = fixture(0, 0);
   const policy = env.STORAGE_HEADROOM_CONFIG;
   const home = env.HOME;
@@ -233,7 +233,6 @@ deny_gib = 0
 deny_pct = 100
 recover_gib = ${recoverGib}
 recover_pct = 100
-${tmpPct === undefined ? "" : `tmp_recover_pct = ${tmpPct}`}
 
 [deny]`,
     ),
@@ -265,12 +264,6 @@ test("guest / above its recover line queues nothing", () => {
   const result = runHook(HOOK, payload(), env);
   expect(result.code).toBe(0);
   expect(queuedCalls(calls)).toStrictEqual([]);
-});
-
-test("a /tmp pressure line crossing queues the unit without any drive pressure", () => {
-  const { calls, ...env } = guestFixture(0, 0);
-  runHook(HOOK, payload(), env);
-  expect(queuedCalls(calls)).toHaveLength(1);
 });
 
 test("the queue never changes the verdict: a failing systemctl still allows", () => {

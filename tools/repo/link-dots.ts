@@ -611,26 +611,36 @@ async function declaredLink(
 }
 
 function linkEtc(ctx: Ctx, rel: string, dst: string, apply: string): void {
-  const src = join(ctx.dotfiles, rel);
+  // resolve, not join: "/dev/null" (a masked unit) stays what it is.
+  const src = resolve(ctx.dotfiles, rel);
   if (readLink(dst) === src) return;
   // No parent directory means the consumer is not installed here (a distro without
-  // openssh-server has no /etc/ssh/sshd_config.d): nothing would read the link.
-  if (!isDir(dirname(dst))) return;
+  // openssh-server has no /etc/ssh/sshd_config.d): nothing would read the link. A systemd drop-in
+  // directory is not made by any package, so there the consumer is systemd itself.
+  const units = "/etc/systemd/system";
+  const parent = dirname(dst);
+  const dropIn = parent.startsWith(`${units}/`) && parent.endsWith(".d");
+  if (!isDir(dropIn ? units : parent)) return;
   if (ctx.mode === "check") {
     drift(ctx, `${dst} (want -> ${src})`);
     return;
   }
   // -n: never wait for a password. A non-interactive run would hang on it once per link; the
   // skip line below names the command instead.
-  const r = Bun.spawnSync(["sudo", "-n", "ln", "-sfn", src, dst], {
+  const quiet = {
     stdin: "ignore",
     stdout: "ignore",
     stderr: "ignore",
-  });
+  } as const;
+  // Where mkdir fails, ln fails too and its line names the commands.
+  if (dropIn) Bun.spawnSync(["sudo", "-n", "mkdir", "-p", parent], quiet);
+  const r = Bun.spawnSync(["sudo", "-n", "ln", "-sfn", src, dst], quiet);
+  const byHand = `sudo ln -sfn ${src} ${dst}`;
+  const commands = dropIn ? `sudo mkdir -p ${parent} && ${byHand}` : byHand;
   say(
     r.exitCode === 0
       ? `linked: ${dst} -> ${src} (sudo) — apply: ${apply}`
-      : `skip: ${dst} needs root — run: sudo ln -sfn ${src} ${dst}, then ${apply}`,
+      : `skip: ${dst} needs root — run: ${commands}, then ${apply}`,
   );
 }
 

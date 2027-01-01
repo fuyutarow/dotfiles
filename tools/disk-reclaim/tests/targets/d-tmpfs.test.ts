@@ -123,6 +123,24 @@ describe("tmpfs target", () => {
     ).toStrictEqual(["KEEP", "KEEP", "RECLAIM"]);
   });
 
+  test("a /tmp that is on the disk is cleaned too, and no other disk mount is", async () => {
+    const root = fixtureRoot();
+    const old = Temporal.Now.instant().epochMilliseconds / 1000 - 7200;
+    const dir = join(root, "stale");
+    mkdirSync(dir);
+    utimesSync(dir, old, old);
+    const verdictOn = async (type: string) =>
+      (
+        await createTmpfsTarget({
+          mounts: () => [{ path: root, type }],
+          statfs: () => ({ ...fixtureFs(), type: 0xef53n }),
+          isOpen: () => false,
+        }).plan(fixtureContext)
+      ).find((row) => row.path === dir)?.verdict;
+    expect(await verdictOn("tmp")).toBe("RECLAIM");
+    expect(await verdictOn("tmpfs")).toBeUndefined();
+  });
+
   test("the folder of an ssh-agent is kept, since nobody can see that the agent uses it", async () => {
     const root = fixtureRoot();
     const old = Temporal.Now.instant().epochMilliseconds / 1000 - 7200;

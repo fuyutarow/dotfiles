@@ -103,6 +103,7 @@ Measure C: free FIRST, before any restart: a nearly full host drive explains eve
 | C: was full, everything wedged | HOST disk exhaustion, not a WSL bug | reclaim C: first (above), then `wsl:wake` |
 | host ssh hangs after connect; the banner reads `Exceeded MaxStartups` | host sshd pre-auth slots full | stop opening parallel ssh; it drains within `LoginGraceTime` |
 | host CPU pegged; `wsl:audit` flags spinning `sshd` / `sshd-session` | per-connection sshd orphaned (no child, no socket) | `mise run wsl:reap`, then `-- --execute`; never select by CPU time |
+| `wsl -l -v` says Running, ssh times out before the banner, `wsl.exe -e` ends with WSAETIMEDOUT, vmmemWSL stands at the `.wslconfig` limit | guest memory exhausted: it pages, and all distributions share that one VM | `wsl --terminate <distro>` gave no memory back (56.0 GiB before and after); `wsl --shutdown` did, then `mise run wsl:wake`. It stops every distribution and, where /tmp is a tmpfs, loses what is in /tmp: tell the owner first. Prevention: the limit on `user.slice` (`config/wsl/user-slice-memory.conf`); doctor's `wsl-memory-limit` reads the limit in force |
 
 `mise run wsl:wake` encodes this: LAN route then tailnet route, wake if Stopped, then verify the
 guest. It starts sshd when the guest is silent — Running is not reachable. Root causes and the

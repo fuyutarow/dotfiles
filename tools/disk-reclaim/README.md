@@ -5,7 +5,7 @@ Frees disk space without anyone typing it: two timers start it, and the storage 
 | target | what it removes | freed in 28 days (2026-11-26 to 12-24) |
 |---|---|---|
 | `rip-expire` | entries of the rip graveyard older than 24 hours; above 10 GiB the oldest first, never within the 10 minutes in which a person may take one back | 2,050 GiB |
-| `tmpfs` | the user's own folders under a tmpfs that nobody has open and nothing has changed for an hour | 56 GiB |
+| `tmpfs` | the user's own folders under `/tmp` or a tmpfs that nobody has open and nothing has changed for an hour | 56 GiB |
 | `clean` | caches of package managers, through their own clean commands, and those declared in `reclaim.toml` | 12 GiB |
 | `vhdx` | nothing: it plans the offline compaction of the WSL disk and prints the steps | |
 

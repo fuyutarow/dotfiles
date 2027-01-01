@@ -97,8 +97,8 @@ export const registry: Target[] = [
   {
     ...tmpfs,
     description: {
-      what: "stale temporary directories and RAM-backed rip graveyards",
-      why: "recover tmpfs inodes without touching active session data",
+      what: "stale folders of /tmp and tmpfs mounts, and RAM-backed rip graveyards",
+      why: "recover their space without touching active session data",
     },
   },
   {

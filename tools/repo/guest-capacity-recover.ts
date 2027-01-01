@@ -7,7 +7,6 @@ import { join } from "node:path";
 import {
   guestPressure,
   loadGuestDrive,
-  measureTmpPercent,
   writeEpisode,
   guestRecoveryStateDir,
   type Drive,
@@ -19,14 +18,14 @@ import { exists, fileFailure } from "@dotfiles/shared/src/files.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
 
 // Consumer: guest-capacity-recover.service, queued by the storage-headroom hook below the recover
-// line (and again below deny) and run by its timer between tool calls. It frees guest / and /tmp
-// with no human and no agent permission: every deletion is a call to `disk-reclaim run <target>
+// line (and again below deny) and run by its timer between tool calls. It frees guest /
+// (old folders of /tmp are on it) with no human and no agent permission: every deletion is a call to `disk-reclaim run <target>
 // --yes`, which owns the safety checks, plus `cargo clean` in the workspaces the owner declared
 // reclaimable. Stages run in a fixed fast-first order and the run stops as soon as the pressure
 // is gone. Every action is a line on stdout, which the journal keeps.
 
 const POLICY_PATH = join(REPO_ROOT, "agents/hooks/storage-headroom.toml");
-// Fast first: tmpfs and the graveyard free space in seconds; caches take longer.
+// Fast first: old folders of /tmp and the graveyard free space in seconds; caches take longer.
 export const DISK_RECLAIM_STAGES = ["tmpfs", "rip-expire", "clean"] as const;
 // Per-stage budgets, cheap first: a slow stage is cut off and reported, and the next stage still runs.
 export const STAGE_TIMEOUT_MS: Record<
@@ -151,8 +150,6 @@ export async function recover(
   const probes: GuestProbes = {
     measure: (path) =>
       deps.measure === undefined ? statfsMeasure(path) : deps.measure(path),
-    tmpUse: () =>
-      deps.tmpUse === undefined ? measureTmpPercent() : deps.tmpUse(),
   };
   const pressure = (): Promise<PressureLevel> => guestPressure(guest, probes);
   const freeNow = async (): Promise<number> =>
@@ -169,15 +166,6 @@ export async function recover(
     const level = await pressure();
     if (level === "ok") deps.log("STOP pressure gone (above recover line)");
     return level !== "ok";
-  };
-  // Every stage but the first frees guest / and nothing of /tmp.
-  const proceedOnDrive = async (): Promise<boolean> => {
-    if (!(await proceed())) return false;
-    if (dryRun) return true;
-    const drive = await guestPressure(guest, { ...probes, tmpUse: () => null });
-    if (drive === "ok")
-      deps.log("STOP only /tmp is short, and no stage that is left frees it");
-    return drive !== "ok";
   };
   const report = async (
     kind: string,
@@ -203,8 +191,7 @@ export async function recover(
   if (initial === "ok" && !dryRun) return finish();
 
   for (const stage of DISK_RECLAIM_STAGES) {
-    const goesOn = stage === "tmpfs" ? proceed : proceedOnDrive;
-    if (!(await goesOn())) return finish();
+    if (!(await proceed())) return finish();
     const before = await freeNow();
     const cmd = dryRun
       ? ["disk-reclaim", "plan", stage]
@@ -215,7 +202,7 @@ export async function recover(
   }
 
   for (const declared of guest.reclaim_cargo_targets ?? []) {
-    if (!(await proceedOnDrive())) return finish();
+    if (!(await proceed())) return finish();
     const dir = expandHome(declared);
     const label = `cargo-clean ${dir}`;
     // Declared paths are checked at run time: a workspace that moved or was removed is skipped.
@@ -259,7 +246,7 @@ async function main(): Promise<number> {
     },
     help: {
       description:
-        "Free guest / and /tmp in a fixed fast-first order until the pressure is gone; --dry-run lists what it would reclaim and removes nothing.",
+        "Free guest / in a fixed fast-first order until the pressure is gone; --dry-run lists what it would reclaim and removes nothing.",
     },
   });
   if (parsed._.length > 0) {

@@ -149,14 +149,11 @@ import {
   receiverSocket,
   remoteSocket,
 } from "@dotfiles/shared/src/sockets.ts";
+import { peek } from "@dotfiles/shared/src/peek.ts";
 import {
   inspectRipGraveyard,
   RIP_GRAVEYARD_MAX_BYTES,
 } from "@dotfiles/disk-reclaim/src/lib/graveyards.ts";
-import {
-  TMPFS_RECLAIM_PERCENT,
-  tmpfsUsage,
-} from "#root/wsl-capacity-recover.ts";
 import {
   RECOVER_UNITS,
   recoverJournalFailure,
@@ -1633,44 +1630,72 @@ export async function checkCapacityGuard(ctx: Ctx): Promise<Finding> {
   );
 }
 
-export async function checkTmpfsCapacity(
+const TMPFS_TYPE = 0x01_02_19_94;
+
+export type MemoryLimitProbes = {
+  /** f_type of the filesystem that holds /tmp. */
+  tmpType: () => Promise<number>;
+  /** Whether the unit file of tmp.mount is the mask. */
+  isTmpMasked: () => Promise<boolean>;
+  /** The caller's own /proc/self/cgroup. */
+  cgroup: () => Promise<string>;
+  run: typeof run;
+};
+
+const memoryLimitProbes: MemoryLimitProbes = {
+  tmpType: async () => (await statfs("/tmp")).type,
+  isTmpMasked: async () =>
+    (await peek(readlink("/etc/systemd/system/tmp.mount"), "")) === "/dev/null",
+  cgroup: () => peek(readFile("/proc/self/cgroup", "utf8"), ""),
+  run,
+};
+
+export async function checkWslMemoryLimit(
   ctx: Ctx,
-  measure: () =>
-    | Pick<
-        Awaited<ReturnType<typeof statfs>>,
-        "files" | "ffree" | "blocks" | "bavail" | "bsize"
-      >
-    | Promise<
-        Pick<
-          Awaited<ReturnType<typeof statfs>>,
-          "files" | "ffree" | "blocks" | "bavail" | "bsize"
-        >
-      > = () => statfs("/tmp", { bigint: true }),
+  probes: MemoryLimitProbes = memoryLimitProbes,
 ): Promise<Finding> {
-  if (!ctx.isWsl) return skip("tmpfs-capacity", "WSL only");
+  const name = "wsl-memory-limit";
+  if (!ctx.isWsl) return skip(name, "WSL only");
+  const shown = await probes.run(
+    [
+      "systemctl",
+      "show",
+      "user.slice",
+      "-p",
+      "MemoryMax",
+      "-p",
+      "MemorySwapMax",
+    ],
+    { ms: 5_000 },
+  );
+  if (shown.code !== 0)
+    return warn(name, `could not read user.slice: ${shown.err.trim()}`);
+  const max = /^MemoryMax=(\d+)$/mu.exec(shown.out)?.[1];
+  const swap = /^MemorySwapMax=(\d+)$/mu.exec(shown.out)?.[1];
+  const limit = shown.out.trim().split("\n").join(" ");
+  const fix = "mise run link:dots, then sudo systemctl daemon-reload";
+  if (max === undefined || swap !== "0")
+    return fail(name, `user.slice has no limit in force: ${limit}`, fix);
   const measured = await Result.tryPromise({
-    try: async () => tmpfsUsage(await measure()),
+    try: probes.tmpType,
     catch: fileFailure("/tmp"),
   });
-  if (!measured.isOk())
+  if (measured.isErr())
+    return warn(name, `could not measure /tmp: ${measured.error.message}`);
+  if (measured.value === TMPFS_TYPE)
+    return (await probes.isTmpMasked())
+      ? warn(
+          name,
+          "/tmp is a tmpfs: the mask takes effect at the next start of WSL",
+        )
+      : fail(name, "/tmp is a tmpfs and tmp.mount is not masked", fix);
+  const own = (await probes.cgroup()).trim();
+  if (!own.startsWith("0::/user.slice/"))
     return warn(
-      "tmpfs-capacity",
-      `could not measure /tmp: ${errorMessage(measured.error)}`,
+      name,
+      `this process is outside user.slice (${own}), as what wsl.exe starts is: the limit does not hold it`,
     );
-  if (measured.value.isErr())
-    return warn(
-      "tmpfs-capacity",
-      `could not measure /tmp: ${errorMessage(measured.value.error)}`,
-    );
-  const usage = measured.value.value;
-  const pressure = Math.max(usage.bytes.percent, usage.inodes.percent);
-  const detail =
-    `/tmp bytes ${usage.bytes.percent.toFixed(1)}% (${usage.bytes.used} of ${usage.bytes.total}); ` +
-    `inodes ${usage.inodes.percent.toFixed(1)}% (${usage.inodes.used} of ${usage.inodes.total}); ` +
-    `reclaim threshold ${TMPFS_RECLAIM_PERCENT}%`;
-  return pressure >= TMPFS_RECLAIM_PERCENT
-    ? fail("tmpfs-capacity", detail, "disk-reclaim run tmpfs --yes")
-    : pass("tmpfs-capacity", detail);
+  return pass(name, `user.slice ${limit}; /tmp is on the disk`);
 }
 
 export async function checkRecoverHealth(
@@ -1717,9 +1742,7 @@ async function checkRecoverUnit(
     );
   }
   if (journal.out.trim() === "") return checkEmptyRecoverJournal(unit, probe);
-  const failure = recoverJournalFailure(unit, journal.out, {
-    thresholdPercent: TMPFS_RECLAIM_PERCENT,
-  });
+  const failure = recoverJournalFailure(unit, journal.out);
   if (failure !== undefined)
     return fail(
       "recover-health",
@@ -2617,8 +2640,8 @@ export const CHECKS: Check[] = [
     applies: (c) => (c.isWsl ? null : "WSL only"),
   },
   {
-    name: "tmpfs-capacity",
-    run: checkTmpfsCapacity,
+    name: "wsl-memory-limit",
+    run: checkWslMemoryLimit,
     applies: (c) => (c.isWsl ? null : "WSL only"),
   },
   {

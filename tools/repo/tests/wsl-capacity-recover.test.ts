@@ -20,15 +20,12 @@ import {
   memoryEmergency,
   parseHostMemory,
   recoveryVerdictRecord,
-  recoverTmpfsCapacity,
   recoverMemoryEmergency,
   selectStopTargets,
   shouldDropPageCache,
   shouldReclaim,
   startTicks,
   stopCompute,
-  tmpfsUsage,
-  tmpfsThreshold,
   writeRecoveryVerdict,
   type ComputeProcess,
   type CapacityDecisionContext,
@@ -456,120 +453,6 @@ describe("WSL capacity recovery decisions", () => {
     expect(shouldReclaim(50 * GiB, policy, 9_000_000, 10_000_000)).toBe(false);
     expect(shouldReclaim(50 * GiB, policy, 0, 10_000_000)).toBe(true);
     expect(shouldReclaim(20 * GiB, policy, 9_000_000, 10_000_000)).toBe(true);
-  });
-
-  test("tmpfs inodes HOLD below threshold and reclaim once at or above it", async () => {
-    const threshold = tmpfsThreshold("80");
-    expect(threshold.isOk()).toBe(true);
-    if (threshold.isErr()) return;
-    const events: string[] = [];
-    let free = 21;
-    const measure = () =>
-      tmpfsUsage({
-        files: 100,
-        ffree: free,
-        blocks: 100n,
-        bavail: 50n,
-        bsize: 1n,
-      });
-    const runTarget = () => {
-      events.push("target");
-      free = 19;
-      return Promise.resolve({ code: 0, timedOut: false, output: "ok" });
-    };
-    await recoverTmpfsCapacity({
-      thresholdPercent: threshold.value,
-      measure,
-      runTarget,
-      log: (message) => {
-        events.push(message);
-      },
-      warn: (message) => {
-        events.push(message);
-      },
-    });
-    expect(events[0]).toContain("TMPFS HOLD inodes=79/100 (79.0%)");
-    expect(events[0]).toContain("bytes=0.0GiB/0.0GiB (50.0%)");
-
-    events.length = 0;
-    free = 15;
-    await recoverTmpfsCapacity({
-      thresholdPercent: threshold.value,
-      measure,
-      runTarget,
-      log: (message) => {
-        events.push(message);
-      },
-      warn: (message) => {
-        events.push(message);
-      },
-    });
-    expect(events).toHaveLength(2);
-    expect(events[0]).toBe("target");
-    expect(events[1]).toContain("reclaimed_inodes=4");
-  });
-
-  test("100% byte pressure reclaims even with only 65% inode use", async () => {
-    const events: string[] = [];
-    let available = 0n;
-    const measure = () =>
-      tmpfsUsage({
-        files: 100,
-        ffree: 35,
-        blocks: 100n,
-        bavail: available,
-        bsize: 1024n * 1024n,
-      });
-    await recoverTmpfsCapacity({
-      thresholdPercent: 80,
-      measure,
-      runTarget: () => {
-        events.push("target");
-        available = 30n;
-        return Promise.resolve({
-          code: 0,
-          timedOut: false,
-          output: "reclaimed",
-        });
-      },
-      log: (message) => {
-        events.push(message);
-      },
-      warn: (message) => {
-        events.push(message);
-      },
-    });
-    expect(events).toHaveLength(2);
-    expect(events[0]).toBe("target");
-    expect(events[1]).toContain("before_bytes=0.1GiB/0.1GiB");
-    expect(events[1]).toContain("reclaimed_bytes=0.0GiB");
-  });
-
-  test("tmpfs target failures are logged without escaping the controller", async () => {
-    const events: string[] = [];
-    await recoverTmpfsCapacity({
-      thresholdPercent: 80,
-      measure: () =>
-        Result.ok({
-          inodes: { used: 85, total: 100, percent: 85 },
-          bytes: { used: 50, total: 100, percent: 50 },
-        }),
-      runTarget: () =>
-        Promise.resolve({
-          code: 1,
-          timedOut: false,
-          output: "target unavailable",
-        }),
-      log: (message) => {
-        events.push(message);
-      },
-      warn: (message) => {
-        events.push(message);
-      },
-    });
-    expect(events).toHaveLength(1);
-    expect(events[0]).toContain("TMPFS_RECLAIM exit=1");
-    expect(events[0]).toContain('detail="target unavailable"');
   });
 
   test("starttime is read after a parenthesized process name", () => {

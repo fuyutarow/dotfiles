@@ -34,7 +34,7 @@ import {
 
 const GiB = 1024 ** 3;
 const REGULAR_RECLAIM_COOLDOWN_MS = 60 * 60 * 1000;
-/** Expiry walks the whole graveyard, which took 75 s of CPU, and holds the lock that the cleaning of /tmp needs. */
+/** Expiry walks the whole graveyard, which took 75 s of CPU, and holds the disk-reclaim lock. */
 const EXPIRY_COOLDOWN_MS = 60 * 60 * 1000;
 const EMERGENCY_RECLAIM_COOLDOWN_MS = 5 * 60 * 1000;
 const POLICY_PATH = join(REPO_ROOT, "agents/hooks/storage-headroom.toml");
@@ -80,7 +80,6 @@ const EMERGENCY_EPISODE_PATH = join(
 );
 const DROP_CACHE_UNIT = "dotfiles-dropcache.service";
 const HARD_PAGE_READS_EMERGENCY_PER_SECOND = 500;
-export const TMPFS_RECLAIM_PERCENT = 80;
 type Policy = {
   path: string;
   denyBytes: number;
@@ -146,16 +145,6 @@ export class PolicyRefused extends TaggedError("PolicyRefused")<{
 export class FreeSpaceUnreadable extends TaggedError("FreeSpaceUnreadable")<{
   message: string;
 }> {}
-
-/** The /tmp tmpfs capacity cannot be read, or its counts are not usable. */
-export class TmpfsCapacityUnreadable extends TaggedError(
-  "TmpfsCapacityUnreadable",
-)<{ message: string }> {}
-
-/** TMPFS_RECLAIM_PERCENT is not an integer from 1 to 84. */
-export class TmpfsThresholdRefused extends TaggedError(
-  "TmpfsThresholdRefused",
-)<{ message: string }> {}
 
 /** The command could not be started, or what it printed could not be collected. */
 export class CommandUnrunnable extends TaggedError("CommandUnrunnable")<{
@@ -234,151 +223,6 @@ export function shouldReclaim(
       ? EMERGENCY_RECLAIM_COOLDOWN_MS
       : REGULAR_RECLAIM_COOLDOWN_MS;
   return nowMs - lastAttemptMs >= cooldown;
-}
-
-export type TmpfsUsage = {
-  inodes: { used: number; total: number; percent: number };
-  bytes: { used: number; total: number; percent: number };
-};
-
-export function tmpfsUsage(
-  stats: Pick<
-    Awaited<ReturnType<typeof statfsAsync>>,
-    "files" | "ffree" | "blocks" | "bavail" | "bsize"
-  >,
-): Result<TmpfsUsage, TmpfsCapacityUnreadable> {
-  const total = Number(stats.files);
-  const free = Number(stats.ffree);
-  const used = total - free;
-  const totalBytes = Number(stats.blocks) * Number(stats.bsize);
-  const availableBytes = Number(stats.bavail) * Number(stats.bsize);
-  const usedBytes = totalBytes - availableBytes;
-  if (
-    !Number.isSafeInteger(total) ||
-    !Number.isSafeInteger(free) ||
-    total <= 0 ||
-    free < 0 ||
-    used < 0 ||
-    used > total ||
-    !Number.isSafeInteger(totalBytes) ||
-    !Number.isSafeInteger(availableBytes) ||
-    totalBytes <= 0 ||
-    availableBytes < 0 ||
-    usedBytes < 0 ||
-    usedBytes > totalBytes
-  ) {
-    return Result.err(
-      new TmpfsCapacityUnreadable({
-        message: "/tmp returned invalid tmpfs capacity counts",
-      }),
-    );
-  }
-  return Result.ok({
-    inodes: { used, total, percent: (used / total) * 100 },
-    bytes: {
-      used: usedBytes,
-      total: totalBytes,
-      percent: (usedBytes / totalBytes) * 100,
-    },
-  });
-}
-
-export function tmpfsThreshold(
-  raw: string | undefined,
-): Result<number, TmpfsThresholdRefused> {
-  const percent = Number(raw);
-  if (
-    raw === undefined ||
-    !Number.isInteger(percent) ||
-    percent <= 0 ||
-    percent >= 85
-  ) {
-    return Result.err(
-      new TmpfsThresholdRefused({
-        message: `TMPFS_RECLAIM_PERCENT must be an integer from 1 to 84`,
-      }),
-    );
-  }
-  return Result.ok(percent);
-}
-
-const unmeasured = (cause: unknown): TmpfsCapacityUnreadable =>
-  new TmpfsCapacityUnreadable({ message: String(cause) });
-
-export async function recoverTmpfsCapacity(options: {
-  thresholdPercent: number;
-  measure: () =>
-    | Result<TmpfsUsage, TmpfsCapacityUnreadable>
-    | Promise<Result<TmpfsUsage, TmpfsCapacityUnreadable>>;
-  runTarget: () => Promise<{ code: number; timedOut: boolean; output: string }>;
-  log: (message: string) => void;
-  warn: (message: string) => void;
-}): Promise<void> {
-  const measuredBefore = await Result.tryPromise({
-    try: async () => options.measure(),
-    catch: unmeasured,
-  });
-  if (measuredBefore.isErr()) {
-    options.warn(
-      `WARN tmpfs capacity measurement failed: ${measuredBefore.error.message}\n`,
-    );
-    return;
-  }
-  if (measuredBefore.value.isErr()) {
-    options.warn(
-      `WARN tmpfs capacity measurement failed: ${measuredBefore.value.error.message}\n`,
-    );
-    return;
-  }
-  const before = measuredBefore.value.value;
-  const pressure = Math.max(before.inodes.percent, before.bytes.percent);
-  if (pressure < options.thresholdPercent) {
-    options.log(
-      `TMPFS HOLD inodes=${before.inodes.used}/${before.inodes.total} (${before.inodes.percent.toFixed(1)}%) bytes=${gib(before.bytes.used)}/${gib(before.bytes.total)} (${before.bytes.percent.toFixed(1)}%) threshold=${options.thresholdPercent}%\n`,
-    );
-    return;
-  }
-  const action = await Result.tryPromise({
-    try: options.runTarget,
-    catch: unrunnable,
-  });
-  if (action.isErr()) {
-    options.warn(`WARN tmpfs reclaim failed: ${action.error.message}\n`);
-    return;
-  }
-  const measuredAfter = await Result.tryPromise({
-    try: async () => options.measure(),
-    catch: unmeasured,
-  });
-  if (measuredAfter.isErr()) {
-    options.warn(
-      `WARN tmpfs post-reclaim measurement failed: ${measuredAfter.error.message}\n`,
-    );
-    return;
-  }
-  if (measuredAfter.value.isErr()) {
-    options.warn(
-      `WARN tmpfs post-reclaim measurement failed: ${measuredAfter.value.error.message}\n`,
-    );
-    return;
-  }
-  const result = action.value;
-  const after = measuredAfter.value.value;
-  const reclaimed = before.inodes.used - after.inodes.used;
-  const reclaimedBytes = before.bytes.used - after.bytes.used;
-  const line =
-    `TMPFS_RECLAIM exit=${result.code} timeout=${result.timedOut} ` +
-    `before_inodes=${before.inodes.used}/${before.inodes.total} after_inodes=${after.inodes.used}/${after.inodes.total} ` +
-    `before_bytes=${gib(before.bytes.used)}/${gib(before.bytes.total)} after_bytes=${gib(after.bytes.used)}/${gib(after.bytes.total)} ` +
-    `reclaimed_inodes=${reclaimed} reclaimed_bytes=${gib(reclaimedBytes)} detail=${JSON.stringify(result.output)}\n`;
-  if (result.code !== 0 || result.timedOut) options.warn(line);
-  else options.log(line);
-}
-
-async function measureTmpfs(): Promise<
-  Result<TmpfsUsage, TmpfsCapacityUnreadable>
-> {
-  return tmpfsUsage(await statfsAsync("/tmp", { bigint: true }));
 }
 
 const DISK_RECLAIM = join(REPO_ROOT, "tools/disk-reclaim/src/reclaim.ts");
@@ -465,11 +309,6 @@ export function reclaimStages(mise: string): ReclaimStage[] {
 export function controllerCalls(mise = "mise"): ReclaimStage[] {
   return [
     {
-      name: "tmpfs",
-      argv: diskReclaimArgv(mise, "tmpfs"),
-      timeoutMs: 120_000,
-    },
-    {
       name: "rip-expire",
       argv: diskReclaimArgv(mise, "rip-expire"),
       timeoutMs: 120_000,
@@ -481,14 +320,6 @@ export function controllerCalls(mise = "mise"): ReclaimStage[] {
       timeoutMs: 300_000,
     },
   ];
-}
-
-async function runTmpfsTarget(): Promise<{
-  code: number;
-  timedOut: boolean;
-  output: string;
-}> {
-  return runBounded(diskReclaimArgv(miseBinary(), "tmpfs"), 120_000);
 }
 
 /**
@@ -1506,11 +1337,6 @@ async function main(): Promise<number> {
     process.stderr.write("FATAL: WSL host path required\n");
     return 2;
   }
-  const thresholdResult = tmpfsThreshold(process.env["TMPFS_RECLAIM_PERCENT"]);
-  if (thresholdResult.isErr()) {
-    process.stderr.write(`FATAL: ${thresholdResult.error.message}\n`);
-    return 2;
-  }
   if (
     parsed.flags.dryRun === true ||
     expiryIsDue(
@@ -1521,19 +1347,8 @@ async function main(): Promise<number> {
     if (parsed.flags.dryRun !== true) await markAttempt(EXPIRY_STAMP_PATH);
     if (!(await expireAndTell(parsed.flags.dryRun === true))) exitCode = 1;
   }
-  // A dry run previews only: no recovery verdict, tmpfs action, or cache-drop stamp.
+  // A dry run previews only: no recovery verdict or cache-drop stamp.
   if (parsed.flags.dryRun === true) return exitCode;
-  await recoverTmpfsCapacity({
-    thresholdPercent: thresholdResult.value,
-    measure: measureTmpfs,
-    runTarget: runTmpfsTarget,
-    log: (message) => {
-      process.stdout.write(message);
-    },
-    warn: (message) => {
-      process.stderr.write(message);
-    },
-  });
   const initialFree = await freeBytes(policy.path);
   if (initialFree.isErr()) {
     consola.error(`FATAL: ${initialFree.error.message}`);

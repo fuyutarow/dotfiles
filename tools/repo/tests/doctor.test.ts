@@ -42,7 +42,9 @@ import {
   checkRipGraveyardTmp,
   checkRecoverHealth,
   checkReasonNetworkOneHome,
-  checkTmpfsCapacity,
+  checkWslMemoryLimit,
+  type MemoryLimitProbes,
+  type Finding,
   checkWslGpuManagerPath,
   orphanedReasonNetworkProcesses,
   type Ctx,
@@ -216,15 +218,25 @@ const OLD_SSH = !sshSupportsAttachMatch(sshV);
 const SCRIPT = join(REPO_ROOT, "tools/repo", "doctor.ts");
 const BUN_EXEC = join(REPO_ROOT, "tools/repo", "bun-exec.sh");
 const RENDER_HOME = join(REPO_ROOT, "tools/repo", "render-home.ts");
-const tmpfsStats =
-  (bavail: bigint, ffree = 35n) =>
-  () => ({
-    files: 100n,
-    ffree,
-    blocks: 100n,
-    bavail,
-    bsize: 1024n * 1024n,
-  });
+const limitProbes = (
+  out: string,
+  tmpType: number,
+  isMasked = true,
+  cgroup = "0::/user.slice/user-1000.slice/session-c1.scope\n",
+): MemoryLimitProbes => ({
+  tmpType: () => Promise.resolve(tmpType),
+  isTmpMasked: () => Promise.resolve(isMasked),
+  cgroup: () => Promise.resolve(cgroup),
+  run: () =>
+    Promise.resolve({
+      code: 0,
+      out,
+      err: "",
+      timedOut: false,
+      missing: false,
+    }),
+});
+
 const FAKE_CLAUDE = join(import.meta.dir, "fake-claude.ts");
 const FAKE_CLAUDE_BIN = tmp("doctor-claude-bin-");
 writeFileSync(
@@ -516,31 +528,45 @@ describe("doctor", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  test("tmpfs capacity FAILs for byte or inode pressure at the threshold", async () => {
+  test("wsl memory limit judges the limit in force and what holds /tmp", async () => {
     const ctx: Ctx = {
-      home: tmp("doctor-tmpfs-home-"),
+      home: tmp("doctor-memory-limit-home-"),
       dotfiles: REPO_ROOT,
       isMac: false,
       isWsl: true,
       isCoreBox: false,
     };
-    const full = await checkTmpfsCapacity(ctx, tmpfsStats(0n));
-    expect(full.verdict).toBe("FAIL");
-    expect(full.detail).toContain("bytes 100.0%");
-    expect(full.detail).toContain("inodes 65.0%");
-    expect(full.fix).toBe("disk-reclaim run tmpfs --yes");
-    for (const measure of [tmpfsStats(20n), tmpfsStats(50n, 20n)]) {
-      const finding = await checkTmpfsCapacity(ctx, measure);
-      expect(finding.verdict).toBe("FAIL");
-      expect(finding.fix).toBe("disk-reclaim run tmpfs --yes");
+    const limited = "MemoryMax=50000000000\nMemorySwapMax=0\n";
+    const ext4 = 0xef_53;
+    const tmpfs = 0x01_02_19_94;
+    const cases: [MemoryLimitProbes, Finding["verdict"], string][] = [
+      [limitProbes(limited, ext4), "PASS", "on the disk"],
+      [
+        limitProbes("MemoryMax=infinity\nMemorySwapMax=0\n", ext4),
+        "FAIL",
+        "no limit",
+      ],
+      [
+        limitProbes("MemoryMax=5\nMemorySwapMax=infinity\n", ext4),
+        "FAIL",
+        "no limit",
+      ],
+      [limitProbes(limited, tmpfs), "WARN", "next start of WSL"],
+      [limitProbes(limited, tmpfs, false), "FAIL", "not masked"],
+      [
+        limitProbes(limited, ext4, true, "0::/non-systemd\n"),
+        "WARN",
+        "outside",
+      ],
+    ];
+    for (const [probe, verdict, detail] of cases) {
+      const finding = await checkWslMemoryLimit(ctx, probe);
+      expect(finding.verdict).toBe(verdict);
+      expect(finding.detail).toContain(detail);
     }
-    expect((await checkTmpfsCapacity(ctx, tmpfsStats(21n))).verdict).toBe(
-      "PASS",
+    expect((await checkWslMemoryLimit({ ...ctx, isWsl: false })).verdict).toBe(
+      "SKIP",
     );
-    expect(
-      (await checkTmpfsCapacity({ ...ctx, isWsl: false }, tmpfsStats(0n)))
-        .verdict,
-    ).toBe("SKIP");
   });
 
   test("recover health names a failed unit and its journal line, while HOLD passes", async () => {

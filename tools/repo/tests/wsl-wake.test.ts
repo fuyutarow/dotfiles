@@ -7,7 +7,12 @@
 // unreachable probe never counts as a win — the exact bug shipped and then fixed on 2026-09-17.
 import { describe, expect, test } from "bun:test";
 
-import { firstReachable, hostCandidates } from "#root/wsl-wake.ts";
+import {
+  firstReachable,
+  hostCandidates,
+  NO_SUCH_DISTRO,
+  wakeOne,
+} from "#root/wsl-wake.ts";
 
 describe("hostCandidates — pin vs fallback", () => {
   test("no --host tries the LAN alias first, then the tailnet alias", () => {
@@ -71,4 +76,16 @@ describe("firstReachable — order, fallback, and the false-win guard", () => {
     const r = await firstReachable(["r99"], probeFrom({ r99: null }));
     expect(r).toBeNull();
   });
+});
+
+test("a distro that the host does not have is told as that, not as an unreachable host", async () => {
+  const told = await wakeOne(
+    { alias: "r99-u26", distro: "r99-u26", wake: true },
+    ["r99-lan"],
+    false,
+    () => Promise.resolve(NO_SUCH_DISTRO),
+  );
+  expect(told).toContain("r99-lan has no distro r99-u26");
+  expect(told).toContain("~/.ssh/config.local");
+  expect(told).not.toContain("unreachable");
 });

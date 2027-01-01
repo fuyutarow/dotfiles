@@ -61,7 +61,7 @@ function awaitMountInfo(): Mount[] {
   });
   // Without the mount table no mount is listed, so nothing is deleted.
   if (text.isErr()) return [];
-  return text.value.split("\n").flatMap((line) => {
+  const inMemory = text.value.split("\n").flatMap((line) => {
     const parts = line.split(" - ");
     if (parts.length !== 2 || !/^(tmpfs|ramfs) /u.test(parts[1] ?? ""))
       return [];
@@ -71,6 +71,8 @@ function awaitMountInfo(): Mount[] {
     );
     return path === undefined ? [] : [{ path, type: "tmpfs" }];
   });
+  // /tmp keeps its stale folders in bounds on a disk too, where they cost disk instead of memory.
+  return [...inMemory, { path: "/tmp", type: "tmp" }];
 }
 
 const within = (path: string, root: string): boolean =>
@@ -333,7 +335,7 @@ export function createTmpfsTarget(options: TmpfsOptions = {}) {
       stageTotals.bytes += removed.bytes_freed;
       return { ok: true, bytes_freed: removed.bytes_freed, error: null };
     },
-    // Once per stage: the before/after usage of each tmpfs mount and what was removed.
+    // Once per stage: the before/after usage of each listed root and what was removed.
     finish: (ctx: Context) => {
       for (const [root, before] of beforeUse)
         logUsage(root, before, ctx.log, options.statfs);
@@ -590,7 +592,12 @@ function planMount(
             argv: [],
           }),
         ];
-  if (fs.value.type !== TMPFS_MAGIC && fs.value.type !== RAMFS_MAGIC) return [];
+  if (
+    mount.type !== "tmp" &&
+    fs.value.type !== TMPFS_MAGIC &&
+    fs.value.type !== RAMFS_MAGIC
+  )
+    return [];
   const writable = Result.try({
     try: () => {
       accessSync(root, 2);

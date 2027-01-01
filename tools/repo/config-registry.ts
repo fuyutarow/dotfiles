@@ -317,6 +317,18 @@ export const ETC_LINKS: readonly (readonly [string, string, string])[] = [
     "/etc/tmpfiles.d/50-dotfiles-clock.conf",
     "sudo systemd-tmpfiles --create /etc/tmpfiles.d/50-dotfiles-clock.conf",
   ],
+  // The memory limit of all login users (user.slice, which holds every user-N.slice).
+  [
+    "config/wsl/user-slice-memory.conf",
+    "/etc/systemd/system/user.slice.d/50-dotfiles.conf",
+    "sudo systemctl daemon-reload",
+  ],
+  // /tmp on the disk: masks the distro's tmpfs. It takes effect at the next start of the distro.
+  [
+    "/dev/null",
+    "/etc/systemd/system/tmp.mount",
+    "sudo systemctl daemon-reload",
+  ],
 ];
 
 // Retired destinations: links that still RESOLVE but must not exist (the dangling prune cannot see
@@ -922,9 +934,10 @@ export function surfaces(): Surface[] {
   const etc = ETC_LINKS.map(([src, dst, apply]): Surface => ({
     kind: "etc-link",
     when: "wsl",
-    sources: [src],
-    deployed: `${dst} (then: ${apply})`,
-    consumer: topic(src),
+    // A link to /dev/null (a mask) has no source in the checkout.
+    sources: src.startsWith("/") ? [] : [src],
+    deployed: `${dst}${src.startsWith("/") ? ` -> ${src}` : ""} (then: ${apply})`,
+    consumer: src.startsWith("/") ? "systemd" : topic(src),
     writer: "human, in the repo",
     verify: `${DOCTOR} (links)`,
   }));

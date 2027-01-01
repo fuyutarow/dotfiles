@@ -255,7 +255,14 @@ describe("native tools", () => {
   test("a tool that hangs is stopped at the bound and reported; the terminal still counts", async () => {
     const dir = await scratch();
     const pidFile = join(dir, "hang.pid");
-    await stub(dir, "xclip", `echo $$ > "${pidFile}"\nexec /bin/sleep 30`);
+    const hang = await stub(
+      dir,
+      "xclip",
+      `[ "$1" = warm ] && exit 0\necho $$ > "${pidFile}"\nexec /bin/sleep 30`,
+    );
+    // macOS takes hundreds of milliseconds to start a new executable the first time, which is
+    // the whole bound below: this run pays it.
+    Bun.spawnSync([hang, "warm"]);
     const r = await run(dir, "a", {
       args: ["--status"],
       env: { SMART_COPY_NATIVE_MS: "400" },

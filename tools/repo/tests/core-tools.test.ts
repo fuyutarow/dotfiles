@@ -12,6 +12,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { coreCommands, corePathProblems } from "#root/core-tools.ts";
 
+// A WSL declaration is an os = "linux" entry, which no other system reads.
+const linuxTest = test.skipIf(process.platform !== "linux");
+
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0))
@@ -111,22 +114,25 @@ test("command count includes extra runtime entrypoints", async () => {
   ]);
 });
 
-test("WSL core command inventory includes the Homebrew Codex cask", async () => {
-  const root = fixture();
-  const prefix = join(root, "brew");
-  mkdirSync(join(prefix, "bin"), { recursive: true });
-  exe(join(prefix, "bin/brew"));
-  exe(join(prefix, "bin/codex"));
-  writeFileSync(
-    join(root, "mise.toml"),
-    '[bootstrap.packages]\n"brew-cask:codex" = { os = "linux", env = "wsl" }\n',
-  );
-  expect(await coreCommands(root, { isWsl: true })).toStrictEqual(["codex"]);
-  expect(
-    await corePathProblems(["codex"], prefix, join(prefix, "bin")),
-  ).toStrictEqual([]);
-  expect(await coreCommands(root, { isWsl: false })).toStrictEqual([]);
-});
+linuxTest(
+  "WSL core command inventory includes the Homebrew Codex cask [needs Linux]",
+  async () => {
+    const root = fixture();
+    const prefix = join(root, "brew");
+    mkdirSync(join(prefix, "bin"), { recursive: true });
+    exe(join(prefix, "bin/brew"));
+    exe(join(prefix, "bin/codex"));
+    writeFileSync(
+      join(root, "mise.toml"),
+      '[bootstrap.packages]\n"brew-cask:codex" = { os = "linux", env = "wsl" }\n',
+    );
+    expect(await coreCommands(root, { isWsl: true })).toStrictEqual(["codex"]);
+    expect(
+      await corePathProblems(["codex"], prefix, join(prefix, "bin")),
+    ).toStrictEqual([]);
+    expect(await coreCommands(root, { isWsl: false })).toStrictEqual([]);
+  },
+);
 
 test("every declared core command is named once", async () => {
   const commands = await coreCommands(REPO_ROOT, {

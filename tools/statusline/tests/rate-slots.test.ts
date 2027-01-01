@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { expect, test } from "bun:test";
+import { chmod, mkdir, mkdtemp, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Result } from "@dotfiles/shared/src/result.ts";
@@ -15,11 +15,8 @@ import { ClaudeStatuslineInputSchema } from "#src/adapters/claude-statusline.ts"
 import { RATE_SOURCES, rateRow } from "#src/rate-limits.ts";
 import { ESC } from "#src/ansi.ts";
 
-const roots: string[] = [];
-afterEach(async () => {
-  for (const root of roots.splice(0))
-    await rm(root, { recursive: true, force: true });
-});
+// No removal per test: a value that came after its budget is still being stored when the test
+// ends. The preload removes this process's TMPDIR, with every fixture, at exit.
 const plain = (text: string) =>
   text.replaceAll(new RegExp(`${ESC}\\[[0-9;]*m`, "gu"), "");
 const now = () => Math.floor(Temporal.Now.instant().epochMilliseconds / 1000);
@@ -67,7 +64,6 @@ const quietSources = {
 
 async function row(payload: unknown = {}, options: BuildDataframeOptions = {}) {
   const fieldStoreRoot = await mkdtemp(join(tmpdir(), "rate-slot-fields-"));
-  roots.push(fieldStoreRoot);
   const parsed = await ClaudeStatuslineInputSchema.safeParseAsync(payload);
   expect(parsed.success).toBe(true);
   if (!parsed.success) return "";
@@ -91,7 +87,6 @@ function expectSlots(text: string, absent: string) {
 }
 async function files() {
   const root = await mkdtemp(join(tmpdir(), "rate-slots-"));
-  roots.push(root);
   const day = Temporal.Now.plainDateISO();
   const dir = join(
     root,
@@ -277,11 +272,15 @@ test.each([...modes])("claude slot: %s", async (mode) => {
 test("all known provider values and resets remain in their slots", async () => {
   const { root, file, log } = await files();
   await writeFile(file, rateEvent());
+  // A shell fake: starting Bun for it took the provider's whole second on a busy machine.
   await writeFile(
     log,
-    `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify(jevFixture))});`,
+    `#!/bin/sh\nprintf '%s' '${JSON.stringify(jevFixture)}'\n`,
     { mode: 0o755 },
   );
+  // macOS takes hundreds of milliseconds to start a new executable the first time, out of the
+  // same second: this run pays it.
+  Bun.spawnSync([log]);
   const text = await row(
     {
       rate_limits: {

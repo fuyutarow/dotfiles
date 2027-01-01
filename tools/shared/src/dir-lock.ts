@@ -125,13 +125,14 @@ export async function acquire(
 ): Promise<WaitResult> {
   const waitMs = options.waitMs ?? 900_000;
   const pollMs = options.pollMs ?? 2_000;
-  const deadline = Temporal.Now.instant().epochMilliseconds + waitMs;
+  // The monotonic clock that callers measure the wait with: a wall clock in whole milliseconds
+  // gave up to a millisecond early.
+  const deadline = performance.now() + waitMs;
   let notified = false;
   for (;;) {
     const result = tryAcquire(lock, me, options.graceMs);
     if (result.isOk()) return result.value;
-    if (Temporal.Now.instant().epochMilliseconds >= deadline)
-      return result.error.holder;
+    if (performance.now() >= deadline) return result.error.holder;
     if (!notified) {
       options.onWait?.(result.error.holder);
       notified = true;

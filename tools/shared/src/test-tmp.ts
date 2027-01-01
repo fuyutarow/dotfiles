@@ -192,7 +192,21 @@ export function installTestTmp(
   return tmp;
 }
 
-const processTmp = installTestTmp();
+/**
+ * Where the run's fixtures go. On a Mac a TMPDIR under HOME (an agent run sets one) would put
+ * every fixture below ~/.config/mise, which mise then reads as an untrusted project's
+ * configuration: take the person's own temporary folder instead.
+ */
+function fixtureRoot(): string {
+  const root = tmpdir();
+  if (process.platform !== "darwin" || !root.startsWith(`${homedir()}/`))
+    return root;
+  const own = Bun.spawnSync(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"]);
+  const path = own.stdout.toString().trim();
+  return own.success && path !== "" ? path : root;
+}
+
+const processTmp = installTestTmp(process.env, fixtureRoot());
 // Installed tool binaries are test inputs. Preserve their declared location before
 // isolating HOME/XDG_DATA_HOME; mise must not reinstall the toolchain in each fixture.
 process.env["MISE_DATA_DIR"] ??= join(

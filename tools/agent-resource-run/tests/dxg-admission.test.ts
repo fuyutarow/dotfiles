@@ -11,6 +11,9 @@ import { DecisionRecord, withDecision } from "#src/lib/decision-record.ts";
 import { runGpuSampler } from "@dotfiles/shared/src/gpu-sampler.ts";
 import { captureStderrMessages } from "#tests/captured-stderr.ts";
 
+// The sampler proves drivers from Linux's /proc.
+const linuxTest = test.skipIf(process.platform !== "linux");
+
 // Holder identity only contributes an advisory diagnostic, never a refusal.
 async function advisoryAdmission(
   ...args: Parameters<typeof gpuAdmissionRefusal>
@@ -862,113 +865,121 @@ for (const scenario of [
     expect(scenario === "absent" ? 1 : holderStatReads).toBe(1);
   });
 
-test("ordinary sampler publication correlates an unresolved holder without driver binding or extra queries", async () => {
-  await using f = await fixture();
-  await fs.writeFile(join(f.base, "stat"), stat("S"));
-  const at = 1_000_000;
-  const calls = join(f.root, "calls");
-  const statePath = join(f.root, "state.json");
-  const slotDirectory = join(f.root, "slots");
-  await fs.mkdir(slotDirectory);
-  const xml = `<nvidia_smi_log><gpu id="fake-device"><minor_number>0</minor_number>
+linuxTest(
+  "ordinary sampler publication correlates an unresolved holder without driver binding or extra queries [needs Linux /proc]",
+  async () => {
+    await using f = await fixture();
+    await fs.writeFile(join(f.base, "stat"), stat("S"));
+    const at = 1_000_000;
+    const calls = join(f.root, "calls");
+    const statePath = join(f.root, "state.json");
+    const slotDirectory = join(f.root, "slots");
+    await fs.mkdir(slotDirectory);
+    const xml = `<nvidia_smi_log><gpu id="fake-device"><minor_number>0</minor_number>
 <fb_memory_usage><total>3072 MiB</total><used>1 MiB</used></fb_memory_usage>
 <utilization><gpu_util>0 %</gpu_util></utilization>
 <processes><process_info><pid>123</pid><used_memory>1 MiB</used_memory></process_info>
 <process_info><pid>456</pid><used_memory>0 MiB</used_memory></process_info></processes>
 </gpu></nvidia_smi_log>`;
-  await fs.writeFile(
-    join(f.root, "nvidia-smi"),
-    `#!${process.execPath}\nimport { appendFile } from "node:fs/promises";
+    await fs.writeFile(
+      join(f.root, "nvidia-smi"),
+      `#!${process.execPath}\nimport { appendFile } from "node:fs/promises";
 await appendFile(${JSON.stringify(calls)}, JSON.stringify(process.argv.slice(2)) + "\\n");
 process.stdout.write(${JSON.stringify(xml)});\n`,
-    { mode: 0o755 },
-  );
-  const identityIo = {
-    read: (path: string) => {
-      if (path === join(f.root, "sys/kernel/random/boot_id"))
-        return Promise.resolve("PRIVATE fictional boot");
-      let pid = process.pid;
-      if (path.includes("/123/")) pid = 123;
-      else if (path.includes("/456/")) pid = 456;
-      return Promise.resolve(
-        path.endsWith("/stat")
-          ? stat("S", { pid: String(pid), startTime: "700" }).replace(
-              "worker",
-              "PRIVATE",
-            )
-          : `Pid:\t${pid}\nTgid:\t${pid}\nNSpid:\t${pid}\t7\nName:\tPRIVATE\n`,
-      );
-    },
-    readlink: () => Promise.resolve("pid:[987654]"),
-  };
-  const spawn = spyOn(Bun, "spawn");
-  using _restore = {
-    [Symbol.dispose]: () => {
-      spawn.mockRestore();
-    },
-  };
-  expect(
-    await runGpuSampler({
-      statePath,
-      path: f.root,
-      fallbacks: [],
-      procRoot: f.root,
-      slotDirectory,
-      identityIo,
-      now: () => at,
-      timeoutMs: 5000,
-    }),
-  ).toBe("sampled");
-  const loaded = await readGpuState(statePath);
-  expect(loaded?.sampledAt).toBe(at);
-  expect(loaded?.samples.map((sample) => sample.ts)).toStrictEqual([at]);
-  expect(loaded?.processes).toStrictEqual([
-    { pid: 123, usedMiB: 1 },
-    { pid: 456, usedMiB: 0 },
-  ]);
-  expect(loaded?.processIdentity).toMatchObject({
-    sampleAt: at,
-    driverBinding: "unknown",
-    omittedProcesses: 0,
-    processes: [
-      {
-        rawDriverPid: 123,
-        status: "read",
-        local: { pid: 123, tgid: 123, nspid: [123, 7], starttime: "700" },
+      { mode: 0o755 },
+    );
+    const identityIo = {
+      read: (path: string) => {
+        if (path === join(f.root, "sys/kernel/random/boot_id"))
+          return Promise.resolve("PRIVATE fictional boot");
+        let pid = process.pid;
+        if (path.includes("/123/")) pid = 123;
+        else if (path.includes("/456/")) pid = 456;
+        return Promise.resolve(
+          path.endsWith("/stat")
+            ? stat("S", { pid: String(pid), startTime: "700" }).replace(
+                "worker",
+                "PRIVATE",
+              )
+            : `Pid:\t${pid}\nTgid:\t${pid}\nNSpid:\t${pid}\t7\nName:\tPRIVATE\n`,
+        );
       },
-      { rawDriverPid: 456, status: "read" },
-    ],
-  });
-  // Only private fixture state changes: a retained driver holder has no local PID.
-  await fs.rm(f.base, { recursive: true });
-  const warnings = (
-    await advisoryAdmission(request, 512, {
-      procRoot: f.root,
-      state: loaded,
-    })
-  ).split("\n");
-  expect(warnings).toHaveLength(2);
-  const warning = warnings[0];
-  for (const text of [
-    "unverified pid=123",
-    `sampled_at=${at} identity_sample_at=${at}`,
-    "driver_binding=unknown",
-    "sampler_identity=sample-correlated",
-    "local_observation=read",
-    "local_nspid=123,7",
-  ])
-    expect(warning).toContain(text);
-  for (const text of ["PRIVATE", "987654", "456"])
-    expect(warning).not.toContain(text);
-  expect(warnings[1]).toContain("unverified pid=456");
-  expect(warnings[1]).toContain(
-    "local_pid=456 local_tgid=456 local_nspid=456,7",
-  );
-  for (const text of ["PRIVATE", "987654", "local_pid=123", "local_nspid=123"])
-    expect(warnings[1]).not.toContain(text);
-  expect(await fs.readFile(calls, "utf8")).toBe('["-q","-x"]\n');
-  expect(spawn).toHaveBeenCalledTimes(1);
-});
+      readlink: () => Promise.resolve("pid:[987654]"),
+    };
+    const spawn = spyOn(Bun, "spawn");
+    using _restore = {
+      [Symbol.dispose]: () => {
+        spawn.mockRestore();
+      },
+    };
+    expect(
+      await runGpuSampler({
+        statePath,
+        path: f.root,
+        fallbacks: [],
+        procRoot: f.root,
+        slotDirectory,
+        identityIo,
+        now: () => at,
+        timeoutMs: 5000,
+      }),
+    ).toBe("sampled");
+    const loaded = await readGpuState(statePath);
+    expect(loaded?.sampledAt).toBe(at);
+    expect(loaded?.samples.map((sample) => sample.ts)).toStrictEqual([at]);
+    expect(loaded?.processes).toStrictEqual([
+      { pid: 123, usedMiB: 1 },
+      { pid: 456, usedMiB: 0 },
+    ]);
+    expect(loaded?.processIdentity).toMatchObject({
+      sampleAt: at,
+      driverBinding: "unknown",
+      omittedProcesses: 0,
+      processes: [
+        {
+          rawDriverPid: 123,
+          status: "read",
+          local: { pid: 123, tgid: 123, nspid: [123, 7], starttime: "700" },
+        },
+        { rawDriverPid: 456, status: "read" },
+      ],
+    });
+    // Only private fixture state changes: a retained driver holder has no local PID.
+    await fs.rm(f.base, { recursive: true });
+    const warnings = (
+      await advisoryAdmission(request, 512, {
+        procRoot: f.root,
+        state: loaded,
+      })
+    ).split("\n");
+    expect(warnings).toHaveLength(2);
+    const warning = warnings[0];
+    for (const text of [
+      "unverified pid=123",
+      `sampled_at=${at} identity_sample_at=${at}`,
+      "driver_binding=unknown",
+      "sampler_identity=sample-correlated",
+      "local_observation=read",
+      "local_nspid=123,7",
+    ])
+      expect(warning).toContain(text);
+    for (const text of ["PRIVATE", "987654", "456"])
+      expect(warning).not.toContain(text);
+    expect(warnings[1]).toContain("unverified pid=456");
+    expect(warnings[1]).toContain(
+      "local_pid=456 local_tgid=456 local_nspid=456,7",
+    );
+    for (const text of [
+      "PRIVATE",
+      "987654",
+      "local_pid=123",
+      "local_nspid=123",
+    ])
+      expect(warnings[1]).not.toContain(text);
+    expect(await fs.readFile(calls, "utf8")).toBe('["-q","-x"]\n');
+    expect(spawn).toHaveBeenCalledTimes(1);
+  },
+);
 
 for (const status of [
   "read",

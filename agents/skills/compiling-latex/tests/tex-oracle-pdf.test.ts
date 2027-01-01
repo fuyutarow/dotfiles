@@ -14,12 +14,17 @@ afterAll(async () => {
   await rm(scratch, { recursive: true, force: true });
 });
 
+const absent = Bun.which("pdf-oxide") === null;
+// pdf-oxide is an on-demand formula (`mise run tool:get pdf-oxide`).
+const pdfTest = test.skipIf(absent);
+
 const BASE =
   "# Title\n\nHello world of ﬁnite automata.\n\nSecond paragraph here.\n";
 
 async function pdf(name: string, markdown: string): Promise<string> {
   const source = join(scratch, `${name}.md`);
   const out = join(scratch, `${name}.pdf`);
+  if (absent) return out;
   await writeFile(source, markdown);
   const made = Bun.spawnSync([
     "pdf-oxide",
@@ -59,29 +64,38 @@ const moved = await pdf(
   BASE.replace("# Title\n\n", "# Title\n\nA new opening line.\n\n"),
 );
 
-test("boxes: the same source gives identical word boxes", async () => {
-  expect(await run("boxes", base, same)).toMatchObject({ code: 0 });
-  expect((await run("boxes", base, same)).out).toContain("BOXES IDENTICAL");
-});
+pdfTest(
+  "boxes: the same source gives identical word boxes [needs pdf-oxide]",
+  async () => {
+    expect(await run("boxes", base, same)).toMatchObject({ code: 0 });
+    expect((await run("boxes", base, same)).out).toContain("BOXES IDENTICAL");
+  },
+);
 
-test("boxes: a changed word or a moved line differs", async () => {
-  for (const other of [changed, moved]) {
-    const result = await run("boxes", base, other);
-    expect(result.code).toBe(1);
-    expect(result.out).toContain("BOXES DIFFER");
-  }
-});
+pdfTest(
+  "boxes: a changed word or a moved line differs [needs pdf-oxide]",
+  async () => {
+    for (const other of [changed, moved]) {
+      const result = await run("boxes", base, other);
+      expect(result.code).toBe(1);
+      expect(result.out).toContain("BOXES DIFFER");
+    }
+  },
+);
 
-test("words: ligatures fold to letters, and only real word changes count", async () => {
-  const sameWords = await run("words", base, same);
-  expect(sameWords.code).toBe(0);
-  expect(sameWords.out).toContain("only in A: -");
-  const diff = await run("words", base, changed);
-  expect(diff.code).toBe(1);
-  expect(diff.out).toContain("only in A: here×1");
-  expect(diff.out).toContain("only in B: there×1");
-  // A moved layout with the same words plus one new line names only the new words.
-  const added = await run("words", base, moved);
-  expect(added.out).toContain("only in A: -");
-  expect(added.out).toContain("only in B: new×1 opening×1 line×1");
-});
+pdfTest(
+  "words: ligatures fold to letters, and only real word changes count [needs pdf-oxide]",
+  async () => {
+    const sameWords = await run("words", base, same);
+    expect(sameWords.code).toBe(0);
+    expect(sameWords.out).toContain("only in A: -");
+    const diff = await run("words", base, changed);
+    expect(diff.code).toBe(1);
+    expect(diff.out).toContain("only in A: here×1");
+    expect(diff.out).toContain("only in B: there×1");
+    // A moved layout with the same words plus one new line names only the new words.
+    const added = await run("words", base, moved);
+    expect(added.out).toContain("only in A: -");
+    expect(added.out).toContain("only in B: new×1 opening×1 line×1");
+  },
+);

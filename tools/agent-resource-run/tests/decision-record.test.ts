@@ -6,6 +6,11 @@ import { join } from "node:path";
 import { DecisionRecordSchema } from "#src/lib/decision-record.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
+// agent-resource-run refuses admission without Linux and flock (systemd is faked here).
+const linuxTest = test.skipIf(
+  process.platform !== "linux" || Bun.which("flock") === null,
+);
+
 const runner = join(
   REPO_ROOT,
   "tools/agent-resource-run/src/agent-resource-run.ts",
@@ -183,54 +188,69 @@ test("commandless refusal writes one precheck decision", async () => {
   expect(rows[0]?.invocation_id).toBeNull();
 });
 
-test("scope-entry refusal keeps its unit and invocation link", async () => {
-  await using f = await fixture();
-  const result = await invoke(f, ["--", "true"], {
-    ARR_SCOPE_MISMATCH: "1",
-  });
-  expect(result.exit, result.stdout + result.stderr).toBe(69);
-  const rows = await records(f.root);
-  expect(rows).toHaveLength(1);
-  await expectFixture(rows[0], "scope-entry-refusal.json");
-  expect(rows[0]?.systemd_unit).toMatch(/^agent-resource-[a-f0-9-]+\.scope$/u);
-  expect(rows[0]?.invocation_id).toBe(invocationId);
-});
-
-for (const code of [69, 75] as const)
-  test(`launched command exit ${code} remains a command outcome`, async () => {
+linuxTest(
+  "scope-entry refusal keeps its unit and invocation link [needs Linux flock]",
+  async () => {
     await using f = await fixture();
-    const result = await invoke(f, [
-      "--",
-      process.execPath,
-      "-e",
-      `process.exit(${code})`,
-    ]);
-    expect(result.exit, result.stdout + result.stderr).toBe(code);
-    expect(result.stdout).toContain(`RELEASE job=record-fixture code=${code}`);
-    expect(result.stdout).not.toContain("reservation not granted");
-    expect(code === 75 ? result.stdout : "").not.toContain(
-      "admission lock wait expired",
-    );
+    const result = await invoke(f, ["--", "true"], {
+      ARR_SCOPE_MISMATCH: "1",
+    });
+    expect(result.exit, result.stdout + result.stderr).toBe(69);
     const rows = await records(f.root);
     expect(rows).toHaveLength(1);
-    await expectFixture(rows[0], `command-exit-${code}.json`);
+    await expectFixture(rows[0], "scope-entry-refusal.json");
     expect(rows[0]?.systemd_unit).toMatch(
       /^agent-resource-[a-f0-9-]+\.scope$/u,
     );
     expect(rows[0]?.invocation_id).toBe(invocationId);
-  });
+  },
+);
 
-test("cleanup uncertainty remains separate from the launched command result", async () => {
-  await using f = await fixture();
-  const result = await invoke(
-    f,
-    ["--", process.execPath, "-e", "process.exit(0)"],
-    { ARR_RECORD_FAIL_PARENT_STOP: "1" },
+for (const code of [69, 75] as const)
+  linuxTest(
+    `launched command exit ${code} remains a command outcome [needs Linux flock]`,
+    async () => {
+      await using f = await fixture();
+      const result = await invoke(f, [
+        "--",
+        process.execPath,
+        "-e",
+        `process.exit(${code})`,
+      ]);
+      expect(result.exit, result.stdout + result.stderr).toBe(code);
+      expect(result.stdout).toContain(
+        `RELEASE job=record-fixture code=${code}`,
+      );
+      expect(result.stdout).not.toContain("reservation not granted");
+      expect(code === 75 ? result.stdout : "").not.toContain(
+        "admission lock wait expired",
+      );
+      const rows = await records(f.root);
+      expect(rows).toHaveLength(1);
+      await expectFixture(rows[0], `command-exit-${code}.json`);
+      expect(rows[0]?.systemd_unit).toMatch(
+        /^agent-resource-[a-f0-9-]+\.scope$/u,
+      );
+      expect(rows[0]?.invocation_id).toBe(invocationId);
+    },
   );
-  expect(result.exit, result.stdout + result.stderr).toBe(70);
-  const rows = await records(f.root);
-  expect(rows).toHaveLength(1);
-  await expectFixture(rows[0], "cleanup-uncertain.json");
-  expect(rows[0]?.systemd_unit).toMatch(/^agent-resource-[a-f0-9-]+\.scope$/u);
-  expect(rows[0]?.invocation_id).toBe(invocationId);
-});
+
+linuxTest(
+  "cleanup uncertainty remains separate from the launched command result [needs Linux flock]",
+  async () => {
+    await using f = await fixture();
+    const result = await invoke(
+      f,
+      ["--", process.execPath, "-e", "process.exit(0)"],
+      { ARR_RECORD_FAIL_PARENT_STOP: "1" },
+    );
+    expect(result.exit, result.stdout + result.stderr).toBe(70);
+    const rows = await records(f.root);
+    expect(rows).toHaveLength(1);
+    await expectFixture(rows[0], "cleanup-uncertain.json");
+    expect(rows[0]?.systemd_unit).toMatch(
+      /^agent-resource-[a-f0-9-]+\.scope$/u,
+    );
+    expect(rows[0]?.invocation_id).toBe(invocationId);
+  },
+);

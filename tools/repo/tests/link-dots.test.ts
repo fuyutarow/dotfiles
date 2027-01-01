@@ -818,6 +818,16 @@ function cli(
   };
 }
 
+// A temporary HOME does not isolate launchd: on a Mac the real launchctl would load this checkout's
+// agents into the person's session.
+function noLaunchd(): string {
+  const bin = tmp("link-dots-bin-");
+  writeFileSync(join(bin, "launchctl"), '#!/bin/sh\n[ "$1" != print ]\n', {
+    mode: 0o755,
+  });
+  return bin;
+}
+
 describe("CLI", () => {
   test.each(["ENODEV", "ENOTCONN", "EIO", "ESTALE", "EACCES"])(
     "registry destination %s reports its outcome after other links",
@@ -854,6 +864,7 @@ describe("CLI", () => {
         {
           env: {
             ...process.env,
+            PATH: `${noLaunchd()}:${process.env["PATH"]}`,
             HOME: home,
             DOTFILES: REPO_ROOT,
             COMMAND_TARGET_HOME: home,
@@ -871,7 +882,7 @@ describe("CLI", () => {
       ]);
       for (const [when, src, dst] of LINKS) {
         if (
-          !applies(when, "linux") ||
+          !applies(when, process.platform === "darwin" ? "mac" : "linux") ||
           src.startsWith("@") ||
           join(home, dst) === failed
         )

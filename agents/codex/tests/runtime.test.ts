@@ -28,6 +28,9 @@ import {
 } from "#root/codex-wsl.ts";
 import { bridgeHooks, deployWindowsAssets } from "#root/windows-assets.ts";
 
+// Windows asset deployment translates paths with WSL's wslpath and exits without it.
+const wslTest = test.skipIf(Bun.which("wslpath") === null);
+
 const roots: string[] = [];
 
 afterEach(() => {
@@ -258,56 +261,65 @@ describe("WSL dual Codex runtime", () => {
     });
   });
 
-  test("backs up an existing skill directory before replacing it with copied contents", async () => {
-    // Keep the path short for the Windows C# compiler invoked by asset deployment.
-    const root = fixture(process.platform === "linux" ? "/tmp" : tmpdir());
-    const dotfiles = join(root, "dotfiles");
-    const home = join(root, "windows-home");
-    const linuxHome = join(root, "linux-home");
-    const sourceSkill = join(dotfiles, "agents/skills/example");
-    mkdirSync(sourceSkill, { recursive: true });
-    mkdirSync(join(dotfiles, "agents/commands"), { recursive: true });
-    mkdirSync(join(dotfiles, "agents/codex"), { recursive: true });
-    mkdirSync(join(linuxHome, ".codex"), { recursive: true });
-    writeFileSync(join(sourceSkill, "SKILL.md"), "new skill", "utf8");
-    writeFileSync(join(dotfiles, "agents/codex/AGENTS.md"), "guidance", "utf8");
-    writeFileSync(
-      join(dotfiles, "agents/codex/windows-conpty.cs"),
-      "class Program { static int Main() { return 0; } }",
-      "utf8",
-    );
-    writeFileSync(
-      join(dotfiles, "agents/commands/prompt.md"),
-      "prompt",
-      "utf8",
-    );
-    writeFileSync(join(linuxHome, ".codex/hooks.json"), "{}", "utf8");
-    const existing = join(home, ".agents/skills/example");
-    mkdirSync(existing, { recursive: true });
-    writeFileSync(join(existing, "old.md"), "user content", "utf8");
-
-    const deployed = await deployWindowsAssets(
-      dotfiles,
-      home,
-      linuxHome,
-      "r99-u26",
-    );
-    if (deployed.isErr()) return;
-    expect(deployed.isOk()).toBe(true);
-
-    const backups = join(home, ".codex/dotfiles-backups");
-    const [stamp] = readdirSync(backups);
-    expect(stamp).toBeDefined();
-    if (stamp === undefined) return;
-    expect(
-      readFileSync(
-        join(backups, stamp, ".agents/skills/example/old.md"),
+  wslTest(
+    "backs up an existing skill directory before replacing it with copied contents [needs WSL wslpath]",
+    async () => {
+      // Keep the path short for the Windows C# compiler invoked by asset deployment.
+      const root = fixture(process.platform === "linux" ? "/tmp" : tmpdir());
+      const dotfiles = join(root, "dotfiles");
+      const home = join(root, "windows-home");
+      const linuxHome = join(root, "linux-home");
+      const sourceSkill = join(dotfiles, "agents/skills/example");
+      mkdirSync(sourceSkill, { recursive: true });
+      mkdirSync(join(dotfiles, "agents/commands"), { recursive: true });
+      mkdirSync(join(dotfiles, "agents/codex"), { recursive: true });
+      mkdirSync(join(linuxHome, ".codex"), { recursive: true });
+      writeFileSync(join(sourceSkill, "SKILL.md"), "new skill", "utf8");
+      writeFileSync(
+        join(dotfiles, "agents/codex/AGENTS.md"),
+        "guidance",
         "utf8",
-      ),
-    ).toBe("user content");
-    expect(readFileSync(join(existing, "SKILL.md"), "utf8")).toBe("new skill");
-    expect(existsSync(join(existing, "old.md"))).toBe(false);
-  });
+      );
+      writeFileSync(
+        join(dotfiles, "agents/codex/windows-conpty.cs"),
+        "class Program { static int Main() { return 0; } }",
+        "utf8",
+      );
+      writeFileSync(
+        join(dotfiles, "agents/commands/prompt.md"),
+        "prompt",
+        "utf8",
+      );
+      writeFileSync(join(linuxHome, ".codex/hooks.json"), "{}", "utf8");
+      const existing = join(home, ".agents/skills/example");
+      mkdirSync(existing, { recursive: true });
+      writeFileSync(join(existing, "old.md"), "user content", "utf8");
+
+      const deployed = await deployWindowsAssets(
+        dotfiles,
+        home,
+        linuxHome,
+        "r99-u26",
+      );
+      if (deployed.isErr()) return;
+      expect(deployed.isOk()).toBe(true);
+
+      const backups = join(home, ".codex/dotfiles-backups");
+      const [stamp] = readdirSync(backups);
+      expect(stamp).toBeDefined();
+      if (stamp === undefined) return;
+      expect(
+        readFileSync(
+          join(backups, stamp, ".agents/skills/example/old.md"),
+          "utf8",
+        ),
+      ).toBe("user content");
+      expect(readFileSync(join(existing, "SKILL.md"), "utf8")).toBe(
+        "new skill",
+      );
+      expect(existsSync(join(existing, "old.md"))).toBe(false);
+    },
+  );
 });
 
 test("a plain facade that cannot be read is not reported as retired", async () => {

@@ -22,6 +22,10 @@ import {
   gpuSlotHeld,
 } from "#src/gpu-sampler.ts";
 import { GPU_XML, ownerState } from "#tests/gpu-owner-fixture.ts";
+
+// The sampler refuses every other system: it proves drivers and slots from Linux's /proc.
+const linuxTest = test.skipIf(process.platform !== "linux");
+
 const dirs: string[] = [];
 afterEach(async () => {
   await Promise.all(
@@ -123,8 +127,8 @@ async function dxgLog(path: string) {
     });
 }
 
-test.skipIf(process.platform !== "linux")(
-  "slot reader uses explicit unit environment and handles empty and unlocked slot directories",
+linuxTest(
+  "slot reader uses explicit unit environment and handles empty and unlocked slot directories [needs Linux /proc]",
   async () => {
     const { dir, options, calls } = await fixture();
     const runtime = join(dir, "runtime");
@@ -170,116 +174,127 @@ test("a sample stays readable when the clock is set back by seconds, not when it
   ] as const)
     expect(gpuReadFromState(ownerState(at), at - back).isOk()).toBe(readable);
 });
-test("unreadable slot inventory writes a fresh reasoned pause and resumes immediately", async () => {
-  const { options, calls, dir } = await fixture();
-  const at = 1_000_000;
-  expect(await runGpuSampler({ ...options, now: () => at })).toBe("sampled");
-  const previous = await readGpuState(options.statePath);
-  const invalid = join(dir, "not-a-directory");
-  await writeFile(invalid, "");
-  const result = await runGpuSampler({
-    ...options,
-    slotDirectory: invalid,
-    now: () => at + 1,
-  });
-  expect(result).toContain("ENOTDIR");
-  expect(await readGpuState(options.statePath)).toMatchObject({
-    attemptAt: at + 1,
-    sampledAt: at + 1,
-    lastProbeAt: at,
-    paused: true,
-    na: true,
-    why: result,
-    samples: previous?.samples,
-  });
-  expect(await Bun.file(calls).text()).toBe("x");
-  expect(await runGpuSampler({ ...options, now: () => at + 2 })).toBe(
-    "sampled",
-  );
-});
+linuxTest(
+  "unreadable slot inventory writes a fresh reasoned pause and resumes immediately [needs Linux /proc]",
+  async () => {
+    const { options, calls, dir } = await fixture();
+    const at = 1_000_000;
+    expect(await runGpuSampler({ ...options, now: () => at })).toBe("sampled");
+    const previous = await readGpuState(options.statePath);
+    const invalid = join(dir, "not-a-directory");
+    await writeFile(invalid, "");
+    const result = await runGpuSampler({
+      ...options,
+      slotDirectory: invalid,
+      now: () => at + 1,
+    });
+    expect(result).toContain("ENOTDIR");
+    expect(await readGpuState(options.statePath)).toMatchObject({
+      attemptAt: at + 1,
+      sampledAt: at + 1,
+      lastProbeAt: at,
+      paused: true,
+      na: true,
+      why: result,
+      samples: previous?.samples,
+    });
+    expect(await Bun.file(calls).text()).toBe("x");
+    expect(await runGpuSampler({ ...options, now: () => at + 2 })).toBe(
+      "sampled",
+    );
+  },
+);
 
-test("slot reader reports command and parse failures with their underlying errors", async () => {
-  const { options, slotDirectory } = await fixture();
-  await writeFile(join(slotDirectory, "gpu.0.0"), "");
-  await writeFile(
-    options.lslocksPath,
-    `#!${process.execPath}\nprocess.stderr.write("inventory denied"); process.exit(3);\n`,
-  );
-  expect(await gpuSlotHeld(options)).toStrictEqual({
-    error: `${options.lslocksPath} exited 3: inventory denied`,
-  });
-  await writeFile(
-    options.lslocksPath,
-    `#!${process.execPath}\nprocess.stdout.write('invalid');\n`,
-  );
-  expect(JSON.stringify(await gpuSlotHeld(options))).toContain("invalid");
-  expect(
-    JSON.stringify(
-      await gpuSlotHeld({ ...options, lslocksPath: "/nonexistent/lslocks" }),
-    ),
-  ).toContain("cannot start");
-});
+linuxTest(
+  "slot reader reports command and parse failures with their underlying errors [needs Linux /proc]",
+  async () => {
+    const { options, slotDirectory } = await fixture();
+    await writeFile(join(slotDirectory, "gpu.0.0"), "");
+    await writeFile(
+      options.lslocksPath,
+      `#!${process.execPath}\nprocess.stderr.write("inventory denied"); process.exit(3);\n`,
+    );
+    expect(await gpuSlotHeld(options)).toStrictEqual({
+      error: `${options.lslocksPath} exited 3: inventory denied`,
+    });
+    await writeFile(
+      options.lslocksPath,
+      `#!${process.execPath}\nprocess.stdout.write('invalid');\n`,
+    );
+    expect(JSON.stringify(await gpuSlotHeld(options))).toContain("invalid");
+    expect(
+      JSON.stringify(
+        await gpuSlotHeld({ ...options, lslocksPath: "/nonexistent/lslocks" }),
+      ),
+    ).toContain("cannot start");
+  },
+);
 
-test("pauses during a held GPU slot without probing or counting a miss, then resumes immediately", async () => {
-  const { options, calls, slotDirectory } = await fixture();
-  const at = 1_000_000;
-  expect(await runGpuSampler({ ...options, now: () => at })).toBe("sampled");
-  const good = await readGpuState(options.statePath);
-  expect(good?.sampledAt).toBe(at);
+linuxTest(
+  "pauses during a held GPU slot without probing or counting a miss, then resumes immediately [needs Linux /proc]",
+  async () => {
+    const { options, calls, slotDirectory } = await fixture();
+    const at = 1_000_000;
+    expect(await runGpuSampler({ ...options, now: () => at })).toBe("sampled");
+    const good = await readGpuState(options.statePath);
+    expect(good?.sampledAt).toBe(at);
 
-  const slot = join(slotDirectory, "gpu.0.0");
-  await writeFile(slot, "");
-  await writeFile(
-    options.lslocksPath,
-    `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ locks: [{ path: slot, pid: 2468 }] }))});\n`,
-    { mode: 0o755 },
-  );
-  await Bun.write(
-    options.statePath,
-    `${JSON.stringify({
-      ...good,
-      unresponsiveSince: at - 1,
-      stallEvidence: "prior probe stall",
-    })}\n`,
-  );
-  expect(await runGpuSampler({ ...options, now: () => at + 60_000 })).toBe(
-    "probe paused: GPU job admitted",
-  );
-  const paused = await readGpuState(options.statePath);
-  expect(paused).toMatchObject({
-    na: true,
-    paused: true,
-    holder: { slot: "gpu.0.0", pid: 2468 },
-    lastProbeAt: at,
-    sampledAt: at + 60_000,
-    attemptAt: at + 60_000,
-    consecutiveProbeMisses: 0,
-    samples: good?.samples,
-  });
-  const pausedRead = gpuReadFromState(paused, at + 60_000);
-  expect(pausedRead.isErr() && pausedRead.error.message).toContain(
-    "GPU stall recorded since",
-  );
-  expect(paused?.unresponsiveSince).toBe(at - 1);
-  expect(paused?.stallEvidence).toBe("prior probe stall");
-  expect(await Bun.file(calls).text()).toBe("x");
+    const slot = join(slotDirectory, "gpu.0.0");
+    await writeFile(slot, "");
+    await writeFile(
+      options.lslocksPath,
+      `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ locks: [{ path: slot, pid: 2468 }] }))});\n`,
+      { mode: 0o755 },
+    );
+    await Bun.write(
+      options.statePath,
+      `${JSON.stringify({
+        ...good,
+        unresponsiveSince: at - 1,
+        stallEvidence: "prior probe stall",
+      })}\n`,
+    );
+    expect(await runGpuSampler({ ...options, now: () => at + 60_000 })).toBe(
+      "probe paused: GPU job admitted",
+    );
+    const paused = await readGpuState(options.statePath);
+    expect(paused).toMatchObject({
+      na: true,
+      paused: true,
+      holder: { slot: "gpu.0.0", pid: 2468 },
+      lastProbeAt: at,
+      sampledAt: at + 60_000,
+      attemptAt: at + 60_000,
+      consecutiveProbeMisses: 0,
+      samples: good?.samples,
+    });
+    const pausedRead = gpuReadFromState(paused, at + 60_000);
+    expect(pausedRead.isErr() && pausedRead.error.message).toContain(
+      "GPU stall recorded since",
+    );
+    expect(paused?.unresponsiveSince).toBe(at - 1);
+    expect(paused?.stallEvidence).toBe("prior probe stall");
+    expect(await Bun.file(calls).text()).toBe("x");
 
-  await writeFile(
-    options.lslocksPath,
-    `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ locks: [] }))});\n`,
-    { mode: 0o755 },
-  );
-  expect(await runGpuSampler({ ...options, now: () => at + 60_001 })).toBe(
-    "sampled",
-  );
-  expect(await Bun.file(calls).text()).toBe("xx");
-  expect((await readGpuState(options.statePath))?.sampledAt).toBe(at + 60_001);
-  expect((await readGpuState(options.statePath))?.lastProbeAt).toBe(
-    at + 60_001,
-  );
-});
-test.skipIf(process.platform !== "linux")(
-  "a held slot cannot mask an existing dxg D-state process and recovery clears it only after a successful probe",
+    await writeFile(
+      options.lslocksPath,
+      `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ locks: [] }))});\n`,
+      { mode: 0o755 },
+    );
+    expect(await runGpuSampler({ ...options, now: () => at + 60_001 })).toBe(
+      "sampled",
+    );
+    expect(await Bun.file(calls).text()).toBe("xx");
+    expect((await readGpuState(options.statePath))?.sampledAt).toBe(
+      at + 60_001,
+    );
+    expect((await readGpuState(options.statePath))?.lastProbeAt).toBe(
+      at + 60_001,
+    );
+  },
+);
+linuxTest(
+  "a held slot cannot mask an existing dxg D-state process and recovery clears it only after a successful probe [needs Linux /proc]",
   async () => {
     const { options, calls, slotDirectory } = await fixture();
     const at = 1_000_000;
@@ -351,94 +366,107 @@ test("one XML snapshot includes GPU memory, power, utilization and per-process m
     parseGpuXml(GPU_XML.replace("512 MiB", "N/A"))?.processes[0]?.usedMiB,
   ).toBeNull();
 });
-test("success and failure both persist the sixty-second cooldown across sampler restarts", async () => {
-  const { calls, options, dir } = await fixture();
-  let now = 1_000_000;
-  expect(await runGpuSampler({ ...options, now: () => now })).toBe("sampled");
-  now += 59_999;
-  expect(await runGpuSampler({ ...options, now: () => now })).toContain("60s");
-  now += 1;
-  expect(await runGpuSampler({ ...options, now: () => now })).toBe("sampled");
-  expect(await readFile(calls, "utf8")).toBe("xx");
-  expect((await readGpuState(options.statePath))?.samples).toHaveLength(2);
-  expect(
-    (await readdir(dir)).some((p) => p.endsWith(".tmp") || p.endsWith(".lock")),
-  ).toBe(false);
-  const failed = await fixture(true);
-  now = 2_000_000;
-  expect(await runGpuSampler({ ...failed.options, now: () => now })).toBe(
-    "slow sample",
-  );
-  expect(
-    (await dxgLog(join(failed.dir, "gpu-dxg-episodes.jsonl"))).some(
-      (line) => line.kind === "scan" && !line.probeSucceeded,
-    ),
-  ).toBe(true);
-  expect(
-    (await readGpuState(failed.options.statePath))?.unresponsiveSince,
-  ).toBeUndefined();
-  expect(
-    await runGpuSampler({ ...failed.options, now: () => now + 59_999 }),
-  ).toContain("60s");
-  expect(await readFile(failed.calls, "utf8")).toBe("x");
-  now += 60_000;
-  expect(await runGpuSampler({ ...failed.options, now: () => now })).toBe(
-    "unresponsive",
-  );
-  expect(
-    (await readGpuState(failed.options.statePath))?.stallEvidence,
-  ).toContain("2 consecutive probe deadlines missed");
-  await writeFile(
-    failed.binary,
-    `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(GPU_XML)});\n`,
-    { mode: 0o755 },
-  );
-  now += 60_000;
-  expect(await runGpuSampler({ ...failed.options, now: () => now })).toBe(
-    "sampled",
-  );
-  const recovered = await readGpuState(failed.options.statePath);
-  expect(recovered?.unresponsiveSince).toBeUndefined();
-  expect(recovered?.consecutiveProbeMisses).toBe(0);
-});
-test("concurrent owner requests and many consumers never multiply a hanging driver process", async () => {
-  const { options, calls } = await fixture(true);
-  const module = join(REPO_ROOT, "tools/shared/src/gpu-sampler.ts");
-  const script = `import { runGpuSampler } from ${JSON.stringify(module)}; process.stdout.write(await runGpuSampler(${JSON.stringify({ ...options, timeoutMs: 1500 })}));`;
-  const owners = Array.from({ length: 10 }, async () => {
-    const child = Bun.spawn([process.execPath, "-e", script], {
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 8000,
+linuxTest(
+  "success and failure both persist the sixty-second cooldown across sampler restarts [needs Linux /proc]",
+  async () => {
+    const { calls, options, dir } = await fixture();
+    let now = 1_000_000;
+    expect(await runGpuSampler({ ...options, now: () => now })).toBe("sampled");
+    now += 59_999;
+    expect(await runGpuSampler({ ...options, now: () => now })).toContain(
+      "60s",
+    );
+    now += 1;
+    expect(await runGpuSampler({ ...options, now: () => now })).toBe("sampled");
+    expect(await readFile(calls, "utf8")).toBe("xx");
+    expect((await readGpuState(options.statePath))?.samples).toHaveLength(2);
+    expect(
+      (await readdir(dir)).some(
+        (p) => p.endsWith(".tmp") || p.endsWith(".lock"),
+      ),
+    ).toBe(false);
+    const failed = await fixture(true);
+    now = 2_000_000;
+    expect(await runGpuSampler({ ...failed.options, now: () => now })).toBe(
+      "slow sample",
+    );
+    expect(
+      (await dxgLog(join(failed.dir, "gpu-dxg-episodes.jsonl"))).some(
+        (line) => line.kind === "scan" && !line.probeSucceeded,
+      ),
+    ).toBe(true);
+    expect(
+      (await readGpuState(failed.options.statePath))?.unresponsiveSince,
+    ).toBeUndefined();
+    expect(
+      await runGpuSampler({ ...failed.options, now: () => now + 59_999 }),
+    ).toContain("60s");
+    expect(await readFile(failed.calls, "utf8")).toBe("x");
+    now += 60_000;
+    expect(await runGpuSampler({ ...failed.options, now: () => now })).toBe(
+      "unresponsive",
+    );
+    expect(
+      (await readGpuState(failed.options.statePath))?.stallEvidence,
+    ).toContain("2 consecutive probe deadlines missed");
+    await writeFile(
+      failed.binary,
+      `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(GPU_XML)});\n`,
+      { mode: 0o755 },
+    );
+    now += 60_000;
+    expect(await runGpuSampler({ ...failed.options, now: () => now })).toBe(
+      "sampled",
+    );
+    const recovered = await readGpuState(failed.options.statePath);
+    expect(recovered?.unresponsiveSince).toBeUndefined();
+    expect(recovered?.consecutiveProbeMisses).toBe(0);
+  },
+);
+linuxTest(
+  "concurrent owner requests and many consumers never multiply a hanging driver process [needs Linux /proc]",
+  async () => {
+    const { options, calls } = await fixture(true);
+    const module = join(REPO_ROOT, "tools/shared/src/gpu-sampler.ts");
+    const script = `import { runGpuSampler } from ${JSON.stringify(module)}; process.stdout.write(await runGpuSampler(${JSON.stringify({ ...options, timeoutMs: 1500 })}));`;
+    const owners = Array.from({ length: 10 }, async () => {
+      const child = Bun.spawn([process.execPath, "-e", script], {
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: 8000,
+      });
+      const [out, stderr, exit] = await Promise.all([
+        child.stdout.text(),
+        child.stderr.text(),
+        child.exited,
+      ]);
+      expect(stderr).toBe("");
+      expect(exit).toBe(0);
+      return out;
     });
-    const [out, stderr, exit] = await Promise.all([
-      child.stdout.text(),
-      child.stderr.text(),
-      child.exited,
-    ]);
-    expect(stderr).toBe("");
-    expect(exit).toBe(0);
-    return out;
-  });
-  const deadline = performance.now() + 5000;
-  while (!(await Bun.file(calls).exists()) && performance.now() < deadline)
-    await Bun.sleep(10);
-  const readers = await Promise.all(
-    Array.from({ length: 40 }, () =>
-      readGpuState(options.statePath).then((state) => gpuReadFromState(state)),
-    ),
-  );
-  expect(readers.every((r) => r.isErr())).toBe(true);
-  expect(
-    (await Promise.all(owners)).filter((out) => out === "slow sample"),
-  ).toHaveLength(1);
-  expect(
-    (await readGpuState(options.statePath))?.unresponsiveSince,
-  ).toBeUndefined();
-  expect(await readFile(calls, "utf8")).toBe("x");
-  expect(await runGpuSampler(options)).toContain("60s");
-  expect(await readFile(calls, "utf8")).toBe("x");
-}, 15000);
+    const deadline = performance.now() + 5000;
+    while (!(await Bun.file(calls).exists()) && performance.now() < deadline)
+      await Bun.sleep(10);
+    const readers = await Promise.all(
+      Array.from({ length: 40 }, () =>
+        readGpuState(options.statePath).then((state) =>
+          gpuReadFromState(state),
+        ),
+      ),
+    );
+    expect(readers.every((r) => r.isErr())).toBe(true);
+    expect(
+      (await Promise.all(owners)).filter((out) => out === "slow sample"),
+    ).toHaveLength(1);
+    expect(
+      (await readGpuState(options.statePath))?.unresponsiveSince,
+    ).toBeUndefined();
+    expect(await readFile(calls, "utf8")).toBe("x");
+    expect(await runGpuSampler(options)).toContain("60s");
+    expect(await readFile(calls, "utf8")).toBe("x");
+  },
+  15000,
+);
 test("an existing process in any state refuses a start even after the interval and preserves since", async () => {
   const { options, calls } = await fixture();
   const pid = join(options.procRoot, "123");
@@ -459,8 +487,8 @@ test("an existing process in any state refuses a start even after the interval a
     1_060_001,
   );
 });
-test.skipIf(process.platform !== "linux")(
-  "host inventory detects a real hanging fake executable",
+linuxTest(
+  "host inventory detects a real hanging fake executable [needs Linux /proc]",
   async () => {
     const { binary, options, calls } = await fixture(true);
     const child = Bun.spawn([binary], {
@@ -547,51 +575,58 @@ test("dead-owner recovery still refuses any surviving nvidia-smi process", async
   expect(await runGpuSampler(options)).toContain("sampler lock exists");
   expect(await Bun.file(calls).exists()).toBe(false);
 });
-test("concurrent reclaimers of a dead owner still start only one hanging driver", async () => {
-  const { options, calls, dir } = await fixture(true);
-  await crashedLock(options.statePath, 2147483647);
-  const module = join(REPO_ROOT, "tools/shared/src/gpu-sampler.ts");
-  const script = `import { runGpuSampler } from ${JSON.stringify(module)}; process.stdout.write(await runGpuSampler(${JSON.stringify({ ...options, timeoutMs: 1000 })}));`;
-  const results = await Promise.all(
-    Array.from({ length: 12 }, async () => {
-      const child = Bun.spawn([process.execPath, "-e", script], {
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 8000,
-      });
-      const [out, stderr, exit] = await Promise.all([
-        child.stdout.text(),
-        child.stderr.text(),
-        child.exited,
-      ]);
-      expect(exit, stderr).toBe(0);
-      return out;
-    }),
-  );
-  expect(results.filter((value) => value === "slow sample")).toHaveLength(1);
-  expect(await Bun.file(calls).text()).toBe("x");
-  expect(
-    (await readdir(dir)).filter((name) => name.includes(".dead-")),
-  ).toHaveLength(1);
-  expect(await runGpuSampler(options)).toContain("60s");
-}, 15000);
-test("dead owner and absent driver allow recovery without discarding cooldown", async () => {
-  const { options, calls } = await fixture();
-  const now = 1_000_000;
-  await Bun.write(options.statePath, JSON.stringify(ownerState(now)));
-  await crashedLock(options.statePath, 2147483647);
-  expect(await runGpuSampler({ ...options, now: () => now + 1 })).toContain(
-    "60s",
-  );
-  expect(await Bun.file(calls).exists()).toBe(false);
-  expect(await runGpuSampler({ ...options, now: () => now + 60_001 })).toBe(
-    "sampled",
-  );
-  expect(await Bun.file(calls).text()).toBe("x");
-});
+linuxTest(
+  "concurrent reclaimers of a dead owner still start only one hanging driver [needs Linux /proc]",
+  async () => {
+    const { options, calls, dir } = await fixture(true);
+    await crashedLock(options.statePath, 2147483647);
+    const module = join(REPO_ROOT, "tools/shared/src/gpu-sampler.ts");
+    const script = `import { runGpuSampler } from ${JSON.stringify(module)}; process.stdout.write(await runGpuSampler(${JSON.stringify({ ...options, timeoutMs: 1000 })}));`;
+    const results = await Promise.all(
+      Array.from({ length: 12 }, async () => {
+        const child = Bun.spawn([process.execPath, "-e", script], {
+          stdout: "pipe",
+          stderr: "pipe",
+          timeout: 8000,
+        });
+        const [out, stderr, exit] = await Promise.all([
+          child.stdout.text(),
+          child.stderr.text(),
+          child.exited,
+        ]);
+        expect(exit, stderr).toBe(0);
+        return out;
+      }),
+    );
+    expect(results.filter((value) => value === "slow sample")).toHaveLength(1);
+    expect(await Bun.file(calls).text()).toBe("x");
+    expect(
+      (await readdir(dir)).filter((name) => name.includes(".dead-")),
+    ).toHaveLength(1);
+    expect(await runGpuSampler(options)).toContain("60s");
+  },
+  15000,
+);
+linuxTest(
+  "dead owner and absent driver allow recovery without discarding cooldown [needs Linux /proc]",
+  async () => {
+    const { options, calls } = await fixture();
+    const now = 1_000_000;
+    await Bun.write(options.statePath, JSON.stringify(ownerState(now)));
+    await crashedLock(options.statePath, 2147483647);
+    expect(await runGpuSampler({ ...options, now: () => now + 1 })).toContain(
+      "60s",
+    );
+    expect(await Bun.file(calls).exists()).toBe(false);
+    expect(await runGpuSampler({ ...options, now: () => now + 60_001 })).toBe(
+      "sampled",
+    );
+    expect(await Bun.file(calls).text()).toBe("x");
+  },
+);
 
-test.skipIf(process.platform !== "linux")(
-  "dxg episode snapshots retain a long wait and its owner",
+linuxTest(
+  "dxg episode snapshots retain a long wait and its owner [needs Linux /proc]",
   async () => {
     const { options, dir } = await fixture();
     const logPath = join(dir, "dxg.jsonl");
@@ -624,8 +659,8 @@ test.skipIf(process.platform !== "linux")(
   },
 );
 
-test.skipIf(process.platform !== "linux")(
-  "short repeated dxg waits form distinct episodes",
+linuxTest(
+  "short repeated dxg waits form distinct episodes [needs Linux /proc]",
   async () => {
     const { options, dir } = await fixture();
     const logPath = join(dir, "dxg.jsonl");
@@ -651,8 +686,8 @@ test.skipIf(process.platform !== "linux")(
   },
 );
 
-test.skipIf(process.platform !== "linux")(
-  "TID reuse with a different starttime closes the old episode",
+linuxTest(
+  "TID reuse with a different starttime closes the old episode [needs Linux /proc]",
   async () => {
     const { options, dir } = await fixture();
     const logPath = join(dir, "dxg.jsonl");
@@ -672,8 +707,8 @@ test.skipIf(process.platform !== "linux")(
   },
 );
 
-test.skipIf(process.platform !== "linux")(
-  "a complete scan closes an episode after its thread exits",
+linuxTest(
+  "a complete scan closes an episode after its thread exits [needs Linux /proc]",
   async () => {
     const { options, dir } = await fixture();
     const logPath = join(dir, "dxg.jsonl");
@@ -696,8 +731,8 @@ test.skipIf(process.platform !== "linux")(
   },
 );
 
-test.skipIf(process.platform !== "linux")(
-  "count budget exhaustion is recorded as incomplete and does not close open episodes",
+linuxTest(
+  "count budget exhaustion is recorded as incomplete and does not close open episodes [needs Linux /proc]",
   async () => {
     const { options, dir } = await fixture();
     const logPath = join(dir, "dxg.jsonl");
@@ -725,8 +760,8 @@ test.skipIf(process.platform !== "linux")(
   },
 );
 
-test.skipIf(process.platform !== "linux")(
-  "the sampler logs dxg with the existing successful GPU probe and makes one driver call",
+linuxTest(
+  "the sampler logs dxg with the existing successful GPU probe and makes one driver call [needs Linux /proc]",
   async () => {
     const { options, calls, dir } = await fixture();
     await procThread(options.procRoot, 600, 601, 1200);
@@ -748,78 +783,81 @@ test.skipIf(process.platform !== "linux")(
 
 const identityStatText = (pid: number) =>
   `${pid} (worker (nested)) S ${Array.from({ length: 18 }, () => "0").join(" ")} 12345 0`;
-test("ordinary writer publishes bounded local provenance without claiming driver binding", async () => {
-  const { options, calls } = await fixture();
-  const at = 1_000_000;
-  const identityIo = {
-    read: async (path: string) => {
-      await Promise.resolve();
-      if (path.endsWith("boot_id")) return "fake-boot";
-      const pid = path.includes("/self/") ? process.pid : 42;
-      if (path.endsWith("stat")) return identityStatText(pid);
-      return `Pid:\t${pid}\nTgid:\t${pid}\nNSpid:\t${pid}\t7\n`;
-    },
-    readlink: () => Promise.resolve("pid:[987]"),
-  };
-  expect(await runGpuSampler({ ...options, identityIo, now: () => at })).toBe(
-    "sampled",
-  );
-  const state = await readGpuState(options.statePath);
-  expect(state?.processes).toStrictEqual([{ pid: 42, usedMiB: 512 }]);
-  expect(state?.processIdentity).toMatchObject({
-    version: 1,
-    sampleAt: at,
-    driverBinding: "unknown",
-    bootId: { status: "read", value: "fake-boot" },
-    processes: [
-      {
-        rawDriverPid: 42,
-        status: "read",
-        local: { pid: 42, tgid: 42, nspid: [42, 7], starttime: "12345" },
+linuxTest(
+  "ordinary writer publishes bounded local provenance without claiming driver binding [needs Linux /proc]",
+  async () => {
+    const { options, calls } = await fixture();
+    const at = 1_000_000;
+    const identityIo = {
+      read: async (path: string) => {
+        await Promise.resolve();
+        if (path.endsWith("boot_id")) return "fake-boot";
+        const pid = path.includes("/self/") ? process.pid : 42;
+        if (path.endsWith("stat")) return identityStatText(pid);
+        return `Pid:\t${pid}\nTgid:\t${pid}\nNSpid:\t${pid}\t7\n`;
       },
-    ],
-  });
-  expect(await Bun.file(calls).text()).toBe("x");
-  expect(
-    await runGpuSampler({ ...options, identityIo, now: () => at + 1 }),
-  ).toContain("60s");
-  expect(await Bun.file(calls).text()).toBe("x");
-  await writeFile(join(options.slotDirectory, "gpu.0.0"), "");
-  await writeFile(
-    options.lslocksPath,
-    `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ locks: [{ path: join(options.slotDirectory, "gpu.0.0"), pid: 9 }] }))});\n`,
-  );
-  let pauseReads = 0;
-  expect(
-    await runGpuSampler({
-      ...options,
-      identityIo: {
-        read: () => {
-          pauseReads++;
-          return Promise.resolve("unexpected");
+      readlink: () => Promise.resolve("pid:[987]"),
+    };
+    expect(await runGpuSampler({ ...options, identityIo, now: () => at })).toBe(
+      "sampled",
+    );
+    const state = await readGpuState(options.statePath);
+    expect(state?.processes).toStrictEqual([{ pid: 42, usedMiB: 512 }]);
+    expect(state?.processIdentity).toMatchObject({
+      version: 1,
+      sampleAt: at,
+      driverBinding: "unknown",
+      bootId: { status: "read", value: "fake-boot" },
+      processes: [
+        {
+          rawDriverPid: 42,
+          status: "read",
+          local: { pid: 42, tgid: 42, nspid: [42, 7], starttime: "12345" },
         },
-        readlink: identityIo.readlink,
-      },
-      now: () => at + 60_000,
-    }),
-  ).toContain("paused");
-  expect(pauseReads).toBe(0);
-  expect(
-    (await readGpuState(options.statePath))?.processIdentity,
-  ).toStrictEqual(state?.processIdentity);
-  expect(await Bun.file(calls).text()).toBe("x");
-  await writeFile(
-    options.lslocksPath,
-    `#!${process.execPath}\nprocess.stdout.write('{"locks":[]}');\n`,
-  );
-  await writeFile(
-    join(options.path, "nvidia-smi"),
-    `#!${process.execPath}\nprocess.exit(3);\n`,
-  );
-  expect(
-    await runGpuSampler({ ...options, identityIo, now: () => at + 120_000 }),
-  ).toBe("slow sample");
-  expect(
-    (await readGpuState(options.statePath))?.processIdentity,
-  ).toStrictEqual(state?.processIdentity);
-});
+      ],
+    });
+    expect(await Bun.file(calls).text()).toBe("x");
+    expect(
+      await runGpuSampler({ ...options, identityIo, now: () => at + 1 }),
+    ).toContain("60s");
+    expect(await Bun.file(calls).text()).toBe("x");
+    await writeFile(join(options.slotDirectory, "gpu.0.0"), "");
+    await writeFile(
+      options.lslocksPath,
+      `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ locks: [{ path: join(options.slotDirectory, "gpu.0.0"), pid: 9 }] }))});\n`,
+    );
+    let pauseReads = 0;
+    expect(
+      await runGpuSampler({
+        ...options,
+        identityIo: {
+          read: () => {
+            pauseReads++;
+            return Promise.resolve("unexpected");
+          },
+          readlink: identityIo.readlink,
+        },
+        now: () => at + 60_000,
+      }),
+    ).toContain("paused");
+    expect(pauseReads).toBe(0);
+    expect(
+      (await readGpuState(options.statePath))?.processIdentity,
+    ).toStrictEqual(state?.processIdentity);
+    expect(await Bun.file(calls).text()).toBe("x");
+    await writeFile(
+      options.lslocksPath,
+      `#!${process.execPath}\nprocess.stdout.write('{"locks":[]}');\n`,
+    );
+    await writeFile(
+      join(options.path, "nvidia-smi"),
+      `#!${process.execPath}\nprocess.exit(3);\n`,
+    );
+    expect(
+      await runGpuSampler({ ...options, identityIo, now: () => at + 120_000 }),
+    ).toBe("slow sample");
+    expect(
+      (await readGpuState(options.statePath))?.processIdentity,
+    ).toStrictEqual(state?.processIdentity);
+  },
+);

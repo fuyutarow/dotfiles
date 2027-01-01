@@ -1,6 +1,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
-import { chmod, mkdtemp, rm, symlink } from "node:fs/promises";
+import { mkdtemp, rm, symlink, appendFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
@@ -25,44 +25,39 @@ async function fixture(os: Ctx["os"] = "linux") {
   const ctx: Ctx = { home, dotfiles: REPO_ROOT, os, mode: "safe", drift: [] };
   const statePath = join(home, "state.json");
   const callsPath = join(home, "calls.jsonl");
-  const binary = join(home, "systemctl");
   const triggers = await captureDeclaredTriggers(ctx);
   const state: Record<string, { enabled: boolean; active: boolean }> = {};
   for (const { unit } of triggers)
     state[unit] = { enabled: false, active: false };
   await Bun.write(statePath, JSON.stringify(state));
-  await Bun.write(
-    binary,
-    `#!${process.execPath}
-import { appendFile } from "node:fs/promises";
-const args = process.argv.slice(2);
-await appendFile(${JSON.stringify(callsPath)}, JSON.stringify(args) + "\\n");
-const [verb, unit] = args;
-if (verb === process.env.FAIL_UNIT_VERB) { console.log("fixture failure"); process.exit(9); }
-const path = ${JSON.stringify(statePath)};
-const state = await Bun.file(path).json();
-if (verb === "is-active") { console.log(state[unit].active ? "active" : "inactive"); process.exit(state[unit].active ? 0 : 3); }
-if (verb === "enable") state[unit].enabled = true;
-if (verb === "start") { if (!state[unit].enabled) process.exit(8); state[unit].active = true; }
-await Bun.write(path, JSON.stringify(state));
-`,
-  );
-  await chmod(binary, 0o755);
   let failure = "";
   const reports: string[] = [];
+  // The manager is in this process: starting a program for each of hundreds of calls took most of
+  // the test's time, and on a busy Mac all of its limit.
   const probe = async (args: string[]) => {
-    const child = Bun.spawn([binary, ...args], {
-      env: { ...process.env, FAIL_UNIT_VERB: failure },
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 5000,
-    });
-    const [out, err, code] = await Promise.all([
-      child.stdout.text(),
-      child.stderr.text(),
-      child.exited,
-    ]);
-    return { code, out: out + err };
+    await appendFile(callsPath, `${JSON.stringify(args)}\n`);
+    const [verb = "", unit = ""] = args;
+    if (verb === failure) return { code: 9, out: "fixture failure\n" };
+    const read = jsonOf(
+      z.record(
+        z.string(),
+        z.object({ enabled: z.boolean(), active: z.boolean() }),
+      ),
+    ).safeParse(await Bun.file(statePath).text());
+    if (!read.success) return { code: 1, out: read.error.message };
+    const now = read.data;
+    const entry = now[unit];
+    if (verb === "is-active")
+      return entry?.active === true
+        ? { code: 0, out: "active\n" }
+        : { code: 3, out: "inactive\n" };
+    if (verb === "enable" && entry !== undefined) entry.enabled = true;
+    if (verb === "start") {
+      if (entry?.enabled !== true) return { code: 8, out: "" };
+      entry.active = true;
+    }
+    await Bun.write(statePath, JSON.stringify(now));
+    return { code: 0, out: "" };
   };
   const deploy = (snapshot = triggers, available = true) =>
     deployDeclaredTriggers(ctx, snapshot, probe, available, (line) => {

@@ -25,6 +25,11 @@ import {
 } from "#src/lib/cgroup-memory-limits.ts";
 import { captureStderrMessages } from "#tests/captured-stderr.ts";
 
+// agent-resource-run refuses admission without Linux and flock (systemd is faked here).
+const linuxTest = test.skipIf(
+  process.platform !== "linux" || Bun.which("flock") === null,
+);
+
 // Holder identity only contributes an advisory diagnostic, never a refusal.
 async function advisoryAdmission(
   ...args: Parameters<typeof gpuAdmissionRefusal>
@@ -433,182 +438,197 @@ test("GPU admission warns about an unadmitted zombie GPU holder without refusing
   expect(warning).toContain("state=ZOMBIE");
   expect(warning).toContain("cgroup");
 });
-test("full-device GPU request is refused at check-only with the ccc partition reserved", async () => {
-  const f = await fixture(
-    manifest({
-      device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 12288 * 1024 ** 2 },
-    }),
-  );
-  const result = await invoke(["--manifest", f.path, "--check-only"], f.env);
-  expect(result.exit, result.stdout + result.stderr).toBe(69);
-  expect(result.stdout).toContain("GPU VRAM budget exceeded");
-  expect(result.stdout).toContain("total=12884901888");
-  expect(result.stdout).toContain("safety_margin=512MiB");
-  expect(result.stdout).toContain("ccc_partition=2147483648");
-});
-test("GPU VRAM admission admits a 4 GiB request after a 3 GiB holder releases", async () => {
-  const f = await fixture(
-    manifest({
-      admission_wait_s: 10,
-      device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 4 * 1024 ** 3 },
-    }),
-  );
-  const procRoot = join(f.dir, "fake-proc");
-  const pid = 987654399;
-  const processDir = join(procRoot, String(pid));
-  const reads = join(f.dir, "proc-reads");
-  await mkdir(processDir, { recursive: true });
-  await holderIdentity(processDir, pid);
-  await Bun.write(
-    join(processDir, "cgroup"),
-    "0::/user.slice/agent-resource-holder.scope\n",
-  );
-  await Bun.write(
-    join(processDir, "environ"),
-    `AGENT_RESOURCE_ADMISSION_RECEIPT=${JSON.stringify({ reservation_id: "holder", device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 3 * 1024 ** 3 } })}\0`,
-  );
-  await Bun.write(
-    join(f.dir, "gpu-owner.json"),
-    JSON.stringify({
-      schema: 1,
-      attemptAt: 1,
-      devices: [{ id: 0, totalMiB: 8192, usedMiB: 3072, utilPct: 0 }],
-      processes: [],
-      samples: [],
-    }),
-  );
-  f.env["AGENT_RESOURCE_TEST_PROC_ROOT"] = procRoot;
-  f.env["AGENT_RESOURCE_TEST_PROC_READS"] = reads;
-  const bin = join(f.dir, "bin");
-  await mkdir(bin);
-  await Bun.write(
-    join(bin, "systemctl"),
-    `#!${process.execPath}\nprocess.exit(0);\n`,
-  );
-  await chmod(join(bin, "systemctl"), 0o755);
-  f.env["PATH"] = `${bin}:${process.env["PATH"]}`;
-  const pending = invoke(["--manifest", f.path, "--check-only"], f.env);
-  let waitingObserved = false;
-  for (let n = 0; n < 200; n++) {
-    if (
-      (await Bun.file(reads).exists()) &&
-      Number(await Bun.file(reads).text()) >= 2
-    ) {
-      waitingObserved = true;
-      break;
+linuxTest(
+  "full-device GPU request is refused at check-only with the ccc partition reserved [needs Linux flock]",
+  async () => {
+    const f = await fixture(
+      manifest({
+        device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 12288 * 1024 ** 2 },
+      }),
+    );
+    const result = await invoke(["--manifest", f.path, "--check-only"], f.env);
+    expect(result.exit, result.stdout + result.stderr).toBe(69);
+    expect(result.stdout).toContain("GPU VRAM budget exceeded");
+    expect(result.stdout).toContain("total=12884901888");
+    expect(result.stdout).toContain("safety_margin=512MiB");
+    expect(result.stdout).toContain("ccc_partition=2147483648");
+  },
+);
+linuxTest(
+  "GPU VRAM admission admits a 4 GiB request after a 3 GiB holder releases [needs Linux flock]",
+  async () => {
+    const f = await fixture(
+      manifest({
+        admission_wait_s: 10,
+        device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 4 * 1024 ** 3 },
+      }),
+    );
+    const procRoot = join(f.dir, "fake-proc");
+    const pid = 987654399;
+    const processDir = join(procRoot, String(pid));
+    const reads = join(f.dir, "proc-reads");
+    await mkdir(processDir, { recursive: true });
+    await holderIdentity(processDir, pid);
+    await Bun.write(
+      join(processDir, "cgroup"),
+      "0::/user.slice/agent-resource-holder.scope\n",
+    );
+    await Bun.write(
+      join(processDir, "environ"),
+      `AGENT_RESOURCE_ADMISSION_RECEIPT=${JSON.stringify({ reservation_id: "holder", device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 3 * 1024 ** 3 } })}\0`,
+    );
+    await Bun.write(
+      join(f.dir, "gpu-owner.json"),
+      JSON.stringify({
+        schema: 1,
+        attemptAt: 1,
+        devices: [{ id: 0, totalMiB: 8192, usedMiB: 3072, utilPct: 0 }],
+        processes: [],
+        samples: [],
+      }),
+    );
+    f.env["AGENT_RESOURCE_TEST_PROC_ROOT"] = procRoot;
+    f.env["AGENT_RESOURCE_TEST_PROC_READS"] = reads;
+    const bin = join(f.dir, "bin");
+    await mkdir(bin);
+    await Bun.write(
+      join(bin, "systemctl"),
+      `#!${process.execPath}\nprocess.exit(0);\n`,
+    );
+    await chmod(join(bin, "systemctl"), 0o755);
+    f.env["PATH"] = `${bin}:${process.env["PATH"]}`;
+    const pending = invoke(["--manifest", f.path, "--check-only"], f.env);
+    let waitingObserved = false;
+    for (let n = 0; n < 200; n++) {
+      if (
+        (await Bun.file(reads).exists()) &&
+        Number(await Bun.file(reads).text()) >= 2
+      ) {
+        waitingObserved = true;
+        break;
+      }
+      await Bun.sleep(10);
     }
-    await Bun.sleep(10);
-  }
-  await rm(processDir, { recursive: true, force: true });
-  const result = await pending;
-  expect(waitingObserved).toBe(true);
-  expect(result.exit, result.stdout + result.stderr).toBe(0);
-  expect(result.stdout).toContain(`ADMIT job=${f.m.job_id} check-only`);
-});
-test("GPU VRAM admission wait expires with DENY 69 and elapsed seconds", async () => {
-  const f = await fixture(
-    manifest({
-      admission_wait_s: 1,
-      device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 4 * 1024 ** 3 },
-    }),
-  );
-  const procRoot = join(f.dir, "fake-proc");
-  const pid = 987654398;
-  const processDir = join(procRoot, String(pid));
-  await mkdir(processDir, { recursive: true });
-  await holderIdentity(processDir, pid);
-  await Bun.write(
-    join(processDir, "cgroup"),
-    "0::/user.slice/agent-resource-holder.scope\n",
-  );
-  await Bun.write(
-    join(processDir, "environ"),
-    `AGENT_RESOURCE_ADMISSION_RECEIPT=${JSON.stringify({ reservation_id: "holder", device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 3 * 1024 ** 3 } })}\0`,
-  );
-  await Bun.write(
-    join(f.dir, "gpu-owner.json"),
-    JSON.stringify({
-      schema: 1,
-      attemptAt: 1,
-      devices: [{ id: 0, totalMiB: 8192, usedMiB: 3072, utilPct: 0 }],
-      processes: [],
-      samples: [],
-    }),
-  );
-  f.env["AGENT_RESOURCE_TEST_PROC_ROOT"] = procRoot;
-  const result = await invoke(["--manifest", f.path, "--check-only"], f.env);
-  expect(result.exit, result.stdout + result.stderr).toBe(69);
-  expect(result.stdout).toContain("GPU VRAM budget exceeded");
-  expect(result.stdout).toMatch(/waited=1(?:\.\d+)?s/u);
-});
-test("GPU VRAM refusal stays immediate when admission_wait_s is omitted", async () => {
-  const f = await fixture(
-    manifest({
-      device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 4 * 1024 ** 3 },
-    }),
-  );
-  const { admission_wait_s: _wait, ...legacyManifest } = f.m;
-  await Bun.write(f.path, JSON.stringify(legacyManifest));
-  const procRoot = join(f.dir, "fake-proc");
-  const pid = 987654397;
-  const processDir = join(procRoot, String(pid));
-  const reads = join(f.dir, "proc-reads");
-  await mkdir(processDir, { recursive: true });
-  await holderIdentity(processDir, pid);
-  await Bun.write(
-    join(processDir, "cgroup"),
-    "0::/user.slice/agent-resource-holder.scope\n",
-  );
-  await Bun.write(
-    join(processDir, "environ"),
-    `AGENT_RESOURCE_ADMISSION_RECEIPT=${JSON.stringify({ reservation_id: "holder", device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 3 * 1024 ** 3 } })}\0`,
-  );
-  await Bun.write(
-    join(f.dir, "gpu-owner.json"),
-    JSON.stringify({
-      schema: 1,
-      attemptAt: 1,
-      devices: [{ id: 0, totalMiB: 8192, usedMiB: 3072, utilPct: 0 }],
-      processes: [],
-      samples: [],
-    }),
-  );
-  f.env["AGENT_RESOURCE_TEST_PROC_ROOT"] = procRoot;
-  f.env["AGENT_RESOURCE_TEST_PROC_READS"] = reads;
-  const result = await invoke(["--manifest", f.path, "--check-only"], f.env);
-  expect(result.exit, result.stdout + result.stderr).toBe(69);
-  expect(result.stdout).toContain("GPU VRAM budget exceeded");
-  expect(result.stdout).not.toContain("waited=");
-  expect(await Bun.file(reads).text()).toBe("1");
-});
-test("GPU request larger than the ceiling refuses immediately despite admission_wait_s", async () => {
-  const f = await fixture(
-    manifest({
-      admission_wait_s: 10,
-      device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 6 * 1024 ** 3 },
-    }),
-  );
-  const reads = join(f.dir, "proc-reads");
-  await Bun.write(
-    join(f.dir, "gpu-owner.json"),
-    JSON.stringify({
-      schema: 1,
-      attemptAt: 1,
-      devices: [{ id: 0, totalMiB: 8192, usedMiB: 0, utilPct: 0 }],
-      processes: [],
-      samples: [],
-    }),
-  );
-  const procRoot = join(f.dir, "fake-proc");
-  f.env["AGENT_RESOURCE_TEST_PROC_ROOT"] = procRoot;
-  await mkdir(procRoot, { recursive: true });
-  f.env["AGENT_RESOURCE_TEST_PROC_READS"] = reads;
-  const result = await invoke(["--manifest", f.path, "--check-only"], f.env);
-  expect(result.exit, result.stdout + result.stderr).toBe(69);
-  expect(result.stdout).toContain("GPU VRAM budget exceeded");
-  expect(result.stdout).not.toContain("waited=");
-  expect(await Bun.file(reads).text()).toBe("1");
-});
+    await rm(processDir, { recursive: true, force: true });
+    const result = await pending;
+    expect(waitingObserved).toBe(true);
+    expect(result.exit, result.stdout + result.stderr).toBe(0);
+    expect(result.stdout).toContain(`ADMIT job=${f.m.job_id} check-only`);
+  },
+);
+linuxTest(
+  "GPU VRAM admission wait expires with DENY 69 and elapsed seconds [needs Linux flock]",
+  async () => {
+    const f = await fixture(
+      manifest({
+        admission_wait_s: 1,
+        device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 4 * 1024 ** 3 },
+      }),
+    );
+    const procRoot = join(f.dir, "fake-proc");
+    const pid = 987654398;
+    const processDir = join(procRoot, String(pid));
+    await mkdir(processDir, { recursive: true });
+    await holderIdentity(processDir, pid);
+    await Bun.write(
+      join(processDir, "cgroup"),
+      "0::/user.slice/agent-resource-holder.scope\n",
+    );
+    await Bun.write(
+      join(processDir, "environ"),
+      `AGENT_RESOURCE_ADMISSION_RECEIPT=${JSON.stringify({ reservation_id: "holder", device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 3 * 1024 ** 3 } })}\0`,
+    );
+    await Bun.write(
+      join(f.dir, "gpu-owner.json"),
+      JSON.stringify({
+        schema: 1,
+        attemptAt: 1,
+        devices: [{ id: 0, totalMiB: 8192, usedMiB: 3072, utilPct: 0 }],
+        processes: [],
+        samples: [],
+      }),
+    );
+    f.env["AGENT_RESOURCE_TEST_PROC_ROOT"] = procRoot;
+    const result = await invoke(["--manifest", f.path, "--check-only"], f.env);
+    expect(result.exit, result.stdout + result.stderr).toBe(69);
+    expect(result.stdout).toContain("GPU VRAM budget exceeded");
+    expect(result.stdout).toMatch(/waited=1(?:\.\d+)?s/u);
+  },
+);
+linuxTest(
+  "GPU VRAM refusal stays immediate when admission_wait_s is omitted [needs Linux flock]",
+  async () => {
+    const f = await fixture(
+      manifest({
+        device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 4 * 1024 ** 3 },
+      }),
+    );
+    const { admission_wait_s: _wait, ...legacyManifest } = f.m;
+    await Bun.write(f.path, JSON.stringify(legacyManifest));
+    const procRoot = join(f.dir, "fake-proc");
+    const pid = 987654397;
+    const processDir = join(procRoot, String(pid));
+    const reads = join(f.dir, "proc-reads");
+    await mkdir(processDir, { recursive: true });
+    await holderIdentity(processDir, pid);
+    await Bun.write(
+      join(processDir, "cgroup"),
+      "0::/user.slice/agent-resource-holder.scope\n",
+    );
+    await Bun.write(
+      join(processDir, "environ"),
+      `AGENT_RESOURCE_ADMISSION_RECEIPT=${JSON.stringify({ reservation_id: "holder", device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 3 * 1024 ** 3 } })}\0`,
+    );
+    await Bun.write(
+      join(f.dir, "gpu-owner.json"),
+      JSON.stringify({
+        schema: 1,
+        attemptAt: 1,
+        devices: [{ id: 0, totalMiB: 8192, usedMiB: 3072, utilPct: 0 }],
+        processes: [],
+        samples: [],
+      }),
+    );
+    f.env["AGENT_RESOURCE_TEST_PROC_ROOT"] = procRoot;
+    f.env["AGENT_RESOURCE_TEST_PROC_READS"] = reads;
+    const result = await invoke(["--manifest", f.path, "--check-only"], f.env);
+    expect(result.exit, result.stdout + result.stderr).toBe(69);
+    expect(result.stdout).toContain("GPU VRAM budget exceeded");
+    expect(result.stdout).not.toContain("waited=");
+    expect(await Bun.file(reads).text()).toBe("1");
+  },
+);
+linuxTest(
+  "GPU request larger than the ceiling refuses immediately despite admission_wait_s [needs Linux flock]",
+  async () => {
+    const f = await fixture(
+      manifest({
+        admission_wait_s: 10,
+        device: { kind: "gpu", gpu_id: 0, vram_peak_bytes: 6 * 1024 ** 3 },
+      }),
+    );
+    const reads = join(f.dir, "proc-reads");
+    await Bun.write(
+      join(f.dir, "gpu-owner.json"),
+      JSON.stringify({
+        schema: 1,
+        attemptAt: 1,
+        devices: [{ id: 0, totalMiB: 8192, usedMiB: 0, utilPct: 0 }],
+        processes: [],
+        samples: [],
+      }),
+    );
+    const procRoot = join(f.dir, "fake-proc");
+    f.env["AGENT_RESOURCE_TEST_PROC_ROOT"] = procRoot;
+    await mkdir(procRoot, { recursive: true });
+    f.env["AGENT_RESOURCE_TEST_PROC_READS"] = reads;
+    const result = await invoke(["--manifest", f.path, "--check-only"], f.env);
+    expect(result.exit, result.stdout + result.stderr).toBe(69);
+    expect(result.stdout).toContain("GPU VRAM budget exceeded");
+    expect(result.stdout).not.toContain("waited=");
+    expect(await Bun.file(reads).text()).toBe("1");
+  },
+);
 test("GPU VRAM guard sums admitted job peaks against device total and safety margin", async () => {
   const f = await fixture();
   const procRoot = join(f.dir, "proc");
@@ -1261,28 +1281,32 @@ test.skipIf(!live)(
   },
 );
 
-test("fresh recovery HOLD retains exit 70", async () => {
-  const f = await fixture();
-  const home = join(f.dir, "home");
-  const state = join(home, ".local/state/wsl-capacity-recover");
-  await mkdir(state, { recursive: true });
-  await Bun.write(
-    join(state, "latest-verdict.json"),
-    JSON.stringify({
-      schema: 1,
-      verdict: "HOLD",
-      memory_emergency: true,
-      windows_available_mb: 100,
-      recorded_at: Temporal.Now.instant().toString(),
-    }),
-  );
-  const result = await invoke(["--manifest", f.path, "--", "true"], {
-    ...f.env,
-    HOME: home,
-  });
-  expect(result.exit, result.stdout + result.stderr).toBe(70);
-  expect(result.stdout).toContain("HOLD RECOVER_VERDICT");
-}, 10000);
+linuxTest(
+  "fresh recovery HOLD retains exit 70 [needs Linux flock]",
+  async () => {
+    const f = await fixture();
+    const home = join(f.dir, "home");
+    const state = join(home, ".local/state/wsl-capacity-recover");
+    await mkdir(state, { recursive: true });
+    await Bun.write(
+      join(state, "latest-verdict.json"),
+      JSON.stringify({
+        schema: 1,
+        verdict: "HOLD",
+        memory_emergency: true,
+        windows_available_mb: 100,
+        recorded_at: Temporal.Now.instant().toString(),
+      }),
+    );
+    const result = await invoke(["--manifest", f.path, "--", "true"], {
+      ...f.env,
+      HOME: home,
+    });
+    expect(result.exit, result.stdout + result.stderr).toBe(70);
+    expect(result.stdout).toContain("HOLD RECOVER_VERDICT");
+  },
+  10000,
+);
 
 test.skipIf(!live)(
   "caller argv snapshots preserve downstream flags without executing consumer work",

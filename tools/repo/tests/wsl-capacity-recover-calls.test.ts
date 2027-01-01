@@ -15,6 +15,9 @@ import {
   type ReclaimStage,
 } from "#root/wsl-capacity-recover.ts";
 
+// The controller runs on WSL only, and its commands resolve on the Linux service PATH.
+const linuxTest = test.skipIf(process.platform !== "linux");
+
 const GiB = 1024 ** 3;
 // Executables resolve against the PATH the systemd unit gives the controller, not the test's.
 const SERVICE_PATH =
@@ -95,18 +98,21 @@ async function spawnMissingCommand(): Promise<StageRun> {
 describe("WSL capacity recovery names only commands that exist", () => {
   const targets = new Set(registry.map((target) => target.name));
 
-  test("every task, script, and disk-reclaim target the controller names resolves", () => {
-    const tasks = declaredTasks();
-    const calls = controllerCalls(MISE);
-    expect(calls.map((call) => call.name)).toStrictEqual([
-      "tmpfs",
-      "rip-expire",
-      "clean",
-      "cargo-clean",
-    ]);
-    const missing = calls.flatMap((call) => unresolved(call, tasks, targets));
-    expect(missing).toStrictEqual([]);
-  });
+  linuxTest(
+    "every task, script, and disk-reclaim target the controller names resolves [needs Linux service PATH]",
+    () => {
+      const tasks = declaredTasks();
+      const calls = controllerCalls(MISE);
+      expect(calls.map((call) => call.name)).toStrictEqual([
+        "tmpfs",
+        "rip-expire",
+        "clean",
+        "cargo-clean",
+      ]);
+      const missing = calls.flatMap((call) => unresolved(call, tasks, targets));
+      expect(missing).toStrictEqual([]);
+    },
+  );
 
   test("the resolver rejects a stage naming an undeclared mise task or target", () => {
     const tasks = declaredTasks();

@@ -12,6 +12,7 @@ import {
   cccInit,
   cccStatus,
   EXIT,
+  exclusionOf,
   loadedProjects,
   pathGlob,
   placeOf,
@@ -26,6 +27,7 @@ import {
   type Row,
   type Scope,
 } from "#src/ccc.ts";
+import { blocksSince, rank, type Later } from "#src/later.ts";
 import pkg from "#root/package.json" with { type: "json" };
 
 const HELP = `rr <command> [options]   ask a repository, in words or by meaning
@@ -177,7 +179,7 @@ function distance(project: string, age: Age): string {
   if (behind === undefined || changed === undefined)
     return "how far behind it is cannot be told";
   if (behind === 0) return "up to date";
-  return `rr about finds what was committed until ${until ?? "a time that cannot be told"}; ${behind} commit(s) and ${changed} file(s) came later: rr regex and rr files find those${
+  return `rr about finds by meaning what was committed until ${until ?? "a time that cannot be told"}, and by its words what ${behind} commit(s) and ${changed} file(s) brought later${
     unreachable === 0
       ? ""
       : `. ${unreachable} of these commits are published and not in ${project}, whose files the index reads: that checkout has to be brought to alpha@origin before rr index can add them`
@@ -219,6 +221,46 @@ function unread({ files, outside }: Scope): string {
     .slice(0, 5)
     .map((part) => `${part.ending} ${part.count}`);
   return `not in the index, so not read: ${count} of ${files} files (${kinds.join(", ")}); for them use rr text or rr regex`;
+}
+
+const LATER_MAX = 5;
+
+/** For each question what came after the index, by its words; or why that could not be read. */
+async function foundLater(
+  project: string,
+  { head, latest }: Age,
+  questions: string[],
+  path: string | undefined,
+): Promise<Result<Later[][], Unanswered>> {
+  if (head === undefined) return Result.ok(questions.map(() => []));
+  const excluded = await exclusionOf(project);
+  if (excluded.isErr()) return Result.err(excluded.error);
+  const inside = path === undefined ? undefined : new Bun.Glob(path);
+  const blocks = await blocksSince(
+    project,
+    head,
+    latest,
+    (file) => !excluded.value(file) && inside?.match(file) !== false,
+  );
+  return blocks
+    .map((held) =>
+      questions.map((question) => rank(held, question).slice(0, LATER_MAX)),
+    )
+    .mapError(
+      (error) => new Unanswered({ message: error.message, exit: EXIT.failed }),
+    );
+}
+
+function printLater(rows: Later[]): void {
+  process.stdout.write(
+    rows.length === 0
+      ? "\n--- Published after the index: nothing with these words ---\n"
+      : "\n--- Published after the index, found by their words ---\n",
+  );
+  for (const { file_path, start_line, content } of rows)
+    process.stdout.write(
+      `\nFile: ${file_path}:${start_line}\n${content.trim()}\n`,
+    );
 }
 
 async function meaning(
@@ -295,10 +337,18 @@ async function meaning(
   // What the checkout lacks is not added by reading it again.
   const canCatchUp = behind === undefined || behind > unreachable;
   const updating = canCatchUp && !current && (await updateLater(project));
-  const total = found.reduce((sum, rows) => sum + rows.length, 0);
+  const later =
+    current || filter.offset > 0
+      ? undefined
+      : await foundLater(project, age.value, wanted, filter.path);
+  const brought = later?.unwrapOr([]) ?? [];
+  const total = [...found, ...brought].reduce(
+    (sum, rows) => sum + rows.length,
+    0,
+  );
   if (values.json === true)
     process.stdout.write(
-      `${JSON.stringify({ project, age: age.value, results: found.flat() })}\n`,
+      `${JSON.stringify({ project, age: age.value, results: found.flat(), later: brought.flat() })}\n`,
     );
   else {
     process.stdout.write(ageLine(project, age.value, updating));
@@ -308,8 +358,15 @@ async function meaning(
         rows,
         filter.offset + 1,
         wanted.length > 1 ? `\n=== ${wanted[n] ?? ""}\n` : "",
-      );
+      ).then(() => {
+        const after = brought[n];
+        if (after !== undefined) printLater(after);
+      });
   }
+  if (later?.isErr() === true)
+    process.stderr.write(
+      `what came after the index could not be read: ${later.error.message}\n`,
+    );
   if (left !== "") process.stderr.write(`${left}\n`);
   // The nearest is always found, so only a present index can speak of an absence.
   if (total > 0 && (current || command !== "absent")) {

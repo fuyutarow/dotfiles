@@ -177,6 +177,8 @@ const Watermark = jsonOf(
   z.object({ head: z.string().nullable(), indexedAt: z.string() }),
 );
 export type Age = {
+  /** What the answer is for: the published version, or the checkout where nothing is published. */
+  latest: string;
   head: string | undefined;
   /** When that revision was committed: what came until then is found by meaning. */
   until: string | undefined;
@@ -251,6 +253,7 @@ export async function ageOf(
       : await git(project, "show", "-s", "--format=%cI", head);
   const files = names.flatMap((text) => text?.split("\n") ?? []);
   return Result.ok({
+    latest,
     head,
     until,
     indexedAt: known?.indexedAt ?? "unknown",
@@ -419,11 +422,9 @@ export type Scope = {
 const above = (file: string): string[] =>
   file.split("/").map((_, index, parts) => parts.slice(0, index + 1).join("/"));
 
-/** What of the files under `glob` (all without one) the settings leave out of the index. */
-export async function scopeOf(
+async function settingsOf(
   project: string,
-  glob: string | undefined,
-): Promise<Result<Scope, Unanswered>> {
+): Promise<Result<z.output<typeof Settings>, Unanswered>> {
   const path = join(project, SETTINGS);
   const read = await Result.tryPromise({
     try: async (): Promise<unknown> =>
@@ -432,8 +433,35 @@ export async function scopeOf(
   });
   if (read.isErr()) return Result.err(read.error);
   const settings = Settings.safeParse(read.value);
-  if (!settings.success)
-    return Result.err(unanswered(`${path}: ${settings.error.message}`));
+  return settings.success
+    ? Result.ok(settings.data)
+    : Result.err(unanswered(`${path}: ${settings.error.message}`));
+}
+
+/** Whether the settings exclude a path; an ending that they do not include is no exclusion. */
+export async function exclusionOf(
+  project: string,
+): Promise<Result<(path: string) => boolean, Unanswered>> {
+  return (await settingsOf(project)).map((settings) => {
+    const patterns = (settings.exclude_patterns ?? []).map(
+      (pattern) => new Bun.Glob(pattern),
+    );
+    return (path) =>
+      above(path).some((part) =>
+        patterns.some((pattern) => pattern.match(part)),
+      );
+  });
+}
+
+/** What of the files under `glob` (all without one) the settings leave out of the index. */
+export async function scopeOf(
+  project: string,
+  glob: string | undefined,
+): Promise<Result<Scope, Unanswered>> {
+  const settings = await settingsOf(project);
+  if (settings.isErr()) return Result.err(settings.error);
+  const excludes = await exclusionOf(project);
+  if (excludes.isErr()) return Result.err(excludes.error);
   const listed = await run(
     ["rg", "--files", ...(glob === undefined ? [] : ["--glob", glob]), "."],
     { cwd: project, timeoutMs: 30_000 },
@@ -451,19 +479,14 @@ export async function scopeOf(
         .split("\n")
         .filter((file) => file !== "")
         .map((file) => file.replace(/^\.\//u, ""));
-  const included = settings.data.include_patterns?.map(
-    (pattern) => new Bun.Glob(pattern),
-  );
-  const excluded = (settings.data.exclude_patterns ?? []).map(
+  const included = settings.value.include_patterns?.map(
     (pattern) => new Bun.Glob(pattern),
   );
   const counts = new Map<string, number>();
   for (const file of files) {
     const inside =
       included?.some((pattern) => pattern.match(file)) !== false &&
-      !above(file).some((part) =>
-        excluded.some((pattern) => pattern.match(part)),
-      );
+      !excludes.value(file);
     if (inside) continue;
     const name = file.slice(file.lastIndexOf("/") + 1);
     const ending = name.includes(".", 1)

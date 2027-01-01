@@ -143,9 +143,8 @@ test("an index of any age answers, tells its age, marks rows whose file moved on
   expect(said.exit).toBe(0);
   const [first = ""] = said.out.split("\n");
   const until = await git("show", "-s", "--format=%cI", "HEAD~60");
-  expect(first).toContain(`rr about finds what was committed until ${until}`);
   expect(first).toContain(
-    "60 commit(s) and 1 file(s) came later: rr regex and rr files find those",
+    `rr about finds by meaning what was committed until ${until}, and by its words what 60 commit(s) and 1 file(s) brought later`,
   );
   expect(first).not.toContain("rr text");
   expect(said.out).toContain("an update has been started");
@@ -199,7 +198,7 @@ test("an index of a checkout that lacks published commits is not up to date, and
   await git("reset", "--quiet", "--hard", first);
   const status = await rr("index", "--status");
   expect(status.out).not.toContain("up to date");
-  expect(status.out).toContain("1 commit(s) and 1 file(s) came later");
+  expect(status.out).toContain("1 commit(s) and 1 file(s) brought later");
   expect(status.out).toContain(
     `1 of these commits are published and not in ${at}`,
   );
@@ -225,6 +224,48 @@ test("a row is compared with the files of the workspace that asks", async () => 
   await mkdir(join(workspace, "deep"), { recursive: true });
   const said = await rr("about", "x", "--project", join(workspace, "deep"));
   expect(said.out).toContain("[the file changed since it was indexed]");
+});
+
+test("what was published after the index is found by its words, in the same answer and without the checkout", async () => {
+  const { at, git, rr } = await repository();
+  const first = await git("rev-parse", "HEAD");
+  const record =
+    "# 有限の線形の rank の過程\n\n観測の作用素で予測する時の超過の上界を示す。\n";
+  await Bun.write(join(at, "notes/rank.md"), record);
+  await Bun.write(join(at, "generated/rank.md"), record);
+  await Bun.write(join(at, "notes/other.md"), "# 別の話\n\n天気の予測。\n");
+  await Bun.write(
+    join(at, "data/claims.jsonl"),
+    '{"id":1,"text":"weather"}\n{"id":2,"text":"excess of observable operators under a finite rank"}\n',
+  );
+  await git("add", ".");
+  await git("commit", "--quiet", "-m", "published from a workspace");
+  await git("update-ref", "refs/remotes/origin/alpha", "HEAD");
+  await git("reset", "--quiet", "--hard", first);
+  await Bun.write(
+    join(at, ".cocoindex_code/settings.yml"),
+    "include_patterns: ['**/*.md', '**/*.ts']\nexclude_patterns: ['generated']\n",
+  );
+  const said = await rr("about", "観測の作用素による予測の超過の上界");
+  const later = said.out.slice(said.out.indexOf("Published after the index"));
+  expect(said.exit, said.err).toBe(0);
+  expect(later).toContain("File: notes/rank.md:1\n");
+  expect(later).not.toContain("generated/rank.md");
+  expect(later).not.toContain("notes/other.md");
+  // One record of a jsonl, although the settings do not include that ending.
+  const english = await rr("about", "observable operators excess finite rank");
+  expect(english.out).toContain("File: data/claims.jsonl:2\n");
+  expect(english.out).not.toContain("weather");
+  const elsewhere = await rr(
+    "about",
+    "観測の作用素による予測の超過の上界",
+    "--path",
+    "src/**",
+  );
+  expect(elsewhere.out).toContain("nothing with these words");
+  // Words prove no absence.
+  const absent = await rr("absent", "-q", "one", "-q", "two", "-q", "three");
+  expect(absent.exit).toBe(3);
 });
 
 test("an engine that does not answer in time is busy, not empty", async () => {

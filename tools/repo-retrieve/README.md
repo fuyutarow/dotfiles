@@ -3,12 +3,15 @@
 One door to a repository: `rg` for words, `ccc` for meaning. `rr --help` lists the commands. rr adds only what neither says:
 
 - **How old the index is.** The first line of an answer by meaning names the revision and the date of the index and how many commits and files came
-  since, in the shared checkout or in `alpha@origin`. The index reads the files of the shared checkout: when that lacks published commits, the line says
-  so, and an update cannot help before the checkout is brought forward. An index of any age answers. A row whose file changed or is gone since it was indexed says so.
+  since, in the shared checkout or in `alpha@origin`. An index of any age answers. A row whose file changed or is gone since it was indexed says so.
 - **Finding nothing is not an absence.** `rr absent` with three wordings says `NO_MATCH` only from an index at the present revision; from an older one it
   says `UNVERIFIED`, also when it prints the nearest it has. `rr text` without a match says that the words are not there, no more.
 - **What the GPU is asked to do.** One GPU serves all repositories. An update computes what changed, so it is never refused; a first index above 40 MB
   of text is, with its largest folders named.
+
+- **What came after the index.** The same answer searches the files published since by the words of the question (`src/later.ts`), read out of git, so no
+  checkout is moved. What is said there in quite other words is not found, which is why `rr absent` stays `UNVERIFIED`. The index itself reads the shared
+  checkout: while that lacks published commits, no update brings them in.
 
 rr does not work out what ccc would compute, keeps no plan and judges no answer. CocoIndex records what it has processed; `INDEXED_AT` beside the index
 holds the revision an update began at, and that is all rr stores. Why: between 2026-11-03 and 2026-12-24 rr's own predictions left repositories without
@@ -40,6 +43,7 @@ are slow. `rr index` brings the index up to date at once and waits. ccc goes on 
 |---|---|
 | `src/repo-retrieve.ts` | the commands and what they print |
 | `src/ccc.ts` | every call of ccc, the age of an index, updates |
+| `src/later.ts` | what was published after the index, ranked by words |
 | `src/ccc-db-dir.ts` | where ccc keeps an index, from `config/cocoindex/db-root` |
 | `src/ccc_first_size.py` | the size of a first index, by ccc's own file matcher |
 | `src/search-route.ts` | the decision of the hook that sends searches here |

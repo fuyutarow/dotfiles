@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.1 — 2027-01-01
+
+- An index that is behind says until when rr about finds by meaning, and names rr regex and rr files for what came later
+
 ## 2.5.0 — 2026-12-29
 
 - rr absent says UNVERIFIED and exits 3 on an index that is behind, also when it found something near

@@ -3,8 +3,8 @@
 How to use ccc is in the skill its makers keep (`cocoindex-io/cocoindex-code`, declared in `config/mise/dotfiles.toml`) and in `rr --help`. This page has only what
 is true of our machines.
 
-- **`ccc` on PATH is `ccc-entry`.** `ccc search` is answered by `rr about`, `ccc index` by `rr index`, and `ccc daemon restart` by systemd. The engine itself is
-  `ccc-backend`.
+- **`ccc` on PATH is a bin of this repository** (`ccc-entry.ts`). `ccc search` is answered by `rr about`, `ccc index` by `rr index`, and `ccc daemon restart`
+  by systemd. The engine itself is uv's script, `~/.local/share/uv/tools/cocoindex-code/bin/ccc`; uv writes its command links into a folder off PATH.
 - **Agents type `rr`.** Where their skill says `ccc search` or `ccc index`, our search hook refuses the command and names the `rr` command to use instead.
 - **One daemon, owned by systemd** (`ccc-daemon.service.wsl`, WSL only). A client that starts its own makes a second one without limits, and nobody can connect
   any more (2026-11-10). `COCOINDEX_CODE_DAEMON_SUPERVISED=1` in `config/zsh/zshenv` keeps clients from it.

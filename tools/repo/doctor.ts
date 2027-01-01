@@ -18,6 +18,8 @@ import { render, type Finding } from "@dotfiles/shared/src/finding.ts";
 //                                                repo skill policy, copied Codex skills, no repo links
 //   brew        mise.toml                        core packages installed on every OS
 //   brew-ondemand mise.ondemand.toml            on-demand packages installed (INFO only)
+//   command-owners the login-shell PATH        one file per command name under HOME and Homebrew; a declared
+//                                                Homebrew command is not replaced by another file
 //   deps        package.json + node_modules      every pinned dependency installed at its pin
 //   smart-copy  PATH                     the one clipboard route resolves (round trip: doctor:clipboard)
 //   bins        package.json `bin`               each PATH command in ~/.bun/bin resolves here;
@@ -28,8 +30,6 @@ import { render, type Finding } from "@dotfiles/shared/src/finding.ts";
 //   bun-floor   package.json engines.bun         PATH, mise and Homebrew binaries satisfy the minimum
 //   mcp         .mcp.json                        every declared server registered in Claude Code
 //                                                (where its program is installed) and in Codex
-//   ccc-entry   config/cocoindex/ccc-entry       ~/.local/bin/ccc is the owned entry, not uv's
-//                                                link, and ccc-backend beside it is another file
 //   codex-config agents/codex/config.declared.toml + .mcp.json
 //                                                Codex settings and managed MCP entries match declarations
 //   codex-remote agents/codex/app-server.toml     Codex daemon remote control (mobile app) as declared
@@ -107,8 +107,8 @@ import { RENDERED } from "#root/config-registry.ts";
 import {
   loadMcpServers,
   partitionAvailableServers,
-  uvCccScript,
 } from "#root/install-mcp.ts";
+import { uvCccScript } from "@dotfiles/repo-retrieve/src/ccc-engine.ts";
 import { googleDriveTargets } from "#root/link-dots.ts";
 import {
   brewPrefix,
@@ -122,7 +122,8 @@ import {
 } from "@dotfiles/tool-tiers/src/core-floor.ts";
 import {
   declaredToolCommands,
-  findToolCommandShadows,
+  conflictLine,
+  findCommandOwners,
   DECLARATIONS,
   currentToolHost,
   parseBrewEntries,
@@ -1064,39 +1065,6 @@ export async function checkMcp(ctx: Ctx): Promise<Finding> {
       );
 }
 
-export async function checkCccEntry(ctx: Ctx): Promise<Finding> {
-  const entry = join(ctx.home, ".local/bin/ccc");
-  const repair = "mise run cc:install-mcp";
-  const installed = await Promise.all(
-    [entry, uvCccScript(ctx.home)].map((path) => lstatOrUndefined(path)),
-  );
-  if (installed.every((found) => found.isOk() && found.value === null))
-    return skip("ccc-entry", "ccc is not installed");
-  const declared = await readText(
-    join(ctx.dotfiles, "config/cocoindex/ccc-entry"),
-  );
-  if (declared.isErr()) return warn("ccc-entry", declared.error.message);
-  const actual = await readText(entry);
-  if (actual.isErr() && actual.error._tag !== "FileAbsent")
-    return warn("ccc-entry", actual.error.message);
-  if (actual.isErr() || actual.value !== declared.value)
-    return fail(
-      "ccc-entry",
-      "~/.local/bin/ccc is not the owned entry, so `ccc search` and `ccc index` pass by rr",
-      repair,
-    );
-  const backend = await resolveExisting(
-    join(ctx.home, ".local/bin/ccc-backend"),
-  );
-  return backend === null || backend === (await resolveExisting(entry))
-    ? fail(
-        "ccc-entry",
-        "~/.local/bin/ccc-backend does not resolve to uv's script",
-        repair,
-      )
-    : pass("ccc-entry", "owned entry in place, with its backend");
-}
-
 /** Inspect a single process-table snapshot; only executable names, not arbitrary arguments,
  * identify agents and the MCP process. An absent ancestor cannot establish liveness. */
 function hasLiveAgentAncestor(
@@ -1829,7 +1797,8 @@ export async function checkCccDbMap(
   probe: typeof run = run,
   rawMapping = process.env[MAPPING_ENV],
 ): Promise<Finding> {
-  if (probe === run && Bun.which("ccc") === null)
+  const engine = uvCccScript(ctx.home);
+  if (probe === run && !(await exists(engine)))
     return skip("ccc-db-map", "ccc is not installed");
   const parsed = (await parseMapping(rawMapping)).map((mappings) =>
     mappings.map((m) => `${m.source}=${m.target}`),
@@ -1849,7 +1818,7 @@ export async function checkCccDbMap(
       "open a new shell (config/zsh/zshenv exports it)",
     );
   }
-  const r = await probe(["ccc", "doctor"], { ms: 8_000, cwd: ctx.home });
+  const r = await probe([engine, "doctor"], { ms: 8_000, cwd: ctx.home });
   if (r.timedOut) return warn("ccc-db-map", "`ccc doctor` timed out after 8s");
   const lines = r.out.split("\n");
   const start = lines.findIndex((l) => l.trim() === "DB path mappings:");
@@ -2446,48 +2415,32 @@ export async function checkCoreTools(ctx: Ctx): Promise<Finding> {
       );
 }
 
-/** Flag earlier PATH copies and duplicates in user bin directories. */
-export async function checkBrewShadows(ctx: Ctx): Promise<Finding> {
-  // mise prepends this checkout's pinned toolchain (bun 1.5.0, an owner decision in mise.toml)
-  // to a doctor it launches. That is a declaration, not a shadow, and "rip" would delete the pin.
-  const miseInstalls = join(ctx.home, ".local/share/mise/installs") + "/";
-  const path = (process.env["PATH"] ?? "")
-    .split(":")
-    .filter((entry) => !entry.startsWith(miseInstalls))
-    .join(":");
+/** One owner per command name in the machine layer (tool-tiers says which folders that is). */
+export async function checkCommandOwners(ctx: Ctx): Promise<Finding> {
+  const path = await loginShellPath(ctx);
+  if (path === undefined)
+    return warn("command-owners", "cannot inspect login shell PATH");
   const brew = Bun.which("brew", { PATH: path });
-  if (brew === null)
-    return warn(
-      "brew-shadows",
-      "cannot locate brew on PATH; command shadow scan could not be completed",
-    );
-  const declarations = await declaredToolCommands(ctx.dotfiles);
-  const shadows = (
-    await findToolCommandShadows(
-      declarations.map(({ command }) => command),
-      path,
-      dirname(brew),
-      ctx.home,
-    )
-  ).filter(({ command, shadow }) => {
-    // A later user-bin duplicate is not a shadow: the shell still selects the
-    // Homebrew command. Report only the executable that command lookup selects.
-    const selected = Bun.which(command, { PATH: path });
-    return selected !== null && resolve(selected) === resolve(shadow);
+  const { conflicts, unreadable } = await findCommandOwners({
+    path,
+    home: ctx.home,
+    brewPrefix: brew === null ? brewPrefix() : dirname(dirname(brew)),
+    declared: (await declaredToolCommands(ctx.dotfiles)).map(
+      ({ command }) => command,
+    ),
   });
-  return shadows.length === 0
-    ? pass(
-        "brew-shadows",
-        `no declared Homebrew command shadows (Homebrew: ${dirname(brew)})`,
-      )
-    : fail(
-        "brew-shadows",
-        `${shadows.length} declared Homebrew command shadow(s) in PATH`,
-        "rip <shadow>",
-        shadows.map(
-          ({ command, shadow, homebrew }) =>
-            `${command}: ${shadow} (Homebrew: ${homebrew})`,
-        ),
+  if (conflicts.length > 0)
+    return fail(
+      "command-owners",
+      `${conflicts.length} command(s) provided by more than one file`,
+      "rip the file that should not own the name",
+      conflicts.map((conflict) => conflictLine(conflict)),
+    );
+  return unreadable.length === 0
+    ? pass("command-owners", "one owner for every command name")
+    : warn(
+        "command-owners",
+        `cannot read PATH folder(s): ${unreadable.join(", ")}`,
       );
 }
 
@@ -2580,7 +2533,7 @@ export const CHECKS: Check[] = [
     run: checkCoreTools,
     applies: always,
   },
-  { name: "brew-shadows", run: checkBrewShadows, applies: always },
+  { name: "command-owners", run: checkCommandOwners, applies: always },
   { name: "deps", run: checkDeps, applies: always },
   { name: "bins", run: checkBins, applies: always },
   {
@@ -2595,7 +2548,6 @@ export const CHECKS: Check[] = [
   { name: "bun-floor", run: checkBunFloor, applies: always },
   { name: "bun-runtime", run: checkBunRuntime, applies: always },
   { name: "mcp", run: checkMcp, applies: always },
-  { name: "ccc-entry", run: checkCccEntry, applies: always },
   {
     name: "reason-network-reaping",
     run: checkReasonNetworkReaping,

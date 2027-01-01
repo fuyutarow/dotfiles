@@ -1580,46 +1580,6 @@ network_access = true
     expect(r.code).toBe(1);
     expect(r.out).toContain(`${bin}/bun: cannot determine Bun version`);
   });
-
-  test("brew-shadows: only the PATH-selected copy before Homebrew FAILs", () => {
-    const home = tmp("doctor-brew-shadow-home-");
-    const shadowBin = join(home, ".local/bin");
-    const brewBin = join(home, "brew/bin");
-    mkdirSync(shadowBin, { recursive: true });
-    mkdirSync(brewBin, { recursive: true });
-    writeFileSync(join(shadowBin, "mise"), "old mise");
-    writeFileSync(join(brewBin, "mise"), "Homebrew mise");
-    writeFileSync(join(brewBin, "brew"), "fake brew");
-    chmodSync(join(shadowBin, "mise"), 0o755);
-    chmodSync(join(brewBin, "mise"), 0o755);
-    chmodSync(join(brewBin, "brew"), 0o755);
-
-    const shadow = doctor("brew-shadows", {
-      HOME: home,
-      DOTFILES: REPO_ROOT,
-      PATH: `${shadowBin}:${brewBin}:/usr/bin:/bin`,
-    });
-    expect(shadow.code).toBe(1);
-    expect(shadow.out).toContain(join(shadowBin, "mise"));
-    expect(shadow.out).toContain(join(brewBin, "mise"));
-    expect(shadow.out).toContain("fix: rip <shadow>");
-
-    const laterDuplicate = doctor("brew-shadows", {
-      HOME: home,
-      DOTFILES: REPO_ROOT,
-      PATH: `${brewBin}:${shadowBin}:/usr/bin:/bin`,
-    });
-    expect(laterDuplicate.code).toBe(0);
-    expect(laterDuplicate.out).toMatch(/^PASS {2}brew-shadows/mu);
-
-    const clean = doctor("brew-shadows", {
-      HOME: home,
-      DOTFILES: REPO_ROOT,
-      PATH: `${brewBin}:/usr/bin:/bin`,
-    });
-    expect(clean.code).toBe(0);
-    expect(clean.out).toMatch(/^PASS {2}brew-shadows/mu);
-  });
 });
 
 // codex-hook-trust: Codex's own hooks/list status, read through tools/repo/tests/fixtures/codex-hook-trust/

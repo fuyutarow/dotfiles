@@ -1,17 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { commandsForFormula, readToolCommandMap } from "#src/tool-commands.ts";
 import {
   brewEntries,
-  findToolCommandShadows,
   getTool,
   parseBrewEntries,
   toolDeclaration,
@@ -128,32 +121,6 @@ test("agx and semlint are unconditional core formulas on every host", async () =
       kind: "formula",
       package: "fuyutarow/tap/semlint",
     });
-});
-
-test("declared command shadows name the duplicate and Homebrew copy", async () => {
-  const root = mkdtempSync(join(tmpdir(), "tool-shadows-"));
-  roots.push(root);
-  const shadowBin = join(root, ".local/bin");
-  const brewBin = join(root, "brew/bin");
-  mkdirSync(shadowBin, { recursive: true });
-  mkdirSync(brewBin, { recursive: true });
-  writeFileSync(join(shadowBin, "mise"), "shadow");
-  writeFileSync(join(brewBin, "mise"), "homebrew");
-  writeFileSync(join(brewBin, "brew"), "brew");
-  chmodSync(join(brewBin, "brew"), 0o755);
-
-  expect(
-    await findToolCommandShadows(["mise"], `${shadowBin}:${brewBin}`, brewBin),
-  ).toStrictEqual([
-    {
-      command: "mise",
-      shadow: join(shadowBin, "mise"),
-      homebrew: join(brewBin, "mise"),
-    },
-  ]);
-  expect(
-    await findToolCommandShadows(["mise"], brewBin, brewBin),
-  ).toStrictEqual([]);
 });
 
 test("tool:get only installs a declared missing formula", async () => {

@@ -43,6 +43,7 @@ are slow. `rr index` brings the index up to date at once and waits. ccc goes on 
 |---|---|
 | `src/repo-retrieve.ts` | the commands and what they print |
 | `src/ccc.ts` | every call of ccc, the age of an index, updates |
+| `src/ccc-engine.ts` | where uv keeps the engine, and the bin folder off PATH for `uv tool` |
 | `src/later.ts` | what was published after the index, ranked by words |
 | `src/ccc-db-dir.ts` | where ccc keeps an index, from `config/cocoindex/db-root` |
 | `src/ccc_first_size.py` | the size of a first index, by ccc's own file matcher |

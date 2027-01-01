@@ -11,6 +11,7 @@
 // the box-side `timeout` the script wraps around the work.
 // Consumer: a human or agent reading verdict lines. Exit: 0 no FAIL · 1 a FAIL · 2 usage/FATAL.
 
+import { uvCccScript } from "@dotfiles/repo-retrieve/src/ccc-engine.ts";
 import { ending } from "@dotfiles/shared/src/program.ts";
 import { join } from "node:path";
 import { cli } from "cleye";
@@ -90,7 +91,7 @@ export function dotfilesIndexScript(): string {
   return [
     `if [ ! -f "$HOME/dotfiles/.cocoindex_code/settings.yml" ]; then`,
     `  printf '%s\\n' ${sq(`RESULT: SKIP reason=${settingsSkip}`)}`,
-    `elif ! command -v ccc >/dev/null 2>&1; then`,
+    `elif [ ! -x "${uvCccScript("$HOME")}" ]; then`,
     `  printf '%s\\n' ${sq(`RESULT: SKIP reason=${cccSkip}`)}`,
     `else`,
     `  cd "$HOME/dotfiles" || exit`,

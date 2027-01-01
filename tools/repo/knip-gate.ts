@@ -103,7 +103,7 @@ export function evaluateKnipOutput(
 }
 
 // Only operating-system supplied commands and bootstrap installers are listed here;
-// package commands come from the repository's installer declarations below.
+// package commands come from the repository's declarations below.
 const osBinaries = [
   "brew", // Used where it is there; mise installs the packages without it.
   "osascript",
@@ -122,7 +122,6 @@ export function declaredBinaries(
   declarations: string[],
   commandMap: string,
   miseText: string,
-  installer: string,
 ): Result<string[], KnipGateFatal> {
   const packages = new Set(
     declarations.flatMap((text) =>
@@ -149,17 +148,6 @@ export function declaredBinaries(
   if (mise.isErr()) return Result.err(mise.error);
   for (const name of Object.keys(mise.value.tools))
     binaries.add(name.split("/").at(-1) ?? name);
-  // install-mcp.ts declares both the uv package and its configurable command.
-  if (
-    /"tool",\s*"install",\s*"--upgrade",\s*"cocoindex-code\[full\]"/u.test(
-      installer,
-    )
-  ) {
-    const command = installer.match(
-      /const cccBin = values\.cccBin \?\? "([^"]+)"/u,
-    )?.[1];
-    if (command !== undefined) binaries.add(command);
-  }
   return Result.ok([...binaries].toSorted());
 }
 
@@ -373,7 +361,6 @@ async function main(): Promise<number> {
       join(REPO_ROOT, "tools/tool-tiers/src/tool-commands.tsv"),
     ).text(),
     await Bun.file(join(REPO_ROOT, "mise.toml")).text(),
-    await Bun.file(join(REPO_ROOT, "tools/repo/install-mcp.ts")).text(),
   );
   if (binaries.isErr()) return failed(binaries.error.message);
   config.ignoreBinaries = binaries.value;

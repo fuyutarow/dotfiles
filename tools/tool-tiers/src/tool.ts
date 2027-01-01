@@ -4,9 +4,11 @@ import { cli as cleyeCli } from "cleye";
 import { standardCli } from "@dotfiles/shared/src/cli.ts";
 import cliPackage from "#root/package.json" with { type: "json" };
 import { dirname } from "node:path";
+import { homedir } from "node:os";
 import {
   declaredToolCommands,
-  findToolCommandShadows,
+  conflictLine,
+  findCommandOwners,
   getTool,
   toolDeclaration,
   type ToolDeclaration,
@@ -48,28 +50,29 @@ async function main(): Promise<void> {
       .filter((declaration) => auditCommand(declaration))
       .map(({ command: name }) => name);
     const brew = Bun.which("brew");
-    const shadows =
+    const conflicts =
       brew === null
         ? []
-        : await findToolCommandShadows(
-            declarations.map(({ command: name }) => name),
-            process.env["PATH"] ?? "",
-            dirname(brew),
-          );
-    for (const shadow of shadows)
-      process.stdout.write(
-        `❌ ${shadow.command} shadow: ${shadow.shadow} (Homebrew: ${shadow.homebrew}) — rip ${shadow.shadow}\n`,
-      );
+        : (
+            await findCommandOwners({
+              path: process.env["PATH"] ?? "",
+              home: homedir(),
+              brewPrefix: dirname(dirname(brew)),
+              declared: declarations.map(({ command: name }) => name),
+            })
+          ).conflicts;
+    for (const conflict of conflicts)
+      process.stdout.write(`❌ ${conflictLine(conflict)}\n`);
     process.stdout.write("---\n");
-    if (missing.length === 0 && shadows.length === 0)
+    if (missing.length === 0 && conflicts.length === 0)
       process.stdout.write(
-        "All declared Homebrew commands installed without PATH shadows.\n",
+        "All declared Homebrew commands installed, one owner per command.\n",
       );
     else
       process.stdout.write(
-        `${missing.length} missing; ${shadows.length} PATH shadow(s); use mise run tool:get <cmd> for missing commands and rip <shadow> for shadows.\n`,
+        `${missing.length} missing; ${conflicts.length} command(s) with two owners; use mise run tool:get <cmd> for missing commands and rip the extra file.\n`,
       );
-    process.exitCode = missing.length === 0 && shadows.length === 0 ? 0 : 1;
+    process.exitCode = missing.length === 0 && conflicts.length === 0 ? 0 : 1;
     return;
   }
   if (command === undefined || (action !== "which" && action !== "get")) {

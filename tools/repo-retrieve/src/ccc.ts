@@ -1,6 +1,7 @@
 // What rr knows about ccc. ccc alone decides what an update has to compute; rr asks it, and keeps the one fact ccc does not:
 // the revision at which an update ended.
 import { mkdir, readdir, realpath, stat, utimes } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { exists } from "@dotfiles/shared/src/files.ts";
 import { run, type ProgramFailure } from "@dotfiles/shared/src/program.ts";
@@ -12,6 +13,7 @@ import {
 } from "@dotfiles/shared/src/result.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { declaredDbEnv, resolveDbDir } from "#src/ccc-db-dir.ts";
+import { uvCccScript } from "#src/ccc-engine.ts";
 
 export const EXIT = { found: 0, missed: 1, failed: 2, noAnswer: 3, busy: 75 };
 
@@ -61,7 +63,7 @@ export const projectOf = async (start: string): Promise<string | undefined> =>
   (await placeOf(start))?.project;
 
 /** The engine itself: `ccc` on PATH is this repository's entry, which sends index work here. */
-const engine = (): string => Bun.which("ccc-backend") ?? "ccc";
+const engine = (): string => uvCccScript(homedir());
 
 async function ask(
   project: string,
@@ -278,6 +280,8 @@ const Size = jsonOf(
 async function firstIndexRefusal(
   project: string,
 ): Promise<Unanswered | undefined> {
+  if (!(await exists(engine())))
+    return unanswered("ccc is not installed: run `mise run cc:install-mcp`");
   const script = await Bun.file(engine()).text();
   const python = /^#!(\S+)/u.exec(script)?.[1] ?? "python3";
   const measured = await run(

@@ -127,7 +127,7 @@ async function findAncestorContaining(
 function cccIsAvailable(): boolean {
   return (
     findExe("ccc", [
-      join(homedir(), ".local", "bin"),
+      join(homedir(), ".bun", "bin"),
       "/opt/homebrew/bin",
       "/usr/local/bin",
     ]) !== null

@@ -6,33 +6,18 @@ import { dirname, join } from "node:path";
 import { z } from "@dotfiles/shared/src/zod.ts";
 import { declaredBinaries, roots } from "#root/knip-gate.ts";
 
-test("binary allowances follow declared packages and installer commands", () => {
+test("binary allowances follow declared packages", () => {
   const brew = [
     '[bootstrap.packages]\n"brew:vendor/tap/example" = "latest"\n"brew-cask:widget" = { os = "macos" }\n# "brew:commented" = "latest"\n',
   ];
   const mapping = "example\texample-cli\nother\tother-cli\n";
-  const installer =
-    'const cccBin = values.cccBin ?? "ccc";\n["tool", "install", "--upgrade", "cocoindex-code[full]"]';
-  const derive = (sources: string[], install = installer) =>
-    declaredBinaries(
-      sources,
-      mapping,
-      '[tools]\nrunner = "1"',
-      install,
-    ).unwrap();
+  const derive = (sources: string[]) =>
+    declaredBinaries(sources, mapping, '[tools]\nrunner = "1"').unwrap();
   const result = derive(brew);
-  for (const name of [
-    "example-cli",
-    "widget",
-    "runner",
-    "ccc",
-    "lsattr",
-    "osascript",
-  ])
+  for (const name of ["example-cli", "widget", "runner", "lsattr", "osascript"])
     expect(result).toContain(name);
   for (const name of ["example", "other-cli", "commented", "undeclared"])
     expect(result).not.toContain(name);
-  expect(derive([], "")).not.toContain("ccc");
   expect(derive([])).not.toContain("example-cli");
 });
 

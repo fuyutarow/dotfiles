@@ -58,29 +58,9 @@ async function run(
   args: string[],
   env: Record<string, string | undefined> = {},
 ): Promise<{ out: string; code: number }> {
-  // Deployment now installs the owned ccc entry. Every fixture must have its own home.
   const home = await mkdtemp(join(tmpdir(), "install-mcp-run-home-"));
   const fixtureArgs = [...args];
   if (!fixtureArgs.includes("--home")) fixtureArgs.push("--home", home);
-  const uvIndex = fixtureArgs.indexOf("--uv-bin") + 1;
-  if (fixtureArgs[uvIndex] === FAKE_UV) {
-    const uv = join(home, "uv");
-    await writeFile(
-      uv,
-      `#!${process.execPath}
-import { mkdirSync, symlinkSync } from 'node:fs';
-const child = Bun.spawn([${JSON.stringify(FAKE_UV)}, ...Bun.argv.slice(2)], { stdout: 'inherit', stderr: 'inherit' });
-const code = await child.exited;
-if (code === 0) {
-  mkdirSync(${JSON.stringify(join(home, ".local/bin"))}, { recursive: true });
-  symlinkSync(${JSON.stringify(FAKE_UV)}, ${JSON.stringify(join(home, ".local/bin/ccc"))});
-}
-process.exit(code);
-`,
-    );
-    await chmod(uv, 0o755);
-    fixtureArgs[uvIndex] = uv;
-  }
   const proc = await spawn(["bun", SCRIPT, ...fixtureArgs], {
     env: { ...process.env, ...env },
     maxBuffer: 4 * 1024 * 1024,
@@ -383,6 +363,8 @@ describe("install-mcp: ccc/uv bootstrap", () => {
     expect(out).toContain(
       "CALL uv tool install --upgrade cocoindex-code[full]",
     );
+    // uv links its commands into a folder off PATH, so `ccc` keeps one owner.
+    expect(out).toMatch(/^UV_TOOL_BIN_DIR .*\/\.local\/share\/uv\/tool-bin$/mu);
     expect(out.indexOf("CALL uv")).toBeLessThan(
       out.indexOf("registered: fetch"),
     );

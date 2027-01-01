@@ -13,6 +13,7 @@
     "serena-foreground": "tools/serena-foreground/src/serena-foreground.ts",
     "rr": "tools/repo-retrieve/src/repo-retrieve.ts",
     "repo-retrieve": "tools/repo-retrieve/src/repo-retrieve.ts",
+    "ccc": "config/cocoindex/ccc-entry.ts",
     "smart-open": "tools/smart-open/src/smart-open.ts",
     "smart-copy": "tools/smart-copy/src/smart-copy.ts",
     "disk-reclaim": "tools/disk-reclaim/src/reclaim.ts",

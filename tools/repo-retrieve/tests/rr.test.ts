@@ -1,4 +1,5 @@
 // What rr promises, at its command line: a real rg and a real git, and a stand-in for ccc that answers what each case needs.
+import { uvCccScript } from "#src/ccc-engine.ts";
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -54,7 +55,7 @@ async function repository(options: { indexed?: boolean; rows?: Row[] } = {}) {
     end_line: 1,
     score: 0.9,
   }));
-  const engine = join(home, "bin/ccc-backend");
+  const engine = uvCccScript(home);
   await Bun.write(
     engine,
     `#!${process.execPath}

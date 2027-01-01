@@ -1,22 +1,23 @@
 // The task up:ccc of `mise run up`: upgrade cocoindex-code (ccc), prove the new version still carries
 // what dotfiles patches, and restart the daemon; nothing changes while a project is indexing.
-// uv writes ~/.local/bin/ccc, so the owned entry is put back after every uv call that may write it.
 // Exit: 0 when ccc is current, upgraded and verified, absent, or deferred by an index build; 1 when
-// the upgrade failed, a new version failed verification and was rolled back to the old one, the
-// owned entry could not be put back, or the daemon did not restart on a verified new version.
-import { installCccEntry, uvCccScript } from "@dotfiles/repo/install-mcp.ts";
-import { errorMessage } from "@dotfiles/shared/src/result.ts";
+// the upgrade failed, a new version failed verification and was rolled back to the old one, or the daemon did not restart on a verified new version.
+import {
+  uvCccScript,
+  uvToolEnv,
+} from "@dotfiles/repo-retrieve/src/ccc-engine.ts";
 import { $ } from "bun";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const say = (line: string): void => {
   process.stdout.write(`${line}\n`);
 };
 
 const TOOL = "cocoindex-code";
-const PYTHON = join(homedir(), ".local/share/uv/tools", TOOL, "bin/python");
+const ENGINE = uvCccScript(homedir());
+const PYTHON = join(dirname(ENGINE), "python");
 // config/cocoindex/ccc_gpu_only.py replaces this method; a version without it would silently
 // embed through ccc's own loader, off the fixed GPU reservation.
 const CONTRACT = [
@@ -37,26 +38,12 @@ async function verified(): Promise<string | undefined> {
   return undefined;
 }
 
-// uv's script is named as the entry, so ccc-backend can never end at the owned entry itself.
-async function holdEntry(): Promise<boolean> {
-  return installCccEntry(homedir(), uvCccScript(homedir())).then(
-    () => true,
-    (error: unknown) => {
-      process.stderr.write(
-        `ccc: owned entry not put back at ~/.local/bin/ccc: ${errorMessage(error)}; ` +
-          "run `mise run cc:install-mcp`\n",
-      );
-      return false;
-    },
-  );
-}
-
 // Where systemd owns the daemon, `ccc daemon restart` would fork a second one outside its limits.
 async function restartDaemon(): Promise<number> {
   const unit = join(homedir(), ".config/systemd/user/ccc-daemon.service");
   const command = existsSync(unit)
     ? ["systemctl", "--user", "restart", "ccc-daemon"]
-    : ["ccc", "daemon", "restart"];
+    : [ENGINE, "daemon", "restart"];
   const restart = await $`${command}`.nothrow();
   if (restart.exitCode !== 0) {
     process.stderr.write(
@@ -71,7 +58,7 @@ async function restartDaemon(): Promise<number> {
 // uv replaces the tool's environment in place, so a daemon mid-build would import a mix of old and
 // new modules. Both the upgrade and the restart therefore wait for a daemon with no build running.
 async function indexing(): Promise<boolean> {
-  const status = await $`ccc daemon status`.nothrow().quiet().text();
+  const status = await $`${ENGINE} daemon status`.nothrow().quiet().text();
   return /\[indexing\]/u.test(status);
 }
 
@@ -88,26 +75,26 @@ async function main(): Promise<number> {
     );
     return 0;
   }
-  const upgrade = await $`uv tool upgrade ${TOOL}`.nothrow();
-  const held = await holdEntry();
+  const env = uvToolEnv(homedir());
+  const upgrade = await $`uv tool upgrade ${TOOL}`.env(env).nothrow();
   if (upgrade.exitCode !== 0) return 1;
   const after = await installedVersion();
   if (after === before) {
     say(`ccc ${before} is current`);
-    return held ? 0 : 1;
+    return 0;
   }
   const failure = await verified();
   if (failure !== undefined) {
     process.stderr.write(
       `ccc ${after} failed verification (${failure}); rolling back to ${before}\n`,
     );
-    await $`uv tool install --force ${`${TOOL}[full]==${before}`}`.nothrow();
-    await holdEntry();
+    await $`uv tool install --force ${`${TOOL}[full]==${before}`}`
+      .env(env)
+      .nothrow();
     return 1;
   }
   say(`ccc ${before} -> ${after}; patched entry points verified`);
-  const restarted = await restartDaemon();
-  return held ? restarted : 1;
+  return restartDaemon();
 }
 
 process.exitCode = await main();

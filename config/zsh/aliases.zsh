@@ -129,9 +129,9 @@ fi
 # diff with better visualization
 command_exists "delta" && alias diff='delta'
 
-# cocoindex-code (ccc): provided by the PERSISTENT uv tool — installed by
-# `mise run cc:install-mcp` (`uv tool install cocoindex-code[full]`), on PATH at
-# ~/.local/bin/ccc. Deliberately NO uvx alias: an ephemeral `uvx --from cocoindex-code[full]`
+# cocoindex-code (ccc): the engine is the PERSISTENT uv tool, installed by `mise run cc:install-mcp`
+# (`uv tool install cocoindex-code[full]`); `ccc` on PATH is this repository's bin (`mise run deps`).
+# Deliberately NO uvx alias: an ephemeral `uvx --from cocoindex-code[full]`
 # alias would shadow that binary and, because the ccc daemon is shared state, let an
 # interactive ccc and the .mcp.json daemon (bare `ccc`, version-pinned) run one daemon at two
 # client versions (skew). One binary, one home. If `ccc` is missing, run `mise run cc:install-mcp`.

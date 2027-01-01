@@ -212,7 +212,7 @@ describe("plan", () => {
     expect(script).toContain(
       'if [ ! -f "$HOME/dotfiles/.cocoindex_code/settings.yml" ]',
     );
-    expect(script).toContain("command -v ccc >/dev/null 2>&1");
+    expect(script).toContain('[ ! -x "$HOME/.local/share/uv/tools/');
     expect(script).toContain("ccc index || exit $?\n");
     expect(script).toContain("status=$(ccc status) || exit $?");
     expect(script).toContain("awk '/^  Files:/");

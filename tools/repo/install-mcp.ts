@@ -32,7 +32,7 @@
 //   --dotfiles defaults to $DOTFILES, else "<home>/dotfiles" (matches the shell default).
 //   --home     defaults to $HOME, else os.homedir() — pass a fixture dir to test without
 //              touching the real one.
-//   --*-bin    default to the real command names ("claude"/"codex"/"uv"/"ccc") — override with
+//   --*-bin    default to "claude"/"codex"/"uv" and, for ccc, to uv's own script — override with
 //              a fixture binary path to test without invoking billed/mutating real CLIs.
 //   --dry-run  prints every intended `mcp remove`/`mcp add`/prune as "[dry-run] would run: …"
 //              and performs zero mutating subprocess calls. `claude mcp list` still runs (it is
@@ -46,17 +46,7 @@
 //        1 for Cleye's native ordinary-unknown-flag refusal, or for a genuinely unexpected
 //        internal error with no shell analogue (FATAL on stderr only for the latter).
 
-import { discard } from "@dotfiles/shared/src/peek.ts";
-import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import {
-  readFile,
-  mkdir,
-  realpath,
-  symlink,
-  rename,
-  chmod,
-} from "node:fs/promises";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { cli } from "cleye";
 import {
@@ -71,34 +61,10 @@ import {
 } from "@dotfiles/shared/src/files.ts";
 import { ProgramAbsent, run } from "@dotfiles/shared/src/program.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
-import { cccBackend } from "@dotfiles/repo-retrieve/src/ccc-entry.ts";
-
-/** The script that `uv tool install cocoindex-code` owns. */
-export function uvCccScript(home: string): string {
-  return join(home, ".local/share/uv/tools/cocoindex-code/bin/ccc");
-}
-
-export async function installCccEntry(
-  home: string,
-  entry: string,
-): Promise<void> {
-  const bin = join(home, ".local", "bin");
-  let backend = await realpath(await cccBackend(entry));
-  // With the owned entry in place and ccc-backend lost or looping, only uv's script may be linked.
-  if ((await readFile(backend, "utf8")).includes("// dotfiles:ccc-index-entry"))
-    backend = await realpath(uvCccScript(home));
-  const source = await readFile(join(REPO_ROOT, "config/cocoindex/ccc-entry"));
-  await mkdir(bin, { recursive: true });
-  const backendTemp = join(bin, `ccc-backend.tmp-${process.pid}`);
-  const entryTemp = join(bin, `ccc.tmp-${process.pid}`);
-  await symlink(backend, backendTemp);
-  await rename(backendTemp, join(bin, "ccc-backend"));
-  await Bun.write(entryTemp, source);
-  await chmod(entryTemp, 0o755);
-  // Replace the uv symlink itself, never write through it into the vendor package.
-  await rename(entryTemp, join(bin, "ccc"));
-  await Promise.all([discard(backendTemp), discard(entryTemp)]);
-}
+import {
+  uvCccScript,
+  uvToolEnv,
+} from "@dotfiles/repo-retrieve/src/ccc-engine.ts";
 
 class UsageError extends TaggedError("UsageError")<{ message: string }> {}
 
@@ -344,10 +310,12 @@ export class AbortError extends TaggedError("AbortError")<{
 async function runOrAbort(
   bin: string,
   args: string[],
+  env?: Record<string, string | undefined>,
 ): Promise<AbortError | undefined> {
   const result = await Result.tryPromise({
     try: async () => {
       const proc = Bun.spawn([bin, ...args], {
+        ...(env === undefined ? {} : { env }),
         stdin: "inherit",
         stdout: "inherit",
         stderr: "inherit",
@@ -499,7 +467,7 @@ async function main(): Promise<AbortError | UsageError | undefined> {
   const claudeBin = values.claudeBin ?? "claude";
   const codexBin = values.codexBin ?? "codex";
   const uvBin = values.uvBin ?? "uv";
-  const cccBin = values.cccBin ?? "ccc";
+  const cccBin = values.cccBin ?? uvCccScript(home);
   const prune = process.env["MCP_PRUNE"] === "1";
   const mcpJsonPath = `${dotfiles}/.mcp.json`;
 
@@ -516,23 +484,13 @@ async function main(): Promise<AbortError | UsageError | undefined> {
     const uvArgs = ["tool", "install", "--upgrade", "cocoindex-code[full]"];
     print(`[dry-run] would run: ${uvBin} ${uvArgs.join(" ")}`);
   } else if (isUnavailable(cccAvailable)) {
-    installFailure = await runOrAbort(uvBin, [
-      "tool",
-      "install",
-      "--upgrade",
-      "cocoindex-code[full]",
-    ]);
+    installFailure = await runOrAbort(
+      uvBin,
+      ["tool", "install", "--upgrade", "cocoindex-code[full]"],
+      uvToolEnv(home),
+    );
   }
   if (installFailure !== undefined) return installFailure;
-
-  if (dryRun) {
-    print(
-      `[dry-run] would install ccc admission entry at ${home}/.local/bin/ccc`,
-    );
-  } else if (!isUnavailable(cccAvailable) || !isUnavailable(uvAvailable)) {
-    const entry = Bun.which(cccBin) ?? join(home, ".local", "bin", "ccc");
-    await installCccEntry(home, entry);
-  }
 
   const loaded = await loadMcpServers(mcpJsonPath);
   if (loaded.isErr()) {

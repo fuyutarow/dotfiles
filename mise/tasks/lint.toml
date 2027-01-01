@@ -36,6 +36,11 @@ hide = true
 description = "Require every in-house skill in the catalog and reject third-party provenance under agents/skills"
 run = "bun tools/repo/lint-skills-index.ts"
 
+["lint:tasks"]
+hide = true
+description = "Refuse a task that breaks the contract of mise-contract, such as one with a branch in TOML"
+run = "bun agents/skills/wiring-mise-tasks/scripts/mise-contract.ts ."
+
 ["lint:skills-tasks"]
 hide = true
 description = "Check mise task mentions in in-house skill manuals"

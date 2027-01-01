@@ -49,23 +49,6 @@ async function makeRoot(miseToml: string): Promise<string> {
 }
 
 describe("mise-contract floor", () => {
-  test("this repo's mise.toml satisfies verbs, runtime declaration, and body size", async () => {
-    const { out, code } = await run(REPO_ROOT);
-    expect(code).toBe(0);
-    expect(out).not.toContain("FAIL");
-    expect(out).not.toContain("invoke 'uv' but [tools] does not declare it");
-    expect(out).toContain("OK    tools: bun declared");
-    expect(out).toContain("OK    fmt\n");
-    expect(out).toContain("OK    check\n");
-  }, 30_000);
-
-  test("current clean aggregate remains at zero hard findings", async () => {
-    const { out, code } = await run(REPO_ROOT);
-    expect(out).toContain("mise-contract: 0 hard, ");
-    expect(out).not.toContain("check has empty depends");
-    expect(code).toBe(0);
-  });
-
   test("no local tasks resolve any hard/soft token: every FAIL/WARN + exit 1", async () => {
     const dir = await makeRoot('[tasks.hello]\nrun = "echo hi"\n');
     const { out, code } = await run(dir);

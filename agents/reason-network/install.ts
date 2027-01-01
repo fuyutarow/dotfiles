@@ -36,9 +36,6 @@ async function upgrade(): Promise<string | undefined> {
 
 async function main(): Promise<string | undefined> {
   if (process.argv[2] === "upgrade") return upgrade();
-  if (process.platform !== "linux" || process.arch !== "x64") {
-    return "reason-network bootstrap supports Linux x86_64 only";
-  }
   const existing = Bun.which("reason-network");
   if (process.argv[2] === "check") {
     if (existing === null) return "reason-network is not on PATH";
@@ -51,6 +48,12 @@ async function main(): Promise<string | undefined> {
   }
   if (process.argv[2] !== "install")
     return "expected install, check or upgrade";
+  if (process.platform !== "linux" || process.arch !== "x64") {
+    process.stdout.write(
+      `reason-network has no build for ${process.platform} ${process.arch} (Linux x86_64 only); nothing was done\n`,
+    );
+    return undefined;
+  }
   if (existing !== null) {
     process.stdout.write(`Already present: ${existing}\n`);
     return undefined;

@@ -29,6 +29,28 @@ test("an existing updated executable is preserved and passes check", async () =>
   }
 });
 
+test.skipIf(process.platform === "linux" && process.arch === "x64")(
+  "on a platform without a build, install is a told skip and check fails",
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), "reason-network-skip-"));
+    await using cleanup = {
+      [Symbol.asyncDispose]: async () => {
+        await rm(dir, { recursive: true, force: true });
+      },
+    };
+    void cleanup;
+    const run = (action: string) =>
+      Bun.spawnSync(
+        [process.execPath, join(import.meta.dir, "install.ts"), action],
+        { env: { ...process.env, PATH: dir } },
+      );
+    const install = run("install");
+    expect(install.exitCode).toBe(0);
+    expect(install.stdout.toString()).toContain("nothing was done");
+    expect(run("check").exitCode).toBe(1);
+  },
+);
+
 async function upgradeWith(path: string) {
   const child = Bun.spawn(
     [process.execPath, join(import.meta.dir, "install.ts"), "upgrade"],

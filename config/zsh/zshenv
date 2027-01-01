@@ -19,6 +19,15 @@
 export GRAVEYARD="${XDG_DATA_HOME:-$HOME/.local/share}/graveyard"
 export RIP_GRAVEYARD="$GRAVEYARD"
 
+# ── herdr pane variables that leaked into iTerm2 ─────────────────────────────
+# macOS `open` hands the caller's environment to the app it starts. iTerm2 relaunched from inside a
+# herdr pane (2026-12-24) gave HERDR_ENV=1 to every shell it opened, and herdr refused to start there
+# as "nested". A real pane has TERM_PROGRAM=herdr, so iTerm.app beside HERDR_ENV=1 means the values
+# were inherited.
+if [[ $TERM_PROGRAM == iTerm.app && $HERDR_ENV == 1 ]]; then
+  unset -m 'HERDR_*'
+fi
+
 #
 # ── The human's time zone, on every machine ──────────────────────────────────
 # A time zone belongs to the person, not the box: a rented GPU box runs in UTC, but the one

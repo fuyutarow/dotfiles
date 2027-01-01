@@ -1,11 +1,10 @@
 // Each thing that `mise run up` raises has one owner, and a step says only what happened.
-import { miseTasks } from "@dotfiles/shared/src/mise-tasks.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { z } from "@dotfiles/shared/src/zod.ts";
 import { afterEach, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { raiseAgy } from "#root/agy-update.ts";
 
 const boxes: string[] = [];
 afterEach(async () => {
@@ -47,20 +46,14 @@ async function machine() {
 }
 
 test.each([
-  {
-    system: "Darwin",
-    calls: "uname -s\n",
-    out: "agy: Homebrew raises it on macOS (up:packages)\n",
-  },
-  { system: "Linux", calls: "uname -s\nagy update\n", out: "" },
-])("up:antigravity on $system", async ({ system, calls, out }) => {
-  const tasks = (await miseTasks(REPO_ROOT)).unwrap();
-  const script = z.string().safeParse(tasks["up:antigravity"]?.run);
+  ["darwin", ""],
+  ["linux", "agy update\n"],
+])("on %s agy is raised by its owner", async (platform, calls) => {
   const box = await machine();
-  await box.stub(join(box.bin, "uname"), `echo ${system}`);
   await box.stub(join(box.bin, "agy"));
-  const got = await box.run(["/bin/sh", "-c", script.data ?? "exit 127"]);
-  expect(got).toStrictEqual({ out, err: "", code: 0, calls });
+  const env = { HOME: box.home, PATH: box.bin };
+  expect(await raiseAgy(platform, env)).toBe(0);
+  expect(await Bun.file(join(box.home, "calls")).text()).toBe(calls);
 });
 
 /** A machine on which `uv tool upgrade` moves ccc from 1.0.0 to 2.0.0. */

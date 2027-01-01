@@ -3,13 +3,21 @@ import { ending } from "@dotfiles/shared/src/program.ts";
 
 const UPDATE_MS_MAX = 540_000;
 
-if (process.platform === "darwin")
-  process.stdout.write("agy: Homebrew raises it on macOS (up:packages)\n");
-else {
+export async function raiseAgy(
+  platform: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<number> {
+  if (platform === "darwin") {
+    process.stdout.write("agy: Homebrew raises it on macOS (up:packages)\n");
+    return 0;
+  }
   const { code, stdout, stderr } = await ending(["agy", "update"], {
     timeoutMs: UPDATE_MS_MAX,
+    env,
   });
   process.stdout.write(stdout);
   process.stderr.write(stderr);
-  process.exitCode = code;
+  return code;
 }
+
+if (import.meta.main) process.exitCode = await raiseAgy(process.platform);

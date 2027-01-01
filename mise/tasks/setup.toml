@@ -43,7 +43,7 @@ run = "bun agents/codex/codex-update.ts"
 hide = true
 wait_for = ["up:packages"]
 timeout = "10m"
-run = "if [ \"$(uname -s)\" = Darwin ]; then echo 'agy: Homebrew raises it on macOS (up:packages)'; else agy update; fi"
+run = "bun tools/repo/agy-update.ts"
 
 ["up:reason-network"]
 hide = true

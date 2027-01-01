@@ -1,8 +1,10 @@
 // The task up:ccc of `mise run up`: upgrade cocoindex-code (ccc), prove the new version still carries
 // what dotfiles patches, and restart the daemon; nothing changes while a project is indexing.
 // Exit: 0 when ccc is current, upgraded and verified, absent, or deferred by an index build; 1 when
-// the upgrade failed or a new version failed verification and was rolled back to the old one.
+// the upgrade failed, a new version failed verification and was rolled back to the old one, or the
+// daemon did not restart on a verified new version.
 import { $ } from "bun";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -30,6 +32,23 @@ async function verified(): Promise<string | undefined> {
   if (check.exitCode !== 0)
     return check.stderr.toString().trim().split("\n").at(-1);
   return undefined;
+}
+
+// Where systemd owns the daemon, `ccc daemon restart` would fork a second one outside its limits.
+async function restartDaemon(): Promise<number> {
+  const unit = join(homedir(), ".config/systemd/user/ccc-daemon.service");
+  const command = existsSync(unit)
+    ? ["systemctl", "--user", "restart", "ccc-daemon"]
+    : ["ccc", "daemon", "restart"];
+  const restart = await $`${command}`.nothrow();
+  if (restart.exitCode !== 0) {
+    process.stderr.write(
+      `ccc: daemon not restarted: \`${command.join(" ")}\` exited ${restart.exitCode}\n`,
+    );
+    return 1;
+  }
+  say("ccc: daemon restarted on the new version");
+  return 0;
 }
 
 // uv replaces the tool's environment in place, so a daemon mid-build would import a mix of old and
@@ -68,9 +87,7 @@ async function main(): Promise<number> {
     return 1;
   }
   say(`ccc ${before} -> ${after}; patched entry points verified`);
-  await $`systemctl --user restart ccc-daemon`.nothrow();
-  say("ccc: daemon restarted on the new version");
-  return 0;
+  return restartDaemon();
 }
 
 process.exitCode = await main();

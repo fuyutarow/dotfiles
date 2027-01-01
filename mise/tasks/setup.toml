@@ -38,11 +38,12 @@ wait_for = ["up:packages"]
 timeout = "15m"
 run = "bun agents/codex/codex-update.ts"
 
+# macOS has agy from the Homebrew cask, which says not to run `agy update`; elsewhere it is the vendor's own install.
 ["up:antigravity"]
 hide = true
 wait_for = ["up:packages"]
 timeout = "10m"
-run = "agy update"
+run = "if [ \"$(uname -s)\" = Darwin ]; then echo 'agy: Homebrew raises it on macOS (up:packages)'; else agy update; fi"
 
 ["up:reason-network"]
 hide = true

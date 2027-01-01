@@ -24,6 +24,7 @@
 
 emulate -L zsh
 setopt no_unset extended_glob
+zmodload -F zsh/files b:zf_rm
 
 typeset -g PASS=0 FAIL=0
 typeset -g ROOT=${0:A:h:h:h:h}
@@ -251,6 +252,34 @@ if [[ -d $SHIMS && -f $ROOT/mise.toml && -e $SHIMS/bun ]]; then
                               || bad "ssh-cmd env, HOME: core bun unavailable ($out)"
 else
   skip "mise shim dir or bun shim absent — end-to-end delivery cases not run"
+fi
+
+# --- 8b. the declared version wins over a folder that stands before the shim dir ---------------
+# zshenv puts Homebrew and ~/.local/bin before the shim dir, and mise places tool folders where the shim dir stands unless
+# `activate_aggressive` is set. Hermetic: a temporary HOME and project, and the global settings of THIS checkout, not the deployed ones.
+# The declared bun is a `path:` stub, so nothing is downloaded.
+if (( ${+commands[mise]} )); then
+  () {
+    local tmp=$(mktemp -d)
+    tmp=${tmp:A}
+    {
+      local home=$tmp/home proj=$tmp/project
+      mkdir -p $home/.local/bin $home/.local/share/mise/shims $home/.config/mise/conf.d $proj/declared/bin
+      cp $ROOT/config/mise/dotfiles.toml $home/.config/mise/conf.d/dotfiles.toml
+      print -r -- $'#!/bin/sh\necho shadow' > $home/.local/bin/bun
+      print -r -- $'#!/bin/sh\necho declared' > $proj/declared/bin/bun
+      chmod +x $home/.local/bin/bun $proj/declared/bin/bun
+      print -r -- $'[tools]\nbun = "path:'$proj$'/declared"' > $proj/mise.toml
+      local run="source ${(q)ROOT}/config/zsh/zshenv; cd ${(q)proj} && ${(q)commands[mise]} exec -- sh -c 'bun --version'"
+      out=$(env -i HOME=$home TERM=dumb PATH=$BASE MISE_OFFLINE=1 MISE_TRUSTED_CONFIG_PATHS=$tmp $ZSH_BIN -f -c $run 2>&1)
+      [[ $out == declared ]] && ok "non-interactive mise exec: the declared version wins" \
+                             || bad "non-interactive mise exec: declared version shadowed (got: $out)"
+    } always {
+      zf_rm -rf $tmp
+    }
+  }
+else
+  skip "mise absent — declared-version precedence not run"
 fi
 
 # --- 9. THE USER-VISIBLE CASE: a real login+interactive shell, in $HOME -----------------------

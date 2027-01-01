@@ -3,6 +3,9 @@ experimental = true # without it mise only warns about [skills] and skips it
 # Stale repository pins (old workspace bases still carry "github:fuyutarow/agx" = "1.6.3")
 # must not reinstall these tools through mise. Homebrew owns both.
 disable_tools = ["github:fuyutarow/agx", "github:fuyutarow/dx"]
+# A declared tool must win in `mise exec` and tasks. Without this, what stands before the shims folder on PATH (zshenv puts Homebrew
+# there in non-interactive shells) shadows the declared version.
+activate_aggressive = true
 
 # Where `mise skills sync --global` links the skills below and mise's own: Codex reads the first, Claude Code the second.
 [settings.skills]

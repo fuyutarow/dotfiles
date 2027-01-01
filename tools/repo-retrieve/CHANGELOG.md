@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.0 — 2027-01-01
+
+- rr about also searches what was published after the index, by the words of the question, and shows it in the same answer
+
 ## 2.5.1 — 2027-01-01
 
 - An index that is behind says until when rr about finds by meaning, and names rr regex and rr files for what came later

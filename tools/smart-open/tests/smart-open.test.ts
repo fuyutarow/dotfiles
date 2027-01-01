@@ -26,6 +26,7 @@ import {
   unlinkIfSame,
 } from "@dotfiles/shared/src/sockets.ts";
 import pkg from "#root/package.json" with { type: "json" };
+import { tokenBucket } from "#src/bucket.ts";
 import { entryExists } from "@dotfiles/shared/src/files.ts";
 import { pidAlive } from "@dotfiles/shared/src/dir-lock.ts";
 
@@ -1262,6 +1263,45 @@ describe("opening on this machine is bounded", () => {
 // may make the Mac do, and what the client says when it cannot reach it. Timings carry wide margins
 // (a serial 3 x 1 s run takes >= 3 s; the assertion is < 2.5 s) so a loaded machine does not flake.
 
+describe("the token bucket, on a clock the test moves", () => {
+  test("R3: the bucket refills one open per --refill-ms", () => {
+    const take = tokenBucket(1, 1500, 0);
+    expect([take(0), take(1499), take(1500), take(1500)]).toStrictEqual([
+      true,
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  test("R3: time spent with a full bucket earns nothing toward the next refill", () => {
+    const take = tokenBucket(1, 1500, 0);
+    expect(take(1000)).toBe(true); // idle, bucket full: this second must not be banked
+    // 1.7 s since start, but only 0.7 s since the open that emptied it
+    expect([take(1700), take(2499), take(2500)]).toStrictEqual([
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  test("R3: time beyond a whole refill carries over, and a long quiet earns only the burst", () => {
+    const take = tokenBucket(2, 1000, 0);
+    expect([take(0), take(0), take(1500), take(1500)]).toStrictEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(take(2000)).toBe(true);
+    expect([take(100_000), take(100_000), take(100_000)]).toStrictEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+});
+
 describe("receiver bounds", () => {
   test("R3: a burst is spent, then requests are told busy; only the allowed opens ever run", async () => {
     const rx = await startReceiver(await scratch(), {
@@ -1304,35 +1344,18 @@ describe("receiver bounds", () => {
     expect(await rx.opened()).toHaveLength(5);
   });
 
-  test("R3: the bucket refills one open per --refill-ms", async () => {
-    // The interval must dwarf an opener's start-up (a cold `sh` took 138 ms in measurement), or the
-    // "still busy" step would race the refill it is meant to precede.
+  // The refill rule itself is tested on the bucket with a clock the test moves (below). Here only:
+  // --refill-ms reaches the receiver's bucket and its clock runs. A slow machine only adds time.
+  test("R3: --refill-ms reaches the receiver, which refills on its own clock", async () => {
     const rx = await startReceiver(await scratch(), {
-      args: ["--burst", "1", "--refill-ms", "1500"],
+      args: ["--burst", "1", "--refill-ms", "50"],
     });
     expect((await ask(rx.sock, line("https://probe.invalid/a"))).reply).toBe(
       "ok",
     );
+    await Bun.sleep(200);
     expect((await ask(rx.sock, line("https://probe.invalid/b"))).reply).toBe(
-      "busy: rate limit",
-    );
-    await Bun.sleep(1_700);
-    expect((await ask(rx.sock, line("https://probe.invalid/c"))).reply).toBe(
       "ok",
-    );
-  }, 15000);
-
-  test("R3: time spent with a full bucket earns nothing toward the next refill", async () => {
-    const rx = await startReceiver(await scratch(), {
-      args: ["--burst", "1", "--refill-ms", "1500"],
-    });
-    await Bun.sleep(1_000); // idle, bucket full: this second must not be banked
-    expect((await ask(rx.sock, line("https://probe.invalid/a"))).reply).toBe(
-      "ok",
-    );
-    await Bun.sleep(700); // 1.7 s since start, but only 0.7 s since the open that emptied it
-    expect((await ask(rx.sock, line("https://probe.invalid/b"))).reply).toBe(
-      "busy: rate limit",
     );
   }, 15000);
 

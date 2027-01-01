@@ -79,6 +79,7 @@ import {
   SETTLE_MS,
 } from "@dotfiles/shared/src/sockets.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
+import { tokenBucket } from "#src/bucket.ts";
 import { OBSIDIAN_OPEN_MS } from "#src/protocol.ts";
 import { run } from "@dotfiles/shared/src/program.ts";
 import { entryExists } from "@dotfiles/shared/src/files.ts";
@@ -201,25 +202,9 @@ async function serve(): Promise<void> {
   await mkdir(dirname(sock), { recursive: true, mode: 0o700 });
   if (await entryExists(sock)) await unlink(sock); // our own path; a previous run's bind
 
-  // Token bucket on the monotonic clock. Time spent FULL earns nothing, so a long quiet spell
-  // cannot be cashed in as more than `burst` opens.
-  function makeBucket(): () => boolean {
-    let tokens = burst;
-    let stamp = performance.now();
-    return () => {
-      const now = performance.now();
-      const earned = Math.floor((now - stamp) / refillMs);
-      if (earned > 0) {
-        tokens = Math.min(burst, tokens + earned);
-        stamp = tokens >= burst ? now : stamp + earned * refillMs;
-      }
-      if (tokens >= burst) stamp = now;
-      if (tokens < 1) return false;
-      tokens -= 1;
-      return true;
-    };
-  }
-  const takeToken = makeBucket();
+  // The limit runs on the monotonic clock.
+  const bucket = tokenBucket(burst, refillMs, performance.now());
+  const takeToken = (): boolean => bucket(performance.now());
 
   const anomalies = new Map<string, number>();
   let lastReport = Number.NEGATIVE_INFINITY;

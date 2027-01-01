@@ -1,5 +1,5 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,21 +11,33 @@ const failTest = (why: string): never => expect.unreachable(why);
 const present = <T>(value: T | undefined, why: string): T =>
   value ?? failTest(why);
 
+// No time limit of its own on a CLI child: the test's limit bounds it. A child still running when the
+// test ends (a timeout, a failed expectation) is killed here so it never outlives the test.
+const children = new Set<Bun.Subprocess>();
+afterEach(async () => {
+  for (const child of children) {
+    child.kill("SIGKILL");
+    await child.exited;
+  }
+  children.clear();
+});
+
 test("CLI caches unchanged cycles, invalidates inputs, and retries failed writes", async () => {
   const root = await mkdtemp(join(tmpdir(), "projector-cycle-"));
   await using _cleanup = {
     [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
   };
   const fixture = join(root, "herdr");
+  // A shell stand-in: the projector gives each herdr call 2.5 s, so it must start quickly.
   await Bun.write(
     fixture,
-    `#!${process.execPath}
-if (process.argv[2] === "agent") {
-  process.stdout.write(await Bun.file(process.env.AGENTS_FILE).text());
-} else if (process.argv[3] === "rename" || process.argv[3] === "report-metadata") {
-  await Bun.write(process.env.CALLS_FILE, (await Bun.file(process.env.CALLS_FILE).text().catch(() => "")) + "apply\\n");
-  process.exitCode = await Bun.file(process.env.FAIL_FILE).exists() ? 1 : 0;
-}
+    `#!/bin/sh
+if [ "$1" = agent ]; then
+  exec /bin/cat "$AGENTS_FILE"
+elif [ "$2" = rename ] || [ "$2" = report-metadata ]; then
+  echo apply >> "$CALLS_FILE"
+  if [ -e "$FAIL_FILE" ]; then exit 1; fi
+fi
 `,
   );
   await chmod(fixture, 0o755);
@@ -82,9 +94,9 @@ if (process.argv[2] === "agent") {
         },
         stdout: "pipe",
         stderr: "pipe",
-        timeout: 10000,
       },
     );
+    children.add(child);
     const [stdout, stderr, exit] = await Promise.all([
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),

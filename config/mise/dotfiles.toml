@@ -12,6 +12,7 @@ global_dirs = [".agents/skills", ".claude/skills"]
 # `mise skills sync` leaves them out (tried, mise 2026.12.16). `git::` and not `github:`: GitHub answers 60 requests an hour to a machine
 # that is not logged in, and a new machine needs those for its packages.
 [skills]
+find-docs = { source = "git::https://github.com/upstash/context7.git", path = "skills/find-docs" }
 typesafe-ai = { source = "git::https://github.com/typesafe-ai/skills.git", path = "skills/typesafe-ai" }
 web-perf = { source = "git::https://github.com/cloudflare/skills.git", path = "skills/web-perf" }
 sui-move = { source = "git::https://github.com/MystenLabs/skills.git", path = "sui-move" }

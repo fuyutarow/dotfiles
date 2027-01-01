@@ -1,12 +1,13 @@
 {
   "_comment": [
-    "MCP servers for this repo. Prefer HTTP; reason-network is an approved tier-3 stdio exception.",
+    "MCP servers for this repo. Prefer a skill, then HTTP; reason-network is an approved tier-3 stdio exception.",
     "WHY: agent hosts spawn stdio servers, and reaping has failed in the past. Measured",
     "2026-08-23: 2365 leaked",
     "processes holding 53 GB of 58 GB RAM, 97% of them with <=1s cumulative CPU (spawned, never",
     "used, never freed). A 'url' entry spawns nothing locally.",
-    "TO ADD A CAPABILITY, in order: (1) hosted endpoint as 'url' here; (2) an Agent Skill that",
-    "shells out per call, the way cocoindex is handled (repo-retrieve script + skill); (3) resident",
+    "TO ADD A CAPABILITY, in order: (1) an Agent Skill that calls a CLI or an API, for only its",
+    "description is always in the context (find-docs for Context7, ccc and rr for cocoindex);",
+    "(2) a hosted endpoint as 'url' here, where no such skill does the work; (3) resident",
     "stdio only with a written justification and a reaping story.",
     "TIER 3: reason-network has no local HTTP MCP; its only HTTP endpoint is hosted off-machine.",
     "Reaping evidence: agx runs 3476b00f (Codex, 9 trials) and af785bb6 (Claude, 28 trials):",
@@ -19,10 +20,6 @@
       "type": "stdio",
       "command": "reason-network",
       "args": ["mcp"]
-    },
-    "context7": {
-      "type": "http",
-      "url": "https://mcp.context7.com/mcp"
     },
     "exa": {
       "type": "http",

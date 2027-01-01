@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.11 — 2027-01-01
+
+- The rate limit is a function of the time it is given, so its rules are tested without waiting on the machine.
+
 ## 1.2.10 — 2026-12-24
 
 - A helper that hangs is stopped at its time limit together with its children.

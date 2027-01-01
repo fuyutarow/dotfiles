@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.1 — 2027-01-01
+
+- The ccc engine is uv's own script, not a ccc-backend link beside the public command; ccc on PATH is a bin of this repository
+
 ## 2.7.0 — 2027-01-01
 
 - rr about answers for a folder that the index leaves out, by the words of the question, in place of refusing

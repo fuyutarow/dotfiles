@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 — 2027-01-01
+
+- tool audit reports every command that two files of the machine layer provide, not only earlier copies of Homebrew commands
+
 ## 0.4.0 — 2026-12-29
 
 - A command that we replaced answers any program that starts it with what to use, not only a person at a shell

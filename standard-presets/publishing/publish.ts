@@ -27,6 +27,7 @@
 //   push:publish   optional; gets the commit id and moves the remote alpha to it, in place of jj git push. Whether the
 //                  commit left, came second or was refused, the remote decides, not the exit code.
 // In mise.toml, [vars] push_leaves_out = "<folder> ..." keeps those top folders out of that checkout: no check of the push sees them.
+// [vars] push_requires = "check" lets only a content leave that the whole check has passed; push runs it when there is no record.
 // Exit: 0 done, or nothing to push; 1 refused, the shared branch untouched; 2 usage.
 import { rmSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -641,6 +642,7 @@ type Config = {
   tools?: Record<string, unknown>;
   settings?: Record<string, unknown>;
   skills?: Record<string, unknown>;
+  vars?: Record<string, unknown>;
   task_config?: { includes?: string[] };
 };
 async function configOf(path: string): Promise<Config> {
@@ -874,6 +876,18 @@ async function defines(tree: string, task: string): Promise<boolean> {
   return names.split("\n").some((line) => line.split(/\s/u)[0] === task);
 }
 
+/** One file per content, shared by every checkout of this machine. */
+const recordOf = (content: string): string =>
+  join(
+    process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state"),
+    "publishing/passed",
+    content,
+  );
+
+/** What this repository asks of a content before it leaves, in place of push:check. */
+const requiredBy = async (tree: string): Promise<unknown> =>
+  (await configOf(join(tree, "mise.toml"))).vars?.["push_requires"];
+
 /** The repository's own tasks, in a checkout that holds nothing but the tree that leaves. */
 const declared: Steps = {
   release: async (tree) => {
@@ -890,6 +904,17 @@ const declared: Steps = {
       : refuse("ReleaseRefused", run.stderr.toString().trim());
   },
   check: async (tree) => {
+    const required = await requiredBy(tree);
+    if (required === "check") {
+      const passed = Bun.file(recordOf(await contentOf(tree, "@")));
+      return (await passed.exists()) || (await check(tree, inTree(tree))) === 0;
+    }
+    if (required !== undefined) {
+      process.stderr.write(
+        `push: [vars] push_requires is ${JSON.stringify(required)}; it can only be "check"\n`,
+      );
+      return false;
+    }
     const run = await $`mise run push:check`
       .cwd(tree)
       .env(inTree(tree))
@@ -921,14 +946,6 @@ export async function contentOf(
   ]);
   return new Bun.CryptoHasher("sha256").update(listed).digest("hex");
 }
-
-/** One file per content, shared by every checkout of this machine. */
-const recordOf = (content: string): string =>
-  join(
-    process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state"),
-    "publishing/passed",
-    content,
-  );
 
 /** The tests of a JUnit report that failed and then passed. */
 export const retriedIn = (report: string): string[] =>
@@ -1188,6 +1205,8 @@ async function main(argv: string[]): Promise<number> {
   if (paths.length > 0 || message !== undefined || file !== undefined)
     return usage("push takes no arguments");
   const root = (await jj(process.cwd(), ["root"])).trim();
+  // The whole check takes what it takes; only push:check is held to a time.
+  const isQuick = (await requiredBy(root)) === undefined;
   let seconds = 0;
   const result = await push(root, {
     ...declared,
@@ -1202,15 +1221,16 @@ async function main(argv: string[]): Promise<number> {
     process.stderr.write(
       `push: ${result.tag}: ${result.message}${result.tag === "CameSecond" ? "; nothing is lost, your commits are still here: push again" : ""}\n`,
     );
-    if (seconds > 0) say(waitedFor(seconds));
+    if (isQuick && seconds > 0) say(waitedFor(seconds));
     return 1;
   }
+  const asked = isQuick ? "push:check" : "the whole check";
   say(
     result.value === undefined
       ? "nothing to push"
-      : `${BRANCH} is ${result.value.slice(0, 12)}, after push:check`,
+      : `${BRANCH} is ${result.value.slice(0, 12)}, after ${asked}`,
   );
-  if (seconds > 0) say(waitedFor(seconds));
+  if (isQuick && seconds > 0) say(waitedFor(seconds));
   return 0;
 }
 

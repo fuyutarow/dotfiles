@@ -781,3 +781,56 @@ test.concurrent("a push stops before any task when a gate was replaced without a
   await run("mise", "run", "push");
   expect(await origin.log()).toStrictEqual(["reason", "change", "base"]);
 });
+
+test.concurrent("with push_requires only a content leaves that the whole check has passed, and one that passed is not checked again", async () => {
+  const program = join(REPO_ROOT, "standard-presets/publishing/publish.ts");
+  const origin = await remoteWith({
+    "mise.toml": `[vars]
+push_requires = "check"
+[tasks]
+"push:check" = "true"
+"check:parts" = "echo ran >> $RAN; test ! -e broken.txt"
+`,
+  });
+  const clone = await origin.clone("one");
+  const ran = join(dirname(clone), "ran");
+  const act = (...words: string[]) =>
+    $`${process.execPath} ${program} ${words}`
+      .cwd(clone)
+      .env({
+        ...process.env,
+        CLAUDE_CODE_SESSION_ID: "",
+        CODEX_SESSION_ID: "",
+        MISE_TRUSTED_CONFIG_PATHS: [dirname(clone), tmpdir()].join(":"),
+        XDG_STATE_HOME: join(dirname(clone), "state"),
+        RAN: ran,
+      })
+      .nothrow()
+      .quiet();
+  const runs = () => Bun.file(ran).text();
+  const shared = () =>
+    $`jj log --no-graph -r alpha@origin -T commit_id`.cwd(clone).text();
+  const before = await shared();
+  await Bun.write(join(clone, "broken.txt"), "x\n");
+  expect(
+    (await act("commit", "-m", "broken", "--", "broken.txt")).exitCode,
+  ).toBe(0);
+  const refused = await act("push");
+  expect(refused.exitCode).toBe(1);
+  expect(await shared()).toBe(before);
+  expect(await runs()).toBe("ran\n");
+  await rm(join(clone, "broken.txt"));
+  await Bun.write(join(clone, "sound.txt"), "x\n");
+  expect(
+    (await act("commit", "-m", "sound", "--", "broken.txt", "sound.txt"))
+      .exitCode,
+  ).toBe(0);
+  const checked = await act("check");
+  expect(checked.exitCode, checked.stderr.toString()).toBe(0);
+  expect(await runs()).toBe("ran\nran\n");
+  const left = await act("push");
+  expect(left.exitCode, left.stderr.toString()).toBe(0);
+  expect(left.stdout.toString()).toContain("after the whole check");
+  expect(await shared()).not.toBe(before);
+  expect(await runs()).toBe("ran\nran\n");
+});

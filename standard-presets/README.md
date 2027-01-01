@@ -112,6 +112,8 @@ once more.
   someone came first.
 - `[vars] push_leaves_out = "<top folder> ..."` in `mise.toml` keeps folders out of the checkout that a push checks, for many files that
   something else judges. No check of the push sees them, `lint` and `fmt:check` included; `check` still does.
+- `[vars] push_requires = "check"` lets only a content leave that the whole `check` has passed. `push` runs it in the checkout that leaves,
+  releases included, unless it is recorded. For a repository whose `alpha` others take at once; the push then takes as long as the check.
 - `push:release`, if there is one, changes files such as versions in the tree that leaves and prints the title of their commit.
 - A test that failed and passed on its second try does not stop a check; the record names it, and `require` prints it.
 - A deploy starts with `mise run check:passed -- <revision>`, which refuses a content that `check` has not passed.

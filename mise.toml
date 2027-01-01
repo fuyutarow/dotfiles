@@ -34,6 +34,10 @@ bun = "1.5.0"
 jj = "0.48.0"
 rumdl = "0.2.79"
 
+# `mise run pull` deploys alpha to the machine, so nothing stands there that the whole check has not passed.
+[vars]
+push_requires = "check"
+
 [task_config]
 # A later file wins: mise/tasks replaces a shared task only with a line `# replaces <task> -- <reason>`.
 includes = ["standard-presets/for-typescript", "mise/tasks"]

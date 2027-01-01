@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { commandsForFormula, readToolCommandMap } from "#src/tool-commands.ts";
 import {
+  absentFormulas,
   brewEntries,
   getTool,
   parseBrewEntries,
@@ -198,4 +199,44 @@ test("a condition that no reader knows is refused, not ignored", () => {
       "core",
     ),
   ).toThrow("os");
+});
+
+test("a formula declared absent is not a declared one", async () => {
+  const root = fixture();
+  writeFileSync(
+    join(root, "mise.toml"),
+    '[bootstrap.packages]\n"brew:poppler" = { state = "absent" }\n"brew:bun" = { state = "present" }\n"brew:xpdf" = { os = "linux", state = "absent" }\n',
+  );
+  expect((await brewEntries(root, mac)).map(({ name }) => name)).toStrictEqual([
+    "bun",
+    "git-delta",
+    "git-lfs",
+    "maccy",
+  ]);
+  expect(await toolDeclaration(root, "poppler", mac)).toBeUndefined();
+  expect(await absentFormulas(root, mac)).toStrictEqual(["poppler"]);
+  expect(await absentFormulas(root, linux)).toStrictEqual(["poppler", "xpdf"]);
+  const got = await getTool(root, "poppler", {
+    host: mac,
+    isInstalled: () => false,
+    install: () => Promise.resolve(0),
+  });
+  expect(got.status).toBe("undeclared");
+});
+
+test("an absent cask and a package declared both ways are refused", async () => {
+  expect(() =>
+    parseBrewEntries(
+      '[bootstrap.packages]\n"brew-cask:maccy" = { state = "absent" }\n',
+      "core",
+    ),
+  ).toThrow("cask");
+  const root = fixture();
+  writeFileSync(
+    join(root, "mise.toml"),
+    '[bootstrap.packages]\n"brew:git-lfs" = { state = "absent" }\n',
+  );
+  expect(await brewEntries(root, mac).then(() => "", String)).toContain(
+    "declared both present and absent",
+  );
 });

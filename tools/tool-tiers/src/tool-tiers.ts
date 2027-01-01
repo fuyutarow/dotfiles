@@ -156,51 +156,109 @@ export const DECLARATIONS: Readonly<Record<ToolTier, string>> = {
 };
 
 const Package = z.union([
-  z.string().transform(() => ({ os: undefined, env: undefined })),
+  z
+    .string()
+    .transform(() => ({ os: undefined, env: undefined, state: undefined })),
   z.strictObject({
     os: z.enum(["linux", "macos"]).optional(),
     env: z.literal("wsl").optional(),
+    state: z.enum(["present", "absent"]).optional(),
   }),
 ]);
 const Declared = z.object({
   bootstrap: z.object({
-    packages: z.record(
-      z.templateLiteral([z.enum(["brew", "brew-cask"]), ":", z.string()]),
-      Package,
-    ),
+    packages: z
+      .record(
+        z.templateLiteral([z.enum(["brew", "brew-cask"]), ":", z.string()]),
+        Package,
+      )
+      // Nothing here removes a cask, so the word would be a promise that nothing keeps.
+      .refine(
+        (packages) =>
+          Object.entries(packages).every(
+            ([key, { state }]) =>
+              state !== "absent" || !key.startsWith("brew-cask:"),
+          ),
+        'state = "absent" is for a brew formula alone; nothing removes a cask',
+      ),
   }),
 });
 
-/** The packages that a declaration names; those of this host alone when one is given. */
+type Named = BrewEntry & { absent: boolean };
+
+/** Every package that a declaration names, the absent ones too; those of this host alone when one is given. */
+function parsePackages(text: string, tier: ToolTier, host?: ToolHost): Named[] {
+  const { packages } = decoded(Declared, Bun.TOML.parse(text)).bootstrap;
+  return Object.entries(packages).flatMap(([key, { os, env, state }]) => {
+    const [manager = "", name = ""] = key.split(/:(.*)/u);
+    const kind: BrewEntry["kind"] = manager === "brew" ? "formula" : "cask";
+    const absent = state === "absent";
+    const here =
+      host === undefined ||
+      ((os === undefined || (os === "macos" ? host.isMac : host.isLinux)) &&
+        (env === undefined || host.isWsl));
+    return here ? [{ tier, kind, name, absent }] : [];
+  });
+}
+
+const present = (named: readonly Named[]): BrewEntry[] =>
+  named
+    .filter(({ absent }) => !absent)
+    .map(({ tier, kind, name }) => ({ tier, kind, name }));
+
+/** The packages that a declaration wants installed; those of this host alone when one is given. */
 export function parseBrewEntries(
   text: string,
   tier: ToolTier,
   host?: ToolHost,
 ): BrewEntry[] {
-  const { packages } = decoded(Declared, Bun.TOML.parse(text)).bootstrap;
-  return Object.entries(packages)
-    .filter(
-      ([, { os, env }]) =>
-        host === undefined ||
-        ((os === undefined || (os === "macos" ? host.isMac : host.isLinux)) &&
-          (env === undefined || host.isWsl)),
-    )
-    .map(([key]) => {
-      const [manager = "", name = ""] = key.split(/:(.*)/u);
-      return { tier, kind: manager === "brew" ? "formula" : "cask", name };
-    });
+  return present(parsePackages(text, tier, host));
+}
+
+const BrewEntryShape = {
+  tier: z.enum(["core", "ondemand"]),
+  kind: z.enum(["formula", "cask"]),
+  name: z.string(),
+};
+
+/** One tier must not ask for what another says to remove. */
+const Agreeing = z
+  .array(z.object({ ...BrewEntryShape, absent: z.boolean() }))
+  .refine(
+    (named) =>
+      named.every(
+        ({ absent, name }) =>
+          !absent || !present(named).some((wanted) => wanted.name === name),
+      ),
+    "a package is declared both present and absent",
+  );
+
+async function declaredPackages(
+  root: string,
+  host: ToolHost,
+): Promise<Named[]> {
+  const named: Named[] = [];
+  for (const tier of TOOL_TIERS) {
+    const file = join(root, DECLARATIONS[tier]);
+    named.push(...parsePackages(await Bun.file(file).text(), tier, host));
+  }
+  return decoded(Agreeing, named);
 }
 
 export async function brewEntries(
   root: string,
   host: ToolHost = currentToolHost(),
 ): Promise<BrewEntry[]> {
-  const entries: BrewEntry[] = [];
-  for (const tier of TOOL_TIERS) {
-    const file = join(root, DECLARATIONS[tier]);
-    entries.push(...parseBrewEntries(await Bun.file(file).text(), tier, host));
-  }
-  return entries;
+  return present(await declaredPackages(root, host));
+}
+
+/** The formulas that a declaration says this host must not keep. */
+export async function absentFormulas(
+  root: string,
+  host: ToolHost = currentToolHost(),
+): Promise<string[]> {
+  const named = await declaredPackages(root, host);
+  return named.filter(({ absent }) => absent).map(({ name }) => name);
 }
 
 export async function toolDeclaration(

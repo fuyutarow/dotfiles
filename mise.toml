@@ -47,6 +47,9 @@ includes = ["standard-presets/for-typescript", "mise/tasks"]
 # PATH, unlike [tools]. Experiment toolchains belong to each repository's mise.toml. Commands of a package: tools/tool-tiers/src/tool-commands.tsv.
 # `env = "wsl"` is given by tools/repo/packages.ts.
 [bootstrap.packages]
+# Replaced packages: tools/repo/packages.ts uninstalls one that a person installed, and leaves one that another formula needs.
+# poppler: pdf-oxide replaced it, and its pdftotext and the others stand beside this repository's bins of those names.
+"brew:poppler" = { state = "absent" }
 "brew:bat" = "latest" # better cat (alias: p)
 "brew:eza" = "latest" # better ls (l, ll, la)
 "brew:fd" = "latest" # better find (f)

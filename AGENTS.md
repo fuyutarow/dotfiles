@@ -43,7 +43,8 @@ their executable details.
 ## Toolchains and consumer ownership
 
 - A new machine is set up by `mise bootstrap`: mise installs the core utilities as Homebrew formulas, without Homebrew.
-  `[bootstrap.packages]` of `mise.toml` declares the core tier and `mise.ondemand.toml` the on-demand one. Check `mise tasks` and the
+  `[bootstrap.packages]` of `mise.toml` declares the core tier and `mise.ondemand.toml` the on-demand one. A replaced formula is declared `{ state = "absent" }`
+  there, and `tools/repo/packages.ts` uninstalls it. Check `mise tasks` and the
   declarations before suggesting manual installs. Use `mise run tool:get <cmd>` for a
   declared on-demand formula, `mise run install:tools` for the full install, and `uvx` or
   `bunx` for one-shot CLIs. Prefer Bun for JavaScript tooling and uv for Python tooling.

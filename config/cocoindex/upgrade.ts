@@ -1,8 +1,11 @@
 // The task up:ccc of `mise run up`: upgrade cocoindex-code (ccc), prove the new version still carries
 // what dotfiles patches, and restart the daemon; nothing changes while a project is indexing.
+// uv writes ~/.local/bin/ccc, so the owned entry is put back after every uv call that may write it.
 // Exit: 0 when ccc is current, upgraded and verified, absent, or deferred by an index build; 1 when
-// the upgrade failed, a new version failed verification and was rolled back to the old one, or the
-// daemon did not restart on a verified new version.
+// the upgrade failed, a new version failed verification and was rolled back to the old one, the
+// owned entry could not be put back, or the daemon did not restart on a verified new version.
+import { installCccEntry, uvCccScript } from "@dotfiles/repo/install-mcp.ts";
+import { errorMessage } from "@dotfiles/shared/src/result.ts";
 import { $ } from "bun";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -32,6 +35,20 @@ async function verified(): Promise<string | undefined> {
   if (check.exitCode !== 0)
     return check.stderr.toString().trim().split("\n").at(-1);
   return undefined;
+}
+
+// uv's script is named as the entry, so ccc-backend can never end at the owned entry itself.
+async function holdEntry(): Promise<boolean> {
+  return installCccEntry(homedir(), uvCccScript(homedir())).then(
+    () => true,
+    (error: unknown) => {
+      process.stderr.write(
+        `ccc: owned entry not put back at ~/.local/bin/ccc: ${errorMessage(error)}; ` +
+          "run `mise run cc:install-mcp`\n",
+      );
+      return false;
+    },
+  );
 }
 
 // Where systemd owns the daemon, `ccc daemon restart` would fork a second one outside its limits.
@@ -72,11 +89,12 @@ async function main(): Promise<number> {
     return 0;
   }
   const upgrade = await $`uv tool upgrade ${TOOL}`.nothrow();
+  const held = await holdEntry();
   if (upgrade.exitCode !== 0) return 1;
   const after = await installedVersion();
   if (after === before) {
     say(`ccc ${before} is current`);
-    return 0;
+    return held ? 0 : 1;
   }
   const failure = await verified();
   if (failure !== undefined) {
@@ -84,10 +102,12 @@ async function main(): Promise<number> {
       `ccc ${after} failed verification (${failure}); rolling back to ${before}\n`,
     );
     await $`uv tool install --force ${`${TOOL}[full]==${before}`}`.nothrow();
+    await holdEntry();
     return 1;
   }
   say(`ccc ${before} -> ${after}; patched entry points verified`);
-  return restartDaemon();
+  const restarted = await restartDaemon();
+  return held ? restarted : 1;
 }
 
 process.exitCode = await main();

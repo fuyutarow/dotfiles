@@ -1,7 +1,16 @@
 // Each thing that `mise run up` raises has one owner, and a step says only what happened.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { raiseAgy } from "#root/agy-update.ts";
@@ -56,37 +65,50 @@ test.each([
   expect(await Bun.file(join(box.home, "calls")).text()).toBe(calls);
 });
 
-/** A machine on which `uv tool upgrade` moves ccc from 1.0.0 to 2.0.0. */
-async function upgrading(options: { unit: boolean; restartExit: number }) {
+/** A machine whose `uv` replaces ~/.local/bin/ccc by its own link whenever it writes the tool. */
+async function upgrading(options: {
+  unit?: boolean;
+  restartExit?: number;
+  after?: string;
+  upgradeExit?: number;
+  verifyExit?: number;
+  script?: boolean;
+}) {
   const box = await machine();
   const upgraded = join(box.home, "upgraded");
+  const tool = join(box.home, ".local/share/uv/tools/cocoindex-code/bin");
+  const script = join(tool, "ccc");
+  const entry = join(box.home, ".local/bin/ccc");
+  await mkdir(tool, { recursive: true });
+  await mkdir(dirname(entry), { recursive: true });
+  if (options.script !== false)
+    await writeFile(script, "#!/bin/sh\n# uv's script\n");
+  const relink = `/bin/ln -sf '${script}' '${entry}'`;
   await box.stub(
     join(box.bin, "uv"),
-    `if [ "$2" = upgrade ]; then : > '${upgraded}'
-elif [ -e '${upgraded}' ]; then echo 'cocoindex-code v2.0.0'
+    `if [ "$2" = upgrade ]; then : > '${upgraded}'; ${relink}; exit ${options.upgradeExit ?? 0}
+elif [ "$2" = install ]; then ${relink}
+elif [ -e '${upgraded}' ]; then echo 'cocoindex-code v${options.after ?? "2.0.0"}'
 else echo 'cocoindex-code v1.0.0'; fi`,
   );
-  const restart = `exit ${options.restartExit}`;
+  const restart = `exit ${options.restartExit ?? 0}`;
+  // The daemon is restarted only once the owned entry is back.
   await box.stub(
     join(box.bin, "ccc"),
-    `if [ "$2" = restart ]; then ${restart}; fi`,
+    `if [ "$2" = restart ]; then [ -L '${entry}' ] && exit 9; ${restart}; fi`,
   );
   await box.stub(join(box.bin, "systemctl"), restart);
-  const python = join(
-    box.home,
-    ".local/share/uv/tools/cocoindex-code/bin/python",
-  );
-  await mkdir(dirname(python), { recursive: true });
-  await box.stub(python);
-  if (options.unit) {
+  await box.stub(join(tool, "python"), `exit ${options.verifyExit ?? 0}`);
+  if (options.unit === true) {
     const units = join(box.home, ".config/systemd/user");
     await mkdir(units, { recursive: true });
     await writeFile(join(units, "ccc-daemon.service"), "");
   }
-  return box.run([
+  const ran = await box.run([
     process.execPath,
     join(REPO_ROOT, "config/cocoindex/upgrade.ts"),
   ]);
+  return { ...ran, entry, script };
 }
 
 test.each([
@@ -112,3 +134,32 @@ test.each([
     expect(failed.code).toBe(1);
   },
 );
+
+test.each([
+  { state: "same version", options: { after: "1.0.0" }, code: 0 },
+  { state: "new version", options: {}, code: 0 },
+  { state: "failed upgrade", options: { upgradeExit: 2 }, code: 1 },
+  { state: "rollback", options: { verifyExit: 1 }, code: 1 },
+])(
+  "up:ccc puts the owned entry back: $state",
+  async ({ state, options, code }) => {
+    const ran = await upgrading(options);
+    expect(ran.code, ran.err).toBe(code);
+    expect(ran.calls.includes("uv tool install --force")).toBe(
+      state === "rollback",
+    );
+    expect((await lstat(ran.entry)).isSymbolicLink()).toBe(false);
+    expect(await readFile(ran.entry, "utf8")).toBe(
+      await readFile(join(REPO_ROOT, "config/cocoindex/ccc-entry"), "utf8"),
+    );
+    expect(await realpath(join(dirname(ran.entry), "ccc-backend"))).toBe(
+      await realpath(ran.script),
+    );
+  },
+);
+
+test("up:ccc tells that the entry could not be put back", async () => {
+  const ran = await upgrading({ after: "1.0.0", script: false });
+  expect(ran.err).toContain("owned entry not put back");
+  expect(ran.code).toBe(1);
+});

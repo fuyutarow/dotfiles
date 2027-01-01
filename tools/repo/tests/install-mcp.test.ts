@@ -671,3 +671,40 @@ async function spawn(
   ]);
   return { stdout: Buffer.from(stdout), stderr: Buffer.from(stderr), exitCode };
 }
+
+test.each([
+  { state: "without its program", program: false, verdict: "PASS" },
+  { state: "with its program, unregistered", program: true, verdict: "FAIL" },
+])("doctor mcp: a server $state", async ({ program, verdict }) => {
+  const dotfiles = await makeDotfiles({
+    local: { type: "stdio", command: "local-mcp", args: ["mcp"] },
+  });
+  const bin = join(dotfiles, "bin");
+  await mkdir(bin);
+  for (const name of ["claude", ...(program ? ["local-mcp"] : [])]) {
+    await writeFile(join(bin, name), "#!/bin/sh\n");
+    await chmod(join(bin, name), 0o755);
+  }
+  const child = Bun.spawn(
+    [process.execPath, join(REPO_ROOT, "tools/repo/doctor.ts")],
+    {
+      env: {
+        HOME: dotfiles,
+        PATH: bin,
+        DOTFILES: dotfiles,
+        DOCTOR_ONLY: "mcp",
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  const out = await new Response(child.stdout).text();
+  await child.exited;
+  expect(out).toContain(verdict);
+  expect(out).toContain(
+    program
+      ? "local: not registered in Claude Code"
+      : "local left out of Claude Code: 'local-mcp' is not installed",
+  );
+  await cleanup(dotfiles);
+});

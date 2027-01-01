@@ -73,12 +73,20 @@ import { ProgramAbsent, run } from "@dotfiles/shared/src/program.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { cccBackend } from "@dotfiles/repo-retrieve/src/ccc-entry.ts";
 
+/** The script that `uv tool install cocoindex-code` owns. */
+export function uvCccScript(home: string): string {
+  return join(home, ".local/share/uv/tools/cocoindex-code/bin/ccc");
+}
+
 export async function installCccEntry(
   home: string,
   entry: string,
 ): Promise<void> {
   const bin = join(home, ".local", "bin");
-  const backend = await realpath(await cccBackend(entry));
+  let backend = await realpath(await cccBackend(entry));
+  // With the owned entry in place and ccc-backend lost or looping, only uv's script may be linked.
+  if ((await readFile(backend, "utf8")).includes("// dotfiles:ccc-index-entry"))
+    backend = await realpath(uvCccScript(home));
   const source = await readFile(join(REPO_ROOT, "config/cocoindex/ccc-entry"));
   await mkdir(bin, { recursive: true });
   const backendTemp = join(bin, `ccc-backend.tmp-${process.pid}`);

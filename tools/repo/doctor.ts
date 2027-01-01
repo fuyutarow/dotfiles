@@ -27,6 +27,9 @@ import { render, type Finding } from "@dotfiles/shared/src/finding.ts";
 //   mise-scope  tools/repo/test-mise-scope.ts       INV-6: no implicit global toolchain
 //   bun-floor   package.json engines.bun         PATH, mise and Homebrew binaries satisfy the minimum
 //   mcp         .mcp.json                        every declared server registered in Claude Code
+//                                                (where its program is installed) and in Codex
+//   ccc-entry   config/cocoindex/ccc-entry       ~/.local/bin/ccc is the owned entry, not uv's
+//                                                link, and ccc-backend beside it is another file
 //   codex-config agents/codex/config.declared.toml + .mcp.json
 //                                                Codex settings and managed MCP entries match declarations
 //   codex-remote agents/codex/app-server.toml     Codex daemon remote control (mobile app) as declared
@@ -101,6 +104,11 @@ import {
   TaggedError,
 } from "@dotfiles/shared/src/result.ts";
 import { RENDERED } from "#root/config-registry.ts";
+import {
+  loadMcpServers,
+  partitionAvailableServers,
+  uvCccScript,
+} from "#root/install-mcp.ts";
 import { googleDriveTargets } from "#root/link-dots.ts";
 import {
   brewPrefix,
@@ -261,13 +269,16 @@ const fail = (
   lines: capped(lines),
 });
 
-// The parsed JSON as `unknown` (null = missing or not JSON); each caller reads it through obj().
-/** Null when there is no file or it is not JSON; a file that cannot be read is a failure. */
-async function readJson(path: string): Promise<Result<unknown, FileUnusable>> {
-  const text = await Result.tryPromise({
+const readText = (path: string) =>
+  Result.tryPromise({
     try: () => readFile(path, "utf8"),
     catch: fileFailure(path),
   });
+
+// The parsed JSON as `unknown` (null = missing or not JSON); each caller reads it through obj().
+/** Null when there is no file or it is not JSON; a file that cannot be read is a failure. */
+async function readJson(path: string): Promise<Result<unknown, FileUnusable>> {
+  const text = await readText(path);
   if (text.isErr())
     return text.error._tag === "FileAbsent"
       ? Result.ok(null)
@@ -993,9 +1004,9 @@ export async function checkMiseScope(ctx: Ctx): Promise<Finding> {
 }
 
 export async function checkMcp(ctx: Ctx): Promise<Finding> {
-  const config = await readJson(join(ctx.dotfiles, ".mcp.json"));
+  const config = await loadMcpServers(join(ctx.dotfiles, ".mcp.json"));
   if (config.isErr()) return warn("mcp", config.error.message);
-  const declared = Object.keys(obj(obj(config.value)?.["mcpServers"]) ?? {});
+  const declared = Object.keys(config.value);
   if (declared.length === 0)
     return skip("mcp", ".mcp.json declares no servers");
   const missing: string[] = [];
@@ -1010,8 +1021,19 @@ export async function checkMcp(ctx: Ctx): Promise<Finding> {
   const claudeNames = new Set(
     claude.out.split("\n").map((l) => l.split(":")[0]?.trim() ?? ""),
   );
+  // The installer's rule: it registers no server whose program is absent.
+  const { available, skipped } = await partitionAvailableServers(
+    config.value,
+    (tool) => Bun.which(tool) !== null,
+  );
+  const leftOut = skipped
+    .map(
+      (s) =>
+        `; ${s.name} left out of Claude Code: '${s.missingTool}' is not installed`,
+    )
+    .join("");
   missing.push(
-    ...declared
+    ...Object.keys(available)
       .filter((n) => !claudeNames.has(n))
       .map((n) => `${n}: not registered in Claude Code`),
   );
@@ -1032,14 +1054,47 @@ export async function checkMcp(ctx: Ctx): Promise<Finding> {
   return missing.length === 0
     ? pass(
         "mcp",
-        `${declared.length} declared server(s) registered${codexNote}`,
+        `${declared.length} declared server(s) registered${codexNote}${leftOut}`,
       )
     : fail(
         "mcp",
-        `${missing.length} declared MCP registration(s) missing`,
+        `${missing.length} declared MCP registration(s) missing${leftOut}`,
         "mise run cc:install-mcp",
         missing,
       );
+}
+
+export async function checkCccEntry(ctx: Ctx): Promise<Finding> {
+  const entry = join(ctx.home, ".local/bin/ccc");
+  const repair = "mise run cc:install-mcp";
+  const installed = await Promise.all(
+    [entry, uvCccScript(ctx.home)].map((path) => lstatOrUndefined(path)),
+  );
+  if (installed.every((found) => found.isOk() && found.value === null))
+    return skip("ccc-entry", "ccc is not installed");
+  const declared = await readText(
+    join(ctx.dotfiles, "config/cocoindex/ccc-entry"),
+  );
+  if (declared.isErr()) return warn("ccc-entry", declared.error.message);
+  const actual = await readText(entry);
+  if (actual.isErr() && actual.error._tag !== "FileAbsent")
+    return warn("ccc-entry", actual.error.message);
+  if (actual.isErr() || actual.value !== declared.value)
+    return fail(
+      "ccc-entry",
+      "~/.local/bin/ccc is not the owned entry, so `ccc search` and `ccc index` pass by rr",
+      repair,
+    );
+  const backend = await resolveExisting(
+    join(ctx.home, ".local/bin/ccc-backend"),
+  );
+  return backend === null || backend === (await resolveExisting(entry))
+    ? fail(
+        "ccc-entry",
+        "~/.local/bin/ccc-backend does not resolve to uv's script",
+        repair,
+      )
+    : pass("ccc-entry", "owned entry in place, with its backend");
 }
 
 /** Inspect a single process-table snapshot; only executable names, not arbitrary arguments,
@@ -2540,6 +2595,7 @@ export const CHECKS: Check[] = [
   { name: "bun-floor", run: checkBunFloor, applies: always },
   { name: "bun-runtime", run: checkBunRuntime, applies: always },
   { name: "mcp", run: checkMcp, applies: always },
+  { name: "ccc-entry", run: checkCccEntry, applies: always },
   {
     name: "reason-network-reaping",
     run: checkReasonNetworkReaping,

@@ -8,10 +8,12 @@ import {
   symlink,
   readFile,
   rm,
+  realpath,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import { installCccEntry } from "@dotfiles/repo/install-mcp.ts";
+import { checkCccEntry } from "@dotfiles/repo/doctor.ts";
+import { installCccEntry, uvCccScript } from "@dotfiles/repo/install-mcp.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
 const roots: string[] = [];
@@ -191,4 +193,38 @@ test("fresh installer deploys the same wrapper after uv, and reinstallation repa
   await symlink(f.backend, f.entry);
   expect((await f.run(args)).code).toBe(0);
   expect((await f.run([f.entry, "index"])).stdout).toContain("RESULT: INDEXED");
+});
+
+test("doctor passes the owned entry, fails uv's link and a looping backend, and skips without ccc", async () => {
+  const f = await fixture();
+  const ctx = {
+    home: f.home,
+    dotfiles: REPO_ROOT,
+    isMac: false,
+    isWsl: false,
+    isCoreBox: true,
+  };
+  expect((await checkCccEntry(ctx)).verdict).toBe("SKIP");
+
+  const script = uvCccScript(f.home);
+  await mkdir(dirname(script), { recursive: true });
+  await symlink(f.backend, script);
+  await installCccEntry(f.home, script);
+  expect((await checkCccEntry(ctx)).verdict).toBe("PASS");
+
+  await rm(f.entry);
+  await symlink(script, f.entry);
+  const replaced = await checkCccEntry(ctx);
+  expect(replaced.verdict).toBe("FAIL");
+  expect(replaced).toHaveProperty("fix", "mise run cc:install-mcp");
+
+  await installCccEntry(f.home, f.entry);
+  const link = join(f.bin, "ccc-backend");
+  await rm(link);
+  await symlink(f.entry, link);
+  expect((await checkCccEntry(ctx)).verdict).toBe("FAIL");
+  // The repair passes the owned entry itself; the backend must still end at uv's script.
+  await installCccEntry(f.home, f.entry);
+  expect((await checkCccEntry(ctx)).verdict).toBe("PASS");
+  expect(await realpath(link)).toBe(await realpath(f.backend));
 });

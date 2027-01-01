@@ -263,6 +263,24 @@ test("what was published after the index is found by its words, in the same answ
     "src/**",
   );
   expect(elsewhere.out).toContain("nothing with these words");
+  // A folder of records that the settings do not include is answered by words alone, whatever the age of the index.
+  await git("reset", "--quiet", "--hard", "refs/remotes/origin/alpha");
+  await Bun.write(
+    join(at, ".cocoindex_code/settings.yml"),
+    "include_patterns: ['**/*.md', '**/*.ts']\nexclude_patterns: ['generated']\n",
+  );
+  const records = await rr(
+    "about",
+    "observable operators excess",
+    "--path",
+    "data",
+  );
+  expect(records.exit, records.err).toBe(0);
+  expect(records.out).toContain("Not in the index, found by their words");
+  expect(records.out).toContain("File: data/claims.jsonl:2\n");
+  expect(records.out).not.toContain("src/a.ts");
+  expect(records.err).toBe("");
+  await git("reset", "--quiet", "--hard", first);
   // Words prove no absence.
   const absent = await rr("absent", "-q", "one", "-q", "two", "-q", "three");
   expect(absent.exit).toBe(3);

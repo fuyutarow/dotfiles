@@ -27,7 +27,7 @@ import {
   type Row,
   type Scope,
 } from "#src/ccc.ts";
-import { blocksSince, rank, type Later } from "#src/later.ts";
+import { blocksSince, NOTHING, rank, type Later } from "#src/later.ts";
 import pkg from "#root/package.json" with { type: "json" };
 
 const HELP = `rr <command> [options]   ask a repository, in words or by meaning
@@ -251,11 +251,11 @@ async function foundLater(
     );
 }
 
-function printLater(rows: Later[]): void {
+function printLater(rows: Later[], which: string): void {
   process.stdout.write(
     rows.length === 0
-      ? "\n--- Published after the index: nothing with these words ---\n"
-      : "\n--- Published after the index, found by their words ---\n",
+      ? `\n--- ${which}: nothing with these words ---\n`
+      : `\n--- ${which}, found by their words ---\n`,
   );
   for (const { file_path, start_line, content } of rows)
     process.stdout.write(
@@ -309,15 +309,16 @@ async function meaning(
   };
   // Asked for one place, or for an absence: what the index leaves out there belongs to the answer.
   let left = "";
+  let isLeftOut = false;
   if (path !== undefined || command === "absent") {
     const scope = await scopeOf(project, filter.path);
     if (scope.isErr()) return Result.err(scope.error);
     const { files, outside } = scope.value;
     left = unread(scope.value);
-    if (
-      files > 0 &&
-      files === outside.reduce((sum, part) => sum + part.count, 0)
-    )
+    isLeftOut =
+      files > 0 && files === outside.reduce((sum, part) => sum + part.count, 0);
+    // Its files can be searched by their words, which prove no absence.
+    if (isLeftOut && command === "absent")
       return Result.err(
         new Unanswered({
           message: `NOT_INDEXED: ${left}. What is indexed: .cocoindex_code/settings.yml of ${project}`,
@@ -326,7 +327,7 @@ async function meaning(
       );
   }
   const found: Row[][] = [];
-  for (const query of wanted) {
+  for (const query of isLeftOut ? [] : wanted) {
     const rows = await searchMeaning(project, query, filter);
     if (rows.isErr()) return Result.err(rows.error);
     found.push(rows.value);
@@ -337,10 +338,12 @@ async function meaning(
   // What the checkout lacks is not added by reading it again.
   const canCatchUp = behind === undefined || behind > unreachable;
   const updating = canCatchUp && !current && (await updateLater(project));
+  // In a folder that the index leaves out, all its files count as come after it.
+  const since = isLeftOut ? { ...age.value, head: NOTHING } : age.value;
   const later =
-    current || filter.offset > 0
+    (current && !isLeftOut) || filter.offset > 0
       ? undefined
-      : await foundLater(project, age.value, wanted, filter.path);
+      : await foundLater(project, since, wanted, filter.path);
   const brought = later?.unwrapOr([]) ?? [];
   const total = [...found, ...brought].reduce(
     (sum, rows) => sum + rows.length,
@@ -352,22 +355,26 @@ async function meaning(
     );
   else {
     process.stdout.write(ageLine(project, age.value, updating));
-    for (const [n, rows] of found.entries())
+    for (const [n, question] of wanted.entries())
       await print(
         checkout,
-        rows,
+        found[n] ?? [],
         filter.offset + 1,
-        wanted.length > 1 ? `\n=== ${wanted[n] ?? ""}\n` : "",
+        wanted.length > 1 ? `\n=== ${question}\n` : "",
       ).then(() => {
         const after = brought[n];
-        if (after !== undefined) printLater(after);
+        if (after !== undefined)
+          printLater(
+            after,
+            isLeftOut ? "Not in the index" : "Published after the index",
+          );
       });
   }
   if (later?.isErr() === true)
     process.stderr.write(
       `what came after the index could not be read: ${later.error.message}\n`,
     );
-  if (left !== "") process.stderr.write(`${left}\n`);
+  if (left !== "" && !isLeftOut) process.stderr.write(`${left}\n`);
   // The nearest is always found, so only a present index can speak of an absence.
   if (total > 0 && (current || command !== "absent")) {
     if (values.json !== true)

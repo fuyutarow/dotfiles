@@ -110,6 +110,9 @@ export function rank(blocks: Block[], question: string): Later[] {
 
 const MARK = "\u0001rr-file\u0001";
 
+/** The tree without files, as `from`: then every file of `to` counts. */
+export const NOTHING = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 /** The blocks of the files that `to` has and `from` had not, or had otherwise. */
 export async function blocksSince(
   project: string,

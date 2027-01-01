@@ -141,7 +141,13 @@ test("an index of any age answers, tells its age, marks rows whose file moved on
     await git("commit", "--quiet", "--allow-empty", "-am", `later ${n}`);
   const said = await rr("about", "a kept value");
   expect(said.exit).toBe(0);
-  expect(said.out).toContain("60 commit(s) and 1 file(s) behind");
+  const [first = ""] = said.out.split("\n");
+  const until = await git("show", "-s", "--format=%cI", "HEAD~60");
+  expect(first).toContain(`rr about finds what was committed until ${until}`);
+  expect(first).toContain(
+    "60 commit(s) and 1 file(s) came later: rr regex and rr files find those",
+  );
+  expect(first).not.toContain("rr text");
   expect(said.out).toContain("an update has been started");
   expect(said.out).toContain("src/a.ts:1-1 [typescript]\n");
   expect(said.out).toContain(
@@ -193,9 +199,9 @@ test("an index of a checkout that lacks published commits is not up to date, and
   await git("reset", "--quiet", "--hard", first);
   const status = await rr("index", "--status");
   expect(status.out).not.toContain("up to date");
-  expect(status.out).toContain("1 commit(s) and 1 file(s) behind");
+  expect(status.out).toContain("1 commit(s) and 1 file(s) came later");
   expect(status.out).toContain(
-    `1 of the commits are published and not in ${at}`,
+    `1 of these commits are published and not in ${at}`,
   );
   const absent = await rr("absent", "-q", "one", "-q", "two", "-q", "three");
   expect(absent.exit).toBe(3);

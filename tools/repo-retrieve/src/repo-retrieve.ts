@@ -173,14 +173,14 @@ async function words(
 }
 
 function distance(project: string, age: Age): string {
-  const { behind, changed, unreachable } = age;
+  const { behind, changed, unreachable, until } = age;
   if (behind === undefined || changed === undefined)
     return "how far behind it is cannot be told";
   if (behind === 0) return "up to date";
-  return `${behind} commit(s) and ${changed} file(s) behind: what they added is not found by meaning yet, use rr text for it${
+  return `rr about finds what was committed until ${until ?? "a time that cannot be told"}; ${behind} commit(s) and ${changed} file(s) came later: rr regex and rr files find those${
     unreachable === 0
       ? ""
-      : `. ${unreachable} of the commits are published and not in ${project}, whose files the index reads: that checkout has to be brought to alpha@origin before rr index can add them`
+      : `. ${unreachable} of these commits are published and not in ${project}, whose files the index reads: that checkout has to be brought to alpha@origin before rr index can add them`
   }`;
 }
 

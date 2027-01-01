@@ -178,6 +178,8 @@ const Watermark = jsonOf(
 );
 export type Age = {
   head: string | undefined;
+  /** When that revision was committed: what came until then is found by meaning. */
+  until: string | undefined;
   indexedAt: string;
   /** Commits and files that the checkout or the published version has and the index does not. */
   behind: number | undefined;
@@ -243,9 +245,14 @@ export async function ageOf(
           git(project, "rev-list", "--count", `HEAD..${latest}`),
           ...tips.map((tip) => git(project, "diff", "--name-only", head, tip)),
         ]);
+  const until =
+    head === undefined
+      ? undefined
+      : await git(project, "show", "-s", "--format=%cI", head);
   const files = names.flatMap((text) => text?.split("\n") ?? []);
   return Result.ok({
     head,
+    until,
     indexedAt: known?.indexedAt ?? "unknown",
     behind: behind === undefined ? undefined : Number(behind),
     changed:

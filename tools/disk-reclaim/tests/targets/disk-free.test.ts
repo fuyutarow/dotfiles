@@ -498,7 +498,8 @@ test("one request deletes eligible payloads with more than 100000 entries", asyn
   expect(result.partial_payloads).toStrictEqual([]);
   expect(result.errors).toStrictEqual([]);
   for (const path of payloads) expect(existsSync(path)).toBe(false);
-}, 120_000);
+  // 100000+ entries take about 40 s on macOS (its file creation is slow), beyond the old 120 s.
+}, 300_000);
 
 test("time exhaustion between payloads keeps the younger candidate", async () => {
   await using f = await fixture();

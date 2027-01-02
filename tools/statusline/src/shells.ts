@@ -390,6 +390,8 @@ export async function scanShells(
   session: string | undefined,
   options: {
     proc?: string;
+    /** Most /proc entries the scan reads; one more makes the scan unknown. */
+    pidLimit?: number;
     temp?: string;
     uid?: number;
     now?: number;
@@ -429,11 +431,12 @@ export async function scanShells(
       return { kind: "known", rows: [] };
     if (tasks.isErr())
       return unknown(`tasks dir unreadable: ${code(tasks.error)}`);
-    const listed = await settle(entries(proc, PID_LIMIT));
+    const limit = options.pidLimit ?? PID_LIMIT;
+    const listed = await settle(entries(proc, limit));
     if (listed.isErr())
       return unknown(`/proc unreadable: ${code(listed.error)}`);
     if (listed.value === undefined)
-      return unknown(`/proc has more than ${PID_LIMIT} entries`);
+      return unknown(`/proc has more than ${limit} entries`);
     const pids = listed.value.filter((name) => /^\d+$/u.test(name));
     const found = new Map<string, WrapperCommand | undefined>();
     for (let offset = 0; offset < pids.length; offset += 32) {

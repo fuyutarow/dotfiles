@@ -181,13 +181,19 @@ test("a tasks directory over the old 2048-entry cap still shows its running shel
   expect(shellLines(scan)).toBe(`sh_running 1m30s ${WORKING}`);
 });
 test("a /proc listing over the cap is unknown with its reason", async () => {
-  const hugeProc = join(root, "proc-huge");
-  mkdirSync(hugeProc, { recursive: true });
-  for (let pid = 1; pid <= 8193; pid += 1)
-    writeFileSync(join(hugeProc, String(pid)), "");
+  const capProc = join(root, "proc-pid-cap");
+  mkdirSync(capProc, { recursive: true });
+  for (let pid = 1; pid <= 4; pid += 1) mkdirSync(join(capProc, String(pid)));
+  // Four entries: one over a limit of three is unknown, exactly the limit of four is known.
   expect(
-    shellLines(await scanShells(cwd, sid, { ...options, proc: hugeProc })),
-  ).toBe("shells: unknown (/proc has more than 8192 entries)");
+    shellLines(
+      await scanShells(cwd, sid, { ...options, proc: capProc, pidLimit: 3 }),
+    ),
+  ).toBe("shells: unknown (/proc has more than 3 entries)");
+  expect(
+    (await scanShells(cwd, sid, { ...options, proc: capProc, pidLimit: 4 }))
+      .kind,
+  ).toBe("known");
 });
 // Live cause: /proc/<pid>/fd of a non-dumpable same-UID process (sshd-session,
 // ssh-agent) is refused with EACCES; that used to turn the whole scan unknown.

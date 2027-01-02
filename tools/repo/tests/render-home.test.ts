@@ -29,6 +29,7 @@ import {
   loadRegistry,
   wire,
 } from "#root/hook-registry.ts";
+import { HANG_LIMIT_MS } from "#tests/support/hang-limit.ts";
 import {
   isolatedTestEnv,
   TEST_TMPDIR,
@@ -61,7 +62,7 @@ function run(
         ...env,
       }),
       maxBuffer: 4 * 1024 * 1024,
-      timeout: 25_000,
+      timeout: HANG_LIMIT_MS,
     },
   );
   return {
@@ -92,7 +93,6 @@ async function writeOtherInputs(
   );
   if (productionCli) {
     for (const path of [
-      "tools/shared/src",
       "tools/shared/package.json",
       "package.json",
       "bun.lock",
@@ -673,16 +673,43 @@ describe("render-home: the rest of the rendered half", () => {
   });
 });
 
-async function committedFixture() {
-  const dotfiles = await makeDotfiles({ model: "committed-model" }, true);
-  const home = makeHome();
-  writeFileSync(join(dotfiles, ".gitignore"), "node_modules/\n");
+/** The committed repository is built once; each test works on its own copy of it. */
+let template: Promise<{ dotfiles: string; commit: string }> | undefined;
+afterAll(async () => {
+  if (template !== undefined) cleanup((await template).dotfiles);
+});
+
+function jjIn(dotfiles: string, home: string, env: Record<string, string>) {
+  const spawn = (args: string[]) =>
+    Bun.spawnSync(["jj", "--no-pager", ...args], {
+      cwd: dotfiles,
+      env: isolatedTestEnv(home, testPathWithStub(join(dotfiles, "bin")), env),
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: HANG_LIMIT_MS,
+    });
+  const jj = (args: string[]): string => {
+    const result = spawn(args);
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    return result.stdout.toString().trim();
+  };
+  return { spawn, jj };
+}
+
+function jjEnv(dotfiles: string, home: string) {
   const config = join(home, "jj-config.toml");
   writeFileSync(
     config,
     '[user]\nname = "Render Test"\nemail = "render@example.test"\n',
   );
-  const env = { HOME: home, DOTFILES: dotfiles, JJ_CONFIG: config };
+  return { HOME: home, DOTFILES: dotfiles, JJ_CONFIG: config };
+}
+
+async function committedTemplate() {
+  const dotfiles = await makeDotfiles({ model: "committed-model" }, true);
+  const home = makeHome();
+  writeFileSync(join(dotfiles, ".gitignore"), "node_modules/\n");
+  const env = jjEnv(dotfiles, home);
   mkdirSync(join(dotfiles, "tools/repo"), { recursive: true });
   for (const path of [
     "tsconfig.json",
@@ -702,6 +729,12 @@ async function committedFixture() {
     "tools/shared/package.json",
     "tools/shared/src/narrow.ts",
     "tools/shared/src/zod.ts",
+    "tools/shared/src/files.ts",
+    "tools/shared/src/peek.ts",
+    "tools/shared/src/program.ts",
+    "tools/shared/src/repo-root.ts",
+    "tools/shared/src/result.ts",
+    "tools/shared/src/wsl.ts",
     "tools/tool-tiers/package.json",
     "tools/tool-tiers/src/tool-tiers.ts",
     "tools/tool-tiers/src/tool-commands.ts",
@@ -715,22 +748,29 @@ async function committedFixture() {
     writeFileSync(target, readFileSync(join(ROOT, path)));
   }
   writeFileSync(join(dotfiles, "tools/repo/link-dots.ts"), "// root fixture\n");
-  function jj(args: string[]): string {
-    const result = Bun.spawnSync(["jj", "--no-pager", ...args], {
-      cwd: dotfiles,
-      env: isolatedTestEnv(home, testPathWithStub(join(dotfiles, "bin")), env),
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 30_000,
-    });
-    expect(result.exitCode, result.stderr.toString()).toBe(0);
-    return result.stdout.toString().trim();
-  }
+  const { jj } = jjIn(dotfiles, home, env);
   jj(["git", "init", "--colocate"]);
   jj(["commit", "-m", "committed render inputs"]);
   jj(["bookmark", "set", "alpha", "-r", "@-"]);
   const commit = jj(["log", "--no-graph", "-r", "alpha", "-T", "commit_id"]);
-  return { dotfiles, home, env, jj, commit };
+  cleanup(home);
+  return { dotfiles, commit };
+}
+
+async function committedFixture() {
+  template ??= committedTemplate();
+  const made = await template;
+  const dotfiles = mkdtempSync(join(TEST_TMPDIR, "render-settings-dotfiles-"));
+  cpSync(made.dotfiles, dotfiles, {
+    recursive: true,
+    verbatimSymlinks: true,
+  });
+  const home = makeHome();
+  const env = jjEnv(dotfiles, home);
+  const { spawn, jj } = jjIn(dotfiles, home, env);
+  // jj's first run in a copied checkout creates its per-repo config and may exit 1.
+  spawn(["status"]);
+  return { dotfiles, home, env, jj, commit: made.commit };
 }
 
 describe("render-home: committed jj inputs", () => {
@@ -774,7 +814,7 @@ describe("render-home: committed jj inputs", () => {
       "# newer policy\n",
     );
     cleanup(f.dotfiles, f.home);
-  }, 30_000);
+  });
 
   test("dirty renderer inputs refuse; an invalid unused lock does not affect guidance rendering", async () => {
     const f = await committedFixture();
@@ -809,7 +849,7 @@ describe("render-home: committed jj inputs", () => {
     for (const { path, bytes } of before) {
       expect(readFileSync(path)).toStrictEqual(bytes);
     }
-  }, 30_000);
+  });
 
   test("dirty hooks refuse before links or renders; an explicit local override renders them", async () => {
     const f = await committedFixture();
@@ -839,7 +879,7 @@ describe("render-home: committed jj inputs", () => {
         ),
         stdout: "pipe",
         stderr: "pipe",
-        timeout: 30_000,
+        timeout: HANG_LIMIT_MS,
       },
     );
     expect(links.exitCode).toBe(2);
@@ -859,7 +899,7 @@ describe("render-home: committed jj inputs", () => {
     expect(deployed.code).toBe(1);
     expect(deployed.out).toContain("cannot be combined");
     cleanup(f.dotfiles, f.home);
-  }, 30_000);
+  });
 });
 
 describe("render-home: agx guidance", () => {

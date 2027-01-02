@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { standIn } from "@dotfiles/shared/src/stand-in.ts";
+import { HANG_LIMIT_MS } from "#tests/support/hang-limit.ts";
 
 const script = join(REPO_ROOT, "tools/repo/deploy.ts");
 const wrapper = join(REPO_ROOT, "tools/repo/tests/support/without-terminal.ts");
@@ -22,7 +23,11 @@ afterEach(() => {
 });
 
 /** Whether it came to be within 15 s. */
-async function until(done: () => boolean, tries = 750): Promise<boolean> {
+// The limit only ends a hang; what is waited for is the condition itself.
+async function until(
+  done: () => boolean,
+  tries = HANG_LIMIT_MS / 20,
+): Promise<boolean> {
   if (done()) return true;
   if (tries === 0) return false;
   await Bun.sleep(20);

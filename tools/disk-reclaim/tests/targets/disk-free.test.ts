@@ -485,7 +485,11 @@ test("one request deletes eligible payloads with more than 100000 entries", asyn
     100_002 +
     (await lstat(payloads[0] ?? f.root)).size +
     (await lstat(payloads[1] ?? f.root)).size;
-  const result = await freeGraveyard(`${bytes / 1024}KiB`, f.options);
+  // Not a test of the time budget: a day cannot run out, however loaded the machine is.
+  const result = await freeGraveyard(`${bytes / 1024}KiB`, {
+    ...f.options,
+    budgetMs: 24 * 60 * 60_000,
+  });
   expect(result.outcome).toBe("met");
   expect(result.unlinked_bytes).toBe(bytes);
   expect(result.deleted_payloads).toStrictEqual([

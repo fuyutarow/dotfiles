@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -22,19 +22,18 @@ import {
 } from "#scripts/jj-precommit.ts";
 
 // Each case builds real jj repositories and runs the gated commit in them.
-setDefaultTimeout(60_000);
 const SCRIPT = fileURLToPath(import.meta.resolve("#scripts/jj-commit.ts"));
 const dirs: string[] = [];
 afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 
-/** Runs a program without blocking the other tests; a time limit of 60 s. */
+/** Runs a program without blocking the other tests; the limit only ends a hang. */
 async function spawnAt(
   cmd: string[],
   options: { cwd: string; env: Record<string, string | undefined> },
 ) {
-  const said = await ending(cmd, { ...options, timeoutMs: 60_000 });
+  const said = await ending(cmd, { ...options, timeoutMs: 120_000 });
   return { exitCode: said.code, stdout: said.stdout, stderr: said.stderr };
 }
 
@@ -589,7 +588,7 @@ describe("jj gated commit (J1)", () => {
     expect(
       await f.jj("log", "--no-graph", "-r", "alpha@origin-", "-T", "commit_id"),
     ).toBe(competitor);
-  }, 30_000);
+  });
 
   test.concurrent("literal directories, newlines, deletion and fileset metacharacters stay in scope", async () => {
     const f = await fixture();

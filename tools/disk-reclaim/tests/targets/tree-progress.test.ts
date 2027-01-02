@@ -36,8 +36,10 @@ test("a file disappearing during a walk does not fail the scan", async () => {
   using cleanup = new DisposableStack();
   cleanup.defer(() => {
     rmSync(root, { recursive: true, force: true });
+    rmSync(`${root}.gone`, { force: true });
   });
-  const paths = Array.from({ length: 3000 }, (_, i) => join(root, String(i)));
+  // More than the 128 entries of one progress message, so the walk is still going.
+  const paths = Array.from({ length: 300 }, (_, i) => join(root, String(i)));
   for (const path of paths) writeFileSync(path, "data");
   let removed = false;
   let truncated = false;
@@ -47,9 +49,16 @@ test("a file disappearing during a walk does not fail the scan", async () => {
       if (removed) return;
       removed = true;
       for (const path of paths) unlinkSync(path);
+      writeFileSync(`${root}.gone`, "");
     },
     undefined,
     {
+      workerUrl: pathToFileURL(
+        join(
+          REPO_ROOT,
+          "tools/disk-reclaim/tests/fixtures/paused-tree-worker.ts",
+        ),
+      ),
       onTruncated: () => {
         truncated = true;
       },

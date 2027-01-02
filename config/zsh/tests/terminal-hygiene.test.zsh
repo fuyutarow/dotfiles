@@ -437,13 +437,15 @@ else
   # Wait for the actual expected screen/cursor, with a bounded deadline. capture-pane retains
   # the space in `$ ` with -N; ordinary capture trims it and cannot assert an empty input row.
   screen_expect() {
-    local label=$1 first=$2 input=$3 cursor=$4 attempt row count header_row expected_cursor
+    local label=$1 first=$2 input=$3 cursor=$4 row count header_row expected_cursor
+    # The limit only ends a hang: a shell on a loaded machine takes seconds to draw its first screen.
+    local deadline=$(( EPOCHREALTIME + 60 ))
     local supply_suggestion=${5:-false}
     local screen='' actual_cursor=''
     local expected_count=$(( (first + 1) / 2 ))
     (( first == 0 )) && expected_count=1
     local -a rows
-    for attempt in {1..60}; do
+    while (( EPOCHREALTIME < deadline )); do
       if [[ $supply_suggestion == true ]]; then
         tmux -L "$socket" send-keys -t prompt:0.0 C-x C-t
       fi

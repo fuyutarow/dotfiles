@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { HANG_LIMIT_MS } from "#tests/support/hang-limit.ts";
 
 const script = join(REPO_ROOT, "tools/repo/lint-bun.ts");
 
@@ -56,7 +57,7 @@ test("lint:bun admits tsconfig-path and package-alias imports, and nothing undec
       cwd: root,
       stdout: "pipe",
       stderr: "pipe",
-      timeout: 30_000,
+      timeout: HANG_LIMIT_MS,
     });
 
   await writeFile(

@@ -18,9 +18,9 @@
 //   publish.ts require <revision>                   print where that content passed, or exit 1; a deploy asks
 //
 // What differs between repositories is in their tasks. In the checkout itself:
-//   check:parts    everything, tests included. Installs what it needs, as push:check does. A test runner that retries writes
-//                  a JUnit file to $CHECK_REPORT, and what passed only on a second try is named in the record: for Bun,
-//                  ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"}
+//   check:parts    everything, tests included. Installs what it needs, as push:check does. Its Bun tests start through
+//                  suite.ts beside this file. A test runner that retries writes a JUnit file to $CHECK_REPORT, and what
+//                  passed only on a second try is named in the record.
 // In the tree that leaves:
 //   push:check     required; what must hold. Installs what it needs, since the checkout is new.
 //   push:release   optional; changes files, such as versions, and prints the title of the commit that will hold them.
@@ -799,6 +799,7 @@ const CACHED = /^.*\/remote-git-tasks-cache\/[^/]+\/standard-presets(?=\/)/u;
 /** The shared files that the checks and the tasks read. */
 const needed = (typescript: boolean): string[] => [
   "publishing/publish.ts",
+  "publishing/suite.ts",
   "publishing/tasks.toml",
   "publishing/tools.toml",
   ...(typescript

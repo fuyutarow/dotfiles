@@ -115,7 +115,9 @@ once more.
 - `[vars] push_requires = "check"` lets only a content leave that the whole `check` has passed. `push` runs it in the checkout that leaves,
   releases included, unless it is recorded. For a repository whose `alpha` others take at once; the push then takes as long as the check.
 - `push:release`, if there is one, changes files such as versions in the tree that leaves and prints the title of their commit.
-- A test that failed and passed on its second try does not stop a check; the record names it, and `require` prints it.
+- Under `check` a test file that failed runs once more, alone, after the rest of its suite (`publishing/suite.ts`). Failing again
+  refuses the content; passing does not, and the record names the failed tests, which `require` prints. A run that was killed, crashed a
+  worker, wrote no report or failed in more than 10 files gets no second try. A test task of your own asks for it by starting `suite.ts`.
 - A deploy starts with `mise run check:passed -- <revision>`, which refuses a content that `check` has not passed.
 
 ## Several languages in one repository

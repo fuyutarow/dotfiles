@@ -41,7 +41,7 @@ run = "bun --bun knip"
 
 [test]
 alias = "t"
-run = 'bun test --parallel ${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"}'
+run = 'bun "$MISE_TASK_DIR/suite.ts"'
 
 [up]
 alias = "u"

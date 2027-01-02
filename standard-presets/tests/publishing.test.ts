@@ -712,21 +712,13 @@ test.concurrent("check on a revision looks at that revision alone, not at the fi
   expect(await $`jj workspace list`.cwd(at).text()).not.toContain("push-");
 });
 
-test.concurrent("a test that passes only on its second try is named in the record", async () => {
+/** Runs `check` on a repository whose tests start through suite.ts. */
+async function checkSuite(tests: Record<string, string>) {
+  const suite = join(REPO_ROOT, "standard-presets/publishing/suite.ts");
   const origin = await remoteWith({
-    "mise.toml": `[tasks]
-"check:parts" = '${process.execPath} test \${CHECK_REPORT:+--retry=1 --reporter=junit --reporter-outfile="$CHECK_REPORT"} ./a.test.ts'
-`,
+    "mise.toml": `[tasks]\n"check:parts" = '${process.execPath} ${suite}'\n`,
     ".gitignore": "ran\n",
-    "a.test.ts": `import { expect, test } from "bun:test";
-test("needs two tries", async () => {
-  const mark = Bun.file("ran");
-  const again = await mark.exists();
-  await Bun.write(mark, "x");
-  expect(again).toBe(true);
-});
-test("steady", () => { expect(1).toBe(1); });
-`,
+    ...tests,
   });
   const at = await origin.clone("one");
   const file = join(REPO_ROOT, "standard-presets/publishing/publish.ts");
@@ -735,18 +727,62 @@ test("steady", () => { expect(1).toBe(1); });
     MISE_TRUSTED_CONFIG_PATHS: at,
     XDG_STATE_HOME: `${at}-state`,
   };
-  const checked = await $`${process.execPath} ${file} check`
-    .cwd(at)
-    .env(own)
-    .nothrow()
-    .quiet();
-  expect(checked.exitCode, checked.stderr.toString()).toBe(0);
-  const record = await $`${process.execPath} ${file} require @`
-    .cwd(at)
-    .env(own)
-    .text();
-  expect(record).toContain("only on a second try: a.test.ts: needs two tries");
-  expect(record).not.toContain("steady");
+  const run = (...words: string[]) =>
+    $`${process.execPath} ${file} ${words}`.cwd(at).env(own).nothrow().quiet();
+  const checked = await run("check");
+  return {
+    exit: checked.exitCode,
+    text: checked.stdout.toString() + checked.stderr.toString(),
+    record: (await run("require", "@")).stdout.toString(),
+  };
+}
+
+/** A test that counts its runs in `ran` and does `first` until the run with this number. */
+const passesFrom = (
+  run: number,
+  first = "expect(1).toBe(2)",
+): string => `import { expect, test } from "bun:test";
+import { appendFileSync, readFileSync } from "node:fs";
+test("needs tries", () => {
+  appendFileSync("ran", "x");
+  if (readFileSync("ran", "utf8").length < ${run}) ${first};
+});
+`;
+const steady = `import { test } from "bun:test";
+test("steady", () => {});
+`;
+
+test.concurrent("a test that passes only alone, on its second try, is named in the record", async () => {
+  const result = await checkSuite({
+    "a.test.ts": passesFrom(2),
+    "b.test.ts": steady,
+  });
+  expect(result.exit, result.text).toBe(0);
+  expect(result.text).toContain("second try, alone: a.test.ts\n");
+  expect(result.record).toContain(
+    "only on a second try: a.test.ts: needs tries",
+  );
+  expect(result.record).not.toContain("steady");
+});
+
+test.concurrent.each([
+  ["fails twice", passesFrom(3), true],
+  [
+    "is killed without a report",
+    passesFrom(2, 'process.kill(process.ppid, "SIGKILL")'),
+    false,
+  ],
+  [
+    "crashes its worker",
+    passesFrom(2, 'process.kill(process.pid, "SIGKILL")'),
+    false,
+  ],
+])("a test that %s refuses the content", async (_kind, source, again) => {
+  // Two files, so that Bun runs them in workers.
+  const result = await checkSuite({ "a.test.ts": source, "b.test.ts": steady });
+  expect(result.exit, result.text).toBe(1);
+  expect(result.text.includes("second try, alone")).toBe(again);
+  expect(result.record).toBe("");
 });
 
 test.concurrent("nothing to push is no failure", async () => {

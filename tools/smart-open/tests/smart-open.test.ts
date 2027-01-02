@@ -28,6 +28,7 @@ import {
 } from "@dotfiles/shared/src/sockets.ts";
 import pkg from "#root/package.json" with { type: "json" };
 import { tokenBucket } from "#src/bucket.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { entryExists } from "@dotfiles/shared/src/files.ts";
 import { pidAlive } from "@dotfiles/shared/src/dir-lock.ts";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
@@ -93,11 +94,10 @@ async function recorder(
   // The pid is written first, and `exec` keeps it: it is the pid of the process the receiver spawned.
   // `trap '' TERM` is inherited across exec: a helper that shrugs off SIGTERM, to tell SIGKILL apart.
   const trap = ignoreTerm ? "trap '' TERM\n" : "";
-  await writeFile(
+  await standIn(
     script,
     `#!/bin/sh\n${trap}echo $$ > "${join(dir, `${name}.pid`)}"\nprintf '%s\\n' "$1" >> "${log}"\n${linger}`,
   );
-  await chmod(script, 0o755);
   const lines = async () =>
     (await Bun.file(log).exists())
       ? (await readFile(log, "utf8")).split("\n").filter(Boolean)

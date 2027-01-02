@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 setDefaultTimeout(60_000);
 
@@ -36,9 +37,16 @@ const DB_ROOT = (
   await Bun.file(join(REPO_ROOT, "config/cocoindex/db-root")).text()
 ).trim();
 
+async function realProgram(path: string, text: string): Promise<void> {
+  await Bun.write(path, text);
+  await chmod(path, 0o755);
+}
+
 type Row = { file_path: string; content: string };
 /** A home with one git repository of two files, registered and indexed at its first commit. */
-async function repository(options: { indexed?: boolean; rows?: Row[] } = {}) {
+async function repository(
+  options: { indexed?: boolean; rows?: Row[]; engineFile?: boolean } = {},
+) {
   const home = await realpath(await mkdtemp(join(tmpdir(), "rr-")));
   cleanupLater(() => rm(home, { recursive: true, force: true }));
   const at = join(home, "repo");
@@ -80,7 +88,9 @@ async function repository(options: { indexed?: boolean; rows?: Row[] } = {}) {
     score: 0.9,
   }));
   const engine = uvCccScript(home);
-  await Bun.write(
+  // rr reads the engine's first line to find ccc's interpreter: where that is tested, the engine is a file of its own.
+  const program = options.engineFile === true ? realProgram : standIn;
+  await program(
     engine,
     `#!${process.execPath}
 import { appendFileSync, existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
@@ -100,7 +110,6 @@ if (args[0] === "daemon") process.stdout.write("Projects:\\n  ${at} [idle]\\n  $
 if (args[0] === "grep") process.stdout.write("No matches found.\\n");
 `,
   );
-  await chmod(engine, 0o755);
   const rr = async (...args: string[]) => {
     const child = Bun.spawn([process.execPath, RR, ...args], {
       cwd: at,
@@ -390,7 +399,10 @@ test.concurrent(
 test.concurrent(
   "a first index is measured by ccc's interpreter and refused when that cannot be done",
   owned(async () => {
-    const { rr, calls } = await repository({ indexed: false });
+    const { rr, calls } = await repository({
+      indexed: false,
+      engineFile: true,
+    });
     const refused = await rr("index");
     expect(refused.exit).toBe(2);
     expect(refused.err).toContain("cannot measure");

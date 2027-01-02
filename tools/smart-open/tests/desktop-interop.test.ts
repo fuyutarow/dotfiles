@@ -5,8 +5,9 @@
 // A fake helper stands in for the Windows side; the opener records the WSL_INTEROP it was given.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { desktopInterop, helperCommand } from "#src/desktop-interop.ts";
 
 const SMART_OPEN = join(REPO_ROOT, "tools/smart-open/src/smart-open.ts");
@@ -26,8 +27,7 @@ async function scratch(): Promise<string> {
 }
 
 async function script(path: string, body: string): Promise<string> {
-  await writeFile(path, `#!/bin/sh\n${body}\n`);
-  await chmod(path, 0o755);
+  await standIn(path, `#!/bin/sh\n${body}\n`);
   return path;
 }
 

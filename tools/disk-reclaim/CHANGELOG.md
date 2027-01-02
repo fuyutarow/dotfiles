@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1 — 2027-01-02
+
+- The tmpfs target also frees stale folders of a /tmp that is on the disk
+
 ## 2.2.0 — 2026-12-29
 
 - A protected entry may end with *, for the folders of /tmp that only their owner cleans

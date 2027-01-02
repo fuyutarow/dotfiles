@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.0 — 2027-01-02
+
+- Guest recovery no longer reads the use of /tmp; tmp_recover_pct is gone from the drive declaration
+
 ## 0.26.8 — 2026-12-30
 
 - The tasks of a repository that names the shared ones by a commit can be read; its commits and pushes were all refused

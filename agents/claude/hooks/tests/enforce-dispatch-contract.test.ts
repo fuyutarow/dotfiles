@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { at, obj, parseJson, strAt } from "@dotfiles/hooks/narrow.ts";
 import { AgxRosterChoiceSchema } from "@dotfiles/hooks/agx-roster.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
@@ -108,7 +109,7 @@ printf '%s' '${FIXED_ROSTER}'
 `,
 );
 chmodSync(fixtureCli, 0o755);
-writeFileSync(
+await standIn(
   fixtureMise,
   `#!/bin/sh
 if [ "$#" -ne 8 ] || [ "$1" != "-C" ] || [ "$2" != "$DISPATCH_DOTFILES_ROOT" ] || [ "$3 $4 $5 $6 $7" != "exec -- agx worker roster" ] || [ "$8" != "--json" ]; then
@@ -120,7 +121,6 @@ shift 5
 . "$DISPATCH_ROSTER_FIXTURE_CLI"
 `,
 );
-chmodSync(fixtureMise, 0o755);
 const dispatchHook = (
   tool: string,
   input: Record<string, unknown> = {},

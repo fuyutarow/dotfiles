@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 test("an existing updated executable is preserved and passes check", async () => {
   const dir = await mkdtemp(join(tmpdir(), "reason-network-test-"));
@@ -73,10 +74,9 @@ test("upgrade runs the installed binary's own upgrade, and skips where none is i
   expect(absent.out).toContain("nothing to upgrade");
   const binary = join(dir, "reason-network");
   const calls = join(dir, "calls");
-  await writeFile(binary, `#!/bin/sh\necho "$@" >> ${calls}\n`);
-  await chmod(binary, 0o755);
+  await standIn(binary, `#!/bin/sh\necho "$@" >> ${calls}\n`);
   expect((await run(dir)).code).toBe(0);
   expect(await readFile(calls, "utf8")).toBe("upgrade\n");
-  await writeFile(binary, `#!/bin/sh\nexit 3\n`);
+  await standIn(binary, `#!/bin/sh\nexit 3\n`);
   expect((await run(dir)).code).toBe(1);
 });

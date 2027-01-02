@@ -1,7 +1,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -27,6 +26,7 @@ import {
   shouldUseConpty,
 } from "#root/codex-wsl.ts";
 import { bridgeHooks, deployWindowsAssets } from "#root/windows-assets.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 // Windows asset deployment translates paths with WSL's wslpath and exits without it.
 const wslTest = test.skipIf(Bun.which("wslpath") === null);
@@ -93,21 +93,18 @@ describe("WSL dual Codex runtime", () => {
     ]);
   });
 
-  test("facade forwards literal argv through a fake Bun without shell substitutions", () => {
+  test("facade forwards literal argv through a fake Bun without shell substitutions", async () => {
     const root = fixture();
     const marker = join(root, "shell-substitution-ran");
     const fakeBun = join(root, "fake-bun");
     const facade = join(root, "codex");
     const log = join(root, "argv.log");
     const literalDotfiles = `${root}/literal-$dollar-\`touch ${marker}\`-$(touch ${marker})`;
-    writeFileSync(
+    await standIn(
       fakeBun,
       '#!/usr/bin/env sh\nprintf \'%s\\n\' "$@" > "$FAKE_BUN_LOG"\n',
-      "utf8",
     );
-    chmodSync(fakeBun, 0o755);
-    writeFileSync(facade, launcherContents(fakeBun, literalDotfiles), "utf8");
-    chmodSync(facade, 0o755);
+    await standIn(facade, launcherContents(fakeBun, literalDotfiles));
 
     const result = Bun.spawnSync([facade, "resume"], {
       env: { ...process.env, FAKE_BUN_LOG: log },

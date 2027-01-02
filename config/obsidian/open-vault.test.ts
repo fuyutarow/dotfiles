@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import { exists } from "@dotfiles/shared/src/files.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 const homes: string[] = [];
 afterEach(async () => {
@@ -70,7 +71,7 @@ async function fixture() {
     '{"doc-view":{"local":"local-plugins/doc-view"}}',
   );
   for (const name of ["pgrep", "osascript", "open", "kill", "killall"]) {
-    await writeFile(
+    await standIn(
       join(bin, name),
       `#!${process.execPath}
 import { existsSync, appendFileSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
@@ -96,7 +97,6 @@ if(name === "open") {
 }
 if(name === "kill" || name === "killall") process.exit(99);
 `,
-      { mode: 0o755 },
     );
   }
   const env = {
@@ -216,10 +216,9 @@ process.exitCode=result.isOk()?0:2;
 test("WSL obs resolves its default directory and refuses files or extra arguments", async () => {
   const f = await fixture();
   const argsFile = join(f.home, "obs-args");
-  await writeFile(
+  await standIn(
     join(f.home, "bin/smart-open"),
     `#!${process.execPath}\nawait Bun.write(${JSON.stringify(argsFile)}, JSON.stringify(process.argv.slice(2)));\n`,
-    { mode: 0o755 },
   );
   const run = async (args: string[]) => {
     const child = Bun.spawn(
@@ -459,7 +458,7 @@ async function forgetFixture() {
   };
   await Bun.write(f.registry, JSON.stringify(original));
   // Fixture rip moves the entire directory; no destructive fake and recovery is asserted below.
-  await writeFile(
+  await standIn(
     join(f.home, "bin/rip"),
     `#!${process.execPath}
 import { mkdir, rename } from 'node:fs/promises';
@@ -468,7 +467,6 @@ if (await Bun.file(process.env.HOME+'/rip-fail').exists()) process.exit(9);
 await mkdir(args[1], {recursive:true});
 await rename(args[3], args[1]+'/recovered-shadow');
 `,
-    { mode: 0o755 },
   );
   const run = async (remote = false, path = target) => {
     const child = Bun.spawn(

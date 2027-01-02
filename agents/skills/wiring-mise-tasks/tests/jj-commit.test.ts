@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
   jjCandidate,
@@ -27,7 +28,7 @@ afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 
-function fixture() {
+async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "jj-commit-test-"));
   dirs.push(dir);
   const root = join(dir, "repo");
@@ -47,10 +48,9 @@ function fixture() {
   }
   const marker = join(dir, "git-called");
   writeFileSync(marker, "");
-  writeFileSync(
+  await standIn(
     join(bin, "git"),
     `#!${process.execPath}\nimport { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(marker)}, "git called\\n"); process.exit(1);\n`,
-    { mode: 0o755 },
   );
   const config = join(dir, "jj.toml");
   writeFileSync(
@@ -132,7 +132,7 @@ process.exit(Number(process.env.FAIL_HOOK ?? "0"));
 
 const blankReceipt = { vcs: "", file: "", rev: "", base: "", paths: "" };
 
-function recorded(f: ReturnType<typeof fixture>) {
+function recorded(f: Awaited<ReturnType<typeof fixture>>) {
   // The receipt must decode as this shape; a mismatch throws a ZodError and fails the test.
   return Bun.file(f.receipt)
     .text()
@@ -154,8 +154,8 @@ function recorded(f: ReturnType<typeof fixture>) {
 }
 
 describe("jj gated commit (J1)", () => {
-  test("agx workspace allows a diagnostic bookmark and refuses alpha", () => {
-    const f = fixture();
+  test("agx workspace allows a diagnostic bookmark and refuses alpha", async () => {
+    const f = await fixture();
     const worker = join(f.dir, "repo.ws", "ws_agx-test");
     f.jj("bookmark", "set", "alpha", "-r", "@-");
     f.jj("workspace", "add", "--name", "ws_agx-test", "-r", "alpha", worker);
@@ -215,8 +215,8 @@ describe("jj gated commit (J1)", () => {
     expect(existsSync(f.receipt)).toBe(true);
   });
 
-  test("only <repo>.ws/ws_<slug> is an agx workspace: a sibling workspace commits to alpha", () => {
-    const f = fixture();
+  test("only <repo>.ws/ws_<slug> is an agx workspace: a sibling workspace commits to alpha", async () => {
+    const f = await fixture();
     f.jj("bookmark", "set", "alpha", "-r", "@-");
     // Each has one half of the agx shape, so neither may be refused.
     for (const [name, parts] of [
@@ -255,8 +255,8 @@ describe("jj gated commit (J1)", () => {
     }
   });
 
-  test("agx workspace without an explicit bookmark names both target options", () => {
-    const f = fixture();
+  test("agx workspace without an explicit bookmark names both target options", async () => {
+    const f = await fixture();
     const worker = join(f.dir, "repo.ws", "ws_agx-test");
     f.jj("bookmark", "set", "alpha", "-r", "@-");
     f.jj("workspace", "add", "--name", "ws_agx-test", "-r", "alpha", worker);
@@ -281,8 +281,8 @@ describe("jj gated commit (J1)", () => {
     expect(result.stderr.toString()).toContain("publishing task");
   });
 
-  test("unrelated missing and stale workspaces do not block a default commit", () => {
-    const f = fixture();
+  test("unrelated missing and stale workspaces do not block a default commit", async () => {
+    const f = await fixture();
     const missing = join(f.dir, "missing-workspace");
     const stale = join(f.dir, "stale-workspace");
     f.jj("workspace", "add", "--name", "missing-workspace", "-r", "@", missing);
@@ -334,8 +334,8 @@ describe("jj gated commit (J1)", () => {
     ).toStrictEqual(warningLines.length === 1 ? [[true, true]] : []);
   });
 
-  test("a stale committing workspace still fails with the snapshot error", () => {
-    const f = fixture();
+  test("a stale committing workspace still fails with the snapshot error", async () => {
+    const f = await fixture();
     const stale = join(f.dir, "repo.ws", "ws_stale-test");
     f.jj("workspace", "add", "--name", "stale-test", "-r", "@", stale);
     writeFileSync(join(stale, "selected.txt"), "stale workspace edit\n");
@@ -398,7 +398,7 @@ describe("jj gated commit (J1)", () => {
   });
 
   test("passes the snapshot interface and preserves selected paths exactly", async () => {
-    const f = fixture();
+    const f = await fixture();
     mkdirSync(join(f.root, "notes"));
     writeFileSync(join(f.root, "notes", "a space.txt"), "new\n");
     writeFileSync(join(f.root, "selected.txt"), "selected edit\n");
@@ -417,7 +417,7 @@ describe("jj gated commit (J1)", () => {
   });
 
   test("a failed hook creates no commit and does not move alpha", async () => {
-    const f = fixture();
+    const f = await fixture();
     f.jj("bookmark", "set", "alpha", "-r", "@-");
     writeFileSync(join(f.root, "selected.txt"), "edit\n");
     const r = f.commit(["selected.txt"], [], { FAIL_HOOK: "7" });
@@ -435,8 +435,8 @@ describe("jj gated commit (J1)", () => {
     expect(existsSync((await recorded(f)).file)).toBe(false);
   });
 
-  test("records only selected paths and leaves other dirty paths in @", () => {
-    const f = fixture();
+  test("records only selected paths and leaves other dirty paths in @", async () => {
+    const f = await fixture();
     writeFileSync(join(f.root, "selected.txt"), "selected edit\n");
     writeFileSync(join(f.root, "other.txt"), "other dirty\n");
     writeFileSync(join(f.root, "unselected.txt"), "unselected addition\n");
@@ -455,8 +455,8 @@ describe("jj gated commit (J1)", () => {
     );
   });
 
-  test("NO-GIT PROOF: no index and a failing marker git on PATH", () => {
-    const f = fixture();
+  test("NO-GIT PROOF: no index and a failing marker git on PATH", async () => {
+    const f = await fixture();
     expect(existsSync(join(f.root, ".git"))).toBe(false);
     expect(existsSync(join(f.root, ".jj/repo/store/git/index"))).toBe(false);
     writeFileSync(join(f.root, "selected.txt"), "no git needed\n");
@@ -465,8 +465,8 @@ describe("jj gated commit (J1)", () => {
     expect(readFileSync(f.marker, "utf8")).toBe("");
   });
 
-  test("--push lands alpha on a temporary bare remote through jj git push", () => {
-    const f = fixture();
+  test("--push lands alpha on a temporary bare remote through jj git push", async () => {
+    const f = await fixture();
     const remote = join(f.dir, "remote");
     f.jj("git", "init", "--no-colocate", remote);
     const bare = join(remote, ".jj/repo/store/git");
@@ -497,8 +497,8 @@ describe("jj gated commit (J1)", () => {
     expect(readFileSync(f.marker, "utf8")).toBe("");
   });
 
-  test("--push rebases and retries when a competing writer moves alpha after fetch", () => {
-    const f = fixture();
+  test("--push rebases and retries when a competing writer moves alpha after fetch", async () => {
+    const f = await fixture();
     const remote = join(f.dir, "remote");
     f.jj("git", "init", "--no-colocate", remote);
     const bare = join(remote, ".jj/repo/store/git");
@@ -549,10 +549,9 @@ describe("jj gated commit (J1)", () => {
     const jjBin = Bun.which("jj") ?? "jj";
     const gitTransport = transport ?? "git";
     rmSync(join(f.bin, "git"));
-    writeFileSync(
+    await standIn(
       join(f.bin, "git"),
       `#!${process.execPath}\nimport { existsSync, writeFileSync } from "node:fs"; import { spawnSync } from "node:child_process"; const marker=${JSON.stringify(pushed)}; if (!existsSync(marker) && process.argv.includes("fetch")) { writeFileSync(marker, "1"); const p=spawnSync(${JSON.stringify(jjBin)}, ["-R", ${JSON.stringify(rival)}, "git", "push", "--bookmark", "alpha", "--remote", "origin"], { cwd:${JSON.stringify(rival)}, env:process.env, stdio:"inherit" }); if (p.status !== 0) process.exit(p.status ?? 1); } const r=spawnSync(${JSON.stringify(gitTransport)}, process.argv.slice(2), { stdio:"inherit" }); process.exit(r.status ?? 1);\n`,
-      { mode: 0o755 },
     );
     writeFileSync(join(f.root, "selected.txt"), "local writer\n");
     const r = f.commit(["selected.txt"], ["--push"]);
@@ -586,7 +585,7 @@ describe("jj gated commit (J1)", () => {
   }, 30_000);
 
   test("literal directories, newlines, deletion and fileset metacharacters stay in scope", async () => {
-    const f = fixture();
+    const f = await fixture();
     mkdirSync(join(f.root, "notes"));
     for (const name of ["literal*.txt", "line\nbreak.txt"])
       writeFileSync(join(f.root, "notes", name), "new\n");
@@ -601,9 +600,9 @@ describe("jj gated commit (J1)", () => {
     );
   });
 
-  test("invalid or empty selections fail before running the hook", () => {
+  test("invalid or empty selections fail before running the hook", async () => {
     for (const path of ["../outside", "/absolute", ".jj/repo", "missing.txt"]) {
-      const f = fixture();
+      const f = await fixture();
       writeFileSync(join(f.root, "selected.txt"), "edit\n");
       expect(f.commit([path]).exitCode).toBe(2);
       expect(f.commit(["selected.txt", path]).exitCode).toBe(2);
@@ -614,8 +613,8 @@ describe("jj gated commit (J1)", () => {
     }
   });
 
-  test("selected content rewritten by the hook is refused", () => {
-    const f = fixture();
+  test("selected content rewritten by the hook is refused", async () => {
+    const f = await fixture();
     writeFileSync(join(f.root, "selected.txt"), "before gate\n");
     const r = f.commit(["selected.txt"], [], { CHANGE_SELECTED: "1" });
     expect(r.exitCode).toBe(1);
@@ -626,7 +625,7 @@ describe("jj gated commit (J1)", () => {
   });
 
   test("candidate consumers read selected snapshot bytes and base bytes for other files", async () => {
-    const f = fixture();
+    const f = await fixture();
     writeFileSync(join(f.root, "selected.txt"), "snapshotted\n");
     writeFileSync(join(f.root, "other.txt"), "unselected WIP\n");
     f.jj("status");

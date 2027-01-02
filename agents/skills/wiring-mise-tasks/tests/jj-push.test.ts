@@ -1,7 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, test } from "bun:test";
 import {
-  chmodSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -10,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 const SCRIPT = fileURLToPath(import.meta.resolve("#scripts/jj-push.ts"));
 const dirs: string[] = [];
@@ -18,7 +18,7 @@ afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 
-function fixture(pushInitially = true) {
+async function fixture(pushInitially = true) {
   const dir = mkdtempSync(join(tmpdir(), "jj-push-test-"));
   dirs.push(dir);
   const root = join(dir, "repo");
@@ -44,7 +44,7 @@ function fixture(pushInitially = true) {
       continue;
     }
     const wrapper = join(bin, name);
-    writeFileSync(
+    await standIn(
       wrapper,
       `#!/usr/bin/env bun
 import { existsSync } from "node:fs";
@@ -65,7 +65,6 @@ const result = spawnSync(${JSON.stringify(binary)}, args, {
 process.exit(result.status ?? 1);
 `,
     );
-    chmodSync(wrapper, 0o755);
   }
   const config = join(dir, "jj.toml");
   writeFileSync(
@@ -142,8 +141,8 @@ process.exit(result.status ?? 1);
 describe("jj push", () => {
   test(
     "first push creates alpha@origin and the second push is a no-op",
-    () => {
-      const f = fixture(false);
+    async () => {
+      const f = await fixture(false);
       const first = f.push();
       expect(first.exitCode, first.stderr.toString()).toBe(0);
       expect(first.stdout.toString()).toContain("fixture base");
@@ -172,8 +171,8 @@ describe("jj push", () => {
 
   test(
     "dry-run lists a new bookmark without creating it remotely",
-    () => {
-      const f = fixture(false);
+    async () => {
+      const f = await fixture(false);
       const result = f.push(["--dry-run"]);
       expect(result.exitCode, result.stderr.toString()).toBe(0);
       expect(result.stdout.toString()).toContain("fixture base");
@@ -186,8 +185,8 @@ describe("jj push", () => {
 
   test(
     "unrelated jj failures remain loud and non-zero",
-    () => {
-      const f = fixture(false);
+    async () => {
+      const f = await fixture(false);
       f.jj("git", "remote", "remove", "origin");
       const result = f.push();
       expect(result.exitCode).not.toBe(0);
@@ -198,8 +197,8 @@ describe("jj push", () => {
 
   test(
     "creates the bookmark even when another origin bookmark has all its commits",
-    () => {
-      const f = fixture(false);
+    async () => {
+      const f = await fixture(false);
       f.jj("bookmark", "create", "other", "-r", "alpha");
       f.jj("git", "push", "--remote", "origin", "-b", "other");
       const result = f.push();
@@ -217,8 +216,8 @@ describe("jj push", () => {
 
   test(
     "a listing failure is not treated as a missing remote bookmark",
-    () => {
-      const f = fixture(false);
+    async () => {
+      const f = await fixture(false);
       f.jj("bookmark", "delete", "alpha");
       const result = f.push();
       expect(result.exitCode).not.toBe(0);
@@ -232,8 +231,8 @@ describe("jj push", () => {
 
   test(
     "prints and pushes commits ahead of alpha@origin",
-    () => {
-      const f = fixture();
+    async () => {
+      const f = await fixture();
       writeFileSync(join(f.root, "ahead.txt"), "ahead\n");
       f.jj("describe", "-m", "ahead commit");
       f.jj("bookmark", "set", "alpha", "-r", "@");
@@ -258,8 +257,8 @@ describe("jj push", () => {
 
   test(
     "fails when jj reports no change and a fresh fetch shows the old commit",
-    () => {
-      const f = fixture();
+    async () => {
+      const f = await fixture();
       writeFileSync(join(f.root, "ahead.txt"), "ahead\n");
       f.jj("describe", "-m", "ahead commit");
       f.jj("bookmark", "set", "alpha", "-r", "@");
@@ -287,8 +286,8 @@ describe("jj push", () => {
 
   test(
     "nothing ahead is a successful no-op",
-    () => {
-      const f = fixture();
+    async () => {
+      const f = await fixture();
       const before = f.remoteHead();
       const r = f.push();
       expect(r.exitCode, r.stderr.toString()).toBe(0);
@@ -300,8 +299,8 @@ describe("jj push", () => {
 
   test(
     "refuses when alpha has diverged from alpha@origin",
-    () => {
-      const f = fixture();
+    async () => {
+      const f = await fixture();
       const mirror = join(f.dir, "mirror");
       f.jj("git", "clone", "--no-colocate", f.bare, mirror);
       f.jjAt(mirror, "bookmark", "track", "alpha@origin");
@@ -332,8 +331,8 @@ describe("jj push", () => {
 
   test(
     "dry-run prints the list without pushing",
-    () => {
-      const f = fixture();
+    async () => {
+      const f = await fixture();
       writeFileSync(join(f.root, "ahead.txt"), "ahead\n");
       f.jj("describe", "-m", "ahead commit");
       f.jj("bookmark", "set", "alpha", "-r", "@");
@@ -348,8 +347,8 @@ describe("jj push", () => {
 
   test(
     "refuses a conflicted alpha bookmark",
-    () => {
-      const f = fixture();
+    async () => {
+      const f = await fixture();
       const rev = f.jj("log", "--no-graph", "-r", "alpha", "-T", "commit_id");
       // Build a conflicted descendant by merging two edits of the same file.
       f.jj("new", rev);

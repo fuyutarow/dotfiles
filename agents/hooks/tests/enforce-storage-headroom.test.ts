@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodedJson } from "#tests/decode.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { z } from "#root/zod.ts";
 import { runHook } from "#tests/helpers.ts";
 
@@ -210,18 +211,14 @@ test("explicit scratchpad allow maps its reason to the permission envelope", () 
 
 // GUEST-SELF-HEAL: pressure queues guest-capacity-recover.service through `systemctl --user
 // --no-block start`, once per episode, with no permission prompt in the path.
-function guestFixture(recoverGib: number) {
+async function guestFixture(recoverGib: number) {
   const env = fixture(0, 0);
   const policy = env.STORAGE_HEADROOM_CONFIG;
   const home = env.HOME;
   const bin = join(home, "bin");
   mkdirSync(bin, { recursive: true });
   const calls = join(home, "systemctl.calls");
-  writeFileSync(
-    join(bin, "systemctl"),
-    `#!/bin/sh\necho "$@" >> '${calls}'\n`,
-    { mode: 0o755 },
-  );
+  await standIn(join(bin, "systemctl"), `#!/bin/sh\necho "$@" >> '${calls}'\n`);
   writeFileSync(
     policy,
     readFileSync(policy, "utf8").replace(
@@ -251,23 +248,23 @@ function queuedCalls(file: string): string[] {
     : [];
 }
 
-test("guest / below its recover line queues the recovery unit exactly once per episode", () => {
-  const { calls, ...env } = guestFixture(ALWAYS);
+test("guest / below its recover line queues the recovery unit exactly once per episode", async () => {
+  const { calls, ...env } = await guestFixture(ALWAYS);
   for (let i = 0; i < 3; i++) runHook(HOOK, payload(), env);
   expect(queuedCalls(calls)).toStrictEqual([
     "--user --no-block start guest-capacity-recover.service",
   ]);
 });
 
-test("guest / above its recover line queues nothing", () => {
-  const { calls, ...env } = guestFixture(0);
+test("guest / above its recover line queues nothing", async () => {
+  const { calls, ...env } = await guestFixture(0);
   const result = runHook(HOOK, payload(), env);
   expect(result.code).toBe(0);
   expect(queuedCalls(calls)).toStrictEqual([]);
 });
 
-test("the queue never changes the verdict: a failing systemctl still allows", () => {
-  const { calls, PATH: _PATH, ...env } = guestFixture(ALWAYS);
+test("the queue never changes the verdict: a failing systemctl still allows", async () => {
+  const { calls, PATH: _PATH, ...env } = await guestFixture(ALWAYS);
   const result = runHook(HOOK, payload(), { ...env, PATH: "/nonexistent" });
   expect(result.code).toBe(0);
   expect(queuedCalls(calls)).toStrictEqual([]);

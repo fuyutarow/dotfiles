@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 
@@ -29,10 +30,9 @@ async function fixture(initialize = true) {
   await mkdir(bin);
   const marker = join(dir, "git-called");
   await writeFile(marker, "");
-  await writeFile(
+  await standIn(
     join(bin, "git"),
     `#!${process.execPath}\nawait Bun.write(${JSON.stringify(marker)}, "git called"); process.exit(1);\n`,
-    { mode: 0o755 },
   );
   const config = join(dir, "jj.toml");
   await writeFile(

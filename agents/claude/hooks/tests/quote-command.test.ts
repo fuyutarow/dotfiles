@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -14,24 +13,25 @@ import { z } from "@dotfiles/hooks/zod.ts";
 import { parseJson } from "@dotfiles/hooks/narrow.ts";
 import { runHook, tempHome } from "#hooks/tests/helpers.ts";
 import { decoded } from "@dotfiles/hooks/tests/decode.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 const Output = z.object({ decision: z.string(), reason: z.string() });
 
-function runQuote(
+async function runQuote(
   count: number,
   turnCount: number,
   env: Record<string, string> = {},
-  prepareHome?: (home: string) => void,
+  prepareHome?: (home: string) => void | Promise<void>,
 ) {
   const home = tempHome();
-  prepareHome?.(home);
+  await prepareHome?.(home);
   // The hook's only clipboard route is the `smart-copy` command on PATH. The default stand-in fails
   // the way the real command does when no route works. `stubDir` is put first on PATH.
   const stubDir = join(home, "stub-bin");
   mkdirSync(stubDir, { recursive: true });
   const stub = join(stubDir, "smart-copy");
   if (!existsSync(stub)) {
-    writeStub(
+    await writeStub(
       stub,
       `cat > /dev/null\necho "smart-copy: terminal: no terminal reachable (tried /dev/tty)" >&2\nexit 1\n`,
     );
@@ -65,23 +65,22 @@ function runQuote(
   };
 }
 
-function writeStub(path: string, body: string): void {
-  writeFileSync(path, `#!/bin/sh\n${body}`);
-  chmodSync(path, 0o755);
+async function writeStub(path: string, body: string): Promise<void> {
+  await standIn(path, `#!/bin/sh\n${body}`);
 }
 
 // A stand-in `smart-copy` that records what it was given and with which arguments.
-function capturingClipboard(home: string): void {
+async function capturingClipboard(home: string): Promise<void> {
   mkdirSync(join(home, "stub-bin"), { recursive: true });
-  writeStub(
+  await writeStub(
     join(home, "stub-bin", "smart-copy"),
     `cat > "${home}/clipboard.txt"\nprintf "%s" "$#" > "${home}/clipboard.argc"\n`,
   );
 }
 
 describe("quote-command: output mode follows the requested count", () => {
-  test("50 requests the clipboard path", () => {
-    const { home, result, output } = runQuote(50, 51);
+  test("50 requests the clipboard path", async () => {
+    const { home, result, output } = await runQuote(50, 51);
     expect(result.code).toBe(0);
     expect(output.decision).toBe("block");
     expect(output.reason).toContain("Could not copy this quote");
@@ -93,8 +92,8 @@ describe("quote-command: output mode follows the requested count", () => {
     );
   });
 
-  test("51 saves the selected turns to a text file", () => {
-    const { result, output } = runQuote(51, 51);
+  test("51 saves the selected turns to a text file", async () => {
+    const { result, output } = await runQuote(51, 51);
     expect(result.code).toBe(0);
     expect(output.decision).toBe("block");
     const file = output.reason.match(/ at (\/\S+?\.txt)(?=[. ])/u)?.[1];
@@ -112,23 +111,23 @@ describe("quote-command: output mode follows the requested count", () => {
     expect(output.reason).toContain("in a local terminal");
   });
 
-  test("51 saves a file even when only one turn has been captured", () => {
-    const { result, output } = runQuote(51, 1);
+  test("51 saves a file even when only one turn has been captured", async () => {
+    const { result, output } = await runQuote(51, 1);
     expect(result.code).toBe(0);
     expect(output.reason).toContain("only 1 turn captured so far");
     expect(output.reason).toContain("/quote-exports/");
   });
 
-  test("an explicit SSH alias works without inherited SSH connection metadata", () => {
-    const { output } = runQuote(51, 1, {
+  test("an explicit SSH alias works without inherited SSH connection metadata", async () => {
+    const { output } = await runQuote(51, 1, {
       SSH_CONNECTION: "",
       QUOTE_DOWNLOAD_SSH_TARGET: "workbox",
     });
     expect(output.reason).toContain("scp 'workbox:");
   });
 
-  test("the download command goes through smart-copy", () => {
-    const { home, output } = runQuote(51, 1, {}, capturingClipboard);
+  test("the download command goes through smart-copy", async () => {
+    const { home, output } = await runQuote(51, 1, {}, capturingClipboard);
     expect(output.reason).toContain("Download command copied");
     // The block message carries the same header the quote starts with.
     expect(output.reason).toMatch(
@@ -140,14 +139,14 @@ describe("quote-command: output mode follows the requested count", () => {
     expect(copied).not.toContain("response 1");
   });
 
-  test("missing SSH metadata never claims a local download happened", () => {
-    const { output } = runQuote(51, 1, { SSH_CONNECTION: "" });
+  test("missing SSH metadata never claims a local download happened", async () => {
+    const { output } = await runQuote(51, 1, { SSH_CONNECTION: "" });
     expect(output.reason).toContain("No SSH download target is available");
     expect(output.reason).not.toContain("Download command copied");
   });
 
-  test("a quote of 1-50 turns is piped to smart-copy with no arguments", () => {
-    const { home, output } = runQuote(1, 1, {}, capturingClipboard);
+  test("a quote of 1-50 turns is piped to smart-copy with no arguments", async () => {
+    const { home, output } = await runQuote(1, 1, {}, capturingClipboard);
     expect(output.reason).toContain(
       "Copied to clipboard — from quote-test-session",
     );
@@ -157,8 +156,8 @@ describe("quote-command: output mode follows the requested count", () => {
     expect(readFileSync(join(home, "clipboard.argc"), "utf8")).toBe("0");
   });
 
-  test("a failed copy says why and prints the quote for hand-copying", () => {
-    const { output } = runQuote(1, 1);
+  test("a failed copy says why and prints the quote for hand-copying", async () => {
+    const { output } = await runQuote(1, 1);
     expect(output.reason).toContain(
       "Could not copy this quote: smart-copy exited with 1: smart-copy: terminal: no terminal reachable",
     );
@@ -166,12 +165,12 @@ describe("quote-command: output mode follows the requested count", () => {
     expect(output.reason).toContain("response 1");
   });
 
-  test("a missing smart-copy says how to install it and still prints the quote", () => {
+  test("a missing smart-copy says how to install it and still prints the quote", async () => {
     const empty = join(tempHome(), "empty-path");
     mkdirSync(empty, { recursive: true });
     // The hook resolves the agent name through `bun` on PATH; smart-copy alone is absent.
     symlinkSync(process.execPath, join(empty, "bun"));
-    const { output } = runQuote(1, 1, { PATH: empty });
+    const { output } = await runQuote(1, 1, { PATH: empty });
     expect(output.reason).toContain(
       "smart-copy is not on PATH; run mise run deps in the dotfiles checkout",
     );
@@ -227,9 +226,9 @@ const taskNotification = (): Row => ({
   },
 });
 
-function runQuoteTranscript(count: number, rows: readonly Row[]) {
+async function runQuoteTranscript(count: number, rows: readonly Row[]) {
   const home = tempHome();
-  capturingClipboard(home);
+  await capturingClipboard(home);
   const transcript = join(home, "transcript.jsonl");
   writeFileSync(
     transcript,
@@ -282,8 +281,8 @@ describe("quote-command: a turn is every assistant text block between two genuin
     assistantText("workers=0 です。全員、手が空いています。"),
   ];
 
-  test("the report written before the final declaration is kept, in order, blank-line joined", () => {
-    const { output, clipboard } = runQuoteTranscript(1, rows);
+  test("the report written before the final declaration is kept, in order, blank-line joined", async () => {
+    const { output, clipboard } = await runQuoteTranscript(1, rows);
     expect(output.reason).toContain("turns: 1");
     const body = clipboard.split("\n").slice(1).join("\n");
     expect(body).toBe(
@@ -302,8 +301,8 @@ describe("quote-command: a turn is every assistant text block between two genuin
     expect(clipboard).not.toContain("task-notification");
   });
 
-  test("Stop-hook feedback and task notifications do not split a turn; count 2 gives two turns", () => {
-    const { output, clipboard } = runQuoteTranscript(2, rows);
+  test("Stop-hook feedback and task notifications do not split a turn; count 2 gives two turns", async () => {
+    const { output, clipboard } = await runQuoteTranscript(2, rows);
     expect(output.reason).toContain("turns: 2");
     const body = clipboard.split("\n").slice(1).join("\n");
     const [first, second] = body.split("\n\n---\n\n");
@@ -312,8 +311,8 @@ describe("quote-command: a turn is every assistant text block between two genuin
     expect(second).toContain("the reviewer finished");
   });
 
-  test("a /quote prompt without a reply and a sidechain reply are not turns or body text", () => {
-    const { clipboard } = runQuoteTranscript(1, [
+  test("a /quote prompt without a reply and a sidechain reply are not turns or body text", async () => {
+    const { clipboard } = await runQuoteTranscript(1, [
       human("question"),
       assistantText("answer"),
       assistantText("a subagent's text", { isSidechain: true }),
@@ -322,14 +321,14 @@ describe("quote-command: a turn is every assistant text block between two genuin
     expect(clipboard.split("\n").slice(1).join("\n")).toBe("answer");
   });
 
-  test("without a transcript the per-Stop history is used and the reason says so", () => {
-    const { output } = runQuote(1, 1, {}, capturingClipboard);
+  test("without a transcript the per-Stop history is used and the reason says so", async () => {
+    const { output } = await runQuote(1, 1, {}, capturingClipboard);
     expect(output.reason).toContain("the hook input names no transcript");
     expect(output.reason).toContain("only the last reply of one Stop round");
   });
 
-  test("a count beyond the transcript says how many turns it has", () => {
-    const { output } = runQuoteTranscript(5, rows);
+  test("a count beyond the transcript says how many turns it has", async () => {
+    const { output } = await runQuoteTranscript(5, rows);
     expect(output.reason).toContain("turns: 2");
     expect(output.reason).toContain("only 2 turns captured so far");
   });

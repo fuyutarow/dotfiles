@@ -2,14 +2,7 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
 import { createServer } from "node:net";
 import { spawn } from "node:child_process";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -20,6 +13,7 @@ import { projectAgents } from "@dotfiles/herdr-projector/src/herdr-projector.ts"
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 import { codexAgentName } from "#hooks/herdr-identity.ts";
 import { readHerdrPaneName } from "#hooks/herdr-pane.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 const requestSchema = z.record(z.string(), z.unknown());
 const restoreEnvironment = (previous: Map<string, string | undefined>) => {
@@ -90,11 +84,10 @@ test("Codex hook writes and reports the exact rollout session id", async () => {
   const socketPath = join(home, "herdr.sock");
   await mkdir(bin);
   const herdr = join(bin, "herdr");
-  await writeFile(
+  await standIn(
     herdr,
     '#!/bin/sh\nprintf "%s\\n" "$*" >> "$HERDR_ARGS_FILE"\n',
   );
-  await chmod(herdr, 0o755);
 
   const server = createServer((socket) => {
     let input = "";

@@ -1,14 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import {
   copyThread,
   copyToClipboard,
@@ -158,22 +152,20 @@ async function withPath<T>(
 test("copyToClipboard pipes the id to the smart-copy command on PATH", async () => {
   const root = await sessions();
   const capture = join(root, "stdin.txt");
-  await writeFile(
+  await standIn(
     join(root, "smart-copy"),
     `#!/bin/sh\n/bin/cat > "${capture}"\n`,
   );
-  await chmod(join(root, "smart-copy"), 0o755);
   expect(await withPath(root, () => copyToClipboard(currentId))).toBeNull();
   expect(await readFile(capture, "utf8")).toBe(currentId);
 });
 
 test("copyToClipboard reports smart-copy's own stderr when it fails", async () => {
   const root = await sessions();
-  await writeFile(
+  await standIn(
     join(root, "smart-copy"),
     "#!/bin/sh\n/bin/cat > /dev/null\necho 'smart-copy: native: no clipboard tool' >&2\nexit 1\n",
   );
-  await chmod(join(root, "smart-copy"), 0o755);
   expect(await withPath(root, () => copyToClipboard(currentId))).toBe(
     "smart-copy: native: no clipboard tool",
   );

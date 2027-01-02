@@ -1,7 +1,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
-  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -14,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { z } from "@dotfiles/hooks/zod.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 const temporaryHomes: string[] = [];
 const thread = "11111111-2222-4333-8444-555555555555";
@@ -45,13 +45,13 @@ function message(
   });
 }
 
-function fixture(): {
+async function fixture(): Promise<{
   home: string;
   rollout: string;
   capture: string;
   bin: string;
   temporary: string;
-} {
+}> {
   const home = mkdtempSync(join(tmpdir(), "codex-quote-test-"));
   temporaryHomes.push(home);
   const sessions = join(home, "codex", "sessions", "2026", "10", "11");
@@ -63,11 +63,10 @@ function fixture(): {
   const rollout = join(sessions, `rollout-2026-10-11T10-00-00-${thread}.jsonl`);
   const capture = join(home, "clipboard.txt");
   // A stand-in `smart-copy`: the hook's only clipboard route is that command on PATH.
-  writeFileSync(
+  await standIn(
     join(bin, "smart-copy"),
     '#!/bin/sh\ncat > "$QUOTE_TEST_CAPTURE"\n',
   );
-  chmodSync(join(bin, "smart-copy"), 0o755);
   const rows = [
     record("session_meta", { session_id: thread, id: thread }),
     message("msg-1", turnOne, "final_answer", "completed reply one"),
@@ -103,8 +102,8 @@ function fixture(): {
   return { home, rollout, capture, bin, temporary };
 }
 
-function run(args: string[], extraEnv: Record<string, string> = {}) {
-  const f = fixture();
+async function run(args: string[], extraEnv: Record<string, string> = {}) {
+  const f = await fixture();
   const result = Bun.spawnSync(
     ["bun", join(REPO_ROOT, "agents/codex/hooks/quote-command.ts"), ...args],
     {
@@ -155,8 +154,8 @@ describe("Codex quote adapter", () => {
     expect(data?.["disable-model-invocation"]).toBe(true);
   });
 
-  test("a deployed symlink to the hooks directory still copies through smart-copy", () => {
-    const f = fixture();
+  test("a deployed symlink to the hooks directory still copies through smart-copy", async () => {
+    const f = await fixture();
     const codex = join(f.home, ".codex");
     mkdirSync(codex, { recursive: true });
     symlinkSync(
@@ -184,8 +183,8 @@ describe("Codex quote adapter", () => {
     expect(readFileSync(f.capture, "utf8")).toContain("completed reply two");
   });
 
-  test("copies only completed final answers from the explicitly selected thread", () => {
-    const result = run(["--thread", thread, "--count", "2"]);
+  test("copies only completed final answers from the explicitly selected thread", async () => {
+    const result = await run(["--thread", thread, "--count", "2"]);
     expect(result.code).toBe(0);
     const copied = readFileSync(result.capture, "utf8");
     expect(copied).toContain(`from codex:${thread} | `);
@@ -200,29 +199,31 @@ describe("Codex quote adapter", () => {
     expect(result.stdout).not.toContain("completed reply");
   });
 
-  test("defaults to one and rejects missing thread, malformed counts, and bounds", () => {
-    const defaulted = run(["--thread", thread]);
+  test("defaults to one and rejects missing thread, malformed counts, and bounds", async () => {
+    const defaulted = await run(["--thread", thread]);
     expect(defaulted.code).toBe(0);
     expect(readFileSync(defaulted.capture, "utf8")).toContain("| turns: 1 | ");
-    expect(run([]).stderr).toContain("explicit Codex thread UUID is required");
-    expect(run(["--thread", thread, "--count", "1.5"]).stderr).toContain(
-      "whole number",
-    );
-    expect(run(["--thread", thread, "--count", "1025"]).stderr).toContain(
-      "between 1 and 1024",
+    expect((await run([])).stderr).toContain(
+      "explicit Codex thread UUID is required",
     );
     expect(
-      run(["--thread", "99999999-2222-4333-8444-555555555555"]).stderr,
+      (await run(["--thread", thread, "--count", "1.5"])).stderr,
+    ).toContain("whole number");
+    expect(
+      (await run(["--thread", thread, "--count", "1025"])).stderr,
+    ).toContain("between 1 and 1024");
+    expect(
+      (await run(["--thread", "99999999-2222-4333-8444-555555555555"])).stderr,
     ).toContain("no rollout found");
-    const maximum = run(["--thread", thread, "--count", "1024"], {
+    const maximum = await run(["--thread", thread, "--count", "1024"], {
       QUOTE_DOWNLOAD_SSH_TARGET: "workbox",
     });
     expect(maximum.code).toBe(0);
     expect(maximum.stdout).toContain("Download command copied");
   });
 
-  test("50 replies still use the direct clipboard route", () => {
-    const result = run(["--thread", thread, "--count", "50"]);
+  test("50 replies still use the direct clipboard route", async () => {
+    const result = await run(["--thread", thread, "--count", "50"]);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("Copied to clipboard");
     expect(readFileSync(result.capture, "utf8")).toContain(
@@ -231,8 +232,8 @@ describe("Codex quote adapter", () => {
     expect(result.stdout).not.toContain("Download command");
   });
 
-  test("rejects an exact thread filename collision instead of choosing a rollout", () => {
-    const f = fixture();
+  test("rejects an exact thread filename collision instead of choosing a rollout", async () => {
+    const f = await fixture();
     const other = join(f.home, "codex", "sessions", "2026", "10", "12");
     mkdirSync(other, { recursive: true });
     writeFileSync(
@@ -260,8 +261,8 @@ describe("Codex quote adapter", () => {
     );
   });
 
-  test("a missing smart-copy reports its cause and leaves no temporary file", () => {
-    const f = fixture();
+  test("a missing smart-copy reports its cause and leaves no temporary file", async () => {
+    const f = await fixture();
     // smart-copy is absent: PATH holds one empty directory.
     const empty = join(f.home, "empty-path");
     mkdirSync(empty, { recursive: true });
@@ -292,8 +293,8 @@ describe("Codex quote adapter", () => {
     expect(readdirSync(f.temporary)).toStrictEqual([]);
   });
 
-  test("51 replies save an export and copy only the scp command through a fake smart-copy", () => {
-    const f = fixture();
+  test("51 replies save an export and copy only the scp command through a fake smart-copy", async () => {
+    const f = await fixture();
     const rows: string[] = [];
     for (let index = 0; index < 51; index++) {
       const turn = `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;

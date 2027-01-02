@@ -42,7 +42,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { $ } from "bun";
 import { dlopen, FFIType } from "bun:ffi";
@@ -104,6 +104,88 @@ const say = (line: string): void => {
   process.stdout.write(`push: ${line}\n`);
 };
 
+/** The flock of libc, loaded when the first lock is taken. */
+const libc = (() => {
+  let loaded: ((fd: number) => number) | undefined;
+  return (fd: number): number => {
+    if (loaded === undefined) {
+      const { symbols } = dlopen(
+        process.platform === "darwin"
+          ? "/usr/lib/libSystem.B.dylib"
+          : "libc.so.6",
+        { flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 } },
+      );
+      // LOCK_EX | LOCK_NB
+      loaded = (handle) => symbols.flock(handle, 2 | 4);
+    }
+    return loaded(fd);
+  };
+})();
+
+/**
+ * An exclusive flock(2) on `file`, which the system drops when its holder dies, on a handle that is closed on exec, so that no child
+ * keeps it. It is asked for again and again, not waited for in the call, so that signals are handled meanwhile. `wait` is asked once,
+ * when another holds the lock; without its yes there is no lock and no handle.
+ */
+async function flocked(
+  file: string,
+  pollMs: number,
+  wait: () => Promise<boolean> = () => Promise.resolve(true),
+) {
+  // Node opens every file with O_CLOEXEC.
+  const handle = await open(file, "a");
+  let waited = false;
+  while (libc(handle.fd) !== 0) {
+    // Before the first question, so that a holder that has only just taken the lock has written who it is.
+    await Bun.sleep(pollMs);
+    if (waited) continue;
+    if (!(await wait())) {
+      await handle.close();
+      return null;
+    }
+    waited = true;
+  }
+  return {
+    handle,
+    waited,
+    [Symbol.asyncDispose]: () => handle.close(),
+  };
+}
+
+/** The store of the workspace around `cwd`: the folder that `.jj/repo` is, or names in a file, relative to `.jj`. */
+async function storeOf(cwd: string): Promise<string | undefined> {
+  for (let folder = resolve(cwd); ; folder = dirname(folder)) {
+    const repo = join(folder, ".jj", "repo");
+    const info = await stat(repo).catch(() => null);
+    if (info !== null)
+      return info.isDirectory()
+        ? repo
+        : resolve(folder, ".jj", await readFile(repo, "utf8"));
+    if (folder === dirname(folder)) return undefined;
+  }
+}
+
+const STORE_LOCK_POLL_MS = 5;
+
+/**
+ * Runs one jj command while no other publish.ts runs one on the same store: jj does not wait for the lock of a Git reference that
+ * another jj holds. The lock file is in the store: Git never looks into .jj, and jj reads only the files that it names. A repository
+ * task, a person and another program take no such lock. Outside a repository there is nothing to lock.
+ */
+async function inTurn<Value>(
+  cwd: string,
+  command: () => PromiseLike<Value>,
+): Promise<Value> {
+  const store = await storeOf(cwd);
+  if (store === undefined) return command();
+  await using _lock = await flocked(
+    join(store, "publishing.lock"),
+    STORE_LOCK_POLL_MS,
+  );
+  // Awaited here: a returned promise would lose the lock while it runs.
+  return await command();
+}
+
 /**
  * In a store with several workspaces, a jj that imports the Git references can meet another process that moves them. It stops before
  * it has done its own work, so the same command is safe to repeat. No other failure is.
@@ -114,7 +196,7 @@ const RACE_TRIES = 5;
 const RACE_PAUSE_MS = 200;
 
 export const jj = (cwd: string, args: string[], tried = 1): Promise<string> => {
-  const run = $`jj ${args}`.cwd(cwd).quiet().text();
+  const run = inTurn(cwd, () => $`jj ${args}`.cwd(cwd).quiet().text());
   // Any other failure is the one of this run, as it is.
   return run.catch((error: unknown) =>
     tried < RACE_TRIES &&
@@ -204,11 +286,12 @@ What is already committed here, the owner publishes with mise run push.`,
 /** The link to the shared lint level names a folder of this machine, so no commit may hold it. */
 const LINK = ".oxlint";
 const recordedLink = async (tree: string): Promise<boolean> => {
-  const listed =
-    await $`jj file list -T ${'file_type ++ " " ++ path ++ "\\n"'} ${exactly([LINK])}`
+  const listed = await inTurn(tree, () =>
+    $`jj file list -T ${'file_type ++ " " ++ path ++ "\\n"'} ${exactly([LINK])}`
       .cwd(tree)
       .nothrow()
-      .quiet();
+      .quiet(),
+  );
   return listed.stdout.toString().startsWith("symlink ");
 };
 
@@ -218,7 +301,9 @@ const recordedLink = async (tree: string): Promise<boolean> => {
  */
 async function forgetLink(root: string): Promise<void> {
   if (await recordedLink(root))
-    await $`jj file untrack ${exactly([LINK])}`.cwd(root).nothrow().quiet();
+    await inTurn(root, () =>
+      $`jj file untrack ${exactly([LINK])}`.cwd(root).nothrow().quiet(),
+    );
 }
 
 const under = (path: string, file: string): boolean =>
@@ -247,7 +332,9 @@ export async function commit(
   if (!place.ok) return place;
   await forgetLink(root);
   // jj leaves a new file above snapshot.max-new-file-size out with a warning; the commit would lose it silently.
-  const snapshot = await $`jj status`.cwd(root).nothrow().quiet();
+  const snapshot = await inTurn(root, () =>
+    $`jj status`.cwd(root).nothrow().quiet(),
+  );
   const warning = snapshot.stderr.toString().trim();
   if (snapshot.exitCode !== 0 || warning.includes("Refused to snapshot"))
     return refuse("CommitRefused", `jj did not record every file:\n${warning}`);
@@ -429,11 +516,12 @@ async function jjPush(root: string, target: string): Promise<string> {
         title.includes(`bookmark ${BRANCH}`) && title.includes(target),
     );
     if (moved === undefined) return `jj kept no operation that moves ${BRANCH}`;
-    const pushed =
-      await $`jj --at-op ${moved.id} git push --remote origin --bookmark ${BRANCH}`
+    const pushed = await inTurn(root, () =>
+      $`jj --at-op ${moved.id} git push --remote origin --bookmark ${BRANCH}`
         .cwd(root)
         .nothrow()
-        .quiet();
+        .quiet(),
+    );
     return pushed.stderr.toString().trim();
   }
   return "";
@@ -511,7 +599,9 @@ async function removeStaleTrees(folder: string): Promise<void> {
     const tree = join(scratch, "tree");
     // Forgotten from inside the tree, so that the store it belongs to is the one that forgets it, whichever repository made it.
     if (existsSync(tree))
-      await $`jj workspace forget ${name}`.cwd(tree).nothrow().quiet();
+      await inTurn(tree, () =>
+        $`jj workspace forget ${name}`.cwd(tree).nothrow().quiet(),
+      );
     await rm(scratch, { recursive: true, force: true });
   }
 }
@@ -560,7 +650,9 @@ async function checkoutOf(
   return {
     tree,
     [Symbol.asyncDispose]: async () => {
-      await $`jj workspace forget ${name}`.cwd(root).nothrow().quiet();
+      await inTurn(root, () =>
+        $`jj workspace forget ${name}`.cwd(root).nothrow().quiet(),
+      );
       await remove();
     },
   };
@@ -568,11 +660,12 @@ async function checkoutOf(
 
 /** The top folders that the revision's mise.toml keeps out of the checkout of a push. */
 async function leftOut(root: string, revision: string): Promise<string[]> {
-  const settings =
-    await $`jj file show -r ${revision} ${exactly(["mise.toml"])}`
+  const settings = await inTurn(root, () =>
+    $`jj file show -r ${revision} ${exactly(["mise.toml"])}`
       .cwd(root)
       .nothrow()
-      .quiet();
+      .quiet(),
+  );
   if (settings.exitCode !== 0) return [];
   const { vars }: { vars?: { push_leaves_out?: string } } = Bun.TOML.parse(
     settings.stdout.toString(),
@@ -637,7 +730,9 @@ async function attempt(
   let unpublished = "none()";
   await using _release = {
     [Symbol.asyncDispose]: async () => {
-      await $`jj abandon ${unpublished}`.cwd(root).nothrow().quiet();
+      await inTurn(root, () =>
+        $`jj abandon ${unpublished}`.cwd(root).nothrow().quiet(),
+      );
     },
   };
   const without = await leftOut(root, top);
@@ -1030,52 +1125,41 @@ async function holderOf(file: string) {
 }
 
 /**
- * One whole check runs on this machine at a time: one already uses the whole machine. The lock is flock(2), which the system drops
- * when its holder dies, on a handle that is closed on exec, so that no child of a check keeps it. It is asked for again and again,
- * not waited for in the call, so that signals are handled meanwhile. A check that runs inside the check that holds the lock does not
- * wait for it: it knows the holder's token from its environment.
+ * One whole check runs on this machine at a time: one already uses the whole machine. The lock is that of flocked. A check that runs
+ * inside the check that holds it does not wait for it: it knows the holder's token from its environment.
  */
 async function machineLock(repository: string) {
   const file = join(stateHome(), "publishing", "check.lock");
   await mkdir(dirname(file), { recursive: true });
-  const { symbols } = dlopen(
-    process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6",
-    { flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 } },
-  );
-  // Node opens every file with O_CLOEXEC.
-  const handle = await open(file, "a");
-  // LOCK_EX | LOCK_NB
-  const taken = (): boolean => symbols.flock(handle.fd, 2 | 4) === 0;
-  let waited = false;
-  while (!taken()) {
-    // Before the first word, so that a holder that has only just taken the lock has written who it is.
-    await Bun.sleep(LOCK_POLL_MS);
-    if (waited) continue;
+  let inherited = "";
+  const lock = await flocked(file, LOCK_POLL_MS, async () => {
     const holder = await holderOf(file);
     if (holder.token !== "" && holder.token === process.env[LOCK_TOKEN]) {
-      await handle.close();
-      return {
-        waited: false,
-        token: holder.token,
-        [Symbol.asyncDispose]: async () => {},
-      };
+      inherited = holder.token;
+      return false;
     }
-    waited = true;
     const whose =
       holder.repository === "" ? "an unknown repository" : holder.repository;
     const since = holder.since === "" ? "an unknown time" : holder.since;
     process.stdout.write(
       `check: waiting for the check of ${whose}, running since ${since}\n`,
     );
-  }
+    return true;
+  });
+  if (lock === null)
+    return {
+      waited: false,
+      token: inherited,
+      [Symbol.asyncDispose]: async () => {},
+    };
   const token = crypto.randomUUID();
   const since = Temporal.Now.instant().toString({ smallestUnit: "second" });
   await writeFile(file, `${token}\n${since}\n${repository}`);
-  if (waited) process.stdout.write("check: the turn has come\n");
+  if (lock.waited) process.stdout.write("check: the turn has come\n");
   return {
-    waited,
+    waited: lock.waited,
     token,
-    [Symbol.asyncDispose]: () => handle.close(),
+    [Symbol.asyncDispose]: lock[Symbol.asyncDispose],
   };
 }
 
@@ -1280,7 +1364,8 @@ async function main(argv: string[]): Promise<number> {
   }
   if (
     (action === "commit" || action === "push") &&
-    (await $`jj root`.nothrow().quiet()).exitCode !== 0
+    (await inTurn(process.cwd(), () => $`jj root`.nothrow().quiet()))
+      .exitCode !== 0
   ) {
     process.stderr.write(`${action}: ${NOT_READY}\n`);
     return 1;
@@ -1316,7 +1401,9 @@ async function main(argv: string[]): Promise<number> {
   if (action === "skills" && paths.length === 0) return skills();
   if (action === "raise" && paths.length === 0) return raise();
   if (action === "start" && paths.length === 0) {
-    const remotes = await $`jj git remote list`.nothrow().quiet();
+    const remotes = await inTurn(process.cwd(), () =>
+      $`jj git remote list`.nothrow().quiet(),
+    );
     const readme = Bun.file(join(process.cwd(), "README.md"));
     const refusal = startRefusal(
       (await readme.exists()) ? await readme.text() : "",

@@ -1166,3 +1166,100 @@ test.concurrent("a fetch that fails for another reason is not repeated, and noth
   expect(result.log).toStrictEqual(["base"]);
   expect(result.fetched).toBe(1);
 });
+
+/**
+ * A jj that is found before the real one. It writes the start and the end of each of its runs to $JJ_LOG and takes a little longer;
+ * a fetch waits for the file $HOLD when one is named, and says in $HOLD.held that it does.
+ */
+async function slowJj(home: string): Promise<string> {
+  const bin = join(home, "slow-bin");
+  await standIn(
+    join(bin, "jj"),
+    `#!/bin/sh
+echo start >> "$JJ_LOG"
+if test -n "$HOLD" && test "$1 $2" = "git fetch"; then
+  : > "$HOLD.held"
+  while test ! -e "$HOLD"; do sleep 0.05; done
+fi
+sleep 0.05
+'${Bun.which("jj")}' "$@"
+status=$?
+echo end >> "$JJ_LOG"
+exit $status
+`,
+  );
+  return `${bin}:${process.env["PATH"]}`;
+}
+
+/** Two workspaces of one store, each with a commit of its own to publish. */
+async function twoWorkspaces() {
+  const origin = await remoteWith({
+    "mise.toml": '[tasks]\n"push:check" = "true"\n',
+  });
+  const one = await origin.clone("one");
+  const two = join(dirname(one), "two");
+  await $`jj workspace add -r alpha@origin ${two}`.cwd(one).quiet();
+  for (const [at, name] of [
+    [one, "one"],
+    [two, "two"],
+  ] as const) {
+    await Bun.write(join(at, `${name}.txt`), `${name}\n`);
+    await commit(at, name, [`${name}.txt`]);
+  }
+  return { origin, one, two };
+}
+
+test.concurrent("no two jj commands of publications from two workspaces of one store overlap", async () => {
+  const { origin, one, two } = await twoWorkspaces();
+  const home = dirname(one);
+  const log = join(home, "jj-log");
+  const vars = { PATH: await slowJj(home), JJ_LOG: log, HOLD: "" };
+  const pushes = [one, two].map((at) => running(at, vars, "push"));
+  for (const { child, text } of pushes)
+    expect(await child.exited, await text()).toBe(0);
+  const lines = (await textOf(log)()).trim().split("\n");
+  expect(lines.length).toBeGreaterThan(20);
+  expect(lines).toStrictEqual(
+    lines.map((_, index) => (index % 2 === 0 ? "start" : "end")),
+  );
+  expect((await origin.log()).toSorted()).toStrictEqual(["base", "one", "two"]);
+});
+
+test.concurrent("a jj command of one store does not wait for one of another store", async () => {
+  const held = await twoWorkspaces();
+  const free = await twoWorkspaces();
+  const home = dirname(held.one);
+  const path = await slowJj(home);
+  const hold = join(home, "hold");
+  const first = running(
+    held.one,
+    { PATH: path, JJ_LOG: join(home, "jj-log"), HOLD: hold },
+    "push",
+  );
+  await until(
+    () => Promise.resolve(String(existsSync(`${hold}.held`))),
+    "true",
+  );
+  // The fetch of the first store holds its lock until the gate opens, which is after this push.
+  const other = running(
+    free.one,
+    { PATH: path, JJ_LOG: join(home, "other-log"), HOLD: "" },
+    "push",
+  );
+  expect(await other.child.exited, await other.text()).toBe(0);
+  await Bun.write(hold, "");
+  expect(await first.child.exited, await first.text()).toBe(0);
+});
+
+test.concurrent("the store is free while a check runs: another workspace publishes meanwhile", async () => {
+  const { origin, one, two } = await twoWorkspaces();
+  let meanwhile: string | undefined;
+  const result = await push(one, async () => {
+    // Only the first check: the push starts again, on top of the other one.
+    meanwhile ??= why(await push(two, passes));
+    return true;
+  });
+  expect(meanwhile).toBe("");
+  expect(why(result)).toBe("");
+  expect(await origin.log()).toStrictEqual(["one", "two", "base"]);
+});

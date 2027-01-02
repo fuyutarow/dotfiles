@@ -1,5 +1,5 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { test, expect } from "bun:test";
+import { test, expect, spyOn } from "bun:test";
 import {
   mkdtemp,
   mkdir,
@@ -314,12 +314,17 @@ test("pid absent from successful GPU query has zero VRAM", async () => {
 for (const mode of ["fail", "timeout"])
   test(`agx ${mode} produces null workers`, async () => {
     const f = await fixture(mode);
+    // The calls are counted where they are made: a loaded machine may end the time limit before the stub has run a line.
+    using spawned = spyOn(Bun, "spawn");
     const doc = await produce(f.options);
     expect(doc).not.toBeNull();
     if (doc === null) return;
     expect(doc.agx).toBe("unavailable");
     expect(doc.sessions[0]?.workers).toBeNull();
-    expect((await readFile(join(f.root, "calls"), "utf8")).trim()).toBe("x");
+    const calls = spawned.mock.calls.filter(
+      ([argv]) => Array.isArray(argv) && argv[0] === f.options.agx,
+    );
+    expect(calls).toHaveLength(1);
   });
 test("atomic output, failure and stdout parity", async () => {
   const f = await fixture();

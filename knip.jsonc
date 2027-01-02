@@ -130,6 +130,8 @@
         "!**/*.{test,spec}.{ts,tsx,js,jsx}!",
         "!**/fixtures/**!",
         "!src/decode.ts!",
+        // Read only by tests; no production code imports it.
+        "!src/stand-in.ts!",
       ],
     },
   },

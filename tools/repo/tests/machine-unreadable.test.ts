@@ -20,6 +20,7 @@ const made: string[] = [];
 const locked: string[] = [];
 
 afterEach(async () => {
+  // executable-ok: restores locked folders so that they can be removed
   await Promise.all(locked.splice(0).map((path) => chmod(path, 0o700)));
   await Promise.all(
     made.splice(0).map((path) => rm(path, { recursive: true, force: true })),

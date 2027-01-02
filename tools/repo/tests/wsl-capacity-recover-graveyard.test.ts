@@ -34,7 +34,7 @@ test("timer expiry bounds a fresh graveyard oldest-first, then preserves its res
   await using _cleanup = {
     [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
   };
-  const env = cliEnv(root);
+  const env = await cliEnv(root);
   await mkdir(env.RIP_GRAVEYARD);
   const names = ["oldest", "middle", "recent", "newest"];
   const GiB = 1024 ** 3;

@@ -42,6 +42,7 @@ const root = (prefix: string): string => {
 };
 function restore(path: string): void {
   if (!lstatSync(path).isDirectory()) return;
+  // executable-ok: a folder (checked on the line above), restored so that it can be removed
   chmodSync(path, 0o700);
   for (const entry of readdirSync(path)) restore(join(path, entry));
 }
@@ -206,6 +207,7 @@ for (const scenario of ["foreign", "failure", "mixed"] as const) {
             output_present: true,
             output_lines: 2,
             payload: "foreign payload",
+            // executable-ok: the expected mode of a folder; nothing is written
             mode: 0o500,
             owner: uid,
           },

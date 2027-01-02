@@ -1,4 +1,5 @@
 // TESTS-OWN-TMP: no dotfiles test leaves anything in its temp directory.
+// NEW-EXECUTABLE-REFUSED: no test writes a new executable without saying why.
 import { ending } from "@dotfiles/shared/src/program.ts";
 import { fileFailure, type FileFailure } from "@dotfiles/shared/src/files.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
@@ -13,10 +14,8 @@ export const SYSTEM_TMP = "/tmp";
 const PROBE_TEST = "tools/shared/tests/test-tmp.test.ts";
 const SETTLE_ROUNDS = 4;
 const SETTLE_MS = 250;
-const TEST_GLOBS = [
-  "{scripts,tools,agents,standard-presets,android,obsidian,wsl,zsh}/**/*.test.ts",
-  "{scripts,tools,agents,standard-presets,android,obsidian,wsl,zsh}/**/tests/**/*.ts",
-];
+const TEST_GLOBS = ["**/*.test.ts", "**/tests/**/*.ts"];
+const UNSCANNED = new Set(["node_modules", "archives"]);
 const WRITER =
   "(?:mkdtemp|mkdtempSync|mkdir|mkdirSync|writeFile|writeFileSync|appendFile|appendFileSync|copyFile|copyFileSync|symlink|symlinkSync|rename|renameSync|Bun\\.write)";
 const LITERAL_TMP = "[\"'`]/(?:var/tmp|tmp|dev/shm)(?:[/\"'`])";
@@ -53,29 +52,134 @@ async function ownedByMe(path: string): Promise<boolean> {
   return uid === undefined || statResult.value.uid === uid;
 }
 
-function exempt(lines: string[], index: number): boolean {
+function exempt(lines: string[], index: number, marker: string): boolean {
+  const reason = new RegExp(`\\b${marker}:\\s*\\S`, "u");
   for (let i = index - 1; i >= 0 && /^\s*\/\//u.test(lines[i] ?? ""); i--) {
-    if (/\btmp-ok:\s*\S/u.test(lines[i] ?? "")) return true;
+    if (reason.test(lines[i] ?? "")) return true;
   }
   return false;
 }
 
+// Strings and comments are matched whole, so that a bracket or comma inside one does not count.
+const CODE_TOKEN =
+  /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[\s\S]*?\*\/|[()[\]{},]/gu;
+
+const nesting = (part: string): number => {
+  if (part === "(" || part === "[" || part === "{") return 1;
+  return part === ")" || part === "]" || part === "}" ? -1 : 0;
+};
+
+/** The top-level arguments of the call whose `(` is just before `from`. */
+function argumentsAt(text: string, from: number): string[] {
+  const found: string[] = [];
+  let depth = 0;
+  let start = from;
+  for (const m of text.slice(from).matchAll(CODE_TOKEN)) {
+    const [part] = m;
+    const at = from + m.index;
+    const ends = depth === 0 && (part === "," || part === ")");
+    if (!ends) {
+      depth = Math.max(0, depth + nesting(part));
+      continue;
+    }
+    found.push(text.slice(start, at).trim());
+    start = at + 1;
+    if (part === ")") break;
+  }
+  return found.filter((argument) => argument !== "");
+}
+
+/** The call that holds the position `at`: its name and where it starts. */
+function enclosingCall(
+  text: string,
+  at: number,
+): { name: string; start: number } | undefined {
+  let depth = 0;
+  const brackets = [...text.slice(0, at).matchAll(/[()]/gu)].toReversed();
+  for (const { 0: bracket, index } of brackets) {
+    if (bracket === "(" && depth === 0) {
+      const name = /[\w$.]*$/u.exec(text.slice(0, index))?.[0] ?? "";
+      return { name, start: index - name.length };
+    }
+    depth += bracket === ")" ? 1 : -1;
+  }
+  return undefined;
+}
+
+const executable = (code: string): boolean =>
+  [...code.matchAll(/\b0o([0-7]+)/gu)].some(
+    ([, digits]) => (Number.parseInt(digits ?? "", 8) & 0o111) !== 0,
+  );
+
+/** `code` as a regular expression source that matches it however it is wrapped. */
+const flexible = (code: string): string =>
+  (code.match(/\w+|[^\w\s]/gu) ?? [])
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/u, "\\$&"))
+    .join("\\s*");
+
+/** A folder is what this file makes with mkdir or mkdtemp and never writes as a file. */
+function isFolder(text: string, target: string): boolean {
+  const name = flexible(target);
+  const made = new RegExp(
+    `\\bmkdir(?:Sync)?\\(\\s*${name}\\s*[,)]|(?<![\\w$.])${name}\\s*=\\s*(?:await\\s+)?mkdtemp(?:Sync)?\\(`,
+    "u",
+  );
+  const written = new RegExp(
+    `(?:\\bwriteFile(?:Sync)?|\\bBun\\.write)\\(\\s*${name}\\s*,`,
+    "u",
+  );
+  return made.test(text) && !written.test(text);
+}
+
+/** Where `text` gives something other than a folder an executable mode: the mode, and the call that holds it. */
+function executableModes(text: string): { at: number; start: number }[] {
+  const chmods = [...text.matchAll(/\bl?chmod(?:Sync)?\(/gu)].flatMap((m) => {
+    const [target, mode] = argumentsAt(text, m.index + m[0].length);
+    return target !== undefined &&
+      mode !== undefined &&
+      executable(mode) &&
+      !isFolder(text, target)
+      ? [{ at: m.index, start: m.index }]
+      : [];
+  });
+  const options = [...text.matchAll(/\bmode:\s*0o[0-7]+/gu)].flatMap((m) => {
+    const call = enclosingCall(text, m.index);
+    return executable(m[0]) && !/\bmkdir(?:Sync)?$/u.test(call?.name ?? "")
+      ? [{ at: m.index, start: call?.start ?? m.index }]
+      : [];
+  });
+  return [...chmods, ...options];
+}
+
 export function staticFindings(path: string, text: string): string[] {
   const lines = text.split("\n");
-  return lines.flatMap((line, index) =>
-    LEAK.test(line) && !exempt(lines, index)
+  const leaks = lines.flatMap((line, index) =>
+    LEAK.test(line) && !exempt(lines, index, "tmp-ok")
       ? [
           `${path}:${index + 1}: writes under a literal system temp path; use mkdtemp(join(tmpdir(), …)) so the test preload's TMPDIR owns it`,
         ]
       : [],
   );
+  const breaks = [...text.matchAll(/\n/gu)].map((m) => m.index);
+  const lineOf = (at: number): number =>
+    breaks.findLastIndex((end) => end < at) + 2;
+  const modes = executableModes(text).flatMap(({ at, start }) =>
+    [at, start].some((p) => exempt(lines, lineOf(p) - 1, "executable-ok"))
+      ? []
+      : [
+          `${path}:${lineOf(at)}: gives a file an executable mode, and macOS checks each new executable at its first launch; use standIn() of tools/shared/src/stand-in.ts, or write \`// executable-ok: <reason>\` in the comment above`,
+        ],
+  );
+  return [...leaks, ...modes];
 }
 
 async function testFiles(root: string, pattern: string): Promise<string[]> {
   const found = await Array.fromAsync(
     new Bun.Glob(pattern).scan({ cwd: root, onlyFiles: true }),
   );
-  return found.filter((path) => !path.split("/").includes("node_modules"));
+  return found.filter(
+    (path) => !path.split("/").some((part) => UNSCANNED.has(part)),
+  );
 }
 
 export async function lintStatic(root: string): Promise<string[]> {

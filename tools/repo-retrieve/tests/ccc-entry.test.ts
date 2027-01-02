@@ -50,6 +50,7 @@ async function fixture() {
     backend,
     `#!${interpreter}\nimport json, os, sys\nfrom pathlib import Path\nargs = sys.argv[1:]\nwith open(${JSON.stringify(calls)}, 'a') as stream: stream.write(json.dumps(args) + '\\n')\nif args and args[0] == 'index':\n    mapping = os.environ.get('COCOINDEX_CODE_DB_PATH_MAPPING', '')\n    if '=' in mapping:\n        source, target = mapping.split('=', 1)\n        db = Path(target) / Path.cwd().relative_to(source)\n    else: db = Path('.cocoindex_code')\n    db.mkdir(parents=True, exist_ok=True)\n    (db / 'target_sqlite.db').write_text('fixture')\nelif args and args[0] == 'status': print('Chunks: 10')\nelif args[:2] == ['daemon', 'status']: print('Projects:\\n  ' + os.getcwd() + ' [idle]')\nelif args and args[0] == 'search': print(json.dumps(args)); sys.exit(7)\n`,
   );
+  // executable-ok: rr reads the engine's first line to find its interpreter, so it is a file of its own
   await chmod(backend, 0o755);
   const env = {
     ...process.env,

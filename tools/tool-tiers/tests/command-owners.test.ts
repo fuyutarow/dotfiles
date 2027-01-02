@@ -1,3 +1,4 @@
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
@@ -13,6 +14,7 @@ afterAll(async () => {
 const put = async (folder: string, name: string) => {
   await mkdir(folder, { recursive: true });
   await Bun.write(join(folder, name), "#!/bin/sh\n");
+  // executable-ok: the check judges real files and the links between them; nothing launches it
   await chmod(join(folder, name), 0o755);
   return join(folder, name);
 };
@@ -101,6 +103,7 @@ test("a folder that cannot be read is reported, an absent one is not", async () 
   await f.put(f.local, "x");
   await chmod(f.local, 0o000);
   const found = await f.find([f.local, join(f.home, "gone")]);
+  // executable-ok: restores a folder that the case made unreadable
   await chmod(f.local, 0o755);
   expect(found.unreadable).toStrictEqual([f.local]);
 });
@@ -108,8 +111,7 @@ test("a folder that cannot be read is reported, an absent one is not", async () 
 test("doctor reads the login shell PATH and fails naming both files", async () => {
   const f = await fixture();
   const brew = await f.put(f.brew, "twice");
-  await Bun.write(join(f.brew, "brew"), "#!/bin/sh\nexit 0\n");
-  await chmod(join(f.brew, "brew"), 0o755);
+  await standIn(join(f.brew, "brew"), "#!/bin/sh\nexit 0\n");
   const local = await f.put(f.local, "twice");
   await Bun.write(
     join(f.home, ".zprofile"),

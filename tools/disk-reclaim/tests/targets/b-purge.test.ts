@@ -21,6 +21,7 @@ function restoreDirectories(path: string): void {
   if (!existsSync(path)) return;
   const stat = lstatSync(path);
   if (!stat.isDirectory()) return;
+  // executable-ok: a folder (checked above), restored so that it can be removed
   chmodSync(path, stat.mode | 0o700);
   for (const name of readdirSync(path)) restoreDirectories(join(path, name));
 }

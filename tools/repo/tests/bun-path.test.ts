@@ -57,6 +57,7 @@ test("a non-interactive bin selects dotfiles Bun config and keeps caller cwd wit
   // A real file: the expectation is the path this program is started by, which argv shows.
   const entry = join(userBins, "agx");
   await writeFile(entry, "#!/usr/bin/env bun\n");
+  // executable-ok: the expected argv is the path this file is started by, which a link would change
   await chmod(entry, 0o755);
   const result = await spawn([entry, "--help"], {
     cwd: working,

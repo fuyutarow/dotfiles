@@ -170,7 +170,7 @@ test("timer expires nested eligible rip payloads by ctime record order until bou
   await using _cleanup = {
     [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
   };
-  const env = cliEnv(root);
+  const env = await cliEnv(root);
   const parent = join(env.RIP_GRAVEYARD, "home/user/workspaces");
   await mkdir(parent, { recursive: true });
   // Names and mtimes deliberately disagree with record order. All entries are
@@ -377,7 +377,7 @@ test("timer work budgets retain progress and converge over two fresh runs", asyn
   await using _cleanup = {
     [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
   };
-  const env = cliEnv(root);
+  const env = await cliEnv(root);
   await mkdir(env.RIP_GRAVEYARD);
   // Both name order and mtime disagree with rip's record time; all are <24h old.
   const names = ["z-oldest", "a-middle", "b-newest"];
@@ -469,7 +469,7 @@ test("a cancelled timer run logs completed graveyard expiry in its receipt", asy
   await using _cleanup = {
     [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
   };
-  const env = cliEnv(root);
+  const env = await cliEnv(root);
   await mkdir(env.RIP_GRAVEYARD);
   const first = join(env.RIP_GRAVEYARD, "oldest");
   const second = join(env.RIP_GRAVEYARD, "next");

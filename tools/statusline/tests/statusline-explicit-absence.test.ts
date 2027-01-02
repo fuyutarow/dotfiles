@@ -1,3 +1,4 @@
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 // statusline-command.ts, EXPLICIT-ABSENCE law (2026-10-03): a reading the bar could not take is
 // printed as `<label> n/a (<why>)`, never dropped from its row. Spawned as the real process
 // with a fake PATH, so "nvidia-smi missing / hung / failing" and "ps missing" are real failures
@@ -10,7 +11,6 @@ import { afterAll, describe, expect, test } from "bun:test";
 const FAST_BOUND = { STATUSLINE_GPU_SAMPLE_TIMEOUT_MS: "500" };
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -77,14 +77,14 @@ describe("repository root markers", () => {
 
   test(
     "O1 ignores an empty .git above cwd even when TMPDIR is inside it",
-    () => {
+    async () => {
       const parent = mkdtempSync(join(tmpdir(), "statusline-empty-ancestor-"));
       mkdirSync(join(parent, ".git"));
       const temp = join(parent, "tmp");
       mkdirSync(temp);
       const text = render(
         {
-          bin: binWith({
+          bin: await binWith({
             ps: HANG,
             git: HANG,
             "nvidia-smi": HANG,
@@ -103,12 +103,11 @@ describe("repository root markers", () => {
 
 // A bin dir holding only the fakes named here: anything else (ps, git, nvidia-smi) is absent,
 // which is exactly the "tool not installed" failure.
-function binWith(fakes: Record<string, string>): string {
+async function binWith(fakes: Record<string, string>): Promise<string> {
   const bin = tempDir("slbin-");
   for (const [name, body] of Object.entries(fakes)) {
     const p = join(bin, name);
-    writeFileSync(p, `#!/bin/sh\n${body}\n`);
-    chmodSync(p, 0o755);
+    await standIn(p, `#!/bin/sh\n${body}\n`);
   }
   return bin;
 }
@@ -252,14 +251,14 @@ describe("statusline Sys row: VRAM", () => {
         ],
       }),
     );
-    const bin = binWith({ "nvidia-smi": "exit 99" });
+    const bin = await binWith({ "nvidia-smi": "exit 99" });
     expect(sysRow(render({ home, bin }).text)).toContain(
       "GPU  0% · VRAM 29% ( 3.5/12.0G)",
     );
   });
   test("missing and unresponsive owner state are explicit", async () => {
     const home = tempHome();
-    const bin = binWith({ "nvidia-smi": "exec /bin/sleep 30" });
+    const bin = await binWith({ "nvidia-smi": "exec /bin/sleep 30" });
     const row = sysRow(render({ home, bin }).text);
     expect(row).toContain("GPU n/a (stale (GPU sampler state unavailable))");
     expect(row.match(/GPU sampler state unavailable/gu)).toHaveLength(1);
@@ -282,8 +281,8 @@ describe("statusline Sys row: VRAM", () => {
 describe("statusline Sys row: every reading is present", () => {
   test.skipIf(!HAS_CPU)(
     "CPU's first render says why it has no number; RAM and Disk stay",
-    () => {
-      const row = sysRow(render({ bin: binWith({}) }).text);
+    async () => {
+      const row = sysRow(render({ bin: await binWith({}) }).text);
       expect(row).toContain("CPU n/a (no earlier sample to diff against)");
       expect(row).toContain("RAM ");
       expect(row).toContain("Disk ");
@@ -292,8 +291,8 @@ describe("statusline Sys row: every reading is present", () => {
 
   test.skipIf(!IS_MAC)(
     "macOS: no NVIDIA tool omits GPU regardless of owner state",
-    () => {
-      const row = sysRow(render({ bin: binWith({}) }).text);
+    async () => {
+      const row = sysRow(render({ bin: await binWith({}) }).text);
       expect(row).not.toContain("GPU");
       expect(row).not.toContain("VRAM");
     },
@@ -301,7 +300,7 @@ describe("statusline Sys row: every reading is present", () => {
 
   test.skipIf(!IS_MAC)(
     "macOS: RAM is Activity Monitor's used (app + wired + compressed) from vm_stat",
-    () => {
+    async () => {
       // 16 KiB pages: wired 65536 (1 GiB) + compressed 65536 (1 GiB) + anonymous 131072 - purgeable
       // 65536 (1 GiB) = 3 GiB used; free pages (near zero on a Mac) play no part.
       const vmStat = [
@@ -312,7 +311,7 @@ describe("statusline Sys row: every reading is present", () => {
         "Anonymous pages:                      131072.",
         "Pages occupied by compressor:          65536.",
       ];
-      const bin = binWith({
+      const bin = await binWith({
         vm_stat: vmStat.map((l) => `echo '${l}'`).join("\n"),
       });
       expect(sysRow(render({ bin }).text)).toMatch(
@@ -323,35 +322,35 @@ describe("statusline Sys row: every reading is present", () => {
 
   test.skipIf(!IS_MAC)(
     "macOS: no vm_stat, or output it cannot read, is n/a with the reason",
-    () => {
-      expect(sysRow(render({ bin: binWith({}) }).text)).toContain(
+    async () => {
+      expect(sysRow(render({ bin: await binWith({}) }).text)).toContain(
         "RAM n/a (no vm_stat)",
       );
-      const bin = binWith({ vm_stat: "echo 'nothing useful'" });
+      const bin = await binWith({ vm_stat: "echo 'nothing useful'" });
       expect(sysRow(render({ bin }).text)).toContain(
         "RAM n/a (vm_stat output unparsable)",
       );
     },
   );
 
-  test.skipIf(!HAS_CPU)("the second render has a CPU number", () => {
+  test.skipIf(!HAS_CPU)("the second render has a CPU number", async () => {
     const home = tempHome();
-    render({ home, bin: binWith({}) });
-    expect(sysRow(render({ home, bin: binWith({}) }).text)).toMatch(
+    render({ home, bin: await binWith({}) });
+    expect(sysRow(render({ home, bin: await binWith({}) }).text)).toMatch(
       /CPU +\d+%/u,
     );
   });
 
   test.skipIf(!HAS_CPU)(
     "a CPU baseline older than 60 s is n/a, not an average over some other period",
-    () => {
+    async () => {
       const home = tempHome();
       seedCache(home, "statusline-cpu.json", {
         total: 1,
         idle: 1,
         at: nowMs() - 10 * 60_000,
       });
-      expect(sysRow(render({ home, bin: binWith({}) }).text)).toContain(
+      expect(sysRow(render({ home, bin: await binWith({}) }).text)).toContain(
         "CPU n/a (no earlier sample from the last 60s)",
       );
     },
@@ -359,8 +358,8 @@ describe("statusline Sys row: every reading is present", () => {
 });
 
 describe("statusline other rows", () => {
-  test("an empty payload prints n/a for Ctx, Rate and diff instead of 0 or nothing", () => {
-    const text = render({ bin: binWith({}), payload: {} }).text;
+  test("an empty payload prints n/a for Ctx, Rate and diff instead of 0 or nothing", async () => {
+    const text = render({ bin: await binWith({}), payload: {} }).text;
     expect(text).toContain("Ctx: n/a");
     // Claude Code sends rate_limits only after the first API response: an absence, not a failure.
     expect(text).toContain("Rate: claude none (no API response yet)");
@@ -369,9 +368,9 @@ describe("statusline other rows", () => {
     expect(text).not.toContain("(+0,-0)");
   });
 
-  test("a payload with only the 7d window omits the 5h cell instead of printing n/a", () => {
+  test("a payload with only the 7d window omits the 5h cell instead of printing n/a", async () => {
     const text = render({
-      bin: binWith({}),
+      bin: await binWith({}),
       payload: {
         rate_limits: { seven_day: { used_percentage: 40 } },
         context_window: { total_input_tokens: 12_345 },
@@ -385,9 +384,9 @@ describe("statusline other rows", () => {
     expect(text).toContain("(+3,-1)");
   });
 
-  test("a real zero is shown as zero (absence and zero stay distinct)", () => {
+  test("a real zero is shown as zero (absence and zero stay distinct)", async () => {
     const text = render({
-      bin: binWith({}),
+      bin: await binWith({}),
       payload: {
         context_window: { total_input_tokens: 0, used_percentage: 0 },
         cost: { total_lines_added: 0, total_lines_removed: 0 },
@@ -402,22 +401,22 @@ describe("statusline repo line: branch", () => {
   const NOT_REPO =
     "echo 'fatal: not a git repository (or any of the parent directories): .git' >&2; exit 128";
 
-  test("no git on PATH is a failed lookup, shown as n/a", () => {
-    expect(render({ bin: binWith({}), repository: true }).text).toContain(
+  test("no git on PATH is a failed lookup, shown as n/a", async () => {
+    expect(render({ bin: await binWith({}), repository: true }).text).toContain(
       "branch n/a (no git)",
     );
   });
 
-  test("git's own 'not a git repository' means nothing to show: no branch at all", () => {
-    const text = render({ bin: binWith({ git: NOT_REPO }) }).text;
+  test("git's own 'not a git repository' means nothing to show: no branch at all", async () => {
+    const text = render({ bin: await binWith({ git: NOT_REPO }) }).text;
     expect(text).not.toContain("branch");
     expect(text).not.toContain("⎇");
   });
 
   test(
     "any OTHER exit 128 (empty repo, dubious ownership) is n/a with git's reason",
-    () => {
-      const bin = binWith({
+    async () => {
+      const bin = await binWith({
         git: "echo 'fatal: detected dubious ownership in repository at /x' >&2; exit 128",
       });
       expect(render({ bin, repository: true }).text).toContain(
@@ -427,43 +426,43 @@ describe("statusline repo line: branch", () => {
     SLOW,
   );
 
-  test("a branch is shown as before", () => {
-    const bin = binWith({ git: "echo main" });
+  test("a branch is shown as before", async () => {
+    const bin = await binWith({ git: "echo main" });
     expect(render({ bin, repository: true }).text).toContain("⎇ main");
   });
 });
 
 describe("statusline identity and model caps", () => {
-  test("an unreadable ~/.claude.json makes the account and model caps n/a, not absent", () => {
+  test("an unreadable ~/.claude.json makes the account and model caps n/a, not absent", async () => {
     // tempHome() has no ~/.claude.json
     const text = render({
-      bin: binWith({}),
+      bin: await binWith({}),
       payload: { rate_limits: { five_hour: { used_percentage: 5 } } },
     }).text;
     expect(text).toContain("account n/a (~/.claude.json unreadable)");
     expect(text).toContain("model caps n/a (~/.claude.json unreadable)");
   });
 
-  test("a readable file with an account shows the email and no n/a", () => {
+  test("a readable file with an account shows the email and no n/a", async () => {
     const home = tempHome();
     writeClaudeJson(
       home,
       JSON.stringify({ oauthAccount: { emailAddress: "a@b.c" } }),
     );
-    const text = render({ home, bin: binWith({}) }).text;
+    const text = render({ home, bin: await binWith({}) }).text;
     expect(text).toContain("a@b.c");
     expect(text).not.toContain("account n/a");
   });
 
-  test("a readable file with no account shows an unknown account", () => {
+  test("a readable file with no account shows an unknown account", async () => {
     const home = tempHome();
     writeClaudeJson(home, "{}");
-    const text = render({ home, bin: binWith({}) }).text;
+    const text = render({ home, bin: await binWith({}) }).text;
     expect(text).toContain("account n/a");
     expect(text).not.toContain("model caps");
   });
 
-  test("a drifted usage-limits shape makes only the caps n/a; the account survives", () => {
+  test("a drifted usage-limits shape makes only the caps n/a; the account survives", async () => {
     const home = tempHome();
     writeClaudeJson(
       home,
@@ -474,7 +473,7 @@ describe("statusline identity and model caps", () => {
     );
     const text = render({
       home,
-      bin: binWith({}),
+      bin: await binWith({}),
       payload: { rate_limits: { five_hour: { used_percentage: 5 } } },
     }).text;
     expect(text).toContain("a@b.c");
@@ -489,10 +488,10 @@ describe("statusline identity and model caps", () => {
 describe("statusline resource bounds", () => {
   test(
     "O1: every child hanging still ends inside the render budget, each segment an explicit n/a",
-    () => {
+    async () => {
       // ps + git + nvidia-smi + claude agents, each hung: unbudgeted that is 2+2+2+3 = 9 s, longer
       // than the 5 s refresh, so renders would overlap and pile load on a loaded host.
-      const bin = binWith({
+      const bin = await binWith({
         ps: HANG,
         git: HANG,
         "nvidia-smi": HANG,
@@ -523,7 +522,7 @@ describe("statusline resource bounds", () => {
     "O2: concurrent renders never leave a reader a torn cache file or a stray temp file",
     async () => {
       const home = tempHome();
-      const bin = binWith({ "nvidia-smi": "echo '0, 0, 3584, 12288'" });
+      const bin = await binWith({ "nvidia-smi": "echo '0, 0, 3584, 12288'" });
       const cacheDir = join(home, ".cache", "claude");
       const files = ["statusline-gpu.json", "statusline-cpu.json"];
       render({ home, bin }); // Seed owner state before concurrent readers.
@@ -561,9 +560,9 @@ describe("statusline resource bounds", () => {
 // ZOD FIRST: every external value is parsed by a schema; a file or payload of the wrong shape is
 // "no usable input", never half-trusted.
 describe("statusline trust boundaries (zod)", () => {
-  test("a payload with a field of the wrong type names the field instead of rendering from it", () => {
+  test("a payload with a field of the wrong type names the field instead of rendering from it", async () => {
     const text = render({
-      bin: binWith({}),
+      bin: await binWith({}),
       payload: { context_window: { total_input_tokens: "lots" } },
     }).text;
     expect(text).toContain(
@@ -572,9 +571,9 @@ describe("statusline trust boundaries (zod)", () => {
     expect(text).not.toContain("Sys:");
   });
 
-  test("nulls in the payload are one absent state (Claude Code sends null before the first reply)", () => {
+  test("nulls in the payload are one absent state (Claude Code sends null before the first reply)", async () => {
     const text = render({
-      bin: binWith({}),
+      bin: await binWith({}),
       payload: {
         context_window: { total_input_tokens: 12_345, used_percentage: null },
         rate_limits: null,
@@ -584,11 +583,11 @@ describe("statusline trust boundaries (zod)", () => {
     expect(text).toContain("Rate: claude none (no API response yet)");
   });
 
-  test("a CPU cache of the wrong shape is no baseline, not a crash", () => {
+  test("a CPU cache of the wrong shape is no baseline, not a crash", async () => {
     if (!HAS_PROC) return;
     const home = tempHome();
     seedCache(home, "statusline-cpu.json", { total: "x", idle: null });
-    expect(sysRow(render({ home, bin: binWith({}) }).text)).toContain(
+    expect(sysRow(render({ home, bin: await binWith({}) }).text)).toContain(
       "CPU n/a (no earlier sample to diff against)",
     );
   });

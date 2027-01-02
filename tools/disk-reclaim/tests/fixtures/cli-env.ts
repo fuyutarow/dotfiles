@@ -1,8 +1,9 @@
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 /** Every filesystem declaration and executable used by the spawned CLI is isolated. */
-export function cliEnv(
+export async function cliEnv(
   root: string,
   config: { repoRoots?: string[]; scratchRoots?: string[] } = {},
 ) {
@@ -17,11 +18,10 @@ export function cliEnv(
   // The fixture's empty owner inventory explicitly declares its workspaces unrecorded.
   const inventory = join(root, "runs.json");
   writeFileSync(inventory, "[]");
-  writeFileSync(
+  await standIn(
     join(bin, "agx"),
     `#!${process.execPath}\nprocess.stdout.write(await Bun.file(${JSON.stringify(inventory)}).text());\n`,
   );
-  chmodSync(join(bin, "agx"), 0o755);
   for (const name of ["jj", "git", "lsattr", "pgrep", "sh", "true"]) {
     const source = Bun.which(name);
     if (source !== null) symlinkSync(source, join(bin, name));

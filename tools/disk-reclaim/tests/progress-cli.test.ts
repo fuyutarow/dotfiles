@@ -8,7 +8,7 @@ import { jsonOf } from "@dotfiles/shared/src/zod.ts";
 import { Plan } from "#src/model.ts";
 
 const fixture = resolve(import.meta.dir, "fixtures/progress-cli.ts");
-function invoke(
+async function invoke(
   tty: boolean,
   args: string[],
   controls: Record<string, string> = {},
@@ -30,7 +30,7 @@ function invoke(
         ];
   const result = Bun.spawnSync(tty ? pty : cmd, {
     env: {
-      ...cliEnv(root),
+      ...(await cliEnv(root)),
       PATH: process.env["PATH"],
       RECLAIM_FIXTURE_ROOT: root,
       TERM: "xterm-256color",
@@ -46,9 +46,9 @@ function invoke(
   };
 }
 
-test("TTY process summary remains singular; pipes stay free of progress frames", () => {
+test("TTY process summary remains singular; pipes stay free of progress frames", async () => {
   for (const tty of [false, true]) {
-    const result = invoke(tty, []);
+    const result = await invoke(tty, []);
     expect(result.exit).toBe(0);
     const transcript = stripVTControlCharacters(result.out + result.err);
     expect(transcript.split("live-process scan:")).toHaveLength(2);
@@ -58,15 +58,15 @@ test("TTY process summary remains singular; pipes stay free of progress frames",
     expect(tty ? "" : result.out + result.err).not.toContain("\u001B");
     expect(tty ? "" : result.err).not.toContain("scan found");
   }
-  const verbose = invoke(false, ["--verbose"]);
+  const verbose = await invoke(false, ["--verbose"]);
   expect(verbose.exit).toBe(0);
   expect(
     verbose.err.split("\n").filter((line) => line.startsWith("pid ")),
   ).toHaveLength(40);
 }, 30_000);
 
-test("JSON plan remains a single valid document without escape codes", () => {
-  const result = invoke(false, ["--json"]);
+test("JSON plan remains a single valid document without escape codes", async () => {
+  const result = await invoke(false, ["--json"]);
   expect(result.exit).toBe(0);
   expect(jsonOf(Plan).safeParse(result.out).success).toBe(true);
   expect(result.out.trim().split("\n")).toHaveLength(1);
@@ -74,8 +74,8 @@ test("JSON plan remains a single valid document without escape codes", () => {
   expect(result.out).toContain("fd/10:");
 }, 15_000);
 
-test("real PTY abort and target failure finalize Clack without terminal-mode leaks", () => {
-  const aborted = invoke(true, [], {
+test("real PTY abort and target failure finalize Clack without terminal-mode leaks", async () => {
+  const aborted = await invoke(true, [], {
     RECLAIM_FIXTURE_ABORT: "1",
     RECLAIM_FIXTURE_SLOW: "1",
   });
@@ -84,7 +84,7 @@ test("real PTY abort and target failure finalize Clack without terminal-mode lea
   expect(interrupted).not.toContain("?25l");
   expect(stripVTControlCharacters(interrupted).endsWith("\n")).toBe(true);
 
-  const failed = invoke(true, [], { RECLAIM_FIXTURE_ERROR: "1" });
+  const failed = await invoke(true, [], { RECLAIM_FIXTURE_ERROR: "1" });
   const finished = failed.out + failed.err;
   expect(failed.exit).toBe(1);
   expect(finished).toContain("Progress finished");

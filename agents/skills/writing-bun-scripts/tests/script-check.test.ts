@@ -193,6 +193,7 @@ describe("script-check floor", () => {
       "#!/usr/bin/env bun\nexport const ok = 1;\n",
       "cli.ts",
       undefined,
+      // executable-ok: the executable bit of the bin target is what script-check judges; nothing launches it
       { bin: { cli: "cli.ts" }, mode: 0o755 },
     );
     expect(out).not.toContain("shebang");
@@ -207,6 +208,7 @@ describe("script-check floor", () => {
       undefined,
       {
         bin: { cli: "cli.ts" },
+        // executable-ok: the executable bit of the bin target is what script-check judges; nothing launches it
         mode: 0o755,
       },
     );
@@ -235,6 +237,7 @@ describe("script-check floor", () => {
     const file = join(dir, "main.ts");
     const run = async () => {
       await writeFile(file, "#!/usr/bin/env bun\nexport const ok = 1;\n");
+      // executable-ok: the executable bit of the bin target is what script-check judges; nothing launches it
       await chmod(file, 0o755);
       await writeFile(
         join(dir, "package.json"),

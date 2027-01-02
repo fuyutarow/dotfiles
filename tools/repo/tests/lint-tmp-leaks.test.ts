@@ -239,3 +239,61 @@ test("four concurrent lint:bun invocations all pass", async () => {
     expect(result.exit, result.stdout + result.stderr).toBe(0);
   }
 }, 120_000);
+
+// Assembled so this file's own source gives no mode that the check reads.
+const MODE = ["mo", "de"].join("");
+const CHMOD = ["ch", "mod"].join("");
+const exec = (bits: string): string => `0o${bits}`;
+
+test.each([
+  `await writeFile(p, t, { ${MODE}: ${exec("755")} });`,
+  `await writeFile(\n  p,\n  \`#!/bin/sh\\n)\`,\n  { ${MODE}: ${exec("755")} },\n);`,
+  `await Bun.write(p, t);\nawait ${CHMOD}(p, ${exec("755")});`,
+  `writeFileSync(p, t);\n${CHMOD}Sync(p, ${exec("700")});`,
+  `writeFileSync(p, t, { ${MODE}: ${exec("700")} });`,
+  `mkdirSync(dir);\nwriteFileSync(join(dir, "a"), t);\n${CHMOD}Sync(join(dir, "a"), ${exec("700")});`,
+])(
+  "staticFindings names the line that gives a written file an executable mode: %s",
+  (text) => {
+    const found = staticFindings("t.test.ts", text);
+    expect(found).toHaveLength(1);
+    const line = text.split("\n").findIndex((l) => l.includes("0o7"));
+    expect(found[0]).toStartWith(`t.test.ts:${line + 1}: `);
+    expect(found[0]).toContain("standIn()");
+  },
+);
+
+test("staticFindings accepts executable-ok only with a reason, above the line or above the call", () => {
+  const write = `${CHMOD}Sync(p, ${exec("755")});`;
+  const call = `writeFileSync(p, t, {\n  ${MODE}: ${exec("755")},\n});`;
+  for (const text of [write, call]) {
+    expect(
+      staticFindings("t.test.ts", `// executable-ok: the subject\n${text}`),
+    ).toStrictEqual([]);
+    expect(
+      staticFindings("t.test.ts", `// executable-ok:\n${text}`),
+    ).toHaveLength(1);
+  }
+});
+
+test.each([
+  `mkdirSync(dir, { ${MODE}: ${exec("700")} });`,
+  `await mkdir(closed);\nawait ${CHMOD}(closed, 0);\nawait ${CHMOD}(closed, ${exec("700")});`,
+  `mkdirSync(join(root, ".claude"), { recursive: true });\n${CHMOD}Sync(join(root, ".claude"), ${exec("700")});`,
+  `const dir = await mkdtemp(join(tmpdir(), "x-"));\nawait ${CHMOD}(dir, ${exec("755")});`,
+  `${CHMOD}Sync(p, ${exec("644")});\nwriteFileSync(p, t, { ${MODE}: ${exec("600")} });`,
+])("staticFindings leaves folders and plain files alone: %s", (text) => {
+  expect(staticFindings("t.test.ts", text)).toStrictEqual([]);
+});
+
+test("lintStatic reads config/ and tests folders, not archives/", async () => {
+  const root = scratch();
+  const text = `${CHMOD}Sync(p, ${exec("755")});\n`;
+  for (const dir of ["config/x", "agents/x/tests", "archives/x"]) {
+    mkdirSync(join(root, dir), { recursive: true });
+    writeFileSync(join(root, dir, "a.test.ts"), text);
+  }
+  expect(
+    (await lintStatic(root)).map((finding) => finding.split(":")[0]),
+  ).toStrictEqual(["agents/x/tests/a.test.ts", "config/x/a.test.ts"]);
+});

@@ -27,6 +27,7 @@ function fixture(): string {
 }
 function exe(path: string): void {
   writeFileSync(path, "#!/bin/sh\nexit 0\n");
+  // executable-ok: the check judges where a command's real file is, which a link would change
   chmodSync(path, 0o755);
 }
 

@@ -2,7 +2,6 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -108,7 +107,6 @@ printf '%s' '${FIXED_ROSTER}'
 
 `,
 );
-chmodSync(fixtureCli, 0o755);
 await standIn(
   fixtureMise,
   `#!/bin/sh

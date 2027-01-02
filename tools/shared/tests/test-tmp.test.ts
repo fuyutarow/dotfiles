@@ -139,7 +139,9 @@ test("normal exit repairs and removes a read-only directory under TMPDIR", () =>
       `fs.mkdirSync(nested, { recursive: true });`,
       `fs.writeFileSync(nested + "/leftover", "fixture");`,
       `fs.chmodSync(nested, 0o555);`,
+      // executable-ok: a folder in the child's script
       `fs.chmodSync(locked, 0o500);`,
+      // executable-ok: a folder in the child's script
       `fs.chmodSync(process.env.TMPDIR, 0o555);`,
     ].join("\n"),
   );
@@ -207,9 +209,11 @@ test("temp cleanup does not follow directory symlinks", () => {
   const outside = scratch();
   writeFileSync(join(outside, "keep"), "fixture");
   symlinkSync(outside, join(root, "link"));
+  // executable-ok: a folder, made read-only for this case
   chmodSync(outside, 0o555);
   using cleanup = new DisposableStack();
   cleanup.defer(() => {
+    // executable-ok: restores the folder so that it can be removed
     chmodSync(outside, 0o700);
   });
   expect(removeTree(root)).toBe(true);

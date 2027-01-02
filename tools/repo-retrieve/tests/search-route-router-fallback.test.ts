@@ -1,3 +1,4 @@
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { spawnSync } from "node:child_process";
 import {
@@ -11,7 +12,7 @@ import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { decisionOf, tempDir } from "@dotfiles/hooks/tests/helpers.ts";
 
-test("router degradation allows lexical search with context and keeps other gates closed", () => {
+test("router degradation allows lexical search with context and keeps other gates closed", async () => {
   const root = REPO_ROOT;
   const fixture = tempDir("search-route-router-");
   const hooks = join(fixture, "agents/hooks");
@@ -42,7 +43,7 @@ test("router degradation allows lexical search with context and keeps other gate
     join(project, ".cocoindex_code/settings.yml"),
     "include_patterns: []\n",
   );
-  writeFileSync(join(bin, "ccc"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  await standIn(join(bin, "ccc"), "#!/bin/sh\nexit 0\n");
   const router = join(src, "repo-retrieve.ts");
   const run = (command: string) =>
     spawnSync(process.execPath, [join(hooks, "enforce-search-route.ts")], {
@@ -57,6 +58,7 @@ test("router degradation allows lexical search with context and keeps other gate
   for (const mode of ["missing", "unexecutable", "healthy"]) {
     if (mode !== "missing") {
       writeFileSync(router, "#!/usr/bin/env bun\n");
+      // executable-ok: whether the router is executable is the case under test
       chmodSync(router, mode === "healthy" ? 0o755 : 0o644);
     }
     const result = run("rg foo");

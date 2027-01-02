@@ -1,4 +1,5 @@
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { decisionOf, runHook, tempDir } from "#tests/helpers.ts";
@@ -15,11 +16,10 @@ function registerProject(): string {
   return dir;
 }
 
-function cccPath(): string {
+async function cccPath(): Promise<string> {
   const dir = tempDir("search-route-bin-");
   const path = join(dir, "ccc");
-  writeFileSync(path, "#!/bin/sh\nexit 0\n");
-  chmodSync(path, 0o755);
+  await standIn(path, "#!/bin/sh\nexit 0\n");
   return dir;
 }
 
@@ -35,8 +35,9 @@ const bashPayload = (cwd: string, command: string) => ({
   cwd,
 });
 
+const CCC_BIN = await cccPath();
 const withCcc = () => ({
-  PATH: `${cccPath()}:${process.env["PATH"] ?? ""}`,
+  PATH: `${CCC_BIN}:${process.env["PATH"] ?? ""}`,
 });
 
 /** 統治宣言(`rnd.config.json`)を持ち、かつ ccc 登録もされた repo。 */

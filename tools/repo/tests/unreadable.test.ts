@@ -134,6 +134,7 @@ test("a Drive walk that could not search a folder is not remembered as finding n
     cachePath,
   });
   expect(await Bun.file(cachePath).exists()).toBe(false);
+  // executable-ok: restores a folder so that it can be removed
   await chmod(closed, 0o700);
   await rm(root, { recursive: true, force: true });
 });

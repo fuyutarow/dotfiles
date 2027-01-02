@@ -140,7 +140,7 @@ test("slow deletion emits repeated stderr progress while stdout stays one JSON d
       "--json",
     ],
     {
-      env: cliEnv(root),
+      env: await cliEnv(root),
       stdout: "pipe",
       stderr: "pipe",
       timeout: 15_000,

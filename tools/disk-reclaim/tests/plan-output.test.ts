@@ -14,7 +14,7 @@ test("native plan CLI drains a large JSON document before exiting", async () => 
   cleanup.defer(() => {
     rmSync(root, { recursive: true, force: true });
   });
-  const env = cliEnv(root);
+  const env = await cliEnv(root);
   const graveyard = join(root, "graveyard");
   const records: string[] = [];
   for (let n = 0; n < 500; n++) {

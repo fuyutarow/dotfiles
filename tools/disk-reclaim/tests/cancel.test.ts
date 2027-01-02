@@ -11,8 +11,8 @@ const waitFor = async (path: string, timeoutMs: number) => {
   while (!existsSync(path) && nowMs() < deadline) await Bun.sleep(10);
   return existsSync(path);
 };
-const startSlowCli = (root: string) => {
-  const env = cliEnv(root);
+const startSlowCli = async (root: string) => {
+  const env = await cliEnv(root);
   const ready = join(root, "scan-ready");
   const proc = Bun.spawn([process.execPath, script], {
     cwd: root,
@@ -44,7 +44,7 @@ const tempCleanup = (root: string) => {
 test("SIGINT exits the real plan CLI and reaps its child during a slow scan", async () => {
   const root = tempRoot("reclaim-cancel-");
   using _cleanup = tempCleanup(root);
-  const { proc, ready } = startSlowCli(root);
+  const { proc, ready } = await startSlowCli(root);
   using _processCleanup = guardProcess(proc);
   const started = nowMs();
   const pidFile = `${ready}.pid`;
@@ -70,7 +70,7 @@ test("SIGINT exits the real plan CLI and reaps its child during a slow scan", as
 test("SIGTERM exits the real plan CLI with 143 and reaps its child", async () => {
   const root = tempRoot("reclaim-terminate-");
   using _cleanup = tempCleanup(root);
-  const { proc, ready } = startSlowCli(root);
+  const { proc, ready } = await startSlowCli(root);
   using _processCleanup = guardProcess(proc);
   const pidFile = `${ready}.pid`;
   expect(await waitFor(pidFile, 5000), "slow target entered its scan").toBe(
@@ -91,7 +91,7 @@ test("SIGTERM exits the real plan CLI with 143 and reaps its child", async () =>
 test("a second SIGINT forces exit while the first cancels scan work", async () => {
   const root = tempRoot("reclaim-double-interrupt-");
   using _cleanup = tempCleanup(root);
-  const { proc, ready } = startSlowCli(root);
+  const { proc, ready } = await startSlowCli(root);
   using _processCleanup = guardProcess(proc);
   expect(
     await waitFor(`${ready}.pid`, 5000),
@@ -111,7 +111,7 @@ test("a second SIGINT forces exit while the first cancels scan work", async () =
 test("SIGINT during deletion finishes only the active item and reports it", async () => {
   const root = tempRoot("reclaim-delete-cancel-");
   using _cleanup = tempCleanup(root);
-  const env = cliEnv(root);
+  const env = await cliEnv(root);
   const first = join(root, "first.item");
   const second = join(root, "second.item");
   const log = join(root, "actions.log");

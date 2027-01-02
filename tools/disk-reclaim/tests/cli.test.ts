@@ -24,21 +24,20 @@ function fixture() {
   dirs.push(dir);
   return dir;
 }
-function invoke(
+async function invoke(
   args: string[],
   state = fixture(),
   env: Record<string, string> = {},
 ) {
+  const isolated: Record<string, string> = {
+    ...(await cliEnv(fixture())),
+    RECLAIM_STATE_DIR: state,
+  };
+  delete isolated[AGX_WORKER_ENV];
+  const childEnv = { ...isolated, ...env };
   const r = Bun.spawnSync([process.execPath, script, ...args], {
     cwd: realTmpdir,
-    env: (() => {
-      const isolated: Record<string, string> = {
-        ...cliEnv(fixture()),
-        RECLAIM_STATE_DIR: state,
-      };
-      delete isolated[AGX_WORKER_ENV];
-      return { ...isolated, ...env };
-    })(),
+    env: childEnv,
     timeout: 10_000,
   });
   return {
@@ -51,21 +50,21 @@ afterEach(() => {
   for (const dir of dirs.splice(0))
     rmSync(dir, { recursive: true, force: true });
 });
-test("default plan and explicit plan emit one valid JSON document from any cwd", () => {
+test("default plan and explicit plan emit one valid JSON document from any cwd", async () => {
   for (const args of [["--json"], ["plan", "--all", "--json"]]) {
-    const r = invoke(args);
+    const r = await invoke(args);
     expect(r.exit).toBe(0);
     expect(jsonOf(Plan).safeParse(r.stdout).success).toBe(true);
     expect(r.stdout.trim().split("\n")).toHaveLength(1);
   }
 });
-test("--no-progress suppresses plan progress on stderr", () => {
-  const r = invoke(["plan", "--all", "--json", "--no-progress"]);
+test("--no-progress suppresses plan progress on stderr", async () => {
+  const r = await invoke(["plan", "--all", "--json", "--no-progress"]);
   expect(r.exit).toBe(0);
   expect(r.stderr).not.toContain("[reclaim]");
 });
-test("registry exposes every production target with its contract tier", () => {
-  const r = invoke(["targets", "--json"]);
+test("registry exposes every production target with its contract tier", async () => {
+  const r = await invoke(["targets", "--json"]);
   expect(r.exit).toBe(0);
   const parsed = jsonOf(
     z.array(z.object({ name: z.string(), tier: z.string() })),
@@ -80,12 +79,12 @@ test("registry exposes every production target with its contract tier", () => {
     ["vhdx", "plan-only"],
   ]);
 });
-test("every registered target survives plan and run smoke checks in a fixture HOME", () => {
+test("every registered target survives plan and run smoke checks in a fixture HOME", async () => {
   for (const name of ["tmpfs", "clean", "rip-expire", "vhdx"]) {
-    const planned = invoke(["plan", name, "--json"]);
+    const planned = await invoke(["plan", name, "--json"]);
     expect(planned.exit, `${name} plan: ${planned.stderr}`).toBe(0);
     expect(jsonOf(Plan).safeParse(planned.stdout).success).toBe(true);
-    const ran = invoke(["run", name, "--yes", "--json"]);
+    const ran = await invoke(["run", name, "--yes", "--json"]);
     expect(ran.stderr, `${name} run: ${ran.stderr}`).not.toContain(
       "finally is not a function",
     );
@@ -94,7 +93,7 @@ test("every registered target survives plan and run smoke checks in a fixture HO
     expect(planOnly ? ran.stderr : "plan-only").toContain("plan-only");
   }
 }, 120_000);
-test("usage failures exit 2, help exits 0", () => {
+test("usage failures exit 2, help exits 0", async () => {
   for (const args of [
     ["run"],
     ["run", "--tier", "blind"],
@@ -107,14 +106,22 @@ test("usage failures exit 2, help exits 0", () => {
     ["headroom", "extra"],
     ["receipts", "--last", "-1"],
   ])
-    expect(invoke(args).exit).toBe(2);
-  expect(invoke(["--help"]).exit).toBe(0);
+    expect((await invoke(args)).exit).toBe(2);
+  expect((await invoke(["--help"])).exit).toBe(0);
   expect(
-    invoke(["run", "--tier", "blind", "--yes", "--stop-on-error", "--json"])
-      .exit,
+    (
+      await invoke([
+        "run",
+        "--tier",
+        "blind",
+        "--yes",
+        "--stop-on-error",
+        "--json",
+      ])
+    ).exit,
   ).toBe(0);
 }, 60_000);
-test("receipts accepts v1; refuses future schema; last zero is empty", () => {
+test("receipts accepts v1; refuses future schema; last zero is empty", async () => {
   const state = fixture();
   writeReceipt(
     {
@@ -142,7 +149,9 @@ test("receipts accepts v1; refuses future schema; last zero is empty", () => {
   expect(legacy.success).toBe(true);
   if (legacy.success) writeReceipt(legacy.data, state);
   expect(readReceipts(1, state).receipts[0]).not.toHaveProperty("schema");
-  expect(invoke(["receipts", "--last", "1", "--json"], state).exit).toBe(0);
+  expect(
+    (await invoke(["receipts", "--last", "1", "--json"], state)).exit,
+  ).toBe(0);
   expect(readReceipts(0, state).receipts).toStrictEqual([]);
   writeFileSync(
     join(state, "log.jsonl"),
@@ -186,14 +195,14 @@ test("minimal reclaim config defaults unreadable process exceptions to sshd", ()
     "sshd",
   ]);
 });
-test("worker mutating commands refuse non-tmp HOME and state before touching anything", () => {
+test("worker mutating commands refuse non-tmp HOME and state before touching anything", async () => {
   const root = fixture();
   const candidate = join(root, "candidate");
   mkdirSync(candidate);
   writeFileSync(join(candidate, "data"), "fixture");
   // Not below the checkout: `mise run check -- <revision>` puts that below /tmp.
   const nonTmpHome = "/var/empty/worker-guard-test-home";
-  const testConfig = cliEnv(root);
+  const testConfig = await cliEnv(root);
   const workerEnv = {
     ...testConfig,
     [AGX_WORKER_ENV]: AGX_WORKER_VALUE,
@@ -204,7 +213,7 @@ test("worker mutating commands refuse non-tmp HOME and state before touching any
     ),
   };
 
-  const result = invoke(
+  const result = await invoke(
     ["run", "clean", "--yes"],
     join(root, "state"),
     workerEnv,
@@ -217,20 +226,24 @@ test("worker mutating commands refuse non-tmp HOME and state before touching any
   expect(existsSync(candidate)).toBe(true);
   expect(existsSync(join(root, "state", "lock"))).toBe(false);
 });
-test("worker with tmp HOME reaches run actions", () => {
+test("worker with tmp HOME reaches run actions", async () => {
   const root = fixture();
   const worker = {
-    ...cliEnv(root),
+    ...(await cliEnv(root)),
     [AGX_WORKER_ENV]: AGX_WORKER_VALUE,
   };
-  const run = invoke(["run", "clean", "--yes"], join(root, "state"), worker);
+  const run = await invoke(
+    ["run", "clean", "--yes"],
+    join(root, "state"),
+    worker,
+  );
   expect(run.exit).toBe(0);
   expect(run.stderr).not.toContain("agx worker guard");
 });
-test("worker read-only commands stay isolated under a tmp HOME", () => {
+test("worker read-only commands stay isolated under a tmp HOME", async () => {
   const root = fixture();
   const workerEnv = {
-    ...cliEnv(root),
+    ...(await cliEnv(root)),
     [AGX_WORKER_ENV]: AGX_WORKER_VALUE,
     HOME: root,
     RECLAIM_STATE_DIR: join(root, "readonly-state"),
@@ -240,7 +253,7 @@ test("worker read-only commands stay isolated under a tmp HOME", () => {
     ["targets", "--json"],
     ["receipts", "--json"],
   ]) {
-    expect(invoke(args, join(root, "state"), workerEnv).exit).toBe(0);
+    expect((await invoke(args, join(root, "state"), workerEnv)).exit).toBe(0);
   }
 });
 test("malformed config fails closed", () => {
@@ -251,7 +264,7 @@ test("malformed config fails closed", () => {
 
 test("concurrent plan and run refuse a held scan and a killed holder releases it", async () => {
   const root = fixture();
-  const env = cliEnv(root);
+  const env = await cliEnv(root);
   const holder = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, "fixtures/holding-plan.ts")],
     {
@@ -276,7 +289,7 @@ test("concurrent plan and run refuse a held scan and a killed holder releases it
       ["plan", "clean", "--json"],
       ["run", "clean", "--yes", "--json"],
     ]) {
-      const result = invoke(args, env.RECLAIM_STATE_DIR, env);
+      const result = await invoke(args, env.RECLAIM_STATE_DIR, env);
       expect(result.exit).toBe(2);
       expect(result.stdout).toBe("");
       expect(result.stderr).toContain(
@@ -284,7 +297,11 @@ test("concurrent plan and run refuse a held scan and a killed holder releases it
       );
     }
   }
-  const next = invoke(["plan", "clean", "--json"], env.RECLAIM_STATE_DIR, env);
+  const next = await invoke(
+    ["plan", "clean", "--json"],
+    env.RECLAIM_STATE_DIR,
+    env,
+  );
   expect(next.exit).toBe(0);
   expect(jsonOf(Plan).safeParse(next.stdout).success).toBe(true);
 }, 30_000);

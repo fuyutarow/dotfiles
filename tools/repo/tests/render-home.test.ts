@@ -960,6 +960,7 @@ describe("Reason Network Codex hooks", () => {
     mkdirSync(join(home, ".local/bin"), { recursive: true });
     const exe = join(home, ".local/bin/reason-network");
     writeFileSync(exe, "#!/bin/sh\n");
+    // executable-ok: the renderer only asks whether the file is executable; nothing launches it
     chmodSync(exe, 0o755);
     const r = renderReal(home);
     expect(r.code).toBe(0);

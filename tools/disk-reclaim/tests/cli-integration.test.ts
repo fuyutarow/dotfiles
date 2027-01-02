@@ -13,7 +13,11 @@ import { procFixture } from "#tests/fixtures/procs.ts";
 import { World } from "#tests/jj/fixture.ts";
 
 const script = resolve(import.meta.dir, "fixtures/cli-fixture.ts");
-function invoke(w: World, env: ReturnType<typeof cliEnv>, args: string[]) {
+function invoke(
+  w: World,
+  env: Awaited<ReturnType<typeof cliEnv>>,
+  args: string[],
+) {
   const result = Bun.spawnSync([process.execPath, script, ...args], {
     cwd: w.root,
     env: {
@@ -39,13 +43,13 @@ function validPlan(result: ReturnType<typeof invoke>): Plan {
   return expect.unreachable(parsed.error.message);
 }
 
-test("tmp HOME CLI plans every target and blind run includes bounded rip expiry; v2 receipts persist", () => {
+test("tmp HOME CLI plans every target and blind run includes bounded rip expiry; v2 receipts persist", async () => {
   const w = new World();
   using cleanup = new DisposableStack();
   cleanup.defer(() => {
     w.dispose();
   });
-  const env = cliEnv(w.root, { repoRoots: [w.repo] });
+  const env = await cliEnv(w.root, { repoRoots: [w.repo] });
   procFixture(w.root, "sshd");
   const cache = join(env.HOME, ".cache/pip");
   const build = join(env.HOME, "project/node_modules");

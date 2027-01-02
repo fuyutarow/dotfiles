@@ -183,7 +183,6 @@ test.each([...modes])("Jev slot: %s", async (mode) => {
       log,
       `#!${process.execPath}
 process.stdout.write(${JSON.stringify(JSON.stringify(jevFixture))});`,
-      { mode: 0o755 },
     );
     await chmod(log, 0);
   }

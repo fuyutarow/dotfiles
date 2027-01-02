@@ -33,6 +33,7 @@ import { Result } from "@dotfiles/shared/src/result.ts";
 const root = mkdtempSync(join(tmpdir(), "shells-fixture-"));
 afterAll(() => {
   const refusedFd = join(root, "proc-refused", "21", "fd");
+  // executable-ok: restores a folder so that it can be removed
   if (existsSync(refusedFd)) chmodSync(refusedFd, 0o755);
   rmSync(root, { recursive: true, force: true });
 });

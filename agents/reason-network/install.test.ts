@@ -15,6 +15,7 @@ test("an existing updated executable is preserved and passes check", async () =>
   };
   void cleanup;
   await writeFile(binary, content);
+  // executable-ok: the case asserts that install leaves this file's own bytes unchanged
   await chmod(binary, 0o755);
   for (const action of ["install", "install", "check"]) {
     const child = Bun.spawn(

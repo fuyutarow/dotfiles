@@ -319,6 +319,7 @@ describe("tmpfs target", () => {
     ).toMatchObject({
       verdict: "KEEP",
     });
+    // executable-ok: a folder, made read-only for this case
     if (graveyardRow !== undefined) chmodSync(graveyard, 0o555);
     expect(
       graveyardRow === undefined

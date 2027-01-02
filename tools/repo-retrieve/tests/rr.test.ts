@@ -39,6 +39,7 @@ const DB_ROOT = (
 
 async function realProgram(path: string, text: string): Promise<void> {
   await Bun.write(path, text);
+  // executable-ok: rr reads the engine's first line to find its interpreter, so it is a file of its own
   await chmod(path, 0o755);
 }
 

@@ -42,6 +42,7 @@ test.each([
       const home = packaged ? join(dir, "Cellar", tool, "9.0.0/bin") : dir;
       mkdirSync(home, { recursive: true });
       writeFileSync(join(home, tool), `#!/bin/sh\necho '${tool} 9.0.0'\n`);
+      // executable-ok: core-floor judges where the command's real file is, which a link would change
       chmodSync(join(home, tool), 0o755);
       symlinkSync(join(home, tool), join(bin, tool));
     }

@@ -8,6 +8,7 @@ import { createTmpfsTarget } from "#src/targets/tmpfs.ts";
 const roots: string[] = [];
 const sealed: string[] = [];
 afterEach(() => {
+  // executable-ok: restores sealed folders so that they can be removed
   for (const path of sealed.splice(0)) chmodSync(path, 0o700);
   for (const root of roots.splice(0))
     rmSync(root, { recursive: true, force: true });

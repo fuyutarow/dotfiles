@@ -10,13 +10,18 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { standIn } from "@dotfiles/shared/src/stand-in.ts";
+import { ending } from "@dotfiles/shared/src/program.ts";
 
 const SCRIPT = fileURLToPath(import.meta.resolve("#scripts/jj-push.ts"));
+const JJ = Bun.which("jj");
 const dirs: string[] = [];
 const INTEGRATION_TIMEOUT_MS = 30_000;
 afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
+
+/** A single-quoted sh word. */
+const sh = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
 async function fixture(pushInitially = true) {
   const dir = mkdtempSync(join(tmpdir(), "jj-push-test-"));
@@ -29,7 +34,7 @@ async function fixture(pushInitially = true) {
   mkdirSync(bin);
   const binaries = [
     ["bun", process.execPath],
-    ["jj", Bun.which("jj")],
+    ["jj", JJ],
     ["mise", Bun.which("mise")],
     ["git", Bun.which("git")],
   ] satisfies [string, string | null][];
@@ -38,33 +43,7 @@ async function fixture(pushInitially = true) {
       binary,
       `${name} is required for jj push integration tests`,
     ).toBeTruthy();
-    if (binary === null) continue;
-    if (name !== "jj") {
-      symlinkSync(binary, join(bin, name));
-      continue;
-    }
-    const wrapper = join(bin, name);
-    await standIn(
-      wrapper,
-      `#!/usr/bin/env bun
-import { existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-const args = Bun.argv.slice(2);
-if (
-  args[0] === "git" &&
-  args[1] === "push" &&
-  existsSync(${JSON.stringify(pushNoopMarker)})
-) {
-  process.stdout.write("Nothing changed\\n");
-  process.exit(0);
-}
-const result = spawnSync(${JSON.stringify(binary)}, args, {
-  env: process.env,
-  stdio: "inherit",
-});
-process.exit(result.status ?? 1);
-`,
-    );
+    if (binary !== null) symlinkSync(binary, join(bin, name));
   }
   const config = join(dir, "jj.toml");
   writeFileSync(
@@ -79,45 +58,46 @@ process.exit(result.status ?? 1);
     PATH: `${bin}:/usr/bin:/bin`,
     MISE_TRUSTED_CONFIG_PATHS: root,
     MISE_GLOBAL_CONFIG_FILE: join(dir, "no-global.toml"),
+    MISE_STATE_DIR: join(dir, "mise-state"),
     MISE_USE_TOML: "1",
     MISE_YES: "1",
   };
-  const runAt = (
+  const runAt = async (
     cwd: string,
     cmd: string[],
     extra: Record<string, string> = {},
-  ) =>
-    Bun.spawnSync(cmd, {
+  ) => {
+    const said = await ending(cmd, {
       cwd,
       env: { ...env, ...extra },
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 60_000,
+      timeoutMs: 60_000,
     });
+    return { exitCode: said.code, stdout: said.stdout, stderr: said.stderr };
+  };
   const run = (cmd: string[], extra: Record<string, string> = {}) =>
     runAt(root, cmd, extra);
-  const jj = (...args: string[]) => {
-    const result = run(["jj", ...args]);
-    expect(result.exitCode, result.stderr.toString()).toBe(0);
-    return result.stdout.toString().trim();
+  const jj = async (...args: string[]) => {
+    const result = await run(["jj", ...args]);
+    expect(result.exitCode, result.stderr).toBe(0);
+    return result.stdout.trim();
   };
-  const jjAt = (cwd: string, ...args: string[]) => {
-    const result = runAt(cwd, ["jj", ...args]);
-    expect(result.exitCode, result.stderr.toString()).toBe(0);
-    return result.stdout.toString().trim();
+  const jjAt = async (cwd: string, ...args: string[]) => {
+    const result = await runAt(cwd, ["jj", ...args]);
+    expect(result.exitCode, result.stderr).toBe(0);
+    return result.stdout.trim();
   };
   writeFileSync(
     join(root, "mise.toml"),
     `[tasks.push]\nrun = ${JSON.stringify(`bun ${SCRIPT}`)}\n`,
   );
   writeFileSync(join(root, "base.txt"), "base\n");
-  jj("git", "init", "--no-colocate");
-  jj("commit", "-m", "fixture base");
-  jj("bookmark", "create", "alpha", "-r", "@-");
-  jj("git", "init", "--no-colocate", remote);
+  await jj("git", "init", "--no-colocate");
+  await jj("commit", "-m", "fixture base");
+  await jj("bookmark", "create", "alpha", "-r", "@-");
+  await jj("git", "init", "--no-colocate", remote);
   const bare = join(remote, ".jj/repo/store/git");
-  jj("git", "remote", "add", "origin", bare);
-  if (pushInitially) jj("git", "push", "-b", "alpha");
+  await jj("git", "remote", "add", "origin", bare);
+  if (pushInitially) await jj("git", "push", "-b", "alpha");
   const push = (flags: string[] = []) =>
     run(["mise", "run", "push", "--", ...flags]);
   const remoteHead = () =>
@@ -127,6 +107,7 @@ process.exit(result.status ?? 1);
     root,
     remote,
     bare,
+    bin,
     env,
     run,
     runAt,
@@ -139,19 +120,26 @@ process.exit(result.status ?? 1);
 }
 
 describe("jj push", () => {
-  test(
+  test.concurrent(
     "first push creates alpha@origin and the second push is a no-op",
     async () => {
       const f = await fixture(false);
-      const first = f.push();
-      expect(first.exitCode, first.stderr.toString()).toBe(0);
-      expect(first.stdout.toString()).toContain("fixture base");
-      const local = f.jj("log", "--no-graph", "-r", "alpha", "-T", "commit_id");
-      expect(f.remoteHead()).toBe(local);
+      const first = await f.push();
+      expect(first.exitCode, first.stderr).toBe(0);
+      expect(first.stdout).toContain("fixture base");
+      const local = await f.jj(
+        "log",
+        "--no-graph",
+        "-r",
+        "alpha",
+        "-T",
+        "commit_id",
+      );
+      expect(await f.remoteHead()).toBe(local);
       const mirror = join(f.dir, "mirror");
-      f.jj("git", "clone", "--no-colocate", f.bare, mirror);
+      await f.jj("git", "clone", "--no-colocate", f.bare, mirror);
       expect(
-        f.jjAt(
+        await f.jjAt(
           mirror,
           "log",
           "--no-graph",
@@ -161,85 +149,81 @@ describe("jj push", () => {
           "commit_id",
         ),
       ).toBe(local);
-      const second = f.push();
-      expect(second.exitCode, second.stderr.toString()).toBe(0);
-      expect(second.stdout.toString()).toContain("nothing to push");
-      expect(f.remoteHead()).toBe(local);
+      const second = await f.push();
+      expect(second.exitCode, second.stderr).toBe(0);
+      expect(second.stdout).toContain("nothing to push");
+      expect(await f.remoteHead()).toBe(local);
     },
     INTEGRATION_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "dry-run lists a new bookmark without creating it remotely",
     async () => {
       const f = await fixture(false);
-      const result = f.push(["--dry-run"]);
-      expect(result.exitCode, result.stderr.toString()).toBe(0);
-      expect(result.stdout.toString()).toContain("fixture base");
-      expect(f.jj("bookmark", "list", "--all-remotes")).not.toContain(
+      const result = await f.push(["--dry-run"]);
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(result.stdout).toContain("fixture base");
+      expect(await f.jj("bookmark", "list", "--all-remotes")).not.toContain(
         "@origin",
       );
     },
     INTEGRATION_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "unrelated jj failures remain loud and non-zero",
     async () => {
       const f = await fixture(false);
-      f.jj("git", "remote", "remove", "origin");
-      const result = f.push();
+      await f.jj("git", "remote", "remove", "origin");
+      const result = await f.push();
       expect(result.exitCode).not.toBe(0);
-      expect(result.stderr.toString()).toContain("fetching origin failed");
+      expect(result.stderr).toContain("fetching origin failed");
     },
     INTEGRATION_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "creates the bookmark even when another origin bookmark has all its commits",
     async () => {
       const f = await fixture(false);
-      f.jj("bookmark", "create", "other", "-r", "alpha");
-      f.jj("git", "push", "--remote", "origin", "-b", "other");
-      const result = f.push();
-      expect(result.exitCode, result.stderr.toString()).toBe(0);
-      expect(result.stdout.toString()).toContain(
-        "creating alpha@origin (no new commits)",
-      );
-      expect(result.stdout.toString()).not.toContain("fixture base");
-      expect(f.remoteHead()).toBe(
-        f.jj("log", "--no-graph", "-r", "alpha", "-T", "commit_id"),
+      await f.jj("bookmark", "create", "other", "-r", "alpha");
+      await f.jj("git", "push", "--remote", "origin", "-b", "other");
+      const result = await f.push();
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(result.stdout).toContain("creating alpha@origin (no new commits)");
+      expect(result.stdout).not.toContain("fixture base");
+      expect(await f.remoteHead()).toBe(
+        await f.jj("log", "--no-graph", "-r", "alpha", "-T", "commit_id"),
       );
     },
     INTEGRATION_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "a listing failure is not treated as a missing remote bookmark",
     async () => {
       const f = await fixture(false);
-      f.jj("bookmark", "delete", "alpha");
-      const result = f.push();
+      await f.jj("bookmark", "delete", "alpha");
+      const result = await f.push();
       expect(result.exitCode).not.toBe(0);
-      expect(result.stderr.toString()).toContain("listing remote_bookmarks");
-      expect(result.stderr.toString()).toContain(
-        "Revision `alpha` doesn't exist",
-      );
+      expect(result.stderr).toContain("listing remote_bookmarks");
+      expect(result.stderr).toContain("Revision `alpha` doesn't exist");
     },
     INTEGRATION_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "prints and pushes commits ahead of alpha@origin",
     async () => {
       const f = await fixture();
       writeFileSync(join(f.root, "ahead.txt"), "ahead\n");
-      f.jj("describe", "-m", "ahead commit");
-      f.jj("bookmark", "set", "alpha", "-r", "@");
-      const r = f.push();
-      expect(r.exitCode, r.stderr.toString()).toBe(0);
-      expect(r.stdout.toString()).toContain("ahead commit");
-      const pushed = f.jj(
+      await f.jj("describe", "-m", "ahead commit");
+      await f.jj("bookmark", "set", "alpha", "-r", "@");
+      const r = await f.push();
+      expect(r.exitCode, r.stderr).toBe(0);
+      expect(r.stdout).toContain("ahead commit");
+      const pushed = await f.jj(
         "log",
         "--no-graph",
         "-r",
@@ -247,22 +231,20 @@ describe("jj push", () => {
         "-T",
         "commit_id",
       );
-      expect(r.stdout.toString()).toContain(
-        `verified commit ${pushed} at alpha@origin`,
-      );
-      expect(f.remoteHead()).toBe(pushed);
+      expect(r.stdout).toContain(`verified commit ${pushed} at alpha@origin`);
+      expect(await f.remoteHead()).toBe(pushed);
     },
     INTEGRATION_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "fails when jj reports no change and a fresh fetch shows the old commit",
     async () => {
       const f = await fixture();
       writeFileSync(join(f.root, "ahead.txt"), "ahead\n");
-      f.jj("describe", "-m", "ahead commit");
-      f.jj("bookmark", "set", "alpha", "-r", "@");
-      const expected = f.jj(
+      await f.jj("describe", "-m", "ahead commit");
+      await f.jj("bookmark", "set", "alpha", "-r", "@");
+      const expected = await f.jj(
         "log",
         "--no-graph",
         "-r",
@@ -270,46 +252,49 @@ describe("jj push", () => {
         "-T",
         "commit_id",
       );
-      const actual = f.remoteHead();
+      const actual = await f.remoteHead();
+      // Only this test needs jj to report "nothing changed": a sh stand-in that answers that one push and runs the real jj otherwise.
+      await standIn(
+        join(f.bin, "jj"),
+        `#!/bin/sh\nif [ "$1" = git ] && [ "$2" = push ] && [ -e ${sh(f.pushNoopMarker)} ]; then\n  echo "Nothing changed"\n  exit 0\nfi\nexec ${sh(JJ ?? "jj")} "$@"\n`,
+      );
       writeFileSync(f.pushNoopMarker, "");
 
-      const result = f.push();
+      const result = await f.push();
       expect(result.exitCode).toBe(1);
-      expect(result.stderr.toString()).toContain(`expected alpha=${expected}`);
-      expect(result.stderr.toString()).toContain(
-        `actual alpha@origin=${actual}`,
-      );
-      expect(f.remoteHead()).toBe(actual);
+      expect(result.stderr).toContain(`expected alpha=${expected}`);
+      expect(result.stderr).toContain(`actual alpha@origin=${actual}`);
+      expect(await f.remoteHead()).toBe(actual);
     },
     INTEGRATION_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "nothing ahead is a successful no-op",
     async () => {
       const f = await fixture();
-      const before = f.remoteHead();
-      const r = f.push();
-      expect(r.exitCode, r.stderr.toString()).toBe(0);
-      expect(r.stdout.toString()).toContain("nothing to push");
-      expect(f.remoteHead()).toBe(before);
+      const before = await f.remoteHead();
+      const r = await f.push();
+      expect(r.exitCode, r.stderr).toBe(0);
+      expect(r.stdout).toContain("nothing to push");
+      expect(await f.remoteHead()).toBe(before);
     },
     INTEGRATION_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "refuses when alpha has diverged from alpha@origin",
     async () => {
       const f = await fixture();
       const mirror = join(f.dir, "mirror");
-      f.jj("git", "clone", "--no-colocate", f.bare, mirror);
-      f.jjAt(mirror, "bookmark", "track", "alpha@origin");
-      f.jjAt(mirror, "new", "alpha@origin");
+      await f.jj("git", "clone", "--no-colocate", f.bare, mirror);
+      await f.jjAt(mirror, "bookmark", "track", "alpha@origin");
+      await f.jjAt(mirror, "new", "alpha@origin");
       writeFileSync(join(mirror, "remote.txt"), "remote commit\n");
-      f.jjAt(mirror, "describe", "-m", "remote commit");
-      f.jjAt(mirror, "bookmark", "set", "alpha", "-r", "@");
-      f.jjAt(mirror, "git", "push", "-b", "alpha");
-      const remoteExpected = f.jjAt(
+      await f.jjAt(mirror, "describe", "-m", "remote commit");
+      await f.jjAt(mirror, "bookmark", "set", "alpha", "-r", "@");
+      await f.jjAt(mirror, "git", "push", "-b", "alpha");
+      const remoteExpected = await f.jjAt(
         mirror,
         "log",
         "--no-graph",
@@ -319,51 +304,72 @@ describe("jj push", () => {
         "commit_id",
       );
       writeFileSync(join(f.root, "local.txt"), "local commit\n");
-      f.jj("describe", "-m", "local commit");
-      f.jj("bookmark", "set", "alpha", "-r", "@");
-      const r = f.push();
+      await f.jj("describe", "-m", "local commit");
+      await f.jj("bookmark", "set", "alpha", "-r", "@");
+      const r = await f.push();
       expect(r.exitCode).toBe(1);
-      expect(r.stderr.toString()).toContain("mise run pull");
-      expect(f.remoteHead()).toBe(remoteExpected);
+      expect(r.stderr).toContain("mise run pull");
+      expect(await f.remoteHead()).toBe(remoteExpected);
     },
     INTEGRATION_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "dry-run prints the list without pushing",
     async () => {
       const f = await fixture();
       writeFileSync(join(f.root, "ahead.txt"), "ahead\n");
-      f.jj("describe", "-m", "ahead commit");
-      f.jj("bookmark", "set", "alpha", "-r", "@");
-      const before = f.remoteHead();
-      const r = f.push(["--dry-run"]);
-      expect(r.exitCode, r.stderr.toString()).toBe(0);
-      expect(r.stdout.toString()).toContain("ahead commit");
-      expect(f.remoteHead()).toBe(before);
+      await f.jj("describe", "-m", "ahead commit");
+      await f.jj("bookmark", "set", "alpha", "-r", "@");
+      const before = await f.remoteHead();
+      const r = await f.push(["--dry-run"]);
+      expect(r.exitCode, r.stderr).toBe(0);
+      expect(r.stdout).toContain("ahead commit");
+      expect(await f.remoteHead()).toBe(before);
     },
     INTEGRATION_TIMEOUT_MS,
   );
 
-  test(
+  test.concurrent(
     "refuses a conflicted alpha bookmark",
     async () => {
       const f = await fixture();
-      const rev = f.jj("log", "--no-graph", "-r", "alpha", "-T", "commit_id");
+      const rev = await f.jj(
+        "log",
+        "--no-graph",
+        "-r",
+        "alpha",
+        "-T",
+        "commit_id",
+      );
       // Build a conflicted descendant by merging two edits of the same file.
-      f.jj("new", rev);
+      await f.jj("new", rev);
       writeFileSync(join(f.root, "base.txt"), "left\n");
-      f.jj("describe", "-m", "left edit");
-      const left = f.jj("log", "--no-graph", "-r", "@", "-T", "commit_id");
-      f.jj("new", rev);
+      await f.jj("describe", "-m", "left edit");
+      const left = await f.jj(
+        "log",
+        "--no-graph",
+        "-r",
+        "@",
+        "-T",
+        "commit_id",
+      );
+      await f.jj("new", rev);
       writeFileSync(join(f.root, "base.txt"), "right\n");
-      f.jj("describe", "-m", "right edit");
-      const right = f.jj("log", "--no-graph", "-r", "@", "-T", "commit_id");
-      f.jj("new", left, right);
-      f.jj("bookmark", "set", "alpha", "-r", "@");
-      const r = f.push();
+      await f.jj("describe", "-m", "right edit");
+      const right = await f.jj(
+        "log",
+        "--no-graph",
+        "-r",
+        "@",
+        "-T",
+        "commit_id",
+      );
+      await f.jj("new", left, right);
+      await f.jj("bookmark", "set", "alpha", "-r", "@");
+      const r = await f.push();
       expect(r.exitCode).toBe(1);
-      expect(r.stderr.toString()).toContain("unresolved conflicts");
+      expect(r.stderr).toContain("unresolved conflicts");
     },
     INTEGRATION_TIMEOUT_MS,
   );

@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { standIn } from "@dotfiles/shared/src/stand-in.ts";
+import { ending } from "@dotfiles/shared/src/program.ts";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
 import {
   jjCandidate,
@@ -27,6 +28,15 @@ const dirs: string[] = [];
 afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
+
+/** Runs a program without blocking the other tests; a time limit of 60 s. */
+async function spawnAt(
+  cmd: string[],
+  options: { cwd: string; env: Record<string, string | undefined> },
+) {
+  const said = await ending(cmd, { ...options, timeoutMs: 60_000 });
+  return { exitCode: said.code, stdout: said.stdout, stderr: said.stderr };
+}
 
 async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "jj-commit-test-"));
@@ -75,17 +85,11 @@ async function fixture() {
     PRECOMMIT_BASE: undefined,
   };
   const run = (cmd: string[], extra: Record<string, string> = {}) =>
-    Bun.spawnSync(cmd, {
-      cwd: root,
-      env: { ...env, ...extra },
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 60_000,
-    });
-  const jj = (...args: string[]) => {
-    const r = run(["jj", ...args]);
-    expect(r.exitCode, r.stderr.toString()).toBe(0);
-    return r.stdout.toString().trim();
+    spawnAt(cmd, { cwd: root, env: { ...env, ...extra } });
+  const jj = async (...args: string[]) => {
+    const r = await run(["jj", ...args]);
+    expect(r.exitCode, r.stderr).toBe(0);
+    return r.stdout.trim();
   };
   const recorder = join(dir, "hook.ts");
   const receipt = join(dir, "receipt.json");
@@ -105,9 +109,9 @@ process.exit(Number(process.env.FAIL_HOOK ?? "0"));
   );
   writeFileSync(join(root, "selected.txt"), "base selected\n");
   writeFileSync(join(root, "other.txt"), "base other\n");
-  jj("git", "init", "--no-colocate");
-  jj("commit", "-m", "fixture base");
-  const base = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id");
+  await jj("git", "init", "--no-colocate");
+  await jj("commit", "-m", "fixture base");
+  const base = await jj("log", "--no-graph", "-r", "@-", "-T", "commit_id");
   const commit = (
     paths: string[],
     flags: string[] = [],
@@ -154,14 +158,22 @@ function recorded(f: Awaited<ReturnType<typeof fixture>>) {
 }
 
 describe("jj gated commit (J1)", () => {
-  test("agx workspace allows a diagnostic bookmark and refuses alpha", async () => {
+  test.concurrent("agx workspace allows a diagnostic bookmark and refuses alpha", async () => {
     const f = await fixture();
     const worker = join(f.dir, "repo.ws", "ws_agx-test");
-    f.jj("bookmark", "set", "alpha", "-r", "@-");
-    f.jj("workspace", "add", "--name", "ws_agx-test", "-r", "alpha", worker);
+    await f.jj("bookmark", "set", "alpha", "-r", "@-");
+    await f.jj(
+      "workspace",
+      "add",
+      "--name",
+      "ws_agx-test",
+      "-r",
+      "alpha",
+      worker,
+    );
     writeFileSync(join(worker, "selected.txt"), "worker edit\n");
     const runWorkerCommit = (bookmark?: string) =>
-      Bun.spawnSync(
+      spawnAt(
         [
           "mise",
           "run",
@@ -180,16 +192,13 @@ describe("jj gated commit (J1)", () => {
             MISE_TRUSTED_CONFIG_PATHS: worker,
             PATH: `${f.bin}:/usr/bin:/bin`,
           },
-          stdout: "pipe",
-          stderr: "pipe",
-          timeout: 60_000,
         },
       );
     writeFileSync(join(worker, "selected.txt"), "diagnostic edit\n");
-    const diagnostic = runWorkerCommit("diag/x");
-    expect(diagnostic.exitCode, diagnostic.stderr.toString()).toBe(0);
+    const diagnostic = await runWorkerCommit("diag/x");
+    expect(diagnostic.exitCode, diagnostic.stderr).toBe(0);
     expect(
-      f.jj(
+      await f.jj(
         "log",
         "--no-graph",
         "-r",
@@ -199,11 +208,11 @@ describe("jj gated commit (J1)", () => {
       ),
     ).toBe("worker commit");
     writeFileSync(join(worker, "selected.txt"), "trunk edit\n");
-    const trunk = runWorkerCommit("alpha");
+    const trunk = await runWorkerCommit("alpha");
     expect(trunk.exitCode).toBe(1);
-    expect(trunk.stderr.toString()).toContain("publishing task");
+    expect(trunk.stderr).toContain("publishing task");
     expect(
-      f.jj(
+      await f.jj(
         "log",
         "--no-graph",
         "-r",
@@ -215,9 +224,9 @@ describe("jj gated commit (J1)", () => {
     expect(existsSync(f.receipt)).toBe(true);
   });
 
-  test("only <repo>.ws/ws_<slug> is an agx workspace: a sibling workspace commits to alpha", async () => {
+  test.concurrent("only <repo>.ws/ws_<slug> is an agx workspace: a sibling workspace commits to alpha", async () => {
     const f = await fixture();
-    f.jj("bookmark", "set", "alpha", "-r", "@-");
+    await f.jj("bookmark", "set", "alpha", "-r", "@-");
     // Each has one half of the agx shape, so neither may be refused.
     for (const [name, parts] of [
       ["ws_elsewhere", ["ws_elsewhere"]],
@@ -225,9 +234,9 @@ describe("jj gated commit (J1)", () => {
       ["repo-arm-retired", ["repo-arm-retired"]],
     ] satisfies [string, string[]][]) {
       const other = join(f.dir, ...parts);
-      f.jj("workspace", "add", "--name", name, "-r", "alpha", other);
+      await f.jj("workspace", "add", "--name", name, "-r", "alpha", other);
       writeFileSync(join(other, "selected.txt"), `${name} edit\n`);
-      const result = Bun.spawnSync(
+      const result = await spawnAt(
         ["mise", "run", "commit", "--", "-m", name, "--", "selected.txt"],
         {
           cwd: other,
@@ -236,14 +245,11 @@ describe("jj gated commit (J1)", () => {
             MISE_TRUSTED_CONFIG_PATHS: other,
             PATH: `${f.bin}:/usr/bin:/bin`,
           },
-          stdout: "pipe",
-          stderr: "pipe",
-          timeout: 60_000,
         },
       );
-      expect(result.exitCode, result.stderr.toString()).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       expect(
-        f.jj(
+        await f.jj(
           "log",
           "--no-graph",
           "-r",
@@ -255,13 +261,21 @@ describe("jj gated commit (J1)", () => {
     }
   });
 
-  test("agx workspace without an explicit bookmark names both target options", async () => {
+  test.concurrent("agx workspace without an explicit bookmark names both target options", async () => {
     const f = await fixture();
     const worker = join(f.dir, "repo.ws", "ws_agx-test");
-    f.jj("bookmark", "set", "alpha", "-r", "@-");
-    f.jj("workspace", "add", "--name", "ws_agx-test", "-r", "alpha", worker);
+    await f.jj("bookmark", "set", "alpha", "-r", "@-");
+    await f.jj(
+      "workspace",
+      "add",
+      "--name",
+      "ws_agx-test",
+      "-r",
+      "alpha",
+      worker,
+    );
     writeFileSync(join(worker, "selected.txt"), "worker edit\n");
-    const result = Bun.spawnSync(
+    const result = await spawnAt(
       ["mise", "run", "commit", "--", "-m", "worker", "--", "selected.txt"],
       {
         cwd: worker,
@@ -270,59 +284,62 @@ describe("jj gated commit (J1)", () => {
           MISE_TRUSTED_CONFIG_PATHS: worker,
           PATH: `${f.bin}:/usr/bin:/bin`,
         },
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 60_000,
       },
     );
     expect(result.exitCode).toBe(1);
-    expect(result.stderr.toString()).toContain("--bookmark <name>");
-    expect(result.stderr.toString()).toContain("BOOKMARK");
-    expect(result.stderr.toString()).toContain("publishing task");
+    expect(result.stderr).toContain("--bookmark <name>");
+    expect(result.stderr).toContain("BOOKMARK");
+    expect(result.stderr).toContain("publishing task");
   });
 
-  test("unrelated missing and stale workspaces do not block a default commit", async () => {
+  test.concurrent("unrelated missing and stale workspaces do not block a default commit", async () => {
     const f = await fixture();
     const missing = join(f.dir, "missing-workspace");
     const stale = join(f.dir, "stale-workspace");
-    f.jj("workspace", "add", "--name", "missing-workspace", "-r", "@", missing);
-    f.jj("workspace", "add", "--name", "stale-workspace", "-r", "@", stale);
+    await f.jj(
+      "workspace",
+      "add",
+      "--name",
+      "missing-workspace",
+      "-r",
+      "@",
+      missing,
+    );
+    await f.jj(
+      "workspace",
+      "add",
+      "--name",
+      "stale-workspace",
+      "-r",
+      "@",
+      stale,
+    );
     rmSync(missing, { recursive: true, force: true });
 
     writeFileSync(join(stale, "selected.txt"), "stale workspace edit\n");
-    const staleStatus = Bun.spawnSync(["jj", "status"], {
+    const staleStatus = await spawnAt(["jj", "status"], {
       cwd: stale,
       env: f.env,
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 60_000,
     });
-    expect(staleStatus.exitCode, staleStatus.stderr.toString()).toBe(0);
-    const staleRevision = Bun.spawnSync(
+    expect(staleStatus.exitCode, staleStatus.stderr).toBe(0);
+    const staleRevision = await spawnAt(
       ["jj", "log", "--no-graph", "-r", "@", "-T", "commit_id"],
-      {
-        cwd: stale,
-        env: f.env,
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 60_000,
-      },
+      { cwd: stale, env: f.env },
     );
-    expect(staleRevision.exitCode, staleRevision.stderr.toString()).toBe(0);
-    f.jj(
+    expect(staleRevision.exitCode, staleRevision.stderr).toBe(0);
+    await f.jj(
       "restore",
       "--from",
       f.base,
       "--into",
-      staleRevision.stdout.toString().trim(),
+      staleRevision.stdout.trim(),
       "selected.txt",
     );
 
     writeFileSync(join(f.root, "selected.txt"), "default workspace edit\n");
-    const result = f.commit(["selected.txt"]);
-    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    const result = await f.commit(["selected.txt"]);
+    expect(result.exitCode, result.stderr).toBe(0);
     const warningLines = result.stderr
-      .toString()
       .split(/\r?\n/u)
       .filter((line) => line.startsWith("jj-commit: warning:"));
     expect(warningLines.length).toBeLessThanOrEqual(1);
@@ -334,40 +351,31 @@ describe("jj gated commit (J1)", () => {
     ).toStrictEqual(warningLines.length === 1 ? [[true, true]] : []);
   });
 
-  test("a stale committing workspace still fails with the snapshot error", async () => {
+  test.concurrent("a stale committing workspace still fails with the snapshot error", async () => {
     const f = await fixture();
     const stale = join(f.dir, "repo.ws", "ws_stale-test");
-    f.jj("workspace", "add", "--name", "stale-test", "-r", "@", stale);
+    await f.jj("workspace", "add", "--name", "stale-test", "-r", "@", stale);
     writeFileSync(join(stale, "selected.txt"), "stale workspace edit\n");
-    const staleStatus = Bun.spawnSync(["jj", "status"], {
+    const staleStatus = await spawnAt(["jj", "status"], {
       cwd: stale,
       env: f.env,
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 60_000,
     });
-    expect(staleStatus.exitCode, staleStatus.stderr.toString()).toBe(0);
-    const staleRevision = Bun.spawnSync(
+    expect(staleStatus.exitCode, staleStatus.stderr).toBe(0);
+    const staleRevision = await spawnAt(
       ["jj", "log", "--no-graph", "-r", "@", "-T", "commit_id"],
-      {
-        cwd: stale,
-        env: f.env,
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 60_000,
-      },
+      { cwd: stale, env: f.env },
     );
-    expect(staleRevision.exitCode, staleRevision.stderr.toString()).toBe(0);
-    f.jj(
+    expect(staleRevision.exitCode, staleRevision.stderr).toBe(0);
+    await f.jj(
       "restore",
       "--from",
       f.base,
       "--into",
-      staleRevision.stdout.toString().trim(),
+      staleRevision.stdout.trim(),
       "selected.txt",
     );
 
-    const result = Bun.spawnSync(
+    const result = await spawnAt(
       [
         "mise",
         "run",
@@ -387,91 +395,94 @@ describe("jj gated commit (J1)", () => {
           MISE_TRUSTED_CONFIG_PATHS: stale,
           PATH: `${f.bin}:/usr/bin:/bin`,
         },
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 60_000,
       },
     );
-    expect(result.exitCode, result.stderr.toString()).not.toBe(0);
-    expect(result.stderr.toString()).toContain("snapshot failed");
-    expect(result.stderr.toString()).toContain("The working copy is stale");
+    expect(result.exitCode, result.stderr).not.toBe(0);
+    expect(result.stderr).toContain("snapshot failed");
+    expect(result.stderr).toContain("The working copy is stale");
   });
 
-  test("passes the snapshot interface and preserves selected paths exactly", async () => {
+  test.concurrent("passes the snapshot interface and preserves selected paths exactly", async () => {
     const f = await fixture();
     mkdirSync(join(f.root, "notes"));
     writeFileSync(join(f.root, "notes", "a space.txt"), "new\n");
     writeFileSync(join(f.root, "selected.txt"), "selected edit\n");
     const paths = ["notes/a space.txt", "selected.txt", "notes/a space.txt"];
-    const r = f.commit(paths);
-    expect(r.exitCode, r.stderr.toString()).toBe(0);
+    const r = await f.commit(paths);
+    expect(r.exitCode, r.stderr).toBe(0);
     const receipt = await recorded(f);
     expect(receipt.vcs).toBe("jj");
     expect(receipt.paths).toBe(`${paths.join("\0")}\0`);
     expect(receipt.rev).toMatch(/^[a-f0-9]{40}$/u);
     expect(receipt.base).toBe(f.base);
-    expect(f.jj("file", "show", "-r", receipt.rev, "--", "selected.txt")).toBe(
-      "selected edit",
-    );
+    expect(
+      await f.jj("file", "show", "-r", receipt.rev, "--", "selected.txt"),
+    ).toBe("selected edit");
     expect(existsSync(receipt.file)).toBe(false);
   });
 
-  test("a failed hook creates no commit and does not move alpha", async () => {
+  test.concurrent("a failed hook creates no commit and does not move alpha", async () => {
     const f = await fixture();
-    f.jj("bookmark", "set", "alpha", "-r", "@-");
+    await f.jj("bookmark", "set", "alpha", "-r", "@-");
     writeFileSync(join(f.root, "selected.txt"), "edit\n");
-    const r = f.commit(["selected.txt"], [], { FAIL_HOOK: "7" });
+    const r = await f.commit(["selected.txt"], [], { FAIL_HOOK: "7" });
     expect(r.exitCode).toBe(1);
-    expect(r.stderr.toString()).toContain("nothing committed");
-    expect(f.jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")).toBe(
-      f.base,
-    );
-    expect(f.jj("log", "--no-graph", "-r", "alpha", "-T", "commit_id")).toBe(
+    expect(r.stderr).toContain("nothing committed");
+    expect(await f.jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")).toBe(
       f.base,
     );
     expect(
-      f.jj("log", "--no-graph", "-r", "@", "-T", "description.first_line()"),
+      await f.jj("log", "--no-graph", "-r", "alpha", "-T", "commit_id"),
+    ).toBe(f.base);
+    expect(
+      await f.jj(
+        "log",
+        "--no-graph",
+        "-r",
+        "@",
+        "-T",
+        "description.first_line()",
+      ),
     ).toBe("");
     expect(existsSync((await recorded(f)).file)).toBe(false);
   });
 
-  test("records only selected paths and leaves other dirty paths in @", async () => {
+  test.concurrent("records only selected paths and leaves other dirty paths in @", async () => {
     const f = await fixture();
     writeFileSync(join(f.root, "selected.txt"), "selected edit\n");
     writeFileSync(join(f.root, "other.txt"), "other dirty\n");
     writeFileSync(join(f.root, "unselected.txt"), "unselected addition\n");
-    const r = f.commit(["selected.txt"]);
-    expect(r.exitCode, r.stderr.toString()).toBe(0);
-    expect(f.jj("diff", "-r", "@-", "--name-only")).toBe("selected.txt");
-    expect(f.jj("diff", "-r", "@", "--name-only").split("\n")).toStrictEqual([
-      "other.txt",
-      "unselected.txt",
-    ]);
-    expect(f.jj("file", "show", "-r", "@-", "--", "other.txt")).toBe(
+    const r = await f.commit(["selected.txt"]);
+    expect(r.exitCode, r.stderr).toBe(0);
+    expect(await f.jj("diff", "-r", "@-", "--name-only")).toBe("selected.txt");
+    expect(
+      (await f.jj("diff", "-r", "@", "--name-only")).split("\n"),
+    ).toStrictEqual(["other.txt", "unselected.txt"]);
+    expect(await f.jj("file", "show", "-r", "@-", "--", "other.txt")).toBe(
       "base other",
     );
-    expect(f.jj("log", "--no-graph", "-r", "alpha", "-T", "commit_id")).toBe(
-      f.jj("log", "--no-graph", "-r", "@-", "-T", "commit_id"),
-    );
+    expect(
+      await f.jj("log", "--no-graph", "-r", "alpha", "-T", "commit_id"),
+    ).toBe(await f.jj("log", "--no-graph", "-r", "@-", "-T", "commit_id"));
   });
 
-  test("NO-GIT PROOF: no index and a failing marker git on PATH", async () => {
+  test.concurrent("NO-GIT PROOF: no index and a failing marker git on PATH", async () => {
     const f = await fixture();
     expect(existsSync(join(f.root, ".git"))).toBe(false);
     expect(existsSync(join(f.root, ".jj/repo/store/git/index"))).toBe(false);
     writeFileSync(join(f.root, "selected.txt"), "no git needed\n");
-    const r = f.commit(["selected.txt"]);
-    expect(r.exitCode, r.stderr.toString()).toBe(0);
+    const r = await f.commit(["selected.txt"]);
+    expect(r.exitCode, r.stderr).toBe(0);
     expect(readFileSync(f.marker, "utf8")).toBe("");
   });
 
-  test("--push lands alpha on a temporary bare remote through jj git push", async () => {
+  test.concurrent("--push lands alpha on a temporary bare remote through jj git push", async () => {
     const f = await fixture();
     const remote = join(f.dir, "remote");
-    f.jj("git", "init", "--no-colocate", remote);
+    await f.jj("git", "init", "--no-colocate", remote);
     const bare = join(remote, ".jj/repo/store/git");
     expect(readFileSync(join(bare, "config"), "utf8")).toContain("bare = true");
-    f.jj("git", "remote", "add", "origin", bare);
+    await f.jj("git", "remote", "add", "origin", bare);
     // This jj build uses Git's subprocess transport for push/clone. Only this transport test
     // exposes the real binary; the separate NO-GIT proof keeps the failing marker in place.
     const transport = Bun.which("git");
@@ -479,11 +490,11 @@ describe("jj gated commit (J1)", () => {
     rmSync(join(f.bin, "git"));
     if (transport !== null) symlinkSync(transport, join(f.bin, "git"));
     writeFileSync(join(f.root, "selected.txt"), "pushed\n");
-    const r = f.commit(["selected.txt"], ["--push"]);
-    expect(r.exitCode, r.stderr.toString()).toBe(0);
-    f.jj("git", "clone", "--no-colocate", bare, join(f.dir, "mirror"));
+    const r = await f.commit(["selected.txt"], ["--push"]);
+    expect(r.exitCode, r.stderr).toBe(0);
+    await f.jj("git", "clone", "--no-colocate", bare, join(f.dir, "mirror"));
     expect(
-      f.jj(
+      await f.jj(
         "-R",
         join(f.dir, "mirror"),
         "log",
@@ -493,25 +504,25 @@ describe("jj gated commit (J1)", () => {
         "-T",
         "commit_id",
       ),
-    ).toBe(f.jj("log", "--no-graph", "-r", "alpha", "-T", "commit_id"));
+    ).toBe(await f.jj("log", "--no-graph", "-r", "alpha", "-T", "commit_id"));
     expect(readFileSync(f.marker, "utf8")).toBe("");
   });
 
-  test("--push rebases and retries when a competing writer moves alpha after fetch", async () => {
+  test.concurrent("--push rebases and retries when a competing writer moves alpha after fetch", async () => {
     const f = await fixture();
     const remote = join(f.dir, "remote");
-    f.jj("git", "init", "--no-colocate", remote);
+    await f.jj("git", "init", "--no-colocate", remote);
     const bare = join(remote, ".jj/repo/store/git");
-    f.jj("git", "remote", "add", "origin", bare);
+    await f.jj("git", "remote", "add", "origin", bare);
     const transport = Bun.which("git");
     expect(transport).not.toBeNull();
     rmSync(join(f.bin, "git"));
     if (transport !== null) symlinkSync(transport, join(f.bin, "git"));
-    f.jj("bookmark", "set", "alpha", "-r", "@-");
-    f.jj("git", "push", "--bookmark", "alpha", "--remote", "origin");
-    f.jj("bookmark", "track", "alpha@origin");
+    await f.jj("bookmark", "set", "alpha", "-r", "@-");
+    await f.jj("git", "push", "--bookmark", "alpha", "--remote", "origin");
+    await f.jj("bookmark", "track", "alpha@origin");
     const rival = join(f.dir, "rival");
-    f.jj("git", "clone", "--no-colocate", bare, rival);
+    await f.jj("git", "clone", "--no-colocate", bare, rival);
     const rivalEnv = {
       ...process.env,
       HOME: f.dir,
@@ -519,22 +530,20 @@ describe("jj gated commit (J1)", () => {
       JJ_CONFIG: join(f.dir, "jj.toml"),
       PATH: `${f.bin}:/usr/bin:/bin`,
     };
-    const rivalJj = (...args: string[]) => {
-      const r = Bun.spawnSync(["jj", "-R", rival, ...args], {
+    const rivalJj = async (...args: string[]) => {
+      const r = await spawnAt(["jj", "-R", rival, ...args], {
         cwd: rival,
         env: rivalEnv,
-        stdout: "pipe",
-        stderr: "pipe",
       });
-      expect(r.exitCode, r.stderr.toString()).toBe(0);
-      return r.stdout.toString().trim();
+      expect(r.exitCode, r.stderr).toBe(0);
+      return r.stdout.trim();
     };
-    rivalJj("bookmark", "track", "alpha@origin");
-    rivalJj("new", "alpha@origin");
+    await rivalJj("bookmark", "track", "alpha@origin");
+    await rivalJj("new", "alpha@origin");
     writeFileSync(join(rival, "competitor.txt"), "other writer\n");
-    rivalJj("commit", "-m", "competing writer");
-    rivalJj("bookmark", "set", "alpha", "-r", "@-");
-    const competitor = rivalJj(
+    await rivalJj("commit", "-m", "competing writer");
+    await rivalJj("bookmark", "set", "alpha", "-r", "@-");
+    const competitor = await rivalJj(
       "log",
       "--no-graph",
       "-r",
@@ -554,13 +563,11 @@ describe("jj gated commit (J1)", () => {
       `#!${process.execPath}\nimport { existsSync, writeFileSync } from "node:fs"; import { spawnSync } from "node:child_process"; const marker=${JSON.stringify(pushed)}; if (!existsSync(marker) && process.argv.includes("fetch")) { writeFileSync(marker, "1"); const p=spawnSync(${JSON.stringify(jjBin)}, ["-R", ${JSON.stringify(rival)}, "git", "push", "--bookmark", "alpha", "--remote", "origin"], { cwd:${JSON.stringify(rival)}, env:process.env, stdio:"inherit" }); if (p.status !== 0) process.exit(p.status ?? 1); } const r=spawnSync(${JSON.stringify(gitTransport)}, process.argv.slice(2), { stdio:"inherit" }); process.exit(r.status ?? 1);\n`,
     );
     writeFileSync(join(f.root, "selected.txt"), "local writer\n");
-    const r = f.commit(["selected.txt"], ["--push"]);
-    expect(r.exitCode, `${r.stdout.toString()}\n${r.stderr.toString()}`).toBe(
-      0,
-    );
-    expect(r.stderr.toString()).toContain("push race with competing commit");
-    f.jj("git", "fetch", "--remote", "origin");
-    const remoteHead = f.jj(
+    const r = await f.commit(["selected.txt"], ["--push"]);
+    expect(r.exitCode, `${r.stdout}\n${r.stderr}`).toBe(0);
+    expect(r.stderr).toContain("push race with competing commit");
+    await f.jj("git", "fetch", "--remote", "origin");
+    const remoteHead = await f.jj(
       "log",
       "--no-graph",
       "-r",
@@ -570,7 +577,7 @@ describe("jj gated commit (J1)", () => {
     );
     expect(remoteHead).not.toBe(competitor);
     expect(
-      f.jj(
+      await f.jj(
         "log",
         "--no-graph",
         "-r",
@@ -580,59 +587,59 @@ describe("jj gated commit (J1)", () => {
       ),
     ).toContain("J1 selected commit");
     expect(
-      f.jj("log", "--no-graph", "-r", "alpha@origin-", "-T", "commit_id"),
+      await f.jj("log", "--no-graph", "-r", "alpha@origin-", "-T", "commit_id"),
     ).toBe(competitor);
   }, 30_000);
 
-  test("literal directories, newlines, deletion and fileset metacharacters stay in scope", async () => {
+  test.concurrent("literal directories, newlines, deletion and fileset metacharacters stay in scope", async () => {
     const f = await fixture();
     mkdirSync(join(f.root, "notes"));
     for (const name of ["literal*.txt", "line\nbreak.txt"])
       writeFileSync(join(f.root, "notes", name), "new\n");
     rmSync(join(f.root, "selected.txt"));
     writeFileSync(join(f.root, "other.txt"), "dirty\n");
-    const r = f.commit(["notes/", "selected.txt"]);
-    expect(r.exitCode, r.stderr.toString()).toBe(0);
+    const r = await f.commit(["notes/", "selected.txt"]);
+    expect(r.exitCode, r.stderr).toBe(0);
     expect((await recorded(f)).paths).toBe("notes/\0selected.txt\0");
-    expect(f.jj("diff", "-r", "@", "--name-only")).toBe("other.txt");
-    expect(f.jj("file", "list", "-r", "@-", "-T", 'path ++ "\\0"')).toContain(
-      "notes/line\nbreak.txt\0",
-    );
+    expect(await f.jj("diff", "-r", "@", "--name-only")).toBe("other.txt");
+    expect(
+      await f.jj("file", "list", "-r", "@-", "-T", 'path ++ "\\0"'),
+    ).toContain("notes/line\nbreak.txt\0");
   });
 
-  test("invalid or empty selections fail before running the hook", async () => {
+  test.concurrent("invalid or empty selections fail before running the hook", async () => {
     for (const path of ["../outside", "/absolute", ".jj/repo", "missing.txt"]) {
       const f = await fixture();
       writeFileSync(join(f.root, "selected.txt"), "edit\n");
-      expect(f.commit([path]).exitCode).toBe(2);
-      expect(f.commit(["selected.txt", path]).exitCode).toBe(2);
+      expect((await f.commit([path])).exitCode).toBe(2);
+      expect((await f.commit(["selected.txt", path])).exitCode).toBe(2);
       expect(existsSync(f.receipt)).toBe(false);
-      expect(f.jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")).toBe(
-        f.base,
-      );
+      expect(
+        await f.jj("log", "--no-graph", "-r", "@-", "-T", "commit_id"),
+      ).toBe(f.base);
     }
   });
 
-  test("selected content rewritten by the hook is refused", async () => {
+  test.concurrent("selected content rewritten by the hook is refused", async () => {
     const f = await fixture();
     writeFileSync(join(f.root, "selected.txt"), "before gate\n");
-    const r = f.commit(["selected.txt"], [], { CHANGE_SELECTED: "1" });
+    const r = await f.commit(["selected.txt"], [], { CHANGE_SELECTED: "1" });
     expect(r.exitCode).toBe(1);
-    expect(r.stderr.toString()).toContain("changed during hook:pre-commit");
-    expect(f.jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")).toBe(
+    expect(r.stderr).toContain("changed during hook:pre-commit");
+    expect(await f.jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")).toBe(
       f.base,
     );
   });
 
-  test("candidate consumers read selected snapshot bytes and base bytes for other files", async () => {
+  test.concurrent("candidate consumers read selected snapshot bytes and base bytes for other files", async () => {
     const f = await fixture();
     writeFileSync(join(f.root, "selected.txt"), "snapshotted\n");
     writeFileSync(join(f.root, "other.txt"), "unselected WIP\n");
-    f.jj("status");
+    await f.jj("status");
     const context: JjPrecommit = {
       root: f.root,
       base: f.base,
-      rev: f.jj("log", "--no-graph", "-r", "@", "-T", "commit_id"),
+      rev: await f.jj("log", "--no-graph", "-r", "@", "-T", "commit_id"),
       paths: ["selected.txt"],
     };
     writeFileSync(join(f.root, "selected.txt"), "later worktree bytes\n");

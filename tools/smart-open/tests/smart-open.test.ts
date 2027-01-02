@@ -29,6 +29,7 @@ import pkg from "#root/package.json" with { type: "json" };
 import { tokenBucket } from "#src/bucket.ts";
 import { entryExists } from "@dotfiles/shared/src/files.ts";
 import { pidAlive } from "@dotfiles/shared/src/dir-lock.ts";
+import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
 
 const TOOL = join(REPO_ROOT, "tools/smart-open");
 const RECEIVE = join(TOOL, "src", "receive.ts");
@@ -506,7 +507,44 @@ async function pathReceiver(
 const pathLine = (path: unknown, host: unknown, kind: unknown = "dir") =>
   `${JSON.stringify({ path, kind, host })}\n`;
 
-test("Obsidian sender and receiver build a stable shadow only for a vouched directory", async () => {
+// The one call that must outlast the ordinary ACK. Only the test that writes `slow-obs` pays it.
+const SLOW_OBS_MS = 2_100;
+
+type ObsidianRig = {
+  dir: string;
+  config: string;
+  sock: string;
+  env: Record<string, string>;
+  rx: Receiver;
+};
+
+const jsonFile = async (path: string) => {
+  const parsed = jsonOf(z.unknown()).safeParse(await Bun.file(path).text());
+  return parsed.success ? parsed.data : undefined;
+};
+
+const obsidianData = jsonOf(
+  z.object({
+    activeProfileId: z.string(),
+    autoConnectProfileId: z.string(),
+    profiles: z.array(
+      z.object({
+        id: z.string(),
+        remotePath: z.string(),
+        host: z.string(),
+        username: z.string(),
+        proxyCommand: z.string(),
+      }),
+    ),
+  }),
+);
+
+/**
+ * A receiver that vouches one Obsidian host, with a stand-in helper in place of open-remote.ts. The
+ * helper answers at once unless the test wrote `slow-obs` into its HOME; then that one call sleeps
+ * SLOW_OBS_MS, longer than the ordinary ACK_MS, so the sender must hold on for setup.
+ */
+async function obsidianRig(): Promise<ObsidianRig> {
   const dir = await scratch();
   const config = join(dir, "ssh-config");
   const sock = join(dir, "r.sock");
@@ -530,8 +568,7 @@ if (req.action === 'forget') {
  process.exit(0);
 }
 if (await Bun.file(join(process.env.HOME, 'fail-obs')).exists()) process.exit(7);
-// Longer than the ordinary ACK: Obsidian must wait for setup, not claim early success.
-await Bun.sleep(2100);
+if (await Bun.file(join(process.env.HOME, 'slow-obs')).exists()) await Bun.sleep(${SLOW_OBS_MS});
 const target = await shadowPath(req);
 const plugin = join(target, '.obsidian/plugins/remote-ssh');
 await mkdir(plugin, {recursive:true});
@@ -544,136 +581,166 @@ await Bun.write(join(process.env.HOME, 'shadow'), target);
     args: ["--ssh-config", config],
     env: { HOME: dir, SMART_OPEN_OBSIDIAN_OPENER: helper },
   });
-  const env = { SMART_OPEN_SOCKET: rx.sock, SMART_OPEN_SSH_HOST: "probe-host" };
-  const first = await client(["--app", "obsidian", dir], env);
-  expect(first.code).toBe(0);
-  expect(first.out).toContain("Obsidian (Remote SSH probe-host)");
-  const shadow = await Bun.file(join(dir, "shadow")).text();
-  expect(shadow).toContain(join(dir, ".obsidian-remote/vaults"));
-  // Obsidian lists a vault by its directory name: host and folder, no identity hash.
-  expect(shadow.endsWith(`/probe-host--${dir.split("/").at(-1) ?? ""}`)).toBe(
-    true,
-  );
-  const dataPath = join(shadow, ".obsidian/plugins/remote-ssh/data.json");
-  const { jsonOf, z } = await import("@dotfiles/shared/src/zod.ts");
-  const dataSchema = jsonOf(
-    z.object({
-      activeProfileId: z.string(),
-      autoConnectProfileId: z.string(),
-      profiles: z.array(
-        z.object({
-          id: z.string(),
-          remotePath: z.string(),
-          host: z.string(),
-          username: z.string(),
-          proxyCommand: z.string(),
-        }),
-      ),
-    }),
-  );
-  const checked = dataSchema.safeParse(await Bun.file(dataPath).text());
-  expect(checked.success).toBe(true);
-  if (!checked.success) return;
-  const data = checked.data;
-  expect(data.autoConnectProfileId).toMatch(/^so-[a-f0-9]{16}$/u);
-  expect(data.activeProfileId).toBe(data.autoConnectProfileId);
-  expect(data.profiles[0]).toMatchObject({
-    id: data.autoConnectProfileId,
-    remotePath: dir,
-    host: "box.invalid",
-    username: "remote-user",
-    proxyCommand: "/usr/bin/ssh -q -W %h:%p jump.invalid",
-  });
-  const json = async (path: string) => {
-    const parsed = jsonOf(z.unknown()).safeParse(await Bun.file(path).text());
-    return parsed.success ? parsed.data : undefined;
+  return {
+    dir,
+    config,
+    sock,
+    env: { SMART_OPEN_SOCKET: rx.sock, SMART_OPEN_SSH_HOST: "probe-host" },
+    rx,
   };
-  expect(
-    await json(join(shadow, ".obsidian/community-plugins.json")),
-  ).toStrictEqual(["remote-ssh"]);
-  expect(await json(join(shadow, ".obsidian/app.json"))).toStrictEqual({
-    promptDelete: false,
-  });
-  expect(await json(join(shadow, ".obsidian/core-plugins.json"))).toContain(
-    "file-explorer",
-  );
-  await Bun.write(
-    dataPath,
-    JSON.stringify({
-      ...data,
+}
+
+describe("Obsidian sender and receiver build a stable shadow only for a vouched directory", () => {
+  test("the first open waits past the ordinary ACK for setup, then builds the shadow and its plugin data", async () => {
+    const rig = await obsidianRig();
+    await Bun.write(join(rig.dir, "slow-obs"), "1");
+    const t0 = performance.now();
+    const first = await client(["--app", "obsidian", rig.dir], rig.env);
+    expect(performance.now() - t0).toBeGreaterThanOrEqual(ACK_MS);
+    expect(first.code).toBe(0);
+    expect(first.out).toContain("Obsidian (Remote SSH probe-host)");
+    const shadow = await Bun.file(join(rig.dir, "shadow")).text();
+    expect(shadow).toContain(join(rig.dir, ".obsidian-remote/vaults"));
+    // Obsidian lists a vault by its directory name: host and folder, no identity hash.
+    expect(
+      shadow.endsWith(`/probe-host--${rig.dir.split("/").at(-1) ?? ""}`),
+    ).toBe(true);
+    const dataPath = join(shadow, ".obsidian/plugins/remote-ssh/data.json");
+    const checked = obsidianData.safeParse(await Bun.file(dataPath).text());
+    expect(checked.success).toBe(true);
+    if (!checked.success) return;
+    const data = checked.data;
+    expect(data.autoConnectProfileId).toMatch(/^so-[a-f0-9]{16}$/u);
+    expect(data.activeProfileId).toBe(data.autoConnectProfileId);
+    expect(data.profiles[0]).toMatchObject({
+      id: data.autoConnectProfileId,
+      remotePath: rig.dir,
+      host: "box.invalid",
+      username: "remote-user",
+      proxyCommand: "/usr/bin/ssh -q -W %h:%p jump.invalid",
+    });
+    expect(
+      await jsonFile(join(shadow, ".obsidian/community-plugins.json")),
+    ).toStrictEqual(["remote-ssh"]);
+    expect(await jsonFile(join(shadow, ".obsidian/app.json"))).toStrictEqual({
+      promptDelete: false,
+    });
+    expect(
+      await jsonFile(join(shadow, ".obsidian/core-plugins.json")),
+    ).toContain("file-explorer");
+  }, 15000);
+
+  test("a second open reuses the same shadow and keeps the data the user added to it", async () => {
+    const rig = await obsidianRig();
+    expect((await client(["--app", "obsidian", rig.dir], rig.env)).code).toBe(
+      0,
+    );
+    const shadow = await Bun.file(join(rig.dir, "shadow")).text();
+    const dataPath = join(shadow, ".obsidian/plugins/remote-ssh/data.json");
+    const checked = obsidianData.safeParse(await Bun.file(dataPath).text());
+    expect(checked.success).toBe(true);
+    if (!checked.success) return;
+    await Bun.write(
+      dataPath,
+      JSON.stringify({
+        ...checked.data,
+        hostKeyStore: { keep: true },
+        secrets: { keep: "secret" },
+      }),
+    );
+    expect((await client(["--app", "obsidian", rig.dir], rig.env)).code).toBe(
+      0,
+    );
+    expect(await Bun.file(join(rig.dir, "shadow")).text()).toBe(shadow);
+    expect(await jsonFile(dataPath)).toMatchObject({
       hostKeyStore: { keep: true },
       secrets: { keep: "secret" },
-    }),
-  );
-  expect((await client(["--app", "obsidian", dir], env)).code).toBe(0);
-  expect(await Bun.file(join(dir, "shadow")).text()).toBe(shadow);
-  expect(await json(dataPath)).toMatchObject({
-    hostKeyStore: { keep: true },
-    secrets: { keep: "secret" },
-  });
-  expect((await client(["--app", "obsidian", "--forget", dir], env)).code).toBe(
-    0,
-  );
-  expect(await json(join(dir, "forget-request"))).toMatchObject({
-    action: "forget",
-    alias: "probe-host",
-    path: dir,
-    hostname: "box.invalid",
-    user: "remote-user",
-  });
-  const before = await Bun.file(dataPath).text();
-  for (const request of [
-    { app: "obsidian", path: dir, host: "elsewhere", kind: "dir" },
-    { app: "obsidian", path: dir, host: "probe-host", kind: "file" },
-    { app: "unrecognised", path: dir, host: "probe-host", kind: "dir" },
-    {
-      app: "obsidian",
+    });
+  }, 15000);
+
+  test("--forget hands the helper the alias, host and user of the vouched directory", async () => {
+    const rig = await obsidianRig();
+    expect(
+      (await client(["--app", "obsidian", "--forget", rig.dir], rig.env)).code,
+    ).toBe(0);
+    expect(await jsonFile(join(rig.dir, "forget-request"))).toMatchObject({
       action: "forget",
-      path: dir,
-      host: "elsewhere",
-      kind: "dir",
-    },
-    {
-      app: "vscode",
-      action: "forget",
-      path: dir,
-      host: "probe-host",
-      kind: "dir",
-    },
-    {
-      app: "obsidian",
-      action: "erase",
-      path: dir,
-      host: "probe-host",
-      kind: "dir",
-    },
-  ])
-    expect((await ask(sock, `${JSON.stringify(request)}\n`)).reply).toStartWith(
-      "refused:",
+      alias: "probe-host",
+      path: rig.dir,
+      hostname: "box.invalid",
+      user: "remote-user",
+    });
+  }, 15000);
+
+  test("requests outside the vouched directory are refused and leave the shadow's data as it was", async () => {
+    const rig = await obsidianRig();
+    expect((await client(["--app", "obsidian", rig.dir], rig.env)).code).toBe(
+      0,
     );
-  expect(await Bun.file(dataPath).text()).toBe(before);
-  expect((await client(["--app", "obsidian", config], env)).code).toBe(1);
-  expect(
-    (await client(["--app", "obsidian", "https://example.invalid"], env)).code,
-  ).toBe(1);
-  expect((await client(["--app", "unknown", dir], env)).code).not.toBe(0);
-  expect(
-    (await client(["--app", "obsidian", "--here", dir], env)).code,
-  ).not.toBe(0);
-  await Bun.write(join(dir, "fail-obs"), "1");
-  const failed = await client(["--app", "obsidian", dir], env);
-  expect(failed.code).toBe(1);
-  expect(failed.err).toContain("Obsidian setup failed");
-  expect(
-    (
-      await client(["--app", "obsidian", dir], {
-        ...env,
-        SMART_OPEN_SOCKET: join(dir, "missing.sock"),
-      })
-    ).code,
-  ).toBe(1);
-  expect(await rx.opened()).toStrictEqual([]);
-}, 15000);
+    const shadow = await Bun.file(join(rig.dir, "shadow")).text();
+    const dataPath = join(shadow, ".obsidian/plugins/remote-ssh/data.json");
+    const before = await Bun.file(dataPath).text();
+    const dir = rig.dir;
+    for (const request of [
+      { app: "obsidian", path: dir, host: "elsewhere", kind: "dir" },
+      { app: "obsidian", path: dir, host: "probe-host", kind: "file" },
+      { app: "unrecognised", path: dir, host: "probe-host", kind: "dir" },
+      {
+        app: "obsidian",
+        action: "forget",
+        path: dir,
+        host: "elsewhere",
+        kind: "dir",
+      },
+      {
+        app: "vscode",
+        action: "forget",
+        path: dir,
+        host: "probe-host",
+        kind: "dir",
+      },
+      {
+        app: "obsidian",
+        action: "erase",
+        path: dir,
+        host: "probe-host",
+        kind: "dir",
+      },
+    ])
+      expect(
+        (await ask(rig.sock, `${JSON.stringify(request)}\n`)).reply,
+      ).toStartWith("refused:");
+    expect(await Bun.file(dataPath).text()).toBe(before);
+    expect(
+      (await client(["--app", "obsidian", rig.config], rig.env)).code,
+    ).toBe(1);
+    expect(
+      (await client(["--app", "obsidian", "https://example.invalid"], rig.env))
+        .code,
+    ).toBe(1);
+    expect((await client(["--app", "unknown", dir], rig.env)).code).not.toBe(0);
+    expect(
+      (await client(["--app", "obsidian", "--here", dir], rig.env)).code,
+    ).not.toBe(0);
+  }, 15000);
+
+  test("a failed setup is reported as one, and a receiver that is not running is a failure too", async () => {
+    const rig = await obsidianRig();
+    await Bun.write(join(rig.dir, "fail-obs"), "1");
+    const failed = await client(["--app", "obsidian", rig.dir], rig.env);
+    expect(failed.code).toBe(1);
+    expect(failed.err).toContain("Obsidian setup failed");
+    expect(
+      (
+        await client(["--app", "obsidian", rig.dir], {
+          ...rig.env,
+          SMART_OPEN_SOCKET: join(rig.dir, "missing.sock"),
+        })
+      ).code,
+    ).toBe(1);
+    expect(await rig.rx.opened()).toStrictEqual([]);
+  }, 15000);
+});
 
 describe("paths over a live forward", () => {
   test("a path goes to the client as a VS Code Remote-SSH URL on the named host, not to this machine", async () => {

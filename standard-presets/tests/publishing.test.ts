@@ -1,5 +1,6 @@
 import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, realpath, rename, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { $ } from "bun";
@@ -20,6 +21,8 @@ delete process.env["CODEX_SESSION_ID"];
 process.env["JJ_USER"] = "Fixture";
 process.env["JJ_EMAIL"] = "fixture@example.test";
 const scratch = await mkdtemp(join(tmpdir(), "push-test-"));
+// The trees of the pushes of these cases stand in the state folder: it is kept out of the home of whoever runs the tests.
+process.env["XDG_STATE_HOME"] = join(scratch, "state");
 const { env, lock, settings, remove } = await consumers("push-shared");
 afterAll(async () => {
   await remove();
@@ -869,4 +872,78 @@ push_requires = "check"
   expect(left.stdout.toString()).toContain("after the whole check");
   expect(await shared()).not.toBe(before);
   expect(await runs()).toBe("ran\nran\n");
+});
+
+test.concurrent("a push checks its tree in the state folder, and the tree is gone after a passed and after a refused push", async () => {
+  const origin = await remoteWith({ "a.txt": "a\n" });
+  const at = await origin.clone("one");
+  const seen: string[] = [];
+  await Bun.write(join(at, "a.txt"), "one\n");
+  await commit(at, "one", ["a.txt"]);
+  expect(
+    tag(
+      await push(at, (tree) => {
+        seen.push(tree);
+        return Promise.resolve(true);
+      }),
+    ),
+  ).toBeUndefined();
+  await Bun.write(join(at, "a.txt"), "two\n");
+  await commit(at, "two", ["a.txt"]);
+  expect(
+    tag(
+      await push(at, (tree) => {
+        seen.push(tree);
+        return Promise.resolve(false);
+      }),
+    ),
+  ).toBe("TreeRefused");
+  // Each tree is the folder push-<id> below publishing/trees, and that folder is not the temporary folder.
+  const trees = await realpath(
+    join(process.env["XDG_STATE_HOME"] ?? "", "publishing", "trees"),
+  );
+  expect(seen.map((tree) => dirname(dirname(tree)))).toStrictEqual([
+    trees,
+    trees,
+  ]);
+  expect(seen.map((tree) => existsSync(dirname(tree)))).toStrictEqual([
+    false,
+    false,
+  ]);
+  expect(await $`jj workspace list`.cwd(at).text()).not.toContain("push-");
+});
+
+test.concurrent("a tree that a killed push left a day ago is removed with its workspace when the next tree is made, and a recent one stays", async () => {
+  const origin = await remoteWith({
+    "mise.toml": '[tasks]\n"check:parts" = "true"\n',
+    "a.txt": "a\n",
+  });
+  const at = await origin.clone("one");
+  const state = `${at}-state`;
+  const trees = join(state, "publishing", "trees");
+  const made = async (name: string, ageInDays: number) => {
+    const folder = join(trees, name);
+    await mkdir(folder, { recursive: true });
+    await $`jj workspace add --name ${name} -r alpha@origin ${join(folder, "tree")}`
+      .cwd(at)
+      .quiet();
+    const past =
+      (Temporal.Now.instant().epochMilliseconds - ageInDays * 86_400_000) /
+      1000;
+    await utimes(folder, past, past);
+  };
+  await made("push-0badf00d", 2);
+  await made("push-11111111", 0.5);
+  const file = join(REPO_ROOT, "standard-presets/publishing/publish.ts");
+  const checked = await $`${process.execPath} ${file} check alpha@origin`
+    .cwd(at)
+    .env({ ...process.env, XDG_STATE_HOME: state })
+    .nothrow()
+    .quiet();
+  expect(checked.exitCode, checked.stderr.toString()).toBe(0);
+  expect(existsSync(join(trees, "push-0badf00d"))).toBe(false);
+  expect(existsSync(join(trees, "push-11111111"))).toBe(true);
+  const workspaces = await $`jj workspace list`.cwd(at).text();
+  expect(workspaces).not.toContain("push-0badf00d");
+  expect(workspaces).toContain("push-11111111");
 });

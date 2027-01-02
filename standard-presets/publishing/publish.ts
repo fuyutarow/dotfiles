@@ -29,8 +29,8 @@
 // In mise.toml, [vars] push_leaves_out = "<folder> ..." keeps those top folders out of that checkout: no check of the push sees them.
 // [vars] push_requires = "check" lets only a content leave that the whole check has passed; push runs it when there is no record.
 // Exit: 0 done, or nothing to push; 1 refused, the shared branch untouched; 2 usage.
-import { rmSync } from "node:fs";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { existsSync, rmSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, realpath, rm, stat } from "node:fs/promises";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
@@ -458,16 +458,50 @@ function removedAtTheEnd(folder: string): () => Promise<void> {
   };
 }
 
+/** The state folder, below which the passed records and the trees stand: $XDG_STATE_HOME, or ~/.local/state. */
+const stateHome = (): string =>
+  process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state");
+
+/** Where checkoutOf makes its trees. Not the temporary folder: any program can fill that, and every program reads the listing of its folders when it starts. */
+const treesFolder = (): string => join(stateHome(), "publishing", "trees");
+
+/** A tree this old was left by a push that was killed, since nothing removes it then. */
+const STALE_MS = 24 * 60 * 60 * 1000;
+
+/** Removes the trees that killed pushes left in `folder`, each with its jj workspace; the workspace is named as its folder. */
+async function removeStaleTrees(folder: string): Promise<void> {
+  for (const name of await readdir(folder)) {
+    if (!CHECKOUT.test(name)) continue;
+    const scratch = join(folder, name);
+    const info = await stat(scratch).catch(() => null);
+    if (
+      info === null ||
+      Temporal.Now.instant().epochMilliseconds - info.mtimeMs < STALE_MS
+    )
+      continue;
+    const tree = join(scratch, "tree");
+    // Forgotten from inside the tree, so that the store it belongs to is the one that forgets it, whichever repository made it.
+    if (existsSync(tree))
+      await $`jj workspace forget ${name}`.cwd(tree).nothrow().quiet();
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
 /** A checkout of its own that holds one revision and nothing else; it goes when its user is done. */
 async function checkoutOf(
   root: string,
   revision: string,
   without: string[] = [],
 ) {
-  const scratch = await realpath(await mkdtemp(join(tmpdir(), "push-")));
+  const trees = treesFolder();
+  await mkdir(trees, { recursive: true });
+  await removeStaleTrees(trees);
+  const id = crypto.randomUUID().slice(0, 8);
+  const scratch = join(await realpath(trees), `push-${id}`);
+  await mkdir(scratch);
   const remove = removedAtTheEnd(scratch);
   const tree = join(scratch, "tree");
-  const name = `push-${crypto.randomUUID().slice(0, 8)}`;
+  const name = `push-${id}`;
   const add = ["workspace", "add", "--name", name, "-r", revision, tree];
   if (without.length === 0) await jj(root, add);
   else {
@@ -879,11 +913,7 @@ async function defines(tree: string, task: string): Promise<boolean> {
 
 /** One file per content, shared by every checkout of this machine. */
 const recordOf = (content: string): string =>
-  join(
-    process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state"),
-    "publishing/passed",
-    content,
-  );
+  join(stateHome(), "publishing/passed", content);
 
 /** What this repository asks of a content before it leaves, in place of push:check. */
 const requiredBy = async (tree: string): Promise<unknown> =>

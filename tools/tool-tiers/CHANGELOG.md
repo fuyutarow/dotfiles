@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 — 2027-01-02
+
+- a package can be declared { state = "absent" }: it is no longer a declared one, and the install step uninstalls such a formula
+
 ## 0.5.0 — 2027-01-01
 
 - tool audit reports every command that two files of the machine layer provide, not only earlier copies of Homebrew commands

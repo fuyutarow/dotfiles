@@ -1,3 +1,5 @@
+import { HANG_LIMIT_MS } from "@dotfiles/shared/src/hang-limit.ts";
+import { Result } from "@dotfiles/shared/src/result.ts";
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -10,6 +12,26 @@ const waitFor = async (path: string, timeoutMs: number) => {
   const deadline = nowMs() + timeoutMs;
   while (!existsSync(path) && nowMs() < deadline) await Bun.sleep(10);
   return existsSync(path);
+};
+/** The pid that the slow CLI wrote; the file is there a moment before its line is. */
+const childPidOf = async (path: string) => {
+  const line = () => (existsSync(path) ? readFileSync(path, "utf8") : "");
+  const deadline = nowMs() + 5000;
+  while (!line().endsWith("\n") && nowMs() < deadline) await Bun.sleep(10);
+  const written = line();
+  expect(written, "slow target entered its scan").toEndWith("\n");
+  return Number(written);
+};
+const isThere = (pid: number) =>
+  Result.try({
+    try: () => process.kill(pid, 0),
+    catch: () => "gone",
+  }).isOk();
+/** A child that is just ending still answers: its end is waited for, as long as anything that hangs. */
+const expectEnded = async (pid: number) => {
+  const deadline = nowMs() + HANG_LIMIT_MS;
+  while (isThere(pid) && nowMs() < deadline) await Bun.sleep(10);
+  expect(() => process.kill(pid, 0)).toThrow("ESRCH");
 };
 const startSlowCli = async (root: string) => {
   const env = await cliEnv(root);
@@ -47,11 +69,7 @@ test("SIGINT exits the real plan CLI and reaps its child during a slow scan", as
   const { proc, ready } = await startSlowCli(root);
   using _processCleanup = guardProcess(proc);
   const started = nowMs();
-  const pidFile = `${ready}.pid`;
-  expect(await waitFor(pidFile, 5000), "slow target entered its scan").toBe(
-    true,
-  );
-  const childPid = Number(readFileSync(pidFile, "utf8").trim());
+  const childPid = await childPidOf(`${ready}.pid`);
   proc.kill("SIGINT");
   const code = await Promise.race([
     proc.exited,
@@ -64,7 +82,7 @@ test("SIGINT exits the real plan CLI and reaps its child during a slow scan", as
   expect(nowMs() - started).toBeLessThan(2000);
   const stderr = await new Response(proc.stderr).text();
   expect(stderr).toContain("cancelled during scan");
-  expect(() => process.kill(childPid, 0)).toThrow("ESRCH");
+  await expectEnded(childPid);
 });
 
 test("SIGTERM exits the real plan CLI with 143 and reaps its child", async () => {
@@ -72,18 +90,14 @@ test("SIGTERM exits the real plan CLI with 143 and reaps its child", async () =>
   using _cleanup = tempCleanup(root);
   const { proc, ready } = await startSlowCli(root);
   using _processCleanup = guardProcess(proc);
-  const pidFile = `${ready}.pid`;
-  expect(await waitFor(pidFile, 5000), "slow target entered its scan").toBe(
-    true,
-  );
-  const childPid = Number(readFileSync(pidFile, "utf8").trim());
+  const childPid = await childPidOf(`${ready}.pid`);
   proc.kill("SIGTERM");
   const code = await Promise.race([
     proc.exited,
     Bun.sleep(1900).then(() => null),
   ]);
   expect(code).toBe(143);
-  expect(() => process.kill(childPid, 0)).toThrow("ESRCH");
+  await expectEnded(childPid);
   const stderr = await new Response(proc.stderr).text();
   expect(stderr).toContain("cancelled during scan");
 });

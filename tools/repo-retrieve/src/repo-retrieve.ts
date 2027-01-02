@@ -289,8 +289,18 @@ async function meaning(
       }),
     );
   const { project, checkout } = place;
+  // Of an absence, a question that got no answer says "cannot tell", whatever stopped it.
+  const stopped = (error: Unanswered) =>
+    Result.err(
+      command === "absent"
+        ? new Unanswered({
+            message: `UNVERIFIED route=absent engine=ccc; ${error.message}`,
+            exit: EXIT.noAnswer,
+          })
+        : error,
+    );
   const age = await ageOf(project);
-  if (age.isErr()) return Result.err(age.error);
+  if (age.isErr()) return stopped(age.error);
   if (age.value === undefined)
     return Result.err(
       new Unanswered({
@@ -312,7 +322,7 @@ async function meaning(
   let isLeftOut = false;
   if (path !== undefined || command === "absent") {
     const scope = await scopeOf(project, filter.path);
-    if (scope.isErr()) return Result.err(scope.error);
+    if (scope.isErr()) return stopped(scope.error);
     const { files, outside } = scope.value;
     left = unread(scope.value);
     isLeftOut =
@@ -329,7 +339,7 @@ async function meaning(
   const found: Row[][] = [];
   for (const query of isLeftOut ? [] : wanted) {
     const rows = await searchMeaning(project, query, filter);
-    if (rows.isErr()) return Result.err(rows.error);
+    if (rows.isErr()) return stopped(rows.error);
     found.push(rows.value);
   }
   // Only now, with the answer in hand: an update keeps the engine from answering quickly.
@@ -383,10 +393,15 @@ async function meaning(
       );
     return Result.ok(EXIT.found);
   }
+  const { untold } = age.value;
+  const why =
+    untold === undefined
+      ? "the index is behind"
+      : `how far behind the index is could not be read (${untold})`;
   process.stderr.write(
     current
       ? `RESULT: NO_MATCH route=${command} engine=ccc queries=${wanted.length}; ${cite(age.value)}\n`
-      : `RESULT: UNVERIFIED route=${command} engine=ccc queries=${wanted.length}; the index is behind, so neither what it found nor what it did not find tells whether this is absent. ${cite(age.value)}\n`,
+      : `RESULT: UNVERIFIED route=${command} engine=ccc queries=${wanted.length}; ${why}, so neither what it found nor what it did not find tells whether this is absent. ${cite(age.value)}\n`,
   );
   return Result.ok(current ? EXIT.missed : EXIT.noAnswer);
 }
@@ -532,7 +547,16 @@ async function main(argv: string[]): Promise<Result<number, Unanswered>> {
 }
 
 if (import.meta.main) {
-  const ended = await main(process.argv.slice(2));
+  // Left uncaught, a throw would end rr with 1, which says "not found".
+  const ran = await Result.tryPromise({
+    try: () => main(process.argv.slice(2)),
+    catch: (cause) =>
+      new Unanswered({
+        message: `UNVERIFIED: rr stopped: ${errorMessage(cause)}`,
+        exit: EXIT.noAnswer,
+      }),
+  });
+  const ended = ran.andThen((answer) => answer);
   if (ended.isErr()) process.stderr.write(`RESULT: ${ended.error.message}\n`);
   await leave(
     ended.match({ ok: (code) => code, err: (refusal) => refusal.exit }),

@@ -92,10 +92,18 @@ async function repository(
   await program(
     engine,
     `#!${process.execPath}
-import { appendFileSync, existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(join(home, "calls"))}, args.join(" ") + "\\n");
 if (args[0] === "search") {
+  const said = ${JSON.stringify(join(home, "said"))};
+  if (existsSync(said)) {
+    const how = readFileSync(said, "utf8");
+    if (how === "failed") process.exit(1);
+    if (how === "killed") { process.kill(process.pid, "SIGKILL"); await Bun.sleep(30_000); }
+    process.stdout.write(how);
+    process.exit(0);
+  }
   if (existsSync(${JSON.stringify(join(home, "stuck"))})) await Bun.sleep(30_000);
   if (existsSync(${JSON.stringify(join(home, "leaving"))})) {
     unlinkSync(${JSON.stringify(join(home, "leaving"))});
@@ -285,7 +293,9 @@ test.concurrent(
 test.concurrent(
   "what was published after the index is found by its words, in the same answer and without the checkout",
   owned(async () => {
-    const { at, git, rr } = await repository();
+    const { at, db, git, rr } = await repository();
+    // An update was asked for just now, so none starts: one would record whatever HEAD this test has moved to by then.
+    await Bun.write(join(db, "AUTO_REINDEX_AT"), "");
     const first = await git("rev-parse", "HEAD");
     const record =
       "# 有限の線形の rank の過程\n\n観測の作用素で予測する時の超過の上界を示す。\n";
@@ -470,5 +480,130 @@ test.concurrent(
     expect(all.err).toContain("route=absent");
     const inside = await rr("about", "one", "--path", "src");
     expect(inside.err).not.toContain("not in the index");
+  }),
+);
+
+const WORDINGS = ["-q", "one", "-q", "two", "-q", "three"];
+
+/** `name` on rr's PATH: `instead` for the calls that hold `when`, the real program for the others. */
+async function failing(
+  home: string,
+  name: string,
+  when: string,
+  instead: string,
+): Promise<void> {
+  const real = Bun.which(name) ?? name;
+  await standIn(
+    join(home, "bin", name),
+    `#!/bin/sh\ncase " $* " in\n  *"${when}"*) ${instead} ;;\nesac\nexec "${real}" "$@"\n`,
+  );
+}
+
+/** Nothing is found and HEAD is what was indexed: NO_MATCH, unless the published revision, one commit ahead, is read. */
+async function publishedAhead() {
+  const made = await repository({ rows: [] });
+  const first = await made.git("rev-parse", "HEAD");
+  await made.git("commit", "--quiet", "--allow-empty", "-m", "published");
+  await made.git("update-ref", "refs/remotes/origin/alpha", "HEAD");
+  await made.git("reset", "--quiet", "--hard", first);
+  return made;
+}
+
+for (const [how, when, instead, reason] of [
+  ["fails on the published ref", " rev-parse --verify ", "exit 128", "128"],
+  [
+    "is killed on the published ref",
+    " rev-parse --verify ",
+    "kill -9 $$",
+    "SIGKILL",
+  ],
+  [
+    "is too slow on the published ref",
+    " rev-parse --verify ",
+    "exec sleep 60",
+    "did not end within 10000 ms",
+  ],
+  ["fails on the count", " rev-list --count HEAD ", "exit 128", "128"],
+  [
+    "answers no count",
+    " rev-list --count HEAD ",
+    "exit 0",
+    "git rev-list gave no count",
+  ],
+  [
+    "is too slow on the count",
+    " rev-list --count HEAD ",
+    "exec sleep 60",
+    "did not end within 10000 ms",
+  ],
+] as const)
+  test.concurrent(
+    `an absence is not told when git ${how}`,
+    owned(async () => {
+      const { home, rr } = await publishedAhead();
+      await failing(home, "git", when, instead);
+      const said = await rr("absent", ...WORDINGS);
+      expect(said.exit, said.err).toBe(3);
+      expect(said.err).toContain("RESULT: UNVERIFIED route=absent");
+      expect(said.err).toContain("could not be read");
+      expect(said.err).toContain(reason);
+    }),
+  );
+
+for (const [how, instead, reason] of [
+  ["fails", "exit 2", "exited with 2"],
+  ["is killed", "kill -9 $$", "SIGKILL"],
+  ["is too slow", "exec sleep 60", "did not end within 30000 ms"],
+] as const)
+  test.concurrent(
+    `an absence is not told when rg ${how}`,
+    owned(async () => {
+      const { home, rr } = await repository({ rows: [] });
+      await failing(home, "rg", " --files ", instead);
+      const said = await rr("absent", ...WORDINGS);
+      expect(said.exit, said.err).toBe(3);
+      expect(said.err).toContain("RESULT: UNVERIFIED route=absent");
+      expect(said.err).toContain(reason);
+    }),
+  );
+
+for (const [how, answer, reason] of [
+  ["fails", "failed", "exited with 1"],
+  ["is killed", "killed", "SIGKILL"],
+  ["answers nothing", "", "an answer rr cannot read"],
+  ["answers without results", '{"success":true}', "an answer rr cannot read"],
+] as const)
+  test.concurrent(
+    `an absence is not told when ccc ${how}`,
+    owned(async () => {
+      const { home, rr } = await repository({ rows: [] });
+      await Bun.write(join(home, "said"), answer);
+      const said = await rr("absent", ...WORDINGS);
+      expect(said.exit, said.err).toBe(3);
+      expect(said.err).toContain("RESULT: UNVERIFIED route=absent");
+      expect(said.err).toContain(reason);
+    }),
+  );
+
+test.concurrent(
+  "an absence is not told when ccc is too slow",
+  owned(async () => {
+    const { home, rr } = await repository({ rows: [] });
+    await Bun.write(join(home, "stuck"), "");
+    const said = await rr("absent", ...WORDINGS, "--timeout-ms", "500");
+    expect(said.exit, said.err).toBe(3);
+    expect(said.err).toContain("RESULT: UNVERIFIED route=absent");
+    expect(said.err).toContain("BUSY");
+  }),
+);
+
+test.concurrent(
+  "a stop that nothing foresaw is not told as an absence",
+  owned(async () => {
+    const { db, rr } = await repository({ rows: [] });
+    await chmod(join(db, "INDEXED_AT"), 0);
+    const said = await rr("absent", ...WORDINGS);
+    expect(said.exit, said.err).toBe(3);
+    expect(said.err).toContain("rr stopped");
   }),
 );

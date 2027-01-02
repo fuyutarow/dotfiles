@@ -1,4 +1,5 @@
 import { entry } from "@dotfiles/shared/src/entry.ts";
+import { HANG_LIMIT_MS } from "@dotfiles/shared/src/hang-limit.ts";
 import { appendFileSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Target } from "#src/targets/index.ts";
@@ -39,8 +40,9 @@ async function run(): Promise<number> {
               ],
         );
       writeFileSync(ready, "scanning\n");
+      // It outlives the limit for which the test waits, so its end is the CLI's doing.
       const child = Bun.spawn(
-        [process.execPath, "-e", "await Bun.sleep(30000)"],
+        [process.execPath, "-e", `await Bun.sleep(${2 * HANG_LIMIT_MS})`],
         {
           stdout: "ignore",
           stderr: "ignore",

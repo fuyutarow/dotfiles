@@ -92,7 +92,7 @@ export type Row = z.output<typeof Row>;
 const Answer = jsonOf(
   z.object({
     success: z.boolean(),
-    results: z.array(Row).default([]),
+    results: z.array(Row).optional(),
     message: z.string().nullish(),
   }),
 );
@@ -154,7 +154,10 @@ export async function searchMeaning(
   }
   const from = answered.value.indexOf("{");
   const parsed = Answer.safeParse(answered.value.slice(Math.max(0, from)));
-  return parsed.success && parsed.data.success
+  // ccc names its results even when there are none: an answer without them is not an empty one.
+  return parsed.success &&
+    parsed.data.success &&
+    parsed.data.results !== undefined
     ? Result.ok(parsed.data.results)
     : Result.err(
         unanswered(
@@ -190,20 +193,61 @@ export type Age = {
   changed: number | undefined;
   /** Published commits that the checkout lacks: an update reads its files, so it cannot bring them in. */
   unreachable: number;
+  /** Why git did not tell how far behind the index is; `behind` is then unknown, never 0. */
+  untold: string | undefined;
 };
 
 /** What every session publishes to, as this repository last saw it. */
 const PUBLISHED = "refs/remotes/origin/alpha";
 
-const git = async (project: string, ...args: string[]) =>
+const askGit = async (project: string, ...args: string[]) =>
   (
     await run(["git", "--no-optional-locks", "-C", project, ...args], {
       timeoutMs: 10_000,
     })
-  )
-    .map(({ stdout }) => stdout.trim())
-    // No repository, or a revision that is gone: the age is told without a distance.
-    .unwrapOr(undefined);
+  ).map(({ stdout }) => stdout.trim());
+
+/** For what the verdict on an absence does not rest on. */
+const git = async (project: string, ...args: string[]) =>
+  (await askGit(project, ...args)).unwrapOr(undefined);
+
+/** The published revision, undefined where nothing is published; git says that with exit 1, every other end is a failure. */
+async function publishedOf(
+  project: string,
+): Promise<Result<string | undefined, ProgramFailure>> {
+  const asked = await askGit(
+    project,
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    PUBLISHED,
+  );
+  return asked.isErr() &&
+    asked.error._tag === "ProgramFailed" &&
+    asked.error.exitCode === 1
+    ? Result.ok(undefined)
+    : asked;
+}
+
+/** How many commits the tips have and `head` has not. */
+async function countSince(
+  project: string,
+  tips: Result<string[], ProgramFailure>,
+  head: string,
+): Promise<Result<number, ProgramFailure | Unanswered>> {
+  if (tips.isErr()) return Result.err(tips.error);
+  const asked = await askGit(
+    project,
+    "rev-list",
+    "--count",
+    ...tips.value,
+    `^${head}`,
+  );
+  if (asked.isErr()) return Result.err(asked.error);
+  return /^\d+$/u.test(asked.value)
+    ? Result.ok(Number(asked.value))
+    : Result.err(unanswered("git rev-list gave no count"));
+}
 
 /** Where ccc keeps the project's index, once there is one. */
 async function indexOf(
@@ -232,20 +276,23 @@ export async function ageOf(
     ? Watermark.safeParse(await mark.text()).data
     : undefined;
   const head = known?.head ?? undefined;
-  const published = await git(
-    project,
-    "rev-parse",
-    "--verify",
-    "--quiet",
-    PUBLISHED,
-  );
-  const latest = published === undefined ? "HEAD" : PUBLISHED;
+  const published = await publishedOf(project);
+  const latest =
+    published.isOk() && published.value !== undefined ? PUBLISHED : "HEAD";
   const tips = ["HEAD", latest];
-  const [behind, lacking = "0", ...names] =
+  // Without knowing what is published, a count up to HEAD alone could call an old index current.
+  const counted =
+    head === undefined
+      ? undefined
+      : await countSince(
+          project,
+          published.map(() => tips),
+          head,
+        );
+  const [lacking = "0", ...names] =
     head === undefined
       ? []
       : await Promise.all([
-          git(project, "rev-list", "--count", ...tips, `^${head}`),
           git(project, "rev-list", "--count", `HEAD..${latest}`),
           ...tips.map((tip) => git(project, "diff", "--name-only", head, tip)),
         ]);
@@ -259,7 +306,8 @@ export async function ageOf(
     head,
     until,
     indexedAt: known?.indexedAt ?? "unknown",
-    behind: behind === undefined ? undefined : Number(behind),
+    behind: counted?.isOk() === true ? counted.value : undefined,
+    untold: counted?.isErr() === true ? counted.error.message : undefined,
     changed:
       names.length === 0 || names.includes(undefined)
         ? undefined

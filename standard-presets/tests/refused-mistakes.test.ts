@@ -1,11 +1,10 @@
 // What every repository refuses before a push, as a list: a new repository that names the shared tasks, with one mistake at a time.
 // Each case names the words that show it was refused for that mistake; the untouched repository passes.
-import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { append, consumers } from "#tests/consumers.ts";
 
-setDefaultTimeout(120_000);
 const { scratch, typescript, run, refusals, remove } =
   await consumers("refused-mistakes");
 afterAll(remove);

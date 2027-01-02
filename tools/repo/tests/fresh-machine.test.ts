@@ -49,4 +49,4 @@ test("what a new machine would get is tried, not what lies in the checkout", asy
   expect(copied.isOk() && copied.value).toBe(1);
   expect(await Bun.file(join(home, "seed/a.txt")).text()).toBe("published\n");
   expect(await Bun.file(join(repo, "a.txt")).text()).toBe("unfinished\n");
-}, 60_000);
+});

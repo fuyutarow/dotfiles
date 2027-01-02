@@ -724,7 +724,6 @@ describe("Obsidian sender and receiver build a stable shadow only for a vouched 
       ).toContain("file-explorer");
       expect(await rig.rx.opened()).toStrictEqual([]);
     }),
-    15000,
   );
 
   test.concurrent(
@@ -757,7 +756,6 @@ describe("Obsidian sender and receiver build a stable shadow only for a vouched 
       });
       expect(await rig.rx.opened()).toStrictEqual([]);
     }),
-    15000,
   );
 
   test.concurrent(
@@ -777,7 +775,6 @@ describe("Obsidian sender and receiver build a stable shadow only for a vouched 
       });
       expect(await rig.rx.opened()).toStrictEqual([]);
     }),
-    15000,
   );
 
   test.concurrent(
@@ -840,7 +837,6 @@ describe("Obsidian sender and receiver build a stable shadow only for a vouched 
       ).not.toBe(0);
       expect(await rig.rx.opened()).toStrictEqual([]);
     }),
-    15000,
   );
 
   test.concurrent(
@@ -861,7 +857,6 @@ describe("Obsidian sender and receiver build a stable shadow only for a vouched 
       ).toBe(1);
       expect(await rig.rx.opened()).toStrictEqual([]);
     }),
-    15000,
   );
 });
 
@@ -1207,7 +1202,6 @@ describe("paths over a live forward", () => {
       expect(r.err).toContain(`accepted but sent no ok within ${ACK_MS} ms`);
       expect(await localOpened()).toStrictEqual([]);
     }),
-    15000,
   );
 
   test(
@@ -1525,7 +1519,6 @@ describe("opening on this machine is bounded", () => {
       expect(r.err).toContain("(gives up after 3 s)…");
       expect(r.err).toContain("did not return within 3 s and was stopped");
     }),
-    15000,
   );
 });
 
@@ -1645,7 +1638,6 @@ describe("receiver bounds", () => {
         "ok",
       );
     }),
-    15000,
   );
 
   test.concurrent(
@@ -1689,7 +1681,6 @@ describe("receiver bounds", () => {
       ]);
       expect(performance.now() - t0).toBeLessThan(2_500); // serial would be >= 3 s
     }),
-    15000,
   );
 
   test.concurrent(
@@ -1721,7 +1712,6 @@ describe("receiver bounds", () => {
       expect(performance.now() - t0).toBeLessThan(4_000);
       expect(await hangOpened(1)).toHaveLength(1); // it did start; it was the timeout that ended it
     }),
-    15000,
   );
 
   test.concurrent(
@@ -1789,7 +1779,6 @@ describe("receiver bounds", () => {
       await Bun.sleep(200);
       expect(await slowOpened(1)).toStrictEqual(["https://probe.invalid/once"]);
     }),
-    15000,
   );
 
   test.each([
@@ -1867,7 +1856,6 @@ describe("client under the receiver's limits", () => {
         "https://probe.invalid/mute",
       ]);
     }),
-    15000,
   );
 
   test.concurrent(
@@ -2011,7 +1999,6 @@ describe("peers that never hang up (the receiver's own end() must release the sl
         "ok",
       );
     }),
-    15000,
   );
 
   test.concurrent(
@@ -2043,7 +2030,6 @@ describe("peers that never hang up (the receiver's own end() must release the sl
       await Bun.sleep(500);
       expect(await rx.opened()).toStrictEqual([]);
     }),
-    15000,
   );
 
   test.concurrent(
@@ -2060,7 +2046,6 @@ describe("peers that never hang up (the receiver's own end() must release the sl
         (await ask(rx.sock, line("https://probe.invalid/after"))).reply,
       ).toBe("ok");
     }),
-    15000,
   );
 });
 
@@ -2117,7 +2102,6 @@ describe("answer time: the receiver settles before the client gives up", () => {
       await Bun.sleep(2_000);
       expect(await alive(pid)).toBe(false); // the timeout reaped it even though nobody is waiting
     }),
-    15000,
   );
 
   test(
@@ -2147,7 +2131,6 @@ describe("answer time: the receiver settles before the client gives up", () => {
       ]);
       expect(performance.now() - t0).toBeLessThan(ACK_MS + 800);
     }),
-    15000,
   );
 
   test(

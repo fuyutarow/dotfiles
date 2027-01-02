@@ -38,9 +38,6 @@ const STATUSLINE = join(REPO_ROOT, "tools/statusline/src/statusline.ts");
 const ESC = String.fromCodePoint(27); // not a literal \u001b: the pattern then has no control character
 const ANSI = new RegExp(`${ESC}\\[[0-9;]*m`, "gu");
 const nowMs = (): number => Temporal.Now.instant().epochMilliseconds;
-// The hung-nvidia-smi cases spend a full 2 s bound per render (and two renders in a few); bun's
-// 5 s default would make them fail on a loaded host, which is the very condition under test.
-const SLOW = { timeout: 30_000 };
 // CPU/RAM readings come from the host's own /proc on Linux and from os.cpus()/vm_stat on macOS.
 const HAS_PROC = existsSync("/proc/stat");
 const IS_MAC = process.platform === "darwin";
@@ -75,30 +72,26 @@ describe("repository root markers", () => {
     expect(await repositoryRoot(jjRoot)).toBe(jjRoot);
   });
 
-  test(
-    "O1 ignores an empty .git above cwd even when TMPDIR is inside it",
-    async () => {
-      const parent = mkdtempSync(join(tmpdir(), "statusline-empty-ancestor-"));
-      mkdirSync(join(parent, ".git"));
-      const temp = join(parent, "tmp");
-      mkdirSync(temp);
-      const text = render(
-        {
-          bin: await binWith({
-            ps: HANG,
-            git: HANG,
-            "nvidia-smi": HANG,
-            claude: HANG,
-          }),
-          env: { ...FAST_BOUND, TMPDIR: temp },
-          payload: { session_id: "empty-git-ancestor" },
-        },
-        temp,
-      ).text;
-      expect(text).not.toContain("branch n/a");
-    },
-    SLOW,
-  );
+  test("O1 ignores an empty .git above cwd even when TMPDIR is inside it", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "statusline-empty-ancestor-"));
+    mkdirSync(join(parent, ".git"));
+    const temp = join(parent, "tmp");
+    mkdirSync(temp);
+    const text = render(
+      {
+        bin: await binWith({
+          ps: HANG,
+          git: HANG,
+          "nvidia-smi": HANG,
+          claude: HANG,
+        }),
+        env: { ...FAST_BOUND, TMPDIR: temp },
+        payload: { session_id: "empty-git-ancestor" },
+      },
+      temp,
+    ).text;
+    expect(text).not.toContain("branch n/a");
+  });
 });
 
 // A bin dir holding only the fakes named here: anything else (ps, git, nvidia-smi) is absent,
@@ -413,18 +406,14 @@ describe("statusline repo line: branch", () => {
     expect(text).not.toContain("⎇");
   });
 
-  test(
-    "any OTHER exit 128 (empty repo, dubious ownership) is n/a with git's reason",
-    async () => {
-      const bin = await binWith({
-        git: "echo 'fatal: detected dubious ownership in repository at /x' >&2; exit 128",
-      });
-      expect(render({ bin, repository: true }).text).toContain(
-        "branch n/a (detected dubious ownership in repository at /x)",
-      );
-    },
-    SLOW,
-  );
+  test("any OTHER exit 128 (empty repo, dubious ownership) is n/a with git's reason", async () => {
+    const bin = await binWith({
+      git: "echo 'fatal: detected dubious ownership in repository at /x' >&2; exit 128",
+    });
+    expect(render({ bin, repository: true }).text).toContain(
+      "branch n/a (detected dubious ownership in repository at /x)",
+    );
+  });
 
   test("a branch is shown as before", async () => {
     const bin = await binWith({ git: "echo main" });
@@ -486,75 +475,67 @@ describe("statusline identity and model caps", () => {
 // TIGER STYLE (practicing-tiger-style, 2026-10-03): the bar runs every 5 s in every session, so its
 // worst case — not its typical case — is what the host pays for.
 describe("statusline resource bounds", () => {
-  test(
-    "O1: every child hanging still ends inside the render budget, each segment an explicit n/a",
-    async () => {
-      // ps + git + nvidia-smi + claude agents, each hung: unbudgeted that is 2+2+2+3 = 9 s, longer
-      // than the 5 s refresh, so renders would overlap and pile load on a loaded host.
-      const bin = await binWith({
-        ps: HANG,
-        git: HANG,
-        "nvidia-smi": HANG,
-        claude: HANG,
-      });
-      const home = tempHome();
-      const result = render({
-        bin,
-        home,
-        payload: { session_id: "bounds-1" },
-        env: FAST_BOUND,
-      });
-      const text = result.text;
-      expect(result.renderMs).toBeLessThan(4000);
-      expect(text).toContain("name n/a (not listed yet)");
-      expect(text).not.toContain("branch n/a");
-      expect(text).not.toContain("Job:");
-      // nvidia-smi is not a render child any more (O4): its hang costs the render nothing, and the
-      // bar says the sample is still being taken.
-      expect(sysRow(text)).toContain(
-        "GPU n/a (stale (GPU sampler state unavailable))",
-      );
-    },
-    SLOW,
-  );
+  test("O1: every child hanging still ends inside the render budget, each segment an explicit n/a", async () => {
+    // ps + git + nvidia-smi + claude agents, each hung: unbudgeted that is 2+2+2+3 = 9 s, longer
+    // than the 5 s refresh, so renders would overlap and pile load on a loaded host.
+    const bin = await binWith({
+      ps: HANG,
+      git: HANG,
+      "nvidia-smi": HANG,
+      claude: HANG,
+    });
+    const home = tempHome();
+    const result = render({
+      bin,
+      home,
+      payload: { session_id: "bounds-1" },
+      env: FAST_BOUND,
+    });
+    const text = result.text;
+    expect(result.renderMs).toBeLessThan(4000);
+    expect(text).toContain("name n/a (not listed yet)");
+    expect(text).not.toContain("branch n/a");
+    expect(text).not.toContain("Job:");
+    // nvidia-smi is not a render child any more (O4): its hang costs the render nothing, and the
+    // bar says the sample is still being taken.
+    expect(sysRow(text)).toContain(
+      "GPU n/a (stale (GPU sampler state unavailable))",
+    );
+  });
 
-  test(
-    "O2: concurrent renders never leave a reader a torn cache file or a stray temp file",
-    async () => {
-      const home = tempHome();
-      const bin = await binWith({ "nvidia-smi": "echo '0, 0, 3584, 12288'" });
-      const cacheDir = join(home, ".cache", "claude");
-      const files = ["statusline-gpu.json", "statusline-cpu.json"];
-      render({ home, bin }); // Seed owner state before concurrent readers.
-      const procs = Array.from({ length: 8 }, () =>
-        Bun.spawn([process.execPath, STATUSLINE], {
-          stdin: new Blob([JSON.stringify({ session_id: "bounds-2" })]),
-          stdout: "ignore",
-          stderr: "ignore",
-          env: isolatedStatuslineEnv({ HOME: home, PATH: bin, TZ: "UTC" }),
-          cwd: tempDir("slcwd-"),
-        }),
-      );
-      // Poll every cache file while the writers run; a file that exists must always be whole.
-      const poll = (): number => {
-        const states = files
-          .map((f) => cacheFileState(join(cacheDir, f)))
-          .filter((s) => s !== "missing"); // not written yet
-        for (const state of states) expect(state).toBe("valid"); // "torn" = half a write
-        return states.length;
-      };
-      let reads = 0;
-      while (procs.some((p) => p.exitCode === null)) {
-        reads += poll();
-        await Bun.sleep(1);
-      }
-      await Promise.all(procs.map((p) => p.exited));
-      expect(reads).toBeGreaterThan(0);
-      const left = readdirSync(cacheDir).filter((n) => n.endsWith(".tmp"));
-      expect(left).toStrictEqual([]);
-    },
-    SLOW,
-  );
+  test("O2: concurrent renders never leave a reader a torn cache file or a stray temp file", async () => {
+    const home = tempHome();
+    const bin = await binWith({ "nvidia-smi": "echo '0, 0, 3584, 12288'" });
+    const cacheDir = join(home, ".cache", "claude");
+    const files = ["statusline-gpu.json", "statusline-cpu.json"];
+    render({ home, bin }); // Seed owner state before concurrent readers.
+    const procs = Array.from({ length: 8 }, () =>
+      Bun.spawn([process.execPath, STATUSLINE], {
+        stdin: new Blob([JSON.stringify({ session_id: "bounds-2" })]),
+        stdout: "ignore",
+        stderr: "ignore",
+        env: isolatedStatuslineEnv({ HOME: home, PATH: bin, TZ: "UTC" }),
+        cwd: tempDir("slcwd-"),
+      }),
+    );
+    // Poll every cache file while the writers run; a file that exists must always be whole.
+    const poll = (): number => {
+      const states = files
+        .map((f) => cacheFileState(join(cacheDir, f)))
+        .filter((s) => s !== "missing"); // not written yet
+      for (const state of states) expect(state).toBe("valid"); // "torn" = half a write
+      return states.length;
+    };
+    let reads = 0;
+    while (procs.some((p) => p.exitCode === null)) {
+      reads += poll();
+      await Bun.sleep(1);
+    }
+    await Promise.all(procs.map((p) => p.exited));
+    expect(reads).toBeGreaterThan(0);
+    const left = readdirSync(cacheDir).filter((n) => n.endsWith(".tmp"));
+    expect(left).toStrictEqual([]);
+  });
 });
 
 // ZOD FIRST: every external value is parsed by a schema; a file or payload of the wrong shape is

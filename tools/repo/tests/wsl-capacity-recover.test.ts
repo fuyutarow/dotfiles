@@ -645,6 +645,5 @@ describe("WSL capacity recovery decisions", () => {
       );
       expect(records.at(-1)?.target.pid).toBe(proc.pid);
     },
-    15_000,
   );
 });

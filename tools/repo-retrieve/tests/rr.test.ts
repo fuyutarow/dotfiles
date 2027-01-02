@@ -1,15 +1,13 @@
 // What rr promises, at its command line: a real rg and a real git, and a stand-in for ccc that answers what each case needs.
 import { uvCccScript } from "#src/ccc-engine.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { standIn } from "@dotfiles/shared/src/stand-in.ts";
-
-setDefaultTimeout(60_000);
 
 // Tests run at the same time, each with its own homes: a test's cleanups run when that test ends.
 type Cleanup = () => void | Promise<void>;

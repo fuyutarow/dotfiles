@@ -31,39 +31,35 @@ test.each([
     0,
   ],
   ["another program of that name is not", false, 1],
-] as const)(
-  "%s",
-  async (label, packaged, exit) => {
-    expect(label).toBeTruthy();
-    const dir = mkdtempSync(join(tmpdir(), "core-floor-"));
-    const bin = join(dir, "bin");
-    mkdirSync(bin);
-    for (const tool of ["agx", "semlint"]) {
-      const home = packaged ? join(dir, "Cellar", tool, "9.0.0/bin") : dir;
-      mkdirSync(home, { recursive: true });
-      writeFileSync(join(home, tool), `#!/bin/sh\necho '${tool} 9.0.0'\n`);
-      // executable-ok: core-floor judges where the command's real file is, which a link would change
-      chmodSync(join(home, tool), 0o755);
-      symlinkSync(join(home, tool), join(bin, tool));
-    }
-    const child = Bun.spawn(
-      [process.execPath, join(REPO_ROOT, "tools/tool-tiers/src/core-floor.ts")],
-      {
-        env: { ...process.env, PATH: `${bin}:/usr/bin:/bin` },
-        stdout: "pipe",
-        stderr: "pipe",
-        signal: AbortSignal.timeout(9000),
-        killSignal: "SIGKILL",
-      },
-    );
-    const [code, stderr] = await Promise.all([
-      child.exited,
-      new Response(child.stderr).text(),
-    ]);
-    expect(code, stderr).toBe(exit);
-  },
-  10_000,
-);
+] as const)("%s", async (label, packaged, exit) => {
+  expect(label).toBeTruthy();
+  const dir = mkdtempSync(join(tmpdir(), "core-floor-"));
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  for (const tool of ["agx", "semlint"]) {
+    const home = packaged ? join(dir, "Cellar", tool, "9.0.0/bin") : dir;
+    mkdirSync(home, { recursive: true });
+    writeFileSync(join(home, tool), `#!/bin/sh\necho '${tool} 9.0.0'\n`);
+    // executable-ok: core-floor judges where the command's real file is, which a link would change
+    chmodSync(join(home, tool), 0o755);
+    symlinkSync(join(home, tool), join(bin, tool));
+  }
+  const child = Bun.spawn(
+    [process.execPath, join(REPO_ROOT, "tools/tool-tiers/src/core-floor.ts")],
+    {
+      env: { ...process.env, PATH: `${bin}:/usr/bin:/bin` },
+      stdout: "pipe",
+      stderr: "pipe",
+      signal: AbortSignal.timeout(9000),
+      killSignal: "SIGKILL",
+    },
+  );
+  const [code, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stderr).text(),
+  ]);
+  expect(code, stderr).toBe(exit);
+});
 
 const untrusted = {
   stderr:

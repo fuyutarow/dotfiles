@@ -180,7 +180,8 @@ export function installTestTmp(
   // afterAll throws outside `bun test` (a plain script importing this module); exit covers that.
   Result.try({
     try: () => {
-      afterAll(tmp.cleanup);
+      // The limit is given here: this hook is registered before setDefaultTimeout below, so it would have Bun's 5 s.
+      afterAll(tmp.cleanup, HANG_LIMIT_MS);
     },
     catch: outsideTestRun,
   });

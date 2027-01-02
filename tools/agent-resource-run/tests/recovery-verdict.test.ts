@@ -163,7 +163,7 @@ for (const [signal, code] of [
     expect(stdout).toContain("waited=");
     expect(await Bun.file(marker).exists()).toBe(false);
     reader.releaseLock();
-  }, 10000);
+  });
 }
 
 test("a verdict file that cannot be read refuses admission instead of counting as missing", async () => {

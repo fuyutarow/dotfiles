@@ -721,7 +721,7 @@ async function checkSuite(tests: Record<string, string>) {
   const suite = join(REPO_ROOT, "standard-presets/publishing/suite.ts");
   const origin = await remoteWith({
     "mise.toml": `[tasks]\n"check:parts" = '${process.execPath} ${suite}'\n`,
-    ".gitignore": "ran\n",
+    ".gitignore": "ran*\n",
     ...tests,
   });
   const at = await origin.clone("one");
@@ -781,12 +781,55 @@ test.concurrent.each([
     passesFrom(2, 'process.kill(process.pid, "SIGKILL")'),
     false,
   ],
+  [
+    "crashes its worker on the second try",
+    passesFrom(
+      3,
+      '{ if (readFileSync("ran", "utf8").length < 2) expect(1).toBe(2); else process.kill(process.pid, "SIGKILL"); }',
+    ),
+    true,
+  ],
 ])("a test that %s refuses the content", async (_kind, source, again) => {
   // Two files, so that Bun runs them in workers.
   const result = await checkSuite({ "a.test.ts": source, "b.test.ts": steady });
   expect(result.exit, result.text).toBe(1);
   expect(result.text.includes("second try, alone")).toBe(again);
   expect(result.record).toBe("");
+});
+
+/**
+ * A test that fails on its first run. On its second try, the file that comes after the other one needs more than the 5 s
+ * that Bun gives a test by itself.
+ */
+const slowWhenSecond = (
+  name: string,
+): string => `import { test } from "bun:test";
+import { existsSync, writeFileSync } from "node:fs";
+test("needs tries", async () => {
+  if (!existsSync("ran-${name}")) {
+    writeFileSync("ran-${name}", "");
+    throw new Error("first run");
+  }
+  if (existsSync("ran-second-try")) await Bun.sleep(6000);
+  else writeFileSync("ran-second-try", "");
+});
+`;
+
+test.concurrent("the limit of a preload holds for every file of the second try", async () => {
+  const result = await checkSuite({
+    "bunfig.toml": '[test]\npreload = ["./preload.ts"]\n',
+    "preload.ts":
+      'import { setDefaultTimeout } from "bun:test";\nsetDefaultTimeout(60_000);\n',
+    "a.test.ts": slowWhenSecond("a"),
+    "b.test.ts": slowWhenSecond("b"),
+  });
+  expect(result.exit, result.text).toBe(0);
+  expect(result.record).toContain(
+    "only on a second try: a.test.ts: needs tries",
+  );
+  expect(result.record).toContain(
+    "only on a second try: b.test.ts: needs tries",
+  );
 });
 
 test.concurrent("nothing to push is no failure", async () => {

@@ -21,10 +21,10 @@ test = "test -f installed"
   await must(repo, "jj", "commit", "-m", "one");
   const { code, text } = await run(repo, "mise", "run", "check", "--", "@-");
   expect(code, text).toBe(0);
-}, 60_000);
+});
 
 test("dotfiles itself runs the shared gates with the values it gives to every repository, and says why where it does not", async () => {
   // Above a checkout below the home folder lie the personal settings, and what trusts them is not in the state folder of a test.
   process.env["MISE_CEILING_PATHS"] = dirname(REPO_ROOT);
   expect(await refusalsBeforeTasks(REPO_ROOT)).toStrictEqual([]);
-}, 60_000);
+});

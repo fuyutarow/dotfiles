@@ -7,7 +7,6 @@ import { cleanupTempDirs, tempHome } from "#tests/helpers.ts";
 import { ESC } from "#src/ansi.ts";
 
 afterAll(cleanupTempDirs);
-const SLOW = { timeout: 30_000 };
 test.each([
   ["warn", "15%", "38;5;178"],
   ["deny", "5%", "38;5;167"],
@@ -80,5 +79,4 @@ test.each([
     expect(unavailable ? "" : row).toContain(unavailable ? "" : "tmp ");
     expect(unavailable ? "" : row).toContain(unavailable ? "" : value);
   },
-  SLOW,
 );

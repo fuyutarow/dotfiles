@@ -145,4 +145,4 @@ test("one plan shares one process scan between targets", async () => {
   });
   expect(result.exit, result.error ?? "plan failed").toBe(0);
   expect([snapshots, procs.scans()]).toStrictEqual([1, 1]);
-}, 60_000);
+});

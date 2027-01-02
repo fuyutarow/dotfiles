@@ -1,10 +1,9 @@
-import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { consumers, named } from "#tests/consumers.ts";
 
-setDefaultTimeout(60_000);
 const { scratch, ref, run, must, typescript, remove } =
   await consumers("preset-cli");
 afterAll(remove);

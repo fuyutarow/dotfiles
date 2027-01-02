@@ -1,12 +1,11 @@
 // What naming one commit of dotfiles promises a repository, each promise tried: it stays on its version, it needs no checkout of dotfiles, a
 // file that is gone from the cache of mise is no passed check, and an agent skill that cannot be fetched stops nothing.
-import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { cp, mkdir, readlink, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { append, consumers, edit, named } from "#tests/consumers.ts";
 
-setDefaultTimeout(120_000);
 const {
   ref,
   store,

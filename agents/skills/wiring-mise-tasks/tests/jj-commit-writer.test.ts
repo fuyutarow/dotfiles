@@ -1,5 +1,5 @@
 // A commit of jj-commit.ts tells who recorded it, and its owner publishes it through the shared push.
-import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { $ } from "bun";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 import { bundleEntry } from "@dotfiles/shared/src/bundle-entry.ts";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 
-setDefaultTimeout(120_000);
 const scratch = await mkdtemp(join(tmpdir(), "jj-commit-writer-"));
 afterAll(() => rm(scratch, { recursive: true, force: true }));
 const source = fileURLToPath(import.meta.resolve("#scripts/jj-commit.ts"));

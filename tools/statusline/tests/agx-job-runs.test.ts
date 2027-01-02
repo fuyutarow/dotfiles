@@ -202,7 +202,7 @@ test("fake agx executable supplies live jobs independently of ps and times out",
     else process.env["PATH"] = originalPath;
     rmSync(dir, { recursive: true, force: true });
   });
-}, 10000);
+});
 
 test("render omits the Job row for live agx results", () => {
   for (const liveAgxJobs of [

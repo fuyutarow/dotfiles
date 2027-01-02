@@ -1,11 +1,10 @@
 // What is declared and not locked does not leave, and push and check say so before any task runs.
-import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { append, consumers, edit } from "#tests/consumers.ts";
 
-setDefaultTimeout(120_000);
 const { scratch, env, folder, settings, run, must, remove } =
   await consumers("shared-lock");
 afterAll(remove);

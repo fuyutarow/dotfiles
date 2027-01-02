@@ -257,7 +257,7 @@ describe("small-file viewer history exemption", () => {
       expect(output).toContain("Rewrite command:");
       expect(output).toContain("run_in_background: true");
     }
-  }, 30_000);
+  });
 
   test("allows small read-only viewers regardless of a slow command history", async () => {
     const root = mkdtempSync(join(tmpdir(), "background-viewers-"));
@@ -288,7 +288,7 @@ describe("small-file viewer history exemption", () => {
       expect(isSmallFileViewer(command)).toBe(true);
       expect(decideWithEnv(command, env)).toBe("");
     }
-  }, 30_000);
+  });
 
   test("exempts the owner's trivial local read and append examples from slow history", async () => {
     const root = mkdtempSync(join(tmpdir(), "background-trivial-"));
@@ -313,7 +313,7 @@ describe("small-file viewer history exemption", () => {
       expect(isSmallFileViewer(command)).toBe(true);
       expect(decideWithEnv(command, env)).toBe("");
     }
-  }, 30_000);
+  });
 
   test("does not exempt a 5 MiB file, tail -f, or a pipeline from slow history", async () => {
     const root = mkdtempSync(join(tmpdir(), "background-viewers-slow-"));
@@ -345,7 +345,7 @@ describe("small-file viewer history exemption", () => {
     expect(decideWithEnv(`cat ${small} | wc -c`, env)).toContain(
       '"permissionDecision":"deny"',
     );
-  }, 30_000);
+  });
 });
 
 function decideWithEnv(command: string, env: NodeJS.ProcessEnv): string {

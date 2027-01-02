@@ -51,5 +51,4 @@ test.skipIf(Bun.which("uv") === null)(
     );
     expect(await read()).toBe("None");
   },
-  30000,
 );

@@ -109,7 +109,7 @@ test("deploy migrates the suffix alias, enables default.target without activatio
   expect(calls).not.toMatch(/--user start /u);
   expect(calls.match(/--user enable /gu)).toHaveLength(2);
   expect(calls).not.toMatch(/\b(stop|restart)\b/u);
-}, 30_000);
+});
 
 test.each(["linux", "wsl"])(
   "active but disabled on %s is repaired without starting or restarting",
@@ -122,7 +122,6 @@ test.each(["linux", "wsl"])(
     expect((await f.doctor()).verdict).toBe("PASS");
     expect(f.calls.join("\n")).not.toMatch(/\b(start|stop|restart)\b/u);
   },
-  20_000,
 );
 
 test("an old enable edge pointing directly at the repo declaration migrates to the real unit", async () => {
@@ -146,7 +145,7 @@ test("an old enable edge pointing directly at the repo declaration migrates to t
     "../ccc-daemon.service",
   );
   expect((await f.doctor()).verdict).toBe("PASS");
-}, 20_000);
+});
 
 test("doctor passes the GPU path and rejects CPU-only isolation", async () => {
   const f = await fixture("enabled", "active");
@@ -159,7 +158,7 @@ test("doctor passes the GPU path and rejects CPU-only isolation", async () => {
     (await readFile(unit, "utf8")) + '\nEnvironment="CUDA_VISIBLE_DEVICES="',
   );
   expect((await f.doctor()).verdict).toBe("FAIL");
-}, 20_000);
+});
 
 test.each(["CCC_GPU_BATCH_SIZE", "COCOINDEX_RUN_GPU_IN_SUBPROCESS"])(
   "doctor rejects an installed unit missing %s",
@@ -187,7 +186,6 @@ test.each(["disabled", "alias", "enabled-runtime", "masked"])(
     expect(finding.verdict).toBe("FAIL");
     expect(finding.fix).toBe("mise run link:dots");
   },
-  20_000,
 );
 
 test("doctor rejects a missing default.target edge and reports a preserved stop", async () => {
@@ -198,7 +196,7 @@ test("doctor rejects a missing default.target edge and reports a preserved stop"
   f.state.active = "inactive";
   expect((await f.doctor()).verdict).toBe("WARN");
   expect((await f.doctor()).detail).toContain("Deploy preserves stops");
-}, 20_000);
+});
 
 test("macOS, check mode and hosts without systemd skip without writes or commands", async () => {
   for (const variant of [
@@ -226,7 +224,6 @@ test.each(["daemon-reload", "enable"])(
     const error = refusal(await deploy(f.ctx, run, true));
     expect(error?.message).toContain("mise run link:dots");
   },
-  20_000,
 );
 
 // Inactivity has no reliable provenance in systemd: preserve all inactive/failed

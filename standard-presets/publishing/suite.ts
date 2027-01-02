@@ -69,7 +69,12 @@ if (
   process.stdout.write(`check: second try, alone: ${files.join(" ")}\n`);
   // Without the paths that were given, or they would run again too.
   const flags = given.filter((word) => !existsSync(word));
-  process.exitCode = run([...flags, ...files.map((file) => `./${file}`)]);
+  // One file at a time. Without --parallel, Bun gives a preload's setDefaultTimeout to the first file only.
+  process.exitCode = run([
+    ...flags,
+    "--parallel=1",
+    ...files.map((file) => `./${file}`),
+  ]);
   // In the form in which Bun reports a retry, which check reads.
   const retried = failed.map(
     (attributes) => `<testcase ${attributes}><flakyFailure />\n`,

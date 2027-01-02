@@ -413,4 +413,4 @@ test("three disk-snapshot workers survive an outer dispatch timeout, including s
   });
   expect(plain(await new Response(empty.stdout).text())).not.toContain("Job:");
   expect(await empty.exited).toBe(0);
-}, 15000);
+});

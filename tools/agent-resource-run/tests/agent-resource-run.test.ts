@@ -270,7 +270,6 @@ test.skipIf(!live)(
     });
     expect(await released.exited).toBe(0);
   },
-  15000,
 );
 
 test("minimal manifest is accepted and retains its hard-limit systemd properties", () => {
@@ -814,7 +813,7 @@ test("CLI retains version, help, unknown flag and malformed manifest exits", asy
   expect(
     (await invoke(["--manifest", f.path, "--check-only"], f.env)).exit,
   ).toBe(2);
-}, 30000);
+});
 for (const stopMode of ["real-stop", "false-success"])
   test.skipIf(!live)(
     `GPU holder retains the output lock until a wrapper's surviving child and scope end (${stopMode})`,
@@ -917,7 +916,6 @@ for (const stopMode of ["real-stop", "false-success"])
         "child-ended\nsecond-started\n",
       );
     },
-    15000,
   );
 test.skipIf(!live)(
   "compile slot compatibility forms launch without reading capacity or taking a slot",
@@ -964,7 +962,6 @@ test.skipIf(!live)(
       ).exit,
     ).toBe(2);
   },
-  30000,
 );
 test.skipIf(!live)(
   "real GPU admission re-check admits one 7 GiB job and refuses a concurrent second",
@@ -1008,7 +1005,6 @@ test.skipIf(!live)(
     expect(firstResult.exit, firstResult.stdout + firstResult.stderr).toBe(0);
     expect(firstResult.stdout).toContain("ADMIT job=");
   },
-  30000,
 );
 test.skipIf(!live)(
   "scope exposes per-run pids.peak and intact inherited example-search admission",
@@ -1046,7 +1042,6 @@ test.skipIf(!live)(
     expect(result.stdout).toContain("CGROUP");
     expect(result.stdout).toContain("nested reservation refused");
   },
-  15000,
 );
 test.skipIf(!live)(
   "same-label GPU reservations remain distinct and are all counted",
@@ -1110,7 +1105,6 @@ test.skipIf(!live)(
       slotNames.filter((name) => /^gpu\.0\.\d+$/u.test(name)),
     ).toStrictEqual([]);
   },
-  30000,
 );
 test.skipIf(!live)(
   "same job id label allows independent reservations to run concurrently",
@@ -1159,7 +1153,6 @@ test.skipIf(!live)(
       0,
     );
   },
-  15000,
 );
 test.skipIf(!live)(
   "same output lock key refuses a concurrent writer with DENY 69",
@@ -1191,7 +1184,6 @@ test.skipIf(!live)(
     expect(denied.stdout).toContain("output_lock=shared-output already held");
     expect((await running).exit).toBe(0);
   },
-  15000,
 );
 test.skipIf(!live)(
   "RAM ceiling causes a scope OOM kill and passes through exit 137",
@@ -1231,7 +1223,6 @@ test.skipIf(!live)(
     expect(exit, errors).toBe(0);
     expect(log).toContain("oom-kill");
   },
-  15000,
 );
 test.skipIf(!live)(
   "RuntimeMaxSec ends a walltime overrun without a runner monitor",
@@ -1245,7 +1236,6 @@ test.skipIf(!live)(
     expect(result.exit, result.stdout + result.stderr).toBe(143);
     expect(performance.now() - start).toBeLessThan(6000);
   },
-  10000,
 );
 test.skipIf(!live)(
   "recorded stall DENY contains evidence and GPU-holding pid/command",
@@ -1395,5 +1385,4 @@ test.skipIf(!live)(
     ])
       expect(typeof policy[key]).toBe("number");
   },
-  60000,
 );

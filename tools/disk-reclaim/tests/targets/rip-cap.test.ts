@@ -462,7 +462,7 @@ test("timer work budgets retain progress and converge over two fresh runs", asyn
   expect(receipt.trim().split("\n")).toHaveLength(2);
   expect(receipt).toContain("z-oldest");
   expect(receipt).toContain("a-middle");
-}, 30_000);
+});
 
 test("a cancelled timer run logs completed graveyard expiry in its receipt", async () => {
   const root = await mkdtemp(join(tmpdir(), "timer-rip-cancel-receipt-"));
@@ -516,4 +516,4 @@ test("a cancelled timer run logs completed graveyard expiry in its receipt", asy
   );
   expect(receipt).toContain(first);
   expect(receipt).toContain('"ok":true');
-}, 15_000);
+});

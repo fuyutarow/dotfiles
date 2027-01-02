@@ -176,7 +176,7 @@ test("ensure creates at most one btm across workspaces and respects close", asyn
   expect(await agents()).toHaveLength(0);
   await run([process.execPath, entry, "ensure"]);
   expect(await agents()).toHaveLength(0);
-}, 60000);
+});
 
 test("interactive zsh maps btm to btmp without recursion", async () => {
   const aliases = join(REPO_ROOT, "config/zsh/aliases.zsh");

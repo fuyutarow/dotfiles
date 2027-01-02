@@ -120,6 +120,6 @@ test("the statusline head and the zsh prompt draw each part in the same color", 
   expect(zsh).toHaveLength(HEAD_PARTS);
   expect(line).toHaveLength(HEAD_PARTS);
   expect(comparable(line)).toStrictEqual(comparable(asNamed(zsh)));
-}, 60_000);
+});
 
 afterAll(cleanupTempDirs);

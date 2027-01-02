@@ -149,19 +149,13 @@ test.each([
   ["invalid time", output({ ...recorded, to: "invalid" })],
   ["stale", output({ ...recorded, to: "2026-10-23T00:00:00Z" })],
   ["future", output({ ...recorded, captured_at: "2099-01-01T00:00:00Z" })],
-])(
-  "C6 %s produces n/a",
-  async (_name, source) => {
-    const usage = await readJevUsage(now, await fakeCli(source));
-    expect(usage.isErr()).toBe(true);
-    expect(
-      plain(
-        jevUsageSegment(undefined, usage.isErr() ? usage.error.message : ""),
-      ),
-    ).toContain("Jev n/a");
-  },
-  7000,
-);
+])("C6 %s produces n/a", async (_name, source) => {
+  const usage = await readJevUsage(now, await fakeCli(source));
+  expect(usage.isErr()).toBe(true);
+  expect(
+    plain(jevUsageSegment(undefined, usage.isErr() ? usage.error.message : "")),
+  ).toContain("Jev n/a");
+});
 
 test("missing mise produces n/a", async () => {
   const usage = await readJevUsage(now, { PATH: "/definitely/missing" });

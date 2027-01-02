@@ -1,6 +1,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import assert from "node:assert/strict";
-import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { jsonOf, z } from "@dotfiles/shared/src/zod.ts";
@@ -16,8 +16,6 @@ import { tempRoot } from "#tests/fixtures/temp.ts";
 import { realTmpdir } from "#tests/fixtures/temp.ts";
 
 const script = join(REPO_ROOT, "tools/disk-reclaim/src/reclaim.ts");
-// CLI cases may spawn several children; retain a bounded case budget above startup jitter.
-setDefaultTimeout(30_000);
 const dirs: string[] = [];
 function fixture() {
   const dir = tempRoot("reclaim-cli-");
@@ -120,7 +118,7 @@ test("usage failures exit 2, help exits 0", async () => {
       ])
     ).exit,
   ).toBe(0);
-}, 60_000);
+});
 test("receipts accepts v1; refuses future schema; last zero is empty", async () => {
   const state = fixture();
   writeReceipt(
@@ -304,4 +302,4 @@ test("concurrent plan and run refuse a held scan and a killed holder releases it
   );
   expect(next.exit).toBe(0);
   expect(jsonOf(Plan).safeParse(next.stdout).success).toBe(true);
-}, 30_000);
+});

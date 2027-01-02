@@ -1,6 +1,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { standIn } from "@dotfiles/shared/src/stand-in.ts";
-import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -24,9 +24,6 @@ import { decoded } from "@dotfiles/shared/src/decode.ts";
 const NO_WSL_HOST_DRIVE = !existsSync("/mnt/c");
 
 const HOOK = "enforce-storage-headroom.ts";
-// Each assertion starts a fresh Bun hook process. Keep a bounded allowance for host contention
-// instead of using a five-second test deadline as a correctness assertion.
-setDefaultTimeout(30_000);
 
 // A fixture workspace with a sparse-free, real 2 MiB target/ file, so `du` measures it.
 function workspace(): { root: string; home: string } {
@@ -462,7 +459,6 @@ describe("enforce-storage-headroom", () => {
         /free (?:\d+ bytes \(\d+\.\d GiB\)|unmeasured)/u,
       );
     },
-    30_000,
   );
 
   test("host AND guest short come back in ONE deny naming both", () => {

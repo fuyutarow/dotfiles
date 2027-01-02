@@ -88,7 +88,7 @@ test("alpha releases after the fork do not count as worker edits", async () => {
   expect((await lintToolChangesets(worker))?.join("\n")).toContain(
     "CHANGELOG.md is written by push",
   );
-}, 30_000);
+});
 
 function lint(
   entries: ToolDiffEntry[],

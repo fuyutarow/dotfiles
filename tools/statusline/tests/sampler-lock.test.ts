@@ -39,7 +39,7 @@ test("interrupted owner is recovered on the next run", async () => {
   await next.child.stdin.end();
   expect(await next.child.exited).toBe(0);
   expect(existsSync(lock)).toBe(false);
-}, 10_000);
+});
 
 test("live owner excludes another sampler", async () => {
   const lock = join(mkdtempSync(join(tmpdir(), "sampler-lock-")), "lock");
@@ -50,7 +50,7 @@ test("live owner excludes another sampler", async () => {
   expect(await next.child.exited).toBe(0);
   await first.child.stdin.end();
   expect(await first.child.exited).toBe(0);
-}, 10_000);
+});
 
 test("concurrent racers recover a stale lock with exactly one owner", async () => {
   const lock = join(mkdtempSync(join(tmpdir(), "sampler-lock-")), "lock");
@@ -66,7 +66,7 @@ test("concurrent racers recover a stale lock with exactly one owner", async () =
   expect(
     await Promise.all(racers.map((racer) => racer.child.exited)),
   ).toStrictEqual(Array.from({ length: 12 }, () => 0));
-}, 10_000);
+});
 
 test("sampler publishes after an interrupted owner", async () => {
   const home = mkdtempSync(join(tmpdir(), "sampler-lock-"));
@@ -98,4 +98,4 @@ test("sampler publishes after an interrupted owner", async () => {
   ]);
   expect([code, out, err]).toStrictEqual([0, "", ""]);
   expect(existsSync(state)).toBe(true);
-}, 35_000);
+});

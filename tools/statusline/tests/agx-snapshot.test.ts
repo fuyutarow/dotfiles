@@ -335,7 +335,7 @@ test("sampler publishes CLI state once per directory and retains failed collecti
   expect(retained.rows).toStrictEqual(status.runs.rows);
   expect(retained.runSource.kind).toBe("stale");
   expect(retained.reason).toContain("exit 7");
-}, 30_000);
+});
 
 test("render route reader uses cache with process, network and writes forbidden", async () => {
   const env = await fixture("render");

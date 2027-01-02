@@ -7,7 +7,6 @@ import { Plan } from "#src/model.ts";
 import { cliEnv } from "#tests/fixtures/cli-env.ts";
 import { tempRoot } from "#tests/fixtures/temp.ts";
 
-// Include fixture setup and cleanup around the child's existing 10-second deadline.
 test("native plan CLI drains a large JSON document before exiting", async () => {
   const root = tempRoot("reclaim-large-plan-");
   using cleanup = new DisposableStack();
@@ -61,4 +60,4 @@ test("native plan CLI drains a large JSON document before exiting", async () => 
         )
       : [],
   ).toHaveLength(500);
-}, 30_000);
+});

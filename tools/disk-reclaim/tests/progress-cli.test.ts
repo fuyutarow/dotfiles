@@ -63,7 +63,7 @@ test("TTY process summary remains singular; pipes stay free of progress frames",
   expect(
     verbose.err.split("\n").filter((line) => line.startsWith("pid ")),
   ).toHaveLength(40);
-}, 30_000);
+});
 
 test("JSON plan remains a single valid document without escape codes", async () => {
   const result = await invoke(false, ["--json"]);
@@ -72,7 +72,7 @@ test("JSON plan remains a single valid document without escape codes", async () 
   expect(result.out.trim().split("\n")).toHaveLength(1);
   expect(result.out + result.err).not.toContain("\u001B");
   expect(result.out).toContain("fd/10:");
-}, 15_000);
+});
 
 test("real PTY abort and target failure finalize Clack without terminal-mode leaks", async () => {
   const aborted = await invoke(true, [], {
@@ -91,4 +91,4 @@ test("real PTY abort and target failure finalize Clack without terminal-mode lea
   expect(finished).not.toContain("Progress interrupted");
   expect(finished).not.toContain("?25l");
   expect(stripVTControlCharacters(finished).endsWith("\n")).toBe(true);
-}, 30_000);
+});

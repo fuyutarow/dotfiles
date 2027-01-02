@@ -1,5 +1,5 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -12,7 +12,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { newFailures, parseFailures } from "#src/data.ts";
 
-setDefaultTimeout(60_000);
 const entry = join(REPO_ROOT, "tools/baseline/src/baseline.ts");
 const scratch = mkdtempSync(join(tmpdir(), "baseline-test-"));
 const home = join(scratch, "home");

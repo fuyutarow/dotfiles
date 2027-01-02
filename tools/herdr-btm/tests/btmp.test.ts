@@ -226,7 +226,7 @@ test("reports btm lifecycle and shared host metrics to the current pane", async 
   expect(
     requests.filter((request) => request["method"] === "pane.release_agent"),
   ).toHaveLength(1);
-}, 15000);
+});
 
 test.each([
   [
@@ -317,7 +317,6 @@ test.each([
     ).toContain(expected);
     expect(await Bun.file(marker).exists()).toBe(false);
   },
-  15000,
 );
 
 test("reports a missing GPU owner state as n/a", async () => {
@@ -348,7 +347,7 @@ test("reports a missing GPU owner state as n/a", async () => {
   expect(
     parsed.success ? parsed.data.params.tokens.btm_summary : undefined,
   ).toContain("GPU n/a(stale (GPU sampler state unavailable))");
-}, 15000);
+});
 
 test("runs btm without any Herdr reports outside a Herdr pane", async () => {
   const root = await tempRoot();

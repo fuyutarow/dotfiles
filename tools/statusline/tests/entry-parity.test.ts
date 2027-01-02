@@ -11,7 +11,6 @@ import {
 } from "node:fs";
 import { join, dirname } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
-import { setDefaultTimeout } from "bun:test";
 import { decodedJson } from "#tests/decode.ts";
 import {
   cleanupTempDirs,
@@ -25,13 +24,11 @@ import { hasBareUnavailable } from "#src/ansi.ts";
 import routing from "#tests/fixtures/agx-c5-1.5.0.json";
 
 const GOLDEN = join(import.meta.dir, "golden");
-setDefaultTimeout(30000);
 // One-shot regeneration: GOLDEN_FROM=<entry.ts> bun test ... rewrites golden/ from that entry.
 const GOLDEN_FROM = process.env["GOLDEN_FROM"];
 const NEW = join(REPO_ROOT, "tools/statusline/src/statusline.ts");
 const PRELOAD = join(import.meta.dir, "parity-preload.ts");
 const NOW = Temporal.Instant.from("2026-10-08T12:34:00Z").epochMilliseconds;
-const SLOW = { timeout: 30_000 };
 const WORKER_SESSION = "4f21abcd-7dab-7d61-8f9b-231c4cc9abcd";
 
 const fixtures = [
@@ -318,7 +315,6 @@ test.concurrent.each(
   (i, _name, setup) => {
     return expectGolden(`state-${i}`, FULL_INPUT, setup);
   },
-  SLOW,
 );
 
 test.concurrent.each(fixtures.map((input, i) => [i, input] as const))(
@@ -326,7 +322,6 @@ test.concurrent.each(fixtures.map((input, i) => [i, input] as const))(
   (i, input) => {
     return expectGolden(`fixture-${i}`, input);
   },
-  SLOW,
 );
 
 // Async on purpose: a spawnSync would hold the one thread, so the concurrent tests could not run side by side.

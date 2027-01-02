@@ -452,7 +452,7 @@ test("source changes bundle only the owning skill; shared resolved inputs invali
   expect(
     readFileSync(join(home, ".claude/skills/beta/scripts/entry.ts"), "utf8"),
   ).toContain("after");
-}, 30_000);
+});
 
 test.each([".claude/skills", ".agents/skills"])(
   "SIGKILL during staging preserves %s and a rerun repairs it",
@@ -549,5 +549,4 @@ mock.module("node:fs/promises", () => ({ ...fs, cp: async (from, to, options) =>
       ).toHaveLength(0);
     }
   },
-  60_000,
 );

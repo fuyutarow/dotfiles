@@ -164,4 +164,4 @@ test("slow deletion emits repeated stderr progress while stdout stays one JSON d
   expect(lines.length).toBeGreaterThanOrEqual(2);
   expect(stderr).toContain("current target next-delete");
   expect(stderr).toContain("0 targets remaining");
-}, 20_000);
+});

@@ -3,14 +3,13 @@
 // Each FAIL case is paired with its PASS twin so a check that always passes, or always fails, is
 // caught (writing-bun-scripts BG4).
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // Edge's managed policy is a macOS plist (config/edge/policy.plist.mac); elsewhere the tool refuses (exit 2).
 const NOT_MAC = process.platform !== "darwin";
-setDefaultTimeout(20_000);
 
 const SCRIPT = join(REPO_ROOT, "tools/repo", "edge-policy.ts");
 const POLICY = join(REPO_ROOT, "config", "edge", "policy.plist.mac");

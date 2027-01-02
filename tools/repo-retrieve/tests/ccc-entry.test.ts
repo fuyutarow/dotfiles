@@ -132,7 +132,7 @@ test("rr admitted index reaches backend index exactly once and writes watermark"
       join(f.home, ".local/share/cocoindex-code/db/project/INDEXED_AT"),
     ).exists(),
   ).toBe(true);
-}, 20_000);
+});
 
 test("without uv's script ccc says how to install it", async () => {
   const f = await fixture();

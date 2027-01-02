@@ -187,7 +187,7 @@ describe("enforce-dispatch-contract", () => {
     );
     expect(routes).toContain("luna-high codex");
     expect(routes).toContain("sonnet-high claude-session");
-  }, 60_000);
+  });
 
   test("a roster CLI rejection fails closed", () => {
     const d = decisionOf(
@@ -300,7 +300,7 @@ describe("enforce-dispatch-contract", () => {
     expect(d.reason).toContain("the Agent tool dispatches nothing");
     expect(d.reason).toContain("| `luna-low` | codex |");
     expect(d.reason).not.toContain("fix it");
-  }, 10000);
+  });
 
   test("a hanging roster yields the contract and an unavailable note", () => {
     const result = dispatchHook(
@@ -320,7 +320,7 @@ describe("enforce-dispatch-contract", () => {
     );
     expect(d.reason).not.toContain("fix it");
     expect(d.reason).not.toContain("| default |");
-  }, 10000);
+  });
 
   test("missing command fails closed like an unreadable roster", () => {
     const d = decisionOf(

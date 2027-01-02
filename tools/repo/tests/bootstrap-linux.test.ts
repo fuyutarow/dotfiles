@@ -15,45 +15,41 @@ afterEach(() => {
 test.each([
   ["no flag", [], ""],
   ["rented", ["--rented"], "1"],
-] as const)(
-  "the user runs mise bootstrap: %s",
-  async (label, args, rented) => {
-    expect(label).toBeTruthy();
-    const root = mkdtempSync(join(tmpdir(), "bootstrap-linux-"));
-    roots.push(root);
-    for (const name of ["sed", "apt-get", "install", "chsh", "useradd", "id"])
-      await standIn(join(root, name), "#!/bin/bash\nexit 0\n");
-    await standIn(
-      join(root, "sudo"),
-      '#!/bin/bash\nprintf "%s\\0" "$@" > "$CAPTURE"\n',
-    );
-    const capture = join(root, "argv");
-    const run = Bun.spawnSync(
-      ["bash", join(REPO_ROOT, "tools/repo/bootstrap-linux.sh"), ...args],
-      {
-        env: {
-          PATH: `${root}:/bin:/usr/bin`,
-          CAPTURE: capture,
-          DOTFILES_USER: "someone",
-          DOTFILES_REPO: "/seed",
-        },
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 10_000,
+] as const)("the user runs mise bootstrap: %s", async (label, args, rented) => {
+  expect(label).toBeTruthy();
+  const root = mkdtempSync(join(tmpdir(), "bootstrap-linux-"));
+  roots.push(root);
+  for (const name of ["sed", "apt-get", "install", "chsh", "useradd", "id"])
+    await standIn(join(root, name), "#!/bin/bash\nexit 0\n");
+  await standIn(
+    join(root, "sudo"),
+    '#!/bin/bash\nprintf "%s\\0" "$@" > "$CAPTURE"\n',
+  );
+  const capture = join(root, "argv");
+  const run = Bun.spawnSync(
+    ["bash", join(REPO_ROOT, "tools/repo/bootstrap-linux.sh"), ...args],
+    {
+      env: {
+        PATH: `${root}:/bin:/usr/bin`,
+        CAPTURE: capture,
+        DOTFILES_USER: "someone",
+        DOTFILES_REPO: "/seed",
       },
-    );
-    expect(run.exitCode, run.stderr.toString()).toBe(0);
-    const argv = readFileSync(capture, "utf8").split("\0").slice(0, -1);
-    expect(argv.slice(0, 4)).toStrictEqual([
-      "-Hu",
-      "someone",
-      "env",
-      `DOTFILES_RENTED=${rented}`,
-    ]);
-    expect(argv[6]).toContain(
-      '/tmp/mise bootstrap --yes --from "$1" --from-dir ~/dotfiles',
-    );
-    expect(argv.at(-1)).toBe("/seed");
-  },
-  12_000,
-);
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 10_000,
+    },
+  );
+  expect(run.exitCode, run.stderr.toString()).toBe(0);
+  const argv = readFileSync(capture, "utf8").split("\0").slice(0, -1);
+  expect(argv.slice(0, 4)).toStrictEqual([
+    "-Hu",
+    "someone",
+    "env",
+    `DOTFILES_RENTED=${rented}`,
+  ]);
+  expect(argv[6]).toContain(
+    '/tmp/mise bootstrap --yes --from "$1" --from-dir ~/dotfiles',
+  );
+  expect(argv.at(-1)).toBe("/seed");
+});

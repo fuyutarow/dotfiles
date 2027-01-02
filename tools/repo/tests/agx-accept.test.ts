@@ -147,7 +147,7 @@ process.stdout.write(JSON.stringify(process.env.AGX_FAKE_LEGACY === "1" ? rows :
   );
   expect(oldAgx.exitCode).toBe(2);
   expect(oldAgx.stderr.toString()).toContain("returned multiple tickets");
-}, 60_000);
+});
 
 // Drain both pipes while waiting for the bounded subprocess.
 async function runProcess(

@@ -65,7 +65,7 @@ test("SIGINT exits the real plan CLI and reaps its child during a slow scan", as
   const stderr = await new Response(proc.stderr).text();
   expect(stderr).toContain("cancelled during scan");
   expect(() => process.kill(childPid, 0)).toThrow("ESRCH");
-}, 10_000);
+});
 
 test("SIGTERM exits the real plan CLI with 143 and reaps its child", async () => {
   const root = tempRoot("reclaim-terminate-");
@@ -86,7 +86,7 @@ test("SIGTERM exits the real plan CLI with 143 and reaps its child", async () =>
   expect(() => process.kill(childPid, 0)).toThrow("ESRCH");
   const stderr = await new Response(proc.stderr).text();
   expect(stderr).toContain("cancelled during scan");
-}, 10_000);
+});
 
 test("a second SIGINT forces exit while the first cancels scan work", async () => {
   const root = tempRoot("reclaim-double-interrupt-");
@@ -106,7 +106,7 @@ test("a second SIGINT forces exit while the first cancels scan work", async () =
   expect(code).toBe(130);
   const stderr = await new Response(proc.stderr).text();
   expect(stderr.match(/cancelled during scan/gu)).toHaveLength(1);
-}, 10_000);
+});
 
 test("SIGINT during deletion finishes only the active item and reports it", async () => {
   const root = tempRoot("reclaim-delete-cancel-");
@@ -153,4 +153,4 @@ test("SIGINT during deletion finishes only the active item and reports it", asyn
   const stderr = await new Response(proc.stderr).text();
   expect(stderr).toContain("cancelled during deletion");
   expect(stderr).toContain(`deleted before cancellation: ${first}`);
-}, 10_000);
+});

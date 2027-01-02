@@ -3,7 +3,7 @@
 // port was built from). Every fixture is a throwaway tmp .mcp.json plus fake claude/codex/uv
 // binaries — the real claude/codex CLIs are NEVER invoked by these tests (Safety rule).
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
-import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
@@ -22,7 +22,6 @@ const FAKE_CLAUDE = join(import.meta.dir, "fake-claude-mcp.ts");
 const FAKE_CODEX = join(import.meta.dir, "fake-codex.ts");
 const FAKE_UV = join(import.meta.dir, "fake-uv.ts");
 const NO_CODEX = "/nonexistent/codex-bin"; // simulates "codex not installed"
-setDefaultTimeout(20_000);
 
 type ServersFixture = Record<string, Record<string, unknown>>;
 
@@ -115,7 +114,7 @@ describe("install-mcp: argv contract", () => {
       expect(out).toContain(`${flag} requires a value`);
       expect(out).not.toContain("applied ");
     }
-  }, 40_000);
+  });
 });
 
 describe("install-mcp: pure helpers", () => {

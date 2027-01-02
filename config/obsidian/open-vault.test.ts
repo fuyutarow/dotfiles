@@ -431,7 +431,7 @@ test("a stalled graceful quit times out without touching registry or terminating
   expect(await exists(join(f.home, "running"))).toBe(true);
   expect(await f.events()).not.toContain('["kill');
   expect(await f.events()).not.toContain('["open"');
-}, 30_000);
+});
 
 async function forgetFixture() {
   const f = await fixture();

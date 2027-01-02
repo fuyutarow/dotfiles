@@ -1,12 +1,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { readCodexSessionStatus } from "#tests/support/codex-session.ts";
-import {
-  afterEach,
-  beforeEach,
-  expect,
-  setDefaultTimeout,
-  test,
-} from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   appendFile,
   copyFile,
@@ -31,8 +25,7 @@ import { readCodexThreadStatus } from "#src/adapters/codex-rollout.ts";
 const roots: string[] = [];
 const fixtureDir = join(import.meta.dir, "fixtures");
 // These tests exercise complete multi-MiB parsing, independent of scheduler delays. The zero
-// deadline test below separately checks budget exhaustion. Bun resets defaults between files.
-setDefaultTimeout(30_000);
+// deadline test below separately checks budget exhaustion.
 const monotonicNow = performance.now.bind(performance);
 beforeEach(() => {
   performance.now = () => 0;

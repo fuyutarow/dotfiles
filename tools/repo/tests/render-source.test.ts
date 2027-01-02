@@ -116,7 +116,7 @@ test("offline restore uses the operator cache with a scratch HOME and preserves 
     expect(await readFile(join(scratch, path))).toStrictEqual(bytes);
     expect(await readFile(join(REPO_ROOT, path))).toStrictEqual(bytes);
   }
-}, 20000);
+});
 
 test("an empty explicit cache fails offline without downloading dependencies", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "render-deps-miss-"));
@@ -157,4 +157,4 @@ test("an empty explicit cache fails offline without downloading dependencies", a
   expect(
     await Bun.file(join(scratch, "node_modules/cleye/package.json")).exists(),
   ).toBe(false);
-}, 20000);
+});

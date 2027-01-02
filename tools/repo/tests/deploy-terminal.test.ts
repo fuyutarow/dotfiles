@@ -2,9 +2,10 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 const script = join(REPO_ROOT, "tools/repo/deploy.ts");
 const wrapper = join(REPO_ROOT, "tools/repo/tests/support/without-terminal.ts");
@@ -28,9 +29,8 @@ async function until(done: () => boolean, tries = 750): Promise<boolean> {
   return until(done, tries - 1);
 }
 
-function executable(path: string, body: string) {
-  writeFileSync(path, body);
-  chmodSync(path, 0o755);
+async function executable(path: string, body: string) {
+  await standIn(path, body);
 }
 
 /** A step that says something, records itself and a child of its own, and then does not end. */
@@ -80,7 +80,7 @@ test.each([
   "a long %s is seen as it runs, and one Ctrl-C leaves nothing of it",
   async (step, shown) => {
     const f = fixture();
-    executable(
+    await executable(
       f.mise,
       `#!${process.execPath}\nconst args = process.argv.slice(2);
 if (args.includes("check:passed")) process.exit(${step === "check" ? 1 : 0});
@@ -105,10 +105,10 @@ test.each(["sh", "zsh"])(
   "Ctrl-C ends the pull on a host whose login shell is %s",
   async (shell) => {
     const f = fixture();
-    executable(f.mise, `#!${process.execPath}\n`);
+    await executable(f.mise, `#!${process.execPath}\n`);
     // The far side has no terminal and gets no signal: it only sees its input end.
     const ssh = join(f.dir, "ssh");
-    executable(
+    await executable(
       ssh,
       `#!${process.execPath}
 const far = Bun.spawn([${JSON.stringify(shell)}, "-c", process.argv.at(-1)], { env: { ...process.env, HOME: ${JSON.stringify(f.dir)}, PATH: ${JSON.stringify(f.dir)} + "/bin:" + process.env.PATH }, stdin: "pipe", stdout: "inherit", stderr: "inherit", detached: true });
@@ -116,12 +116,15 @@ for await (const chunk of process.stdin) far.stdin.write(chunk);
 `,
     );
     await Bun.$`mkdir -p ${f.dir}/bin ${f.dir}/dotfiles`;
-    executable(
+    await executable(
       join(f.dir, "bin/mise"),
       `#!${process.execPath}\n${hangs(f.pids)}\n`,
     );
-    executable(join(f.dir, "bin/flock"), `#!/bin/sh\nshift 3\nexec "$@"\n`);
-    executable(
+    await executable(
+      join(f.dir, "bin/flock"),
+      `#!/bin/sh\nshift 3\nexec "$@"\n`,
+    );
+    await executable(
       join(f.dir, "bin/setsid"),
       `#!/usr/bin/perl\nuse POSIX (); POSIX::setsid(); exec @ARGV or die;\n`,
     );

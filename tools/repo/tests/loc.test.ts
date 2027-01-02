@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { chmod, mkdtemp } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
@@ -44,8 +45,7 @@ test("a failing counter ends nonzero and names the repair", async () => {
   cleanup.defer(() => {
     rmSync(bin, { recursive: true });
   });
-  await Bun.write(join(bin, "scc"), "#!/bin/sh\nexit 3\n");
-  await chmod(join(bin, "scc"), 0o755);
+  await standIn(join(bin, "scc"), "#!/bin/sh\nexit 3\n");
   const run = Bun.spawnSync(
     [process.execPath, join(REPO_ROOT, "tools/repo/loc.ts")],
     {

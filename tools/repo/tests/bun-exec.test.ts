@@ -1,13 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  realpath,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -27,11 +21,10 @@ test("bun-exec replaces itself with Bun and clears MISE_CONFIG_FILE", async () =
   await mkdir(fakeBin, { recursive: true });
 
   const mise = join(fakeBin, "mise");
-  await writeFile(
+  await standIn(
     mise,
     '#!/bin/sh\n[ "$MISE_CONFIG_FILE" = "$TEST_CONFIG" ] || exit 21\n[ "$1" = which ] && [ "$2" = bun ] || exit 22\nprintf \'%s\\n\' "$TEST_BUN_PATH"\n',
   );
-  await chmod(mise, 0o755);
 
   const child = Bun.spawn(
     [
@@ -74,11 +67,10 @@ test("bun-exec uses DOTFILES with a temporary HOME and preserves cwd", async () 
   await mkdir(root);
   await mkdir(bin);
   await writeFile(join(root, "mise.toml"), '[tools]\nbun = "1.4"\n');
-  await writeFile(
+  await standIn(
     join(bin, "mise"),
     '#!/bin/sh\n[ "$MISE_CONFIG_FILE" = "$DOTFILES/mise.toml" ] || exit 21\nprintf \'%s\\n\' "$TEST_BUN_PATH"\n',
   );
-  await chmod(join(bin, "mise"), 0o755);
   const child = Bun.spawn(
     [
       wrapper,

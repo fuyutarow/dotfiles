@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
@@ -26,11 +27,10 @@ if (process.argv[3] === ${JSON.stringify(first)}) {
   };
   for (const [name, body] of Object.entries(stubs)) {
     const path = join(home, "bin", name);
-    await Bun.write(
+    await standIn(
       path,
       `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\n${body}\n`,
     );
-    await chmod(path, 0o755);
   }
   const state = join(home, "state");
   const child = Bun.spawn([process.execPath, script], {

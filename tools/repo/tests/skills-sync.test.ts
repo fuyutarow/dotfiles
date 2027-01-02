@@ -2,7 +2,6 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
 import {
-  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -17,24 +16,28 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { prepareSkillCopy, sourceDigester } from "#root/skills-copy.ts";
 import { shellQuote } from "@dotfiles/shared/src/shell-text.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 const SCRIPT = join(REPO_ROOT, "tools/repo/skills-sync.ts");
 const FAKE_CLAUDE = join(import.meta.dir, "fake-claude.ts");
 
-function fakeBin(): string {
+async function fakeBin(): Promise<string> {
   const bin = mkdtempSync(join(tmpdir(), "skills-sync-bin-"));
   const bun = shellQuote(process.execPath);
-  writeFileSync(
+  await standIn(
     join(bin, "claude"),
     `#!/bin/sh\nexec ${bun} ${shellQuote(FAKE_CLAUDE)} "$@"\n`,
-    { mode: 0o755 },
   );
-  chmodSync(join(bin, "claude"), 0o755);
   return bin;
 }
 
-function run(dotfiles: string, home: string, marker: string, dryRun = false) {
-  const bin = fakeBin();
+async function run(
+  dotfiles: string,
+  home: string,
+  marker: string,
+  dryRun = false,
+) {
+  const bin = await fakeBin();
   using _bin = {
     [Symbol.dispose]() {
       rmSync(bin, { recursive: true, force: true });
@@ -121,14 +124,14 @@ function cleanup(...paths: string[]): void {
 }
 
 describe("skills:sync", () => {
-  test("takes over matching in-house links in both homes", () => {
+  test("takes over matching in-house links in both homes", async () => {
     const dotfiles = makeDotfiles([]);
     const home = makeHome();
     const source = join(dotfiles, "agents/skills/house-skill");
     const original = readFileSync(join(source, "SKILL.md"), "utf8");
     for (const base of [".agents/skills", ".claude/skills"])
       symlinkSync(source, join(home, base, "house-skill"));
-    const result = run(dotfiles, home, join(home, "calls"));
+    const result = await run(dotfiles, home, join(home, "calls"));
     expect(result.code, result.out).toBe(0);
     for (const base of [".agents/skills", ".claude/skills"]) {
       const target = join(home, base, "house-skill");
@@ -139,7 +142,7 @@ describe("skills:sync", () => {
     cleanup(dotfiles, home);
   });
 
-  test("refuses foreign and wrong-name repository links before any install", () => {
+  test("refuses foreign and wrong-name repository links before any install", async () => {
     for (const [foreign, base] of [
       [false, ".agents/skills"],
       [true, ".agents/skills"],
@@ -154,7 +157,7 @@ describe("skills:sync", () => {
         ? join(other, "agents/skills/house-skill")
         : join(dotfiles, "agents/skills/other-skill");
       symlinkSync(source, target);
-      const result = run(dotfiles, home, join(home, "calls"));
+      const result = await run(dotfiles, home, join(home, "calls"));
       expect(result.code, result.out).toBe(3);
       expect(result.out).toContain("resolves into a repository");
       expect(lstatSync(target).isSymbolicLink()).toBe(true);
@@ -162,7 +165,7 @@ describe("skills:sync", () => {
     }
   });
 
-  test("rejects a nested agents scaffold before any installation or plugin mutation", () => {
+  test("rejects a nested agents scaffold before any installation or plugin mutation", async () => {
     const dotfiles = makeDotfiles([]);
     const home = makeHome();
     const marker = join(home, "calls");
@@ -171,7 +174,7 @@ describe("skills:sync", () => {
       join(dotfiles, "agents/skills/house-skill/agents/openai.yaml"),
       "interface: {}\n",
     );
-    const { out, code } = run(dotfiles, home, marker);
+    const { out, code } = await run(dotfiles, home, marker);
     expect(code).toBe(1);
     expect(out).toContain("nested agents/ entries are forbidden");
     expect(existsSync(`${marker}.claude`)).toBe(false);
@@ -179,7 +182,7 @@ describe("skills:sync", () => {
     cleanup(dotfiles, home);
   });
 
-  test("real in-house copies resolve without the checkout or a package installation in HOME", () => {
+  test("real in-house copies resolve without the checkout or a package installation in HOME", async () => {
     const dotfiles = REPO_ROOT;
     const home = makeHome();
     using _home = {
@@ -188,7 +191,7 @@ describe("skills:sync", () => {
       },
     };
     const marker = join(home, "cli-calls.log");
-    const result = run(dotfiles, home, marker);
+    const result = await run(dotfiles, home, marker);
     expect(result.code, result.out).toBe(0);
     for (const base of [".agents/skills", ".claude/skills"]) {
       const skill = join(home, base, "writing-bun-scripts");
@@ -209,26 +212,26 @@ describe("skills:sync", () => {
       expect(probe.exitCode, probe.stderr.toString()).toBe(0);
       expect(Bun.stripANSI(probe.stdout.toString())).toMatch(/usage/iu);
     }
-    const again = run(dotfiles, home, marker);
+    const again = await run(dotfiles, home, marker);
     expect(again.code, again.out).toBe(0);
     expect(again.builds).toBe(0);
     expect(again.out).toContain("bundled entries: 0");
   }, 120_000);
 
-  test("refuses an unsafe skill-root link without changing it", () => {
+  test("refuses an unsafe skill-root link without changing it", async () => {
     const dotfiles = makeDotfiles([]);
     const home = mkdtempSync(join(tmpdir(), "skills-sync-linked-home-"));
     mkdirSync(join(home, ".agents"), { recursive: true });
     symlinkSync(join(dotfiles, "agents/skills"), join(home, ".agents/skills"));
     const marker = join(home, "cli-calls.log");
-    const { out, code } = run(dotfiles, home, marker);
+    const { out, code } = await run(dotfiles, home, marker);
     expect(code).toBe(3);
     expect(out).toContain("resolves into a repository");
     expect(lstatSync(join(home, ".agents/skills")).isSymbolicLink()).toBe(true);
     cleanup(dotfiles, home);
   });
 
-  test("copies Claude and Codex skills and uninstalls the retired plugin idempotently", () => {
+  test("copies Claude and Codex skills and uninstalls the retired plugin idempotently", async () => {
     const dotfiles = makeDotfiles([]);
     const home = makeHome();
     const personal = mkdtempSync(join(tmpdir(), "skills-sync-personal-"));
@@ -250,7 +253,7 @@ describe("skills:sync", () => {
       }),
     );
     const marker = join(home, "cli-calls.log");
-    const first = run(dotfiles, home, marker);
+    const first = await run(dotfiles, home, marker);
     expect(first.code).toBe(0);
     expect(
       lstatSync(join(home, ".agents/skills/house-skill")).isSymbolicLink(),
@@ -275,7 +278,7 @@ describe("skills:sync", () => {
       "plugin\tuninstall\tdotfiles@dotfiles\t--scope\tuser\t--json",
     );
 
-    const second = run(dotfiles, home, marker);
+    const second = await run(dotfiles, home, marker);
     expect(second.code).toBe(0);
     const callsAfterSecond = readFileSync(`${marker}.claude`, "utf8")
       .trim()
@@ -287,11 +290,11 @@ describe("skills:sync", () => {
     cleanup(dotfiles, home, personal);
   });
 
-  test("removes stale Codex copies only for previously managed in-house names", () => {
+  test("removes stale Codex copies only for previously managed in-house names", async () => {
     const dotfiles = makeDotfiles([], ["old-house-skill"]);
     const home = makeHome();
     const marker = join(home, "cli-calls.log");
-    expect(run(dotfiles, home, marker).code).toBe(0);
+    expect((await run(dotfiles, home, marker)).code).toBe(0);
     rmSync(join(dotfiles, "agents/skills/old-house-skill"), {
       recursive: true,
       force: true,
@@ -304,7 +307,7 @@ describe("skills:sync", () => {
       "---\nname: new-house-skill\ndescription: New local fixture.\n---\n# New\n",
     );
 
-    const result = run(dotfiles, home, marker);
+    const result = await run(dotfiles, home, marker);
     expect(result.code).toBe(0);
     expect(existsSync(join(home, ".agents/skills/old-house-skill"))).toBe(
       false,
@@ -315,7 +318,7 @@ describe("skills:sync", () => {
     cleanup(dotfiles, home);
   });
 
-  test("prunes unrecorded archived copies in both homes and preserves foreign skills", () => {
+  test("prunes unrecorded archived copies in both homes and preserves foreign skills", async () => {
     const dotfiles = makeDotfiles([]);
     const home = makeHome();
     mkdirSync(join(dotfiles, "archives/skills"), { recursive: true });
@@ -325,7 +328,7 @@ describe("skills:sync", () => {
     );
     writeInstalled(home, "retired-house", "retired\n");
     writeInstalled(home, "foreign-skill", "foreign\n");
-    const result = run(dotfiles, home, join(home, "calls"));
+    const result = await run(dotfiles, home, join(home, "calls"));
     expect(result.code, result.out).toBe(0);
     for (const base of [".agents/skills", ".claude/skills"]) {
       expect(existsSync(join(home, base, "retired-house"))).toBe(false);
@@ -337,13 +340,13 @@ describe("skills:sync", () => {
     cleanup(dotfiles, home);
   });
 
-  test("puts aside a real folder where a link of mise belongs, and leaves the link", () => {
+  test("puts aside a real folder where a link of mise belongs, and leaves the link", async () => {
     const dotfiles = makeDotfiles(["alpha"]);
     const home = makeHome();
     const fetched = mkdtempSync(join(tmpdir(), "skills-sync-fetched-"));
     mkdirSync(join(home, ".claude/skills/alpha"));
     symlinkSync(fetched, join(home, ".agents/skills/alpha"));
-    const result = run(dotfiles, home, join(home, "calls"));
+    const result = await run(dotfiles, home, join(home, "calls"));
     expect(result.code, result.out).toBe(0);
     expect(existsSync(join(home, ".claude/skills/alpha"))).toBe(false);
     expect(lstatSync(join(home, ".agents/skills/alpha")).isSymbolicLink()).toBe(
@@ -352,14 +355,14 @@ describe("skills:sync", () => {
     cleanup(dotfiles, home, fetched);
   });
 
-  test("dry-run prints the full plan and invokes no tool CLIs", () => {
+  test("dry-run prints the full plan and invokes no tool CLIs", async () => {
     const dotfiles = makeDotfiles(["alpha"]);
     const home = makeHome();
     const marker = join(home, "cli-calls.log");
     const link = join(home, ".claude/skills/house-skill");
     symlinkSync(join(dotfiles, "agents/skills/house-skill"), link);
 
-    const result = run(dotfiles, home, marker, true);
+    const result = await run(dotfiles, home, marker, true);
     expect(result.code).toBe(0);
     const lines = result.out.trim().split("\n");
     expect(lines.length).toBeGreaterThan(0);
@@ -404,24 +407,24 @@ test("source changes bundle only the owning skill; shared resolved inputs invali
     );
   }
   const marker = join(home, "calls");
-  const first = run(dotfiles, home, marker);
+  const first = await run(dotfiles, home, marker);
   expect(first.code, first.out).toBe(0);
   expect(first.builds).toBe(6);
-  const second = run(dotfiles, home, marker);
+  const second = await run(dotfiles, home, marker);
   expect(second.code, second.out).toBe(0);
   expect(second.builds).toBe(0);
   writeFileSync(
     join(dotfiles, "agents/skills/alpha/resource.txt"),
     "new resource\n",
   );
-  const changed = run(dotfiles, home, marker);
+  const changed = await run(dotfiles, home, marker);
   expect(changed.code, changed.out).toBe(0);
   expect(changed.out).toContain("prepared skill alpha (1 entries)");
   expect(changed.out).not.toContain("prepared skill beta");
   expect(changed.out).not.toContain("prepared skill independent");
   expect(changed.builds).toBe(2);
   writeFileSync(shared, 'export const value = "after";\n');
-  const sharedChange = run(dotfiles, home, marker);
+  const sharedChange = await run(dotfiles, home, marker);
   expect(sharedChange.code, sharedChange.out).toBe(0);
   expect(sharedChange.out).toContain("prepared skill alpha (1 entries)");
   expect(sharedChange.out).toContain("prepared skill beta (1 entries)");
@@ -443,7 +446,7 @@ test("source changes bundle only the owning skill; shared resolved inputs invali
   }
   // A damaged deployment must never be trusted merely because source inputs are unchanged.
   writeFileSync(join(home, ".claude/skills/beta/scripts/entry.ts"), "broken\n");
-  const repaired = run(dotfiles, home, marker);
+  const repaired = await run(dotfiles, home, marker);
   expect(repaired.code, repaired.out).toBe(0);
   expect(repaired.builds).toBe(2);
   expect(
@@ -456,7 +459,7 @@ test.each([".claude/skills", ".agents/skills"])(
   async (base) => {
     const dotfiles = makeDotfiles([]);
     const home = makeHome();
-    const bin = fakeBin();
+    const bin = await fakeBin();
     using _cleanup = {
       [Symbol.dispose]: () => {
         cleanup(dotfiles, home, bin);
@@ -533,7 +536,7 @@ mock.module("node:fs/promises", () => ({ ...fs, cp: async (from, to, options) =>
       );
       expect(existsSync(join(skill, "partial"))).toBe(false);
     }
-    const repaired = run(dotfiles, home, join(home, "calls"));
+    const repaired = await run(dotfiles, home, join(home, "calls"));
     expect(repaired.code, repaired.out).toBe(0);
     for (const targetBase of [".claude/skills", ".agents/skills"]) {
       expect(

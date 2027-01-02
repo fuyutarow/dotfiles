@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { applyToolChangesets } from "#root/land-changesets.ts";
 import { lintChangesets } from "#root/lint-changesets.ts";
 import { exists } from "@dotfiles/shared/src/files.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 const temporary: string[] = [];
 afterEach(async () => {
@@ -76,7 +77,7 @@ test("the repo Markdown formatter output parses as one changeset entry", async (
   const bin = join(root, "bin");
   await mkdir(bin);
   // A PATH-only lookup must fail; the formatter must come from the repo declaration.
-  await writeFile(join(bin, "rumdl"), "#!/bin/sh\nexit 77\n", { mode: 0o755 });
+  await standIn(join(bin, "rumdl"), "#!/bin/sh\nexit 77\n");
   const change = join(changes, "formatter-roundtrip.md");
   await writeFile(
     change,

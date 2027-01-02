@@ -12,9 +12,10 @@
 // looks like coverage. So every corroboration branch is exercised in both directions.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, chmod, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 import { jsonText } from "@dotfiles/hooks/zod";
 import { distroFromRoot, judge, parseKv, toMntPath } from "#root/wsl-audit.ts";
@@ -127,14 +128,13 @@ describe("wsl-audit — host CPU throttling", () => {
     ]
       .map(([k, v]) => `${k}=${v}`)
       .join("\n");
-    await Bun.write(
+    await standIn(
       ssh,
       `#!${process.execPath}
 const host = process.argv.includes("audit-host");
 process.stdout.write(host ? ${JSON.stringify(host)} : ${JSON.stringify(guest)});
 `,
     );
-    await chmod(ssh, 0o755);
     const runAudit = async (flags: string[]): Promise<string> => {
       const proc = Bun.spawn(
         [
@@ -437,7 +437,7 @@ describe("wsl-audit distro identity", () => {
       [Symbol.asyncDispose]: () => rm(dir, { recursive: true, force: true }),
     };
     const ssh = join(dir, "ssh");
-    await Bun.write(
+    await standIn(
       ssh,
       `#!${process.execPath}
 const command = process.argv.at(-1);
@@ -453,7 +453,6 @@ if (process.argv.includes('audit-host')) {
 }
 `,
     );
-    await chmod(ssh, 0o755);
     for (const [flags, expected] of [
       [[], 0],
       [["--distro", "Ubuntu-24.04"], 2],

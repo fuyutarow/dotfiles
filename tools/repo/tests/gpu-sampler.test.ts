@@ -1,6 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
-import { chmod, mkdtemp, mkdir, readlink, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readlink, rm } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LINKS, unitSource } from "#root/config-registry.ts";
@@ -36,7 +37,7 @@ async function fixture() {
   ) => Bun.write(state, JSON.stringify({ active, result, status, fail }));
   await writeState("inactive");
   // A real executable fixture drives deployment and the doctor CLI without the host manager.
-  await Bun.write(
+  await standIn(
     join(bin, "systemctl"),
     `#!${process.execPath}
 import { appendFile } from "node:fs/promises";
@@ -59,7 +60,6 @@ if (verb === "enable") {
 }
 `,
   );
-  await chmod(join(bin, "systemctl"), 0o755);
   const env = {
     ...process.env,
     HOME: home,

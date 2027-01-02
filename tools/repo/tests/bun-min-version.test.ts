@@ -1,6 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
@@ -75,14 +76,13 @@ test("runtime gate names the executable and fix and reads the manifest minimum",
 test.each(["1.4.2", "1.4.3"])(
   "doctor probes Homebrew %s even outside PATH",
   async (version) => {
-    const { mkdir, chmod } = await import("node:fs/promises");
+    const { mkdir } = await import("node:fs/promises");
     const { checkBunFloor } = await import("#root/doctor.ts");
     const fixture = await mkdtemp(join(scratch, "brew-"));
     const homebrew = join(fixture, "homebrew");
     const binary = join(homebrew, "bin/bun");
     await mkdir(join(homebrew, "bin"), { recursive: true });
-    await writeFile(binary, `#!/bin/sh\nprintf '%s\\n' '${version}'\n`);
-    await chmod(binary, 0o755);
+    await standIn(binary, `#!/bin/sh\nprintf '%s\\n' '${version}'\n`);
     const result = await checkBunFloor(
       {
         home: fixture,

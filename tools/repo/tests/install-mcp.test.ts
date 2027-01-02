@@ -4,7 +4,8 @@
 // binaries — the real claude/codex CLIs are NEVER invoked by these tests (Safety rule).
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -664,8 +665,7 @@ test.each([
   const bin = join(dotfiles, "bin");
   await mkdir(bin);
   for (const name of ["claude", ...(program ? ["local-mcp"] : [])]) {
-    await writeFile(join(bin, name), "#!/bin/sh\n");
-    await chmod(join(bin, name), 0o755);
+    await standIn(join(bin, name), "#!/bin/sh\n");
   }
   const child = Bun.spawn(
     [process.execPath, join(REPO_ROOT, "tools/repo/doctor.ts")],

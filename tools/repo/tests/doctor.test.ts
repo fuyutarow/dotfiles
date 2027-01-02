@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import { isWslDistro } from "@dotfiles/shared/src/wsl.ts";
 import { dirname, join } from "node:path";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { LINKS } from "#root/config-registry.ts";
 import { readThirdPartyNames } from "#root/skills-declaration.ts";
 import { applies, sshSupportsAttachMatch } from "#root/link-dots.ts";
@@ -239,12 +240,10 @@ const limitProbes = (
 
 const FAKE_CLAUDE = join(import.meta.dir, "fake-claude.ts");
 const FAKE_CLAUDE_BIN = tmp("doctor-claude-bin-");
-writeFileSync(
+await standIn(
   join(FAKE_CLAUDE_BIN, "claude"),
   `#!/bin/sh\nexec '${process.execPath}' '${FAKE_CLAUDE}' "$@"\n`,
-  { mode: 0o755 },
 );
-chmodSync(join(FAKE_CLAUDE_BIN, "claude"), 0o755);
 afterAll(() => {
   rmSync(FAKE_CLAUDE_BIN, { recursive: true, force: true });
 });
@@ -468,9 +467,7 @@ async function fixtureBunHome(
   for (const v of installed) {
     const bin = join(installs, v, "bin");
     await mkdir(bin, { recursive: true });
-    await writeFile(join(bin, "bun"), `#!/bin/sh\nprintf '%s\\n' '${v}'\n`, {
-      mode: 0o755,
-    });
+    await standIn(join(bin, "bun"), `#!/bin/sh\nprintf '%s\\n' '${v}'\n`);
   }
   await symlink(`./${installed[0]}`, join(installs, "latest"));
   const repo = join(home, "repo");
@@ -1012,7 +1009,7 @@ describe("doctor", () => {
     );
   });
 
-  test("rendered reference uses resolved Bun with a temporary HOME", () => {
+  test("rendered reference uses resolved Bun with a temporary HOME", async () => {
     const scratch = tmp("doctor-render-home-");
     const target = tmp("doctor-render-target-");
     mkdirSync(join(target, ".bun/bin"), { recursive: true });
@@ -1021,10 +1018,9 @@ describe("doctor", () => {
     // roster response so this Bun-resolution test never downloads the agx suite.
     const fixtureBin = join(scratch, "bin");
     mkdirSync(fixtureBin);
-    writeFileSync(
+    await standIn(
       join(fixtureBin, "mise"),
       `#!${process.execPath}\nconst args = process.argv.slice(2);\nif (JSON.stringify(args) !== ${JSON.stringify(JSON.stringify(["-C", REPO_ROOT, "exec", "--", "agx", "worker", "roster", "--json"]))}) process.exit(99);\nprocess.stdout.write(await Bun.file(${JSON.stringify(join(import.meta.dir, "fixtures/agx-roster-schema1.json"))}).text());\n`,
-      { mode: 0o755 },
     );
     const privateOverlay = join(scratch, "missing-settings.private.json");
     const proc = Bun.spawnSync([BUN_EXEC, RENDER_HOME], {
@@ -1118,16 +1114,14 @@ describe("doctor", () => {
     expect(r.out).not.toMatch(/^FAIL\s/mu);
   });
 
-  test("codex-remote: unmanaged server follows platform ownership", () => {
+  test("codex-remote: unmanaged server follows platform ownership", async () => {
     const home = tmp("doctor-home-");
     const bin = tmp("doctor-fake-path-");
-    writeFileSync(join(bin, "codex"), "#!/bin/sh\nexit 99\n");
-    writeFileSync(
+    await standIn(join(bin, "codex"), "#!/bin/sh\nexit 99\n");
+    await standIn(
       join(bin, "ps"),
       "#!/bin/sh\nprintf '%s\\n' 'codex -c features.code_mode_host=true app-server --listen unix://'\n",
     );
-    chmodSync(join(bin, "codex"), 0o755);
-    chmodSync(join(bin, "ps"), 0o755);
     const r = doctor("codex-remote", {
       HOME: home,
       DOTFILES: REPO_ROOT,
@@ -1142,16 +1136,14 @@ describe("doctor", () => {
         : "restart it as a managed daemon when the desktop session is not in use",
     );
   });
-  test("codex-remote: non-WSL unmanaged server warns without taking it over", () => {
+  test("codex-remote: non-WSL unmanaged server warns without taking it over", async () => {
     const home = tmp("doctor-home-");
     const bin = tmp("doctor-fake-path-");
-    writeFileSync(join(bin, "codex"), "#!/bin/sh\nexit 99\n");
-    writeFileSync(
+    await standIn(join(bin, "codex"), "#!/bin/sh\nexit 99\n");
+    await standIn(
       join(bin, "ps"),
       "#!/bin/sh\nprintf '%s\\n' 'codex -c features.code_mode_host=true app-server --listen unix://'\n",
     );
-    chmodSync(join(bin, "codex"), 0o755);
-    chmodSync(join(bin, "ps"), 0o755);
     const ctx = {
       home,
       dotfiles: REPO_ROOT,
@@ -1383,12 +1375,11 @@ network_access = true
   // FAIL this case expects cannot occur — declared, not failed.
   test.skipIf(!isWslDistro())(
     "capacity-guard: both timer enablement and liveness are required",
-    () => {
+    async () => {
       const home = tmp("doctor-capacity-home-");
       const bin = tmp("doctor-capacity-bin-");
       const systemctl = join(bin, "systemctl");
-      writeFileSync(systemctl, "#!/bin/sh\nprintf 'active\\n'\n");
-      chmodSync(systemctl, 0o755);
+      await standIn(systemctl, "#!/bin/sh\nprintf 'active\\n'\n");
       const env = {
         HOME: home,
         DOTFILES: REPO_ROOT,
@@ -1576,9 +1567,7 @@ network_access = true
     async (version) => {
       const home = await fixtureBunHome(["1.4"], "1.4");
       const binary = join(home, ".local/share/mise/installs/bun/1.4/bin/bun");
-      await writeFile(binary, `#!/bin/sh\nprintf '%s\\n' '${version}'\n`, {
-        mode: 0o755,
-      });
+      await standIn(binary, `#!/bin/sh\nprintf '%s\\n' '${version}'\n`);
       const r = doctor("bun-floor", {
         HOME: home,
         DOTFILES: REPO_ROOT,
@@ -1595,9 +1584,7 @@ network_access = true
     const home = await fixtureBunHome(["1.4.3"], "1.4.3");
     const bin = join(home, "bin");
     await mkdir(bin);
-    await writeFile(join(bin, "bun"), "#!/bin/sh\necho unknown\n", {
-      mode: 0o755,
-    });
+    await standIn(join(bin, "bun"), "#!/bin/sh\necho unknown\n");
     const r = doctor("bun-floor", {
       HOME: home,
       DOTFILES: REPO_ROOT,

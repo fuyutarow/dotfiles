@@ -2,13 +2,13 @@ import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
   chmod,
-  copyFile,
   mkdir,
   mkdtemp,
   realpath,
   rm,
   writeFile,
 } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -40,23 +40,21 @@ test("a non-interactive bin selects dotfiles Bun config and keeps caller cwd wit
     await mkdir(path, { recursive: true });
 
   const deployedBun = join(localBin, "bun");
-  await copyFile(wrapper, deployedBun);
-  await chmod(deployedBun, 0o755);
+  await standIn(deployedBun, await Bun.file(wrapper).text());
 
   const mise = join(fakeBin, "mise");
-  await writeFile(
+  await standIn(
     mise,
     `#!/bin/sh\n[ "$MISE_CONFIG_FILE" = "$HOME/dotfiles/mise.toml" ] || exit 21\n[ "$1" = which ] || exit 22\n[ "$2" = bun ] || exit 23\nprintf '%s\\n' "$HOME/dotfiles/.runtime/bun"\n`,
   );
-  await chmod(mise, 0o755);
 
   const runtime = join(runtimeBin, "bun");
-  await writeFile(
+  await standIn(
     runtime,
     `#!/bin/sh\n[ -z "$MISE_CONFIG_FILE" ] || exit 30\nprintf 'cwd=%s\\n' "$PWD"\nprintf 'argv:'\nprintf ' <%s>' "$@"\nprintf '\\n'\n`,
   );
-  await chmod(runtime, 0o755);
 
+  // A real file: the expectation is the path this program is started by, which argv shows.
   const entry = join(userBins, "agx");
   await writeFile(entry, "#!/usr/bin/env bun\n");
   await chmod(entry, 0o755);

@@ -1,6 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, chmod } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
@@ -148,11 +149,10 @@ describe("mise release routing and CLI exit mapping", () => {
       const home = await setup(code);
       const mise = join(home, "mise");
       // Fixture substituted for the driven binary; pass through the host arguments only.
-      await Bun.write(
+      await standIn(
         mise,
         `#!${process.execPath}\nconst args = process.argv.slice(2);\nif (JSON.stringify(args.slice(0, 8)) !== JSON.stringify(["-C", ${JSON.stringify(REPO_ROOT)}, "exec", "--", "agx", "worker", "host", "check"])) process.exit(99);\nconst child = Bun.spawn([${JSON.stringify(process.execPath)}, ${JSON.stringify(FIXTURE)}, ...args.slice(7)], { stdout: "inherit", stderr: "inherit" });\nprocess.exitCode = await child.exited;\n`,
       );
-      await chmod(mise, 0o700);
       const proc = Bun.spawn(
         [
           process.execPath,

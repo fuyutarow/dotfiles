@@ -1,15 +1,10 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
 import { doctorReport } from "#root/deploy-report.ts";
-import {
-  chmodSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 const script = join(REPO_ROOT, "tools/repo/deploy.ts");
 const scratch: string[] = [];
@@ -19,26 +14,24 @@ afterEach(() => {
     rmSync(path, { recursive: true, force: true });
 });
 
-function fixture() {
+async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "deploy-test-"));
   scratch.push(dir);
   const mise = join(dir, "mise");
   const ssh = join(dir, "ssh");
-  writeFileSync(
+  await standIn(
     mise,
     `#!${process.execPath}\nconst args=process.argv.slice(2); const mark=process.env.DEPLOY_EVENTS+".checked"; if(args.includes("check:passed")){ if(process.env.DEPLOY_NOT_PASSED&&!(await Bun.file(mark).exists())){process.stderr.write("has not passed\\n");process.exit(1)} process.stdout.write("passed on fixture\\n");process.exit(0)} if(args.includes("check")){ if(process.env.DEPLOY_NOT_PASSED==="fails"){process.stderr.write("(fail) one test\\n");process.exit(1)} await Bun.write(mark,args.join(" "));process.exit(0)} process.stdout.write(process.env.DEPLOY_TIMER_OUTPUT ?? ""); if(args.at(-1)==="doctor") process.stdout.write(process.env.DEPLOY_DOCTOR_OUTPUT ?? "PASS healthy\\nRESULT: PASS · FAIL 0 · WARN 0 · PASS 1 · SKIP 0\\n");\n`,
   );
-  writeFileSync(
+  await standIn(
     ssh,
     `#!${process.execPath}\nimport { appendFileSync } from "node:fs"; const args=process.argv.slice(2); process.stdout.write(process.env.DEPLOY_TIMER_OUTPUT ?? ""); const host=args[2]??"?"; const command=args.at(-1)??""; appendFileSync(process.env.DEPLOY_EVENTS,host+"\\t"+command+"\\n"); if(host===process.env.DEPLOY_FAIL_HOST){process.stderr.write("fixture remote failure\\n");process.exit(7)} if(host===process.env.DEPLOY_MISSING_HOST){process.stderr.write("ssh: Could not resolve hostname "+host+": Name or service not known\\n");process.exit(255)} const begin=command.match(/__DEPLOY_DOCTOR_BEGIN_[0-9]+__/u)?.[0]; const end=command.match(/__DEPLOY_DOCTOR_END_[0-9]+__/u)?.[0]; if(begin&&end)process.stdout.write("\\n"+begin+"_DOCTOR\\nPASS healthy\\nRESULT: PASS · FAIL 0 · WARN 0 · PASS 1 · SKIP 0\\n__LAND_DOCTOR_EXIT_0__\\n"+end+"_DOCTOR\\n");\n`,
   );
-  chmodSync(mise, 0o755);
-  chmodSync(ssh, 0o755);
   return { dir, mise, ssh };
 }
 
-test("deploy reports a host's failure beside the results of the others", () => {
-  const f = fixture();
+test("deploy reports a host's failure beside the results of the others", async () => {
+  const f = await fixture();
   const events = join(f.dir, "events");
   const result = Bun.spawnSync([process.execPath, script], {
     cwd: REPO_ROOT,
@@ -67,8 +60,8 @@ test("deploy reports a host's failure beside the results of the others", () => {
   );
 });
 
-test("an unresolvable deploy host is skipped and fails nothing", () => {
-  const f = fixture();
+test("an unresolvable deploy host is skipped and fails nothing", async () => {
+  const f = await fixture();
   const result = Bun.spawnSync([process.execPath, script], {
     cwd: REPO_ROOT,
     env: {
@@ -88,8 +81,8 @@ test("an unresolvable deploy host is skipped and fails nothing", () => {
   );
 });
 
-test("deploy uses the final doctor RESULT counts rather than earlier summaries", () => {
-  const f = fixture();
+test("deploy uses the final doctor RESULT counts rather than earlier summaries", async () => {
+  const f = await fixture();
   const result = Bun.spawnSync([process.execPath, script], {
     cwd: REPO_ROOT,
     env: {
@@ -111,8 +104,8 @@ test("deploy uses the final doctor RESULT counts rather than earlier summaries",
   );
 });
 
-test("deploy relays started and preserved timer/path reports for local and remote hosts", () => {
-  const f = fixture();
+test("deploy relays started and preserved timer/path reports for local and remote hosts", async () => {
+  const f = await fixture();
   const started = "started: herdr-projector.timer (first deploy start)";
   const startedPath = "started: herdr-projector.path (first deploy start)";
   const preserved =
@@ -159,7 +152,7 @@ test("a missing or timed-out doctor cannot report healthy counts", () => {
 });
 
 test("an alpha whose check fails reaches no host", async () => {
-  const f = fixture();
+  const f = await fixture();
   const events = join(f.dir, "events");
   const result = Bun.spawnSync([process.execPath, script], {
     cwd: REPO_ROOT,
@@ -183,7 +176,7 @@ test("an alpha whose check fails reaches no host", async () => {
 });
 
 test("an alpha without a record is checked, and then deployed", async () => {
-  const f = fixture();
+  const f = await fixture();
   const events = join(f.dir, "events");
   const result = Bun.spawnSync([process.execPath, script], {
     cwd: REPO_ROOT,

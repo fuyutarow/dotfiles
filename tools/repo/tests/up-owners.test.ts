@@ -1,9 +1,10 @@
 // Each thing that `mise run up` raises has one owner, and a step says only what happened.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { raiseAgy } from "#root/agy-update.ts";
 
 const boxes: string[] = [];
@@ -23,11 +24,10 @@ async function machine() {
   await writeFile(calls, "");
   const stub = async (path: string, body = ""): Promise<void> => {
     const name = path.slice(path.lastIndexOf("/") + 1);
-    await writeFile(
+    await standIn(
       path,
       `#!/bin/sh\necho "${name} $*" >> '${calls}'\n${body}\n`,
     );
-    await chmod(path, 0o755);
   };
   const run = async (argv: string[]) => {
     const child = Bun.spawn(argv, {

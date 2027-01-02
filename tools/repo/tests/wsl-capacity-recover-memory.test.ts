@@ -1,14 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import {
-  chmod,
-  mkdtemp,
-  readFile,
-  rm,
-  utimes,
-  writeFile,
-} from "node:fs/promises";
+import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { probeHostMemory } from "#root/wsl-capacity-recover.ts";
 
 const roots: string[] = [];
@@ -25,7 +19,7 @@ async function fixture() {
   const socket = join(root, "335_interop");
   const attempts = join(root, "attempts");
   await writeFile(socket, "");
-  await writeFile(
+  await standIn(
     powershell,
     `#!${process.execPath}
 import { appendFile } from 'node:fs/promises';
@@ -40,7 +34,6 @@ if (process.env.WSL_INTEROP !== process.env.LIVE_INTEROP) {
 process.stdout.write(process.env.MEMORY_OUTPUT ?? 'available_mb=3082\\r\\npage_reads_s=0\\r\\n');
 `,
   );
-  await chmod(powershell, 0o755);
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     LIVE_INTEROP: socket,

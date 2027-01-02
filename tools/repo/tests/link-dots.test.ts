@@ -19,6 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import { mkdir, symlink } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { LINKS, surfaces, unitSource } from "#root/config-registry.ts";
 import {
   applies,
@@ -820,18 +821,16 @@ function cli(
 
 // A temporary HOME does not isolate launchd: on a Mac the real launchctl would load this checkout's
 // agents into the person's session.
-function noLaunchd(): string {
+async function noLaunchd(): Promise<string> {
   const bin = tmp("link-dots-bin-");
-  writeFileSync(join(bin, "launchctl"), '#!/bin/sh\n[ "$1" != print ]\n', {
-    mode: 0o755,
-  });
+  await standIn(join(bin, "launchctl"), '#!/bin/sh\n[ "$1" != print ]\n');
   return bin;
 }
 
 describe("CLI", () => {
   test.each(["ENODEV", "ENOTCONN", "EIO", "ESTALE", "EACCES"])(
     "registry destination %s reports its outcome after other links",
-    (code) => {
+    async (code) => {
       const home = tmp("link-dots-stale-cli-");
       mkdirSync(join(home, ".bun/bin"), { recursive: true });
       writeFileSync(join(home, ".bun/bin/statusline"), "#!/bin/sh\n");
@@ -864,7 +863,7 @@ describe("CLI", () => {
         {
           env: {
             ...process.env,
-            PATH: `${noLaunchd()}:${process.env["PATH"]}`,
+            PATH: `${await noLaunchd()}:${process.env["PATH"]}`,
             HOME: home,
             DOTFILES: REPO_ROOT,
             COMMAND_TARGET_HOME: home,

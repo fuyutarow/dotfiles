@@ -21,6 +21,7 @@ import {
 } from "node:fs";
 import { join, dirname } from "node:path";
 import { jsonOf, z } from "@dotfiles/hooks/zod.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { brewPrefix } from "#root/core-tools.ts";
 import {
   type HooksConfig,
@@ -71,7 +72,10 @@ function run(
 
 /** The other inputs render-home.ts reads, as minimal fixtures: an empty-hooks codex file, a
  * CLAUDE.md with empty legacy markers and a one-hook registry. */
-function writeOtherInputs(dir: string, productionCli = false): void {
+async function writeOtherInputs(
+  dir: string,
+  productionCli = false,
+): Promise<void> {
   mkdirSync(join(dir, "agents", "agx"), { recursive: true });
   writeFileSync(
     join(dir, "agents", "agx", "agx.toml"),
@@ -102,9 +106,9 @@ function writeOtherInputs(dir: string, productionCli = false): void {
       });
     }
   } else {
-    writeRosterCli(dir, 'throw new Error("render must not call agx");');
+    await writeRosterCli(dir, 'throw new Error("render must not call agx");');
   }
-  writeMiseCli(dir);
+  await writeMiseCli(dir);
   mkdirSync(join(dir, "agents", "hooks"), { recursive: true });
   writeFileSync(join(dir, "agents", "hooks", "gate.ts"), "// fixture\n");
   writeFileSync(
@@ -113,33 +117,34 @@ function writeOtherInputs(dir: string, productionCli = false): void {
   );
 }
 
-function writeRosterCli(dir: string, code: string): void {
+async function writeRosterCli(dir: string, code: string): Promise<void> {
   const path = join(dir, "bin/agx");
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(
+  await standIn(
     path,
     `#!${process.execPath}\n` +
       `if (JSON.stringify(process.argv.slice(2)) !== '["worker","roster","--json"]') throw new Error("unexpected roster arguments");\n` +
       `if (process.env.AGX_CONFIG !== process.cwd() + "/agents/agx/agx.toml" || process.env.DISPATCH_ROSTER_PATH !== undefined) throw new Error("unexpected roster environment");\n` +
       code,
   );
-  chmodSync(path, 0o755);
 }
 
-function writeAgxFailureSentinel(dir: string, marker: string): void {
+async function writeAgxFailureSentinel(
+  dir: string,
+  marker: string,
+): Promise<void> {
   const path = join(dir, "bin/agx");
   mkdirSync(join(dir, "bin"), { recursive: true });
-  writeFileSync(
+  await standIn(
     path,
     `#!/bin/sh\nprintf called > ${JSON.stringify(marker)}\nexit 97\n`,
   );
-  chmodSync(path, 0o755);
 }
 
-function writeMiseCli(dir: string): void {
+async function writeMiseCli(dir: string): Promise<void> {
   const path = join(dir, "bin/mise");
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(
+  await standIn(
     path,
     "#!/bin/sh\n" +
       'if [ -n "${MISE_ARGS-}" ]; then printf \'%s\\n\' "$@" > "$MISE_ARGS"; fi\n' +
@@ -147,7 +152,6 @@ function writeMiseCli(dir: string): void {
       "shift 4\n" +
       'exec "$@"\n',
   );
-  chmodSync(path, 0o755);
 }
 
 const GATE = {
@@ -162,14 +166,17 @@ const GATE = {
 };
 
 /** A dotfiles fixture: the committed base settings plus the other inputs. */
-function makeDotfiles(base: object, productionCli = false): string {
+async function makeDotfiles(
+  base: object,
+  productionCli = false,
+): Promise<string> {
   const dir = mkdtempSync(join(TEST_TMPDIR, "render-settings-dotfiles-"));
   mkdirSync(join(dir, "agents", "claude"), { recursive: true });
   writeFileSync(
     join(dir, "agents", "claude", "settings.json"),
     `${JSON.stringify(base, null, 2)}\n`,
   );
-  writeOtherInputs(dir, productionCli);
+  await writeOtherInputs(dir, productionCli);
   return dir;
 }
 
@@ -211,8 +218,8 @@ function assertHookCommand(command: string): void {
 }
 
 describe("render-home: base only", () => {
-  test("retains Claude-written modelSettings while rendering other keys from declarations", () => {
-    const dotfiles = makeDotfiles({ model: "opus", declared: true });
+  test("retains Claude-written modelSettings while rendering other keys from declarations", async () => {
+    const dotfiles = await makeDotfiles({ model: "opus", declared: true });
     const home = makeHome();
     mkdirSync(join(home, ".claude"), { recursive: true });
     const modelSettings = {
@@ -237,8 +244,8 @@ describe("render-home: base only", () => {
     cleanup(dotfiles, home);
   });
 
-  test("overwrites malformed deployed settings as before", () => {
-    const dotfiles = makeDotfiles({ model: "opus" });
+  test("overwrites malformed deployed settings as before", async () => {
+    const dotfiles = await makeDotfiles({ model: "opus" });
     const home = makeHome();
     mkdirSync(join(home, ".claude"), { recursive: true });
     writeFileSync(dest(home), "{ malformed");
@@ -267,8 +274,8 @@ describe("render-home: base only", () => {
     expect(rendered["cleanupPeriodDays"]).toBe(36500);
   });
 
-  test("strips the retired dotfiles marketplace and plugin entries", () => {
-    const dotfiles = makeDotfiles({
+  test("strips the retired dotfiles marketplace and plugin entries", async () => {
+    const dotfiles = await makeDotfiles({
       extraKnownMarketplaces: {
         dotfiles: { source: { source: "directory", path: "/old/dotfiles" } },
         retained: { source: { source: "github", repo: "example/marketplace" } },
@@ -316,8 +323,8 @@ describe("render-home: base only", () => {
     }
     cleanup(home);
   });
-  test("reference render validates commands in live HOME and writes only scratch HOME", () => {
-    const dotfiles = makeDotfiles({
+  test("reference render validates commands in live HOME and writes only scratch HOME", async () => {
+    const dotfiles = await makeDotfiles({
       statusLine: { type: "command", command: "~/.bun/bin/statusline" },
     });
     const live = makeHome();
@@ -343,8 +350,11 @@ describe("render-home: base only", () => {
     );
     cleanup(dotfiles, live, scratch);
   });
-  test("renders the committed base verbatim when no overlay exists", () => {
-    const dotfiles = makeDotfiles({ model: "opus", hooks: { PreToolUse: [] } });
+  test("renders the committed base verbatim when no overlay exists", async () => {
+    const dotfiles = await makeDotfiles({
+      model: "opus",
+      hooks: { PreToolUse: [] },
+    });
     const home = makeHome();
     const { out, code } = run({ HOME: home, DOTFILES: dotfiles });
     expect(code).toBe(0);
@@ -363,8 +373,8 @@ describe("render-home: base only", () => {
     cleanup(dotfiles, home);
   });
 
-  test("second run reports current and rewrites nothing", () => {
-    const dotfiles = makeDotfiles({ model: "opus" });
+  test("second run reports current and rewrites nothing", async () => {
+    const dotfiles = await makeDotfiles({ model: "opus" });
     const home = makeHome();
     run({ HOME: home, DOTFILES: dotfiles });
     const firstMtime = lstatSync(dest(home)).mtimeMs;
@@ -377,8 +387,8 @@ describe("render-home: base only", () => {
 });
 
 describe("render-home: private overlay", () => {
-  test("an overlay key is merged in and reported by name", () => {
-    const dotfiles = makeDotfiles({ model: "opus" });
+  test("an overlay key is merged in and reported by name", async () => {
+    const dotfiles = await makeDotfiles({ model: "opus" });
     const home = makeHome();
     const overlay = join(home, "private.json");
     writeFileSync(
@@ -401,10 +411,10 @@ describe("render-home: private overlay", () => {
     cleanup(dotfiles, home);
   });
 
-  test("an overlay key REPLACES the base key outright — no deep merge", () => {
+  test("an overlay key REPLACES the base key outright — no deep merge", async () => {
     // Deep-merging `hooks` has no defensible semantics, so the contract is replacement. Pinned
     // here because a future "helpful" deep merge would silently reorder security hooks.
-    const dotfiles = makeDotfiles({
+    const dotfiles = await makeDotfiles({
       permissions: { defaultMode: "auto", allow: ["a", "b"] },
     });
     const home = makeHome();
@@ -426,8 +436,8 @@ describe("render-home: private overlay", () => {
 });
 
 describe("render-home: the legacy symlink", () => {
-  test("replaces a symlink into the repo with a real file, and says so", () => {
-    const dotfiles = makeDotfiles({ model: "opus" });
+  test("replaces a symlink into the repo with a real file, and says so", async () => {
+    const dotfiles = await makeDotfiles({ model: "opus" });
     const home = makeHome();
     mkdirSync(join(home, ".claude"), { recursive: true });
     symlinkSync(
@@ -448,8 +458,8 @@ describe("render-home: the legacy symlink", () => {
 });
 
 describe("render-home: failure modes", () => {
-  test("a present statusLine target renders with its declared command unchanged", () => {
-    const dotfiles = makeDotfiles({
+  test("a present statusLine target renders with its declared command unchanged", async () => {
+    const dotfiles = await makeDotfiles({
       statusLine: { type: "command", command: "~/.bun/bin/statusline" },
     });
     const home = makeHome();
@@ -463,8 +473,8 @@ describe("render-home: failure modes", () => {
     cleanup(dotfiles, home);
   });
 
-  test("a missing statusLine target refuses the render and preserves deployed bytes", () => {
-    const dotfiles = makeDotfiles({
+  test("a missing statusLine target refuses the render and preserves deployed bytes", async () => {
+    const dotfiles = await makeDotfiles({
       statusLine: { type: "command", command: "~/.bun/bin/missing" },
     });
     const home = makeHome();
@@ -481,8 +491,8 @@ describe("render-home: failure modes", () => {
     cleanup(dotfiles, home);
   });
 
-  test("a missing Bun hook script target refuses before any output is written", () => {
-    const dotfiles = makeDotfiles({ model: "opus" });
+  test("a missing Bun hook script target refuses before any output is written", async () => {
+    const dotfiles = await makeDotfiles({ model: "opus" });
     writeFileSync(
       join(dotfiles, "agents", "codex", "hooks.json"),
       JSON.stringify({
@@ -508,8 +518,8 @@ describe("render-home: failure modes", () => {
     cleanup(dotfiles, home);
   });
 
-  test("a malformed overlay aborts and leaves the existing settings untouched", () => {
-    const dotfiles = makeDotfiles({ model: "opus" });
+  test("a malformed overlay aborts and leaves the existing settings untouched", async () => {
+    const dotfiles = await makeDotfiles({ model: "opus" });
     const home = makeHome();
     run({ HOME: home, DOTFILES: dotfiles }); // establish a good render first
     const before = readFileSync(dest(home), "utf8");
@@ -552,8 +562,8 @@ describe("render-home: failure modes", () => {
     cleanup(dotfiles, home);
   });
 
-  test("leaves no .rendering temp file behind on success", () => {
-    const dotfiles = makeDotfiles({ model: "opus" });
+  test("leaves no .rendering temp file behind on success", async () => {
+    const dotfiles = await makeDotfiles({ model: "opus" });
     const home = makeHome();
     run({ HOME: home, DOTFILES: dotfiles });
     expect(existsSync(`${dest(home)}.rendering`)).toBe(false);
@@ -562,16 +572,16 @@ describe("render-home: failure modes", () => {
 });
 
 /** A dotfiles fixture whose config/zsh/timezone holds `zone`. "UTC" exists in every zone database. */
-function withZone(base: object, zone: string): string {
-  const dotfiles = makeDotfiles(base);
+async function withZone(base: object, zone: string): Promise<string> {
+  const dotfiles = await makeDotfiles(base);
   mkdirSync(join(dotfiles, "config", "zsh"), { recursive: true });
   writeFileSync(join(dotfiles, "config", "zsh", "timezone"), `${zone}\n`);
   return dotfiles;
 }
 
 describe("render-home: the time zone from config/zsh/timezone", () => {
-  test("the zone is rendered into env.TZ beside the base's other env keys", () => {
-    const dotfiles = withZone({ env: { FOO: "1" } }, "UTC");
+  test("the zone is rendered into env.TZ beside the base's other env keys", async () => {
+    const dotfiles = await withZone({ env: { FOO: "1" } }, "UTC");
     const home = makeHome();
     const { out, code } = run({ HOME: home, DOTFILES: dotfiles });
     expect(code).toBe(0);
@@ -583,8 +593,8 @@ describe("render-home: the time zone from config/zsh/timezone", () => {
     cleanup(dotfiles, home);
   });
 
-  test("an env.TZ already in the overlay wins over the file", () => {
-    const dotfiles = withZone({ model: "opus" }, "UTC");
+  test("an env.TZ already in the overlay wins over the file", async () => {
+    const dotfiles = await withZone({ model: "opus" }, "UTC");
     const home = makeHome();
     const overlay = join(home, "private.json");
     writeFileSync(overlay, JSON.stringify({ env: { TZ: "Europe/Paris" } }));
@@ -603,8 +613,8 @@ describe("render-home: the time zone from config/zsh/timezone", () => {
     cleanup(dotfiles, home);
   });
 
-  test("a name the zone database does not know aborts and leaves the settings untouched", () => {
-    const dotfiles = withZone({ model: "opus" }, "UTC");
+  test("a name the zone database does not know aborts and leaves the settings untouched", async () => {
+    const dotfiles = await withZone({ model: "opus" }, "UTC");
     const home = makeHome();
     run({ HOME: home, DOTFILES: dotfiles });
     const before = readFileSync(dest(home), "utf8");
@@ -621,8 +631,8 @@ describe("render-home: the time zone from config/zsh/timezone", () => {
 });
 
 describe("render-home: the rest of the rendered half", () => {
-  test("codex hooks.json gets the registry gate beside its own entries", () => {
-    const dotfiles = makeDotfiles({ model: "opus" });
+  test("codex hooks.json gets the registry gate beside its own entries", async () => {
+    const dotfiles = await makeDotfiles({ model: "opus" });
     const home = makeHome();
     const { code } = run({ HOME: home, DOTFILES: dotfiles });
     expect(code).toBe(0);
@@ -632,8 +642,8 @@ describe("render-home: the rest of the rendered half", () => {
     cleanup(dotfiles, home);
   });
 
-  test("an overlay that replaces `hooks` still gets the registry gate", () => {
-    const dotfiles = makeDotfiles({ model: "opus" });
+  test("an overlay that replaces `hooks` still gets the registry gate", async () => {
+    const dotfiles = await makeDotfiles({ model: "opus" });
     const home = makeHome();
     const overlay = join(home, "private.json");
     const mine = { hooks: [{ type: "command", command: "sh -c mine" }] };
@@ -646,8 +656,8 @@ describe("render-home: the rest of the rendered half", () => {
     cleanup(dotfiles, home);
   });
 
-  test("an invalid registry aborts before ANY output is written", () => {
-    const dotfiles = makeDotfiles({ model: "opus" });
+  test("an invalid registry aborts before ANY output is written", async () => {
+    const dotfiles = await makeDotfiles({ model: "opus" });
     const home = makeHome();
     writeFileSync(
       join(dotfiles, "agents", "hooks", "hooks.toml"),
@@ -663,8 +673,8 @@ describe("render-home: the rest of the rendered half", () => {
   });
 });
 
-function committedFixture() {
-  const dotfiles = makeDotfiles({ model: "committed-model" }, true);
+async function committedFixture() {
+  const dotfiles = await makeDotfiles({ model: "committed-model" }, true);
   const home = makeHome();
   writeFileSync(join(dotfiles, ".gitignore"), "node_modules/\n");
   const config = join(home, "jj-config.toml");
@@ -724,8 +734,8 @@ function committedFixture() {
 }
 
 describe("render-home: committed jj inputs", () => {
-  test("a pinned landed commit renders its bytes even after clean alpha advances", () => {
-    const f = committedFixture();
+  test("a pinned landed commit renders its bytes even after clean alpha advances", async () => {
+    const f = await committedFixture();
     const original = run(f.env);
     expect(original.code, original.out).toBe(0);
     const originalPolicy = readFileSync(join(f.home, ".claude/CLAUDE.md"));
@@ -766,8 +776,8 @@ describe("render-home: committed jj inputs", () => {
     cleanup(f.dotfiles, f.home);
   }, 30_000);
 
-  test("dirty renderer inputs refuse; an invalid unused lock does not affect guidance rendering", () => {
-    const f = committedFixture();
+  test("dirty renderer inputs refuse; an invalid unused lock does not affect guidance rendering", async () => {
+    const f = await committedFixture();
     using _cleanup = {
       [Symbol.dispose]: () => {
         cleanup(f.dotfiles, f.home);
@@ -801,8 +811,8 @@ describe("render-home: committed jj inputs", () => {
     }
   }, 30_000);
 
-  test("dirty hooks refuse before links or renders; an explicit local override renders them", () => {
-    const f = committedFixture();
+  test("dirty hooks refuse before links or renders; an explicit local override renders them", async () => {
+    const f = await committedFixture();
     expect(run(f.env).code).toBe(0);
     const previous = readFileSync(join(f.home, ".codex/hooks.json"), "utf8");
     writeFileSync(
@@ -874,8 +884,8 @@ describe("render-home: agx guidance", () => {
     expect(Buffer.from(md)).toStrictEqual(Buffer.from(source));
   });
 
-  test("rendering never calls agx even when it would fail", () => {
-    const dotfiles = makeDotfiles({ model: "opus" });
+  test("rendering never calls agx even when it would fail", async () => {
+    const dotfiles = await makeDotfiles({ model: "opus" });
     const home = makeHome();
     using _cleanup = {
       [Symbol.dispose]: () => {
@@ -883,7 +893,7 @@ describe("render-home: agx guidance", () => {
       },
     };
     const called = join(home, "agx-called");
-    writeAgxFailureSentinel(dotfiles, called);
+    await writeAgxFailureSentinel(dotfiles, called);
     const result = run({ HOME: home, DOTFILES: dotfiles });
     expect(result.code, result.out).toBe(0);
     expect(existsSync(called)).toBe(false);
@@ -892,8 +902,8 @@ describe("render-home: agx guidance", () => {
     );
   });
 
-  test("rendering succeeds without agx on PATH", () => {
-    const dotfiles = makeDotfiles({ model: "opus" });
+  test("rendering succeeds without agx on PATH", async () => {
+    const dotfiles = await makeDotfiles({ model: "opus" });
     const home = makeHome();
     using _cleanup = {
       [Symbol.dispose]: () => {

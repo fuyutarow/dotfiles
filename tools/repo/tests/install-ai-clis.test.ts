@@ -2,9 +2,10 @@
 // inspect the plan, and run the script on a PATH of stub commands.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { hostKind } from "@dotfiles/codex/runtime.ts";
 import { installPlan } from "#root/install-ai-clis.ts";
 
@@ -86,7 +87,7 @@ async function stubs(clis: Record<string, string>) {
     sh: `echo "$CODEX_NON_INTERACTIVE [$(/bin/cat)]" >> "${log}"`,
   };
   for (const [name, body] of Object.entries(all)) {
-    await writeFile(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    await standIn(join(dir, name), `#!/bin/sh\n${body}\n`);
   }
   return {
     run(flags: string[]) {

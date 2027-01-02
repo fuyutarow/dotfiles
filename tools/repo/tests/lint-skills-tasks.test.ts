@@ -1,17 +1,17 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
-import { chmod, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 test("retired task in a skill fails, while documented consumer tasks are exempt", async () => {
   const directory = await mkdtemp(join(tmpdir(), "skill-tasks-"));
   const mise = join(directory, "mise");
-  await writeFile(
+  await standIn(
     mise,
     '#!/bin/sh\nprintf \'[{"name":"unrelated","aliases":[]}]\'\n',
   );
-  await chmod(mise, 0o755);
   const child = Bun.spawn(
     [process.execPath, "tools/repo/lint-skills-tasks.ts"],
     {

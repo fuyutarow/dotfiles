@@ -1,8 +1,9 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
-import { chmod, mkdtemp, mkdir, readlink, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { checkWsGc } from "#root/doctor.ts";
 import { LINKS, unitSource } from "#root/config-registry.ts";
 import { deployTimers, link, WS_GC, type Ctx } from "#root/link-dots.ts";
@@ -37,7 +38,7 @@ async function fixture() {
   ) => Bun.write(state, JSON.stringify({ active, result, status, fail }));
   await writeState("inactive");
   // A real executable fixture drives deployment and the doctor CLI without the host manager.
-  await Bun.write(
+  await standIn(
     join(bin, "systemctl"),
     `#!${process.execPath}
 import { appendFile } from "node:fs/promises";
@@ -60,7 +61,6 @@ if (verb === "enable") {
 }
 `,
   );
-  await chmod(join(bin, "systemctl"), 0o755);
   const env = {
     ...process.env,
     HOME: home,
@@ -210,11 +210,10 @@ test("WS-GC-TIMER: an agx that would lose the results of a stale workspace colle
   await mkdir(join(f.home, "dotfiles"), { recursive: true });
   const mise = join(f.home, "bin/mise");
   const calls = join(f.home, "calls");
-  await Bun.write(
+  await standIn(
     mise,
     `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nif (process.argv.includes("-V")) process.stdout.write("agx 11.13.0\\n");\nelse appendFileSync(${JSON.stringify(calls)}, "collected");\n`,
   );
-  await chmod(mise, 0o755);
   const child = Bun.spawn(
     [process.execPath, join(REPO_ROOT, "tools/repo/ws-gc-log.ts")],
     {
@@ -258,14 +257,12 @@ test("WS-GC-TIMER: wrapper journals both streams and keeps the newest 48 run fil
   ])
     await mkdir(join(f.home, repository), { recursive: true });
   const mise = join(f.home, "bin/mise");
-  await Bun.write(
+  await standIn(
     mise,
     `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nif (process.argv.includes("-V")) { process.stdout.write("agx 11.13.1\\n"); process.exit(0); }\nappendFileSync(${JSON.stringify(join(f.home, "gc-args.jsonl"))}, JSON.stringify(process.argv.slice(2)) + "\\n");\nprocess.stdout.write('{"rows":1}\\n');\nprocess.stderr.write('gc removed /example reason=test\\n');\nprocess.exitCode = 7;\n`,
   );
-  await chmod(mise, 0o755);
   const jj = join(f.home, "bin/jj");
-  await Bun.write(jj, `#!${process.execPath}\n`);
-  await chmod(jj, 0o755);
+  await standIn(jj, `#!${process.execPath}\n`);
   const child = Bun.spawn(
     [process.execPath, join(REPO_ROOT, "tools/repo/ws-gc-log.ts")],
     {

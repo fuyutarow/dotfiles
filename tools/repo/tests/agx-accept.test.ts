@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -56,7 +57,7 @@ test("composer presents the latest ticket run from fixture records and fake jj",
       Temporal.Now.instant().subtract({ minutes: 5 }).toString(),
     );
   await writeFile(join(state, "listing.json"), listing);
-  await writeFile(
+  await standIn(
     join(bin, "agx"),
     `#!${process.execPath}
 const args = process.argv.slice(2);
@@ -65,12 +66,10 @@ const rows = await Bun.file(${JSON.stringify(join(state, "listing.json"))}).json
 process.stdout.write(JSON.stringify(process.env.AGX_FAKE_LEGACY === "1" ? rows : rows.filter(row => row.ticket === args[2])));
 `,
   );
-  await writeFile(
+  await standIn(
     join(bin, "jj"),
     "#!/bin/sh\nprintf 'fixture diff for %s\\n' \"$2\"\n",
   );
-  await chmod(join(bin, "agx"), 0o755);
-  await chmod(join(bin, "jj"), 0o755);
 
   const result = await runProcess(
     [process.execPath, "tools/repo/agx-accept.ts", "accept-fold"],

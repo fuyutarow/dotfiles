@@ -1,6 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -29,7 +30,7 @@ linuxTest(
     await mkdir(bin);
     const realFlock = Bun.which("flock");
     expect(realFlock).toBeString();
-    await Bun.write(
+    await standIn(
       join(bin, "flock"),
       `#!${process.execPath}
 const args = process.argv.slice(2);
@@ -39,20 +40,15 @@ const child = Bun.spawn([${JSON.stringify(realFlock)}, ...args], {stdin:'inherit
 process.exit(await child.exited);
 `,
     );
-    await chmod(join(bin, "flock"), 0o755);
-    await Bun.write(
+    await standIn(
       join(bin, "systemctl"),
       `#!${process.execPath}\nconsole.log('260');`,
-      { mode: 0o755 },
     );
     // A fake manager observes admission without executing a GPU or starting a scope.
-    await Bun.write(
+    await standIn(
       join(bin, "systemd-run"),
       `#!${process.execPath}\nawait Bun.write(process.env.LAUNCH_ARGV, JSON.stringify(process.argv.slice(2))); await Bun.write(process.env.ENTERED, 'admitted');`,
-      { mode: 0o755 },
     );
-    await chmod(join(bin, "systemctl"), 0o755);
-    await chmod(join(bin, "systemd-run"), 0o755);
     const policy = join(root, "policy.toml");
     await Bun.write(
       policy,

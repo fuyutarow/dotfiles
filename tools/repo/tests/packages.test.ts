@@ -1,13 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
-import {
-  chmodSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -29,13 +23,11 @@ async function run(brew: Brew | undefined, ...args: string[]) {
   const bin = mkdtempSync(join(tmpdir(), "packages-"));
   roots.push(bin);
   const calls = join(bin, "calls");
-  const fake = (name: string, body: string) => {
-    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
-    chmodSync(join(bin, name), 0o755);
-  };
-  fake("mise", `echo "mise $*" >> '${calls}'`);
+  const fake = (name: string, body: string) =>
+    standIn(join(bin, name), `#!/bin/sh\n${body}\n`);
+  await fake("mise", `echo "mise $*" >> '${calls}'`);
   if (brew !== undefined)
-    fake(
+    await fake(
       "brew",
       `echo "brew $* autoremove-off=\${HOMEBREW_NO_AUTOREMOVE:-no}" >> '${calls}'
 if [ "$1" = leaves ]; then

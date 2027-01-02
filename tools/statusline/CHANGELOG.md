@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.1 — 2027-01-02
+
+- The statusline scan takes a /proc entry limit, so its cap test makes four entries, not 8,193
+
 ## 0.27.0 — 2026-12-29
 
 - The Sys line says in red when a service that frees the disks or /tmp fails or frees nothing

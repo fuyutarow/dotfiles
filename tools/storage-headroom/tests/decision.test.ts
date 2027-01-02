@@ -1,4 +1,5 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
@@ -827,12 +828,10 @@ describe("enforce-storage-headroom", () => {
       }
     });
 
-    test("an unsizeable target cannot bypass the build limit", () => {
+    test("an unsizeable target cannot bypass the build limit", async () => {
       const { root, home } = workspace();
       const fakeBin = mkdtempSync(join(tmpdir(), "storage-fake-bin-"));
-      writeFileSync(join(fakeBin, "du"), "#!/bin/sh\nexit 1\n", {
-        mode: 0o755,
-      });
+      await standIn(join(fakeBin, "du"), "#!/bin/sh\nexit 1\n");
       const r = runHook(
         HOOK,
         { ...bash("mise run test"), cwd: root },
@@ -843,12 +842,10 @@ describe("enforce-storage-headroom", () => {
       expect(d?.permissionDecisionReason).toContain("could not be sized");
     });
 
-    test("a zero KiB target is measured", () => {
+    test("a zero KiB target is measured", async () => {
       const { root, home } = workspace();
       const fakeBin = mkdtempSync(join(tmpdir(), "storage-fake-bin-"));
-      writeFileSync(join(fakeBin, "du"), '#!/bin/sh\necho "0\t$2"\n', {
-        mode: 0o755,
-      });
+      await standIn(join(fakeBin, "du"), '#!/bin/sh\necho "0\t$2"\n');
       const r = runHook(
         HOOK,
         { ...bash("mise run test"), cwd: root },

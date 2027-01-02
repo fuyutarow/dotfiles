@@ -1,4 +1,5 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -56,7 +57,7 @@ async function fixture(mismatch = false): Promise<{
     "esac",
     "",
   ].join("\n");
-  await writeFile(join(bin, "fnox"), fnox, { mode: 0o700 });
+  await standIn(join(bin, "fnox"), fnox);
   const ssh = [
     "#!/bin/sh",
     "set -eu",
@@ -68,15 +69,14 @@ async function fixture(mismatch = false): Promise<{
     'else FNOX_ROLE=target HOME="$TARGET_HOME" PATH="$PATH" /bin/sh -c "$cmd"; fi',
     "",
   ].join("\n");
-  await writeFile(join(bin, "ssh"), ssh, { mode: 0o700 });
-  await writeFile(
+  await standIn(join(bin, "ssh"), ssh);
+  await standIn(
     join(bin, "age-keygen"),
     [
       "#!/bin/sh",
       'printf "%s\\n" "# public key: age1fixture" "AGE-SECRET-KEY-1fixture" > "$2"',
       "",
     ].join("\n"),
-    { mode: 0o700 },
   );
   const sourceHome = join(root, "source-home");
   await mkdir(sourceHome);

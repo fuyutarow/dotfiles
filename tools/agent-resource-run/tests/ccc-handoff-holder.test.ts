@@ -1,6 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gpuAdmissionRefusal } from "#src/agent-resource-run.ts";
@@ -155,17 +156,15 @@ test("ccc supervisor lookup parses precise systemd UTC timestamps and warns with
   const bin = join(f.root, "bin");
   await mkdir(bin);
   const reply = join(f.root, "supervisor-reply");
-  await Bun.write(
+  await standIn(
     join(bin, "systemctl"),
     `#!${process.execPath}
 const expected = ["--user", "--timestamp=us+utc", "show", "ccc-daemon.service", "--property=MainPID,ExecMainStartTimestamp"];
 if (JSON.stringify(process.argv.slice(2)) !== JSON.stringify(expected)) process.exit(1);
 process.stdout.write(await Bun.file(${JSON.stringify(reply)}).text());
 `,
-    { mode: 0o755 },
   );
   const { cccSupervisor: _injected, ...options } = f.options;
-  await chmod(join(bin, "systemctl"), 0o755);
   async function inspect() {
     const child = Bun.spawn(
       [

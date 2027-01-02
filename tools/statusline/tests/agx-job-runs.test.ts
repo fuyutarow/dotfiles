@@ -7,7 +7,8 @@ import { readAgxJobRuns, Rows } from "#src/agx-job-runs.ts";
 import { AgxStatusSchema, adaptAgxStatus } from "#src/agx-snapshot.ts";
 import { jsonOf, z } from "#src/zod.ts";
 import { buildDataframe } from "#src/build-dataframe.ts";
-import { mkdtemp, writeFile, chmod } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -174,11 +175,10 @@ test("fake agx executable supplies live jobs independently of ps and times out",
     elapsed_seconds: 42,
   }));
   await (async () => {
-    await writeFile(
+    await standIn(
       path,
       `#!/bin/sh\nprintf '%s\\n' '${JSON.stringify(rows)}'\n`,
     );
-    await chmod(path, 0o755);
     process.env["PATH"] = `${dir}:${originalPath ?? ""}`;
     const frame = await buildDataframe(
       { cwd: "/tmp", sessionId: "session" },
@@ -194,7 +194,7 @@ test("fake agx executable supplies live jobs independently of ps and times out",
     for (const ticket of ["one", "two", "three"])
       expect(output).toContain(ticket);
     expect(output).toContain("+2 workers outside session");
-    await writeFile(path, "#!/bin/sh\nexec /bin/sleep 3\n");
+    await standIn(path, "#!/bin/sh\nexec /bin/sleep 3\n");
     const timeout = await readAgxJobRuns(50);
     expect(timeout.isErr()).toBe(true);
   })().finally(() => {

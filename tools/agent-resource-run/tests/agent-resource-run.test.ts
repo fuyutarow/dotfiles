@@ -1,7 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { afterAll, expect, test } from "bun:test";
 import {
-  chmod,
   mkdtemp,
   mkdir,
   readFile,
@@ -213,7 +213,7 @@ test.skipIf(!live)(
     const attempted = join(dir, "stop-attempted");
     const release = join(dir, "allow-stop");
     const lock = join(dir, "gpu.0");
-    await Bun.write(
+    await standIn(
       join(bin, "systemctl"),
       `#!${process.execPath}
     if (process.argv.includes('show')) process.exit(0);
@@ -222,9 +222,7 @@ test.skipIf(!live)(
       process.stderr.write('scope still active: stop failed\\n'); process.exit(1);
     }
   `,
-      { mode: 0o755 },
     );
-    await chmod(join(bin, "systemctl"), 0o755);
     const controller = Bun.spawn(
       [
         "flock",
@@ -491,11 +489,10 @@ linuxTest(
     f.env["AGENT_RESOURCE_TEST_PROC_READS"] = reads;
     const bin = join(f.dir, "bin");
     await mkdir(bin);
-    await Bun.write(
+    await standIn(
       join(bin, "systemctl"),
       `#!${process.execPath}\nprocess.exit(0);\n`,
     );
-    await chmod(join(bin, "systemctl"), 0o755);
     f.env["PATH"] = `${bin}:${process.env["PATH"]}`;
     const pending = invoke(["--manifest", f.path, "--check-only"], f.env);
     let waitingObserved = false;
@@ -862,7 +859,7 @@ for (const stopMode of ["real-stop", "false-success"])
         const bin = join(f.dir, "bin");
         await mkdir(bin);
         // Simulate a stop that reports success while the real scope stays populated.
-        await Bun.write(
+        await standIn(
           join(bin, "systemctl"),
           `#!${process.execPath}
         if(process.argv.includes('stop')) process.exit(0);
@@ -870,7 +867,6 @@ for (const stopMode of ["real-stop", "false-success"])
         process.exit(await child.exited);
       `,
         );
-        await chmod(join(bin, "systemctl"), 0o755);
         firstEnv["PATH"] = `${bin}:${process.env["PATH"]}`;
       }
       const first = invoke(
@@ -1315,12 +1311,10 @@ test.skipIf(!live)(
     const bin = join(f.dir, "bin");
     await mkdir(bin);
     for (const tool of ["mise", "cargo", "julia"]) {
-      await Bun.write(
+      await standIn(
         join(bin, tool),
         `#!${process.execPath}\nprocess.stdout.write('CALLER '+JSON.stringify(process.argv.slice(2))+'\\n');\n`,
-        { mode: 0o755 },
       );
-      await chmod(join(bin, tool), 0o755);
     }
     const callers = [
       {

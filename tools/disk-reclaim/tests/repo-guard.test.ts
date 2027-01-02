@@ -1,17 +1,12 @@
 // What a deletion must never take: a workspace jj still lists, the default one, a repository's store, and a file whose
 // attributes cannot be read. Real jj repositories; agx is a stand-in whose answer each case gives.
 import { afterEach, expect, test } from "bun:test";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { directoryProtection, removeTree } from "#src/lib/remove-tree.ts";
 import { protectedReason } from "#src/lib/protected.ts";
 import { tempRoot } from "#tests/fixtures/temp.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -24,7 +19,7 @@ function jj(cwd: string, ...args: string[]): void {
 }
 
 /** A repository with one workspace beside it; `runs` is what agx says of the workers in it. */
-function world(runs: (workspace: string) => string) {
+async function world(runs: (workspace: string) => string) {
   const root = tempRoot("repo-guard-");
   const repo = join(root, "repo");
   const workspace = join(root, "workspace");
@@ -34,11 +29,10 @@ function world(runs: (workspace: string) => string) {
   jj(repo, "git", "init");
   jj(repo, "workspace", "add", "--name", "side", workspace);
   writeFileSync(join(workspace, "work"), "not landed");
-  writeFileSync(
+  await standIn(
     join(bin, "agx"),
     `#!${process.execPath}\n${runs(workspace)}\n`,
   );
-  chmodSync(join(bin, "agx"), 0o755);
   const path = process.env["PATH"];
   process.env["PATH"] = `${bin}:${path}`;
   cleanups.push(() => {
@@ -59,7 +53,7 @@ const remove = (path: string, immutable: () => boolean | null = () => false) =>
   });
 
 test("a workspace jj still lists is kept, and the refusal says how to give it up", async () => {
-  const { workspace } = world(NO_RUNS);
+  const { workspace } = await world(NO_RUNS);
   const result = await remove(workspace);
   expect(result.ok).toBe(false);
   expect(JSON.stringify(result.refused)).toContain("jj workspace forget first");
@@ -67,7 +61,7 @@ test("a workspace jj still lists is kept, and the refusal says how to give it up
 });
 
 test("the workspace that holds the repository is kept", async () => {
-  const { repo } = world(NO_RUNS);
+  const { repo } = await world(NO_RUNS);
   expect(await directoryProtection(repo)).toBe("repo store holder");
   expect(JSON.stringify((await remove(repo)).refused)).toContain(
     "repo store holder",
@@ -76,7 +70,7 @@ test("the workspace that holds the repository is kept", async () => {
 });
 
 test("a repository anywhere below keeps the whole tree, its siblings too", async () => {
-  const { root } = world(NO_RUNS);
+  const { root } = await world(NO_RUNS);
   const tree = join(root, "tree");
   mkdirSync(join(tree, "nested/.git"), { recursive: true });
   writeFileSync(join(tree, "sibling"), "x");
@@ -87,7 +81,7 @@ test("a repository anywhere below keeps the whole tree, its siblings too", async
 });
 
 test("a workspace jj forgot is kept while a run in it is not judged, and goes when none is", async () => {
-  const unjudged = world(
+  const unjudged = await world(
     (workspace) =>
       `process.stdout.write(${JSON.stringify(JSON.stringify([{ id: "r1", workspace, state: "ended", judgment: null }]))});`,
   );
@@ -98,7 +92,7 @@ test("a workspace jj forgot is kept while a run in it is not judged, and goes wh
   );
   expect(existsSync(join(unjudged.workspace, "work"))).toBe(true);
 
-  const free = world(NO_RUNS);
+  const free = await world(NO_RUNS);
   jj(free.repo, "workspace", "forget", "side");
   expect((await remove(free.workspace)).ok).toBe(true);
   expect(existsSync(free.workspace)).toBe(false);
@@ -108,7 +102,7 @@ test.each([
   ["fails", "process.exitCode = 1;"],
   ["answers with something else", 'process.stdout.write("not-json");'],
 ])("a workspace is kept when agx %s", async (_, body) => {
-  const { repo, workspace } = world(() => body);
+  const { repo, workspace } = await world(() => body);
   jj(repo, "workspace", "forget", "side");
   expect(await directoryProtection(workspace)).toContain("run inventory");
   expect(JSON.stringify((await remove(workspace)).refused)).toContain(
@@ -118,7 +112,7 @@ test.each([
 });
 
 test("what may be immutable is kept, with the command that settles it", async () => {
-  const { root } = world(NO_RUNS);
+  const { root } = await world(NO_RUNS);
   const tree = join(root, "unknown");
   mkdirSync(tree);
   writeFileSync(join(tree, "data"), "keep");

@@ -1,14 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -133,8 +126,7 @@ test("Claude statusline payload writes the session handoff on the entrypoint", a
     mkdir(join(home, ".claude"), { recursive: true }),
     mkdir(cwd, { recursive: true }),
   ]);
-  await writeFile(claudeBin, '#!/bin/sh\ncat "$STATUSLINE_AGENT_FIXTURE"\n');
-  await chmod(claudeBin, 0o755);
+  await standIn(claudeBin, '#!/bin/sh\ncat "$STATUSLINE_AGENT_FIXTURE"\n');
   const child = Bun.spawn(
     [
       process.execPath,

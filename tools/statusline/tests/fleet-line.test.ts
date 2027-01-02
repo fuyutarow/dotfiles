@@ -1,13 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { workspaceCounts } from "#tests/support/workspace-counts.ts";
@@ -18,11 +12,7 @@ const root = await mkdtemp(join(tmpdir(), "fleet-line-"));
 afterAll(() => rm(root, { recursive: true, force: true }));
 const fixtureBin = join(root, "bin");
 await mkdir(fixtureBin);
-await writeFile(
-  join(fixtureBin, "ps"),
-  "#!/bin/sh\nprintf 'fixture-start\\n'\n",
-);
-await chmod(join(fixtureBin, "ps"), 0o755);
+await standIn(join(fixtureBin, "ps"), "#!/bin/sh\nprintf 'fixture-start\\n'\n");
 const at = Temporal.Instant.from("2026-10-17T00:00:00Z").epochMilliseconds;
 const source = join(REPO_ROOT, "tools/statusline/src");
 const env = {

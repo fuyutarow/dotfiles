@@ -1,6 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DecisionRecordSchema } from "#src/lib/decision-record.ts";
@@ -24,7 +25,7 @@ async function fixture() {
   const bin = join(root, "bin");
   await mkdir(bin);
   await mkdir(join(root, "proc/self"), { recursive: true });
-  await Bun.write(
+  await standIn(
     join(bin, "systemctl"),
     `#!${process.execPath}
 import { readFile, writeFile } from "node:fs/promises";
@@ -46,7 +47,7 @@ if (args.includes("ControlGroup")) process.stdout.write("/fixture/scope\\n");
 process.exit(0);
 `,
   );
-  await Bun.write(
+  await standIn(
     join(bin, "systemd-run"),
     `#!${process.execPath}
 const args = process.argv.slice(2);
@@ -59,8 +60,6 @@ const child = Bun.spawn(args.slice(args.indexOf("--") + 1), {
 process.exit(await child.exited);
 `,
   );
-  await chmod(join(bin, "systemctl"), 0o755);
-  await chmod(join(bin, "systemd-run"), 0o755);
   await Bun.write(join(root, "proc/self/status"), "Cpus_allowed_list:\t0-7\n");
   await Bun.write(
     join(root, "proc/self/smaps"),

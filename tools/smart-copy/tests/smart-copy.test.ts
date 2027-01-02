@@ -8,8 +8,9 @@
 // route; a caller with no controlling terminal still reaches the terminal of its nearest ancestor
 // that has one.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { osc52 } from "#src/terminal.ts";
 
@@ -30,8 +31,7 @@ async function scratch(): Promise<string> {
 /** An executable stub tool. /bin paths: a stub runs with PATH = the stub directory alone. */
 async function stub(dir: string, name: string, body: string): Promise<string> {
   const path = join(dir, name);
-  await writeFile(path, `#!/bin/sh\n${body}\n`);
-  await chmod(path, 0o755);
+  await standIn(path, `#!/bin/sh\n${body}\n`);
   return path;
 }
 

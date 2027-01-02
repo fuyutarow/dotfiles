@@ -14,6 +14,7 @@ import jevFixture from "#tests/fixtures/jev-usage-c6.json";
 import { ClaudeStatuslineInputSchema } from "#src/adapters/claude-statusline.ts";
 import { RATE_SOURCES, rateRow } from "#src/rate-limits.ts";
 import { ESC } from "#src/ansi.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 
 // No removal per test: a value that came after its budget is still being stored when the test
 // ends. The preload removes this process's TMPDIR, with every fixture, at exit.
@@ -173,10 +174,9 @@ test.each([...modes])("Jev slot: %s", async (mode) => {
     );
   if (mode === "unparseable") await writeFile(log, "{broken json}\n");
   if (mode === "stale")
-    await writeFile(
+    await standIn(
       log,
       `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ ...jevFixture, to: "2020-01-01T00:00:00Z" }))});`,
-      { mode: 0o755 },
     );
   if (mode === "read error") {
     await writeFile(
@@ -273,10 +273,9 @@ test("all known provider values and resets remain in their slots", async () => {
   const { root, file, log } = await files();
   await writeFile(file, rateEvent());
   // A shell fake: starting Bun for it took the provider's whole second on a busy machine.
-  await writeFile(
+  await standIn(
     log,
     `#!/bin/sh\nprintf '%s' '${JSON.stringify(jevFixture)}'\n`,
-    { mode: 0o755 },
   );
   // macOS takes hundreds of milliseconds to start a new executable the first time, out of the
   // same second: this run pays it.

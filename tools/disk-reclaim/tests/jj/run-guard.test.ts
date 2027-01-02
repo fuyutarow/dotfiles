@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempRoot } from "#tests/fixtures/temp.ts";
 import { runProtection } from "#src/jj/run-guard.ts";
@@ -24,11 +25,10 @@ test("full agx inventory protects old unjudged runs and incomplete responses", a
   const runsPath = join(root, "runs.json");
   const modePath = join(root, "agx-mode");
   writeFileSync(modePath, "window");
-  writeFileSync(
+  await standIn(
     join(bin, "agx"),
     `#!${process.execPath}\nconst mode = await Bun.file(${JSON.stringify(modePath)}).text();\nif (mode === "fail") process.exit(1);\nif (mode === "omit") { process.stdout.write(JSON.stringify([{ id: "incomplete", workspace: ${JSON.stringify(path)}, judgment: null }])); process.exit(0); }\nconst runs = JSON.parse(await Bun.file(${JSON.stringify(runsPath)}).text());\nprocess.stdout.write(JSON.stringify(process.argv.includes("--all") ? runs : runs.slice(0, 30)));\n`,
   );
-  chmodSync(join(bin, "agx"), 0o755);
   process.env["PATH"] = `${bin}:${originalPath}`;
 
   const runs: Record<string, unknown>[] = Array.from(
@@ -68,8 +68,7 @@ test("a plan reads agx once, including failures, and a new plan reads again", as
   root = tempRoot("run-guard-count-");
   const bin = join(root, "bin");
   mkdirSync(bin);
-  writeFileSync(join(bin, "agx"), `#!${process.execPath}\nprocess.exit(1);\n`);
-  chmodSync(join(bin, "agx"), 0o755);
+  await standIn(join(bin, "agx"), `#!${process.execPath}\nprocess.exit(1);\n`);
   process.env["PATH"] = `${bin}:${originalPath}`;
   expect(await runProtection(root, join(root, "one"))).toContain(
     "cannot read agx run inventory",

@@ -1,8 +1,8 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { userInfo } from "node:os";
 import { afterAll, expect, test } from "bun:test";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -368,29 +368,28 @@ async function expectGolden(
     mkdirSync(bin);
     mkdirSync(cache, { recursive: true });
     mkdirSync(active, { recursive: true });
-    const fake = (binaryName: string, body: string) => {
+    const fake = async (binaryName: string, body: string) => {
       const path = join(bin, binaryName);
-      writeFileSync(path, `#!/bin/sh\n${body}\n`);
-      chmodSync(path, 0o755);
+      await standIn(path, `#!/bin/sh\n${body}\n`);
     };
-    fake("git", "echo fixture-branch");
-    fake("mise", 'shift 5\nexec "$HOME/bin/agx" "$@"');
-    fake(
+    await fake("git", "echo fixture-branch");
+    await fake("mise", 'shift 5\nexec "$HOME/bin/agx" "$@"');
+    await fake(
       "agx",
       `if [ "$1" = "status" ]; then exec "${process.execPath}" -e 'process.stdout.write(await Bun.file(process.env.HOME + "/agx-status.json").text())'; fi
 if [ "$1" = "worker" ] && [ "$4" = "jev" ]; then echo '{}'; exit 0; fi
 if [ "$1" = "worker" ]; then exec "${process.execPath}" -e 'process.stdout.write(await Bun.file(process.env.AGX_STATE_DIR + "/routing-c5.json").text())'; fi
 exec "${process.execPath}" -e '${AGX_FIXTURE_RUNNER}'`,
     );
-    fake(
+    await fake(
       "ps",
       "echo '9 02:00 /x/agent-resource-run --manifest /m/job/resource.json'\necho '1 00:30 /x/scratchpad/leak'",
     );
-    fake(
+    await fake(
       "vm_stat",
       "echo 'Mach Virtual Memory Statistics: (page size of 4096 bytes)'\necho 'Pages wired down: 1048576.'\necho 'Pages occupied by compressor: 0.'\necho 'Anonymous pages: 1048576.'\necho 'Pages purgeable: 0.'",
     );
-    fake("nvidia-smi", "echo '0, 0, 3584, 12288'");
+    await fake("nvidia-smi", "echo '0, 0, 3584, 12288'");
     writeFileSync(
       join(home, ".claude.json"),
       JSON.stringify({

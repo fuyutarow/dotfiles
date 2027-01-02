@@ -1,7 +1,8 @@
 import { afterEach, expect, test, spyOn } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { Result } from "@dotfiles/shared/src/result.ts";
 import { readCoreRuns } from "#src/core-runs.ts";
 import { render } from "#src/format.ts";
@@ -32,8 +33,7 @@ async function fixture() {
 }
 async function nvidiaPath(root: string): Promise<string> {
   const path = join(root, "nvidia-smi");
-  await writeFile(path, "#!/bin/sh\nexit 99\n");
-  await chmod(path, 0o755);
+  await standIn(path, "#!/bin/sh\nexit 99\n");
   return root;
 }
 const at = () => Temporal.Now.instant().epochMilliseconds;

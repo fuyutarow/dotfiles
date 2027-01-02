@@ -1,4 +1,5 @@
 import { expect, mock, spyOn, test } from "bun:test";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -881,12 +882,11 @@ linuxTest(
 <processes><process_info><pid>123</pid><used_memory>1 MiB</used_memory></process_info>
 <process_info><pid>456</pid><used_memory>0 MiB</used_memory></process_info></processes>
 </gpu></nvidia_smi_log>`;
-    await fs.writeFile(
+    await standIn(
       join(f.root, "nvidia-smi"),
       `#!${process.execPath}\nimport { appendFile } from "node:fs/promises";
 await appendFile(${JSON.stringify(calls)}, JSON.stringify(process.argv.slice(2)) + "\\n");
 process.stdout.write(${JSON.stringify(xml)});\n`,
-      { mode: 0o755 },
     );
     const identityIo = {
       read: (path: string) => {

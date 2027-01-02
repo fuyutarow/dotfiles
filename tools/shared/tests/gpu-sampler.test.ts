@@ -1,4 +1,5 @@
 import { REPO_ROOT } from "#src/repo-root.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
   mkdtemp,
@@ -41,17 +42,15 @@ async function fixture(hang = false) {
   const slotDirectory = join(dir, "slots");
   await mkdir(slotDirectory);
   const lslocksPath = join(dir, "lslocks");
-  await writeFile(
+  await standIn(
     lslocksPath,
     `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ locks: [] }))});\n`,
-    { mode: 0o755 },
   );
   const binary = join(dir, "nvidia-smi");
   // A real executable with a bounded native timeout; never falls back to the host binary.
-  await writeFile(
+  await standIn(
     binary,
     `#!${process.execPath}\nimport { appendFile } from "node:fs/promises"; await appendFile(${JSON.stringify(calls)}, "x");\n${hang ? "await Bun.sleep(30000);" : `process.stdout.write(${JSON.stringify(GPU_XML)});`}\n`,
-    { mode: 0o755 },
   );
   return {
     dir,
@@ -210,14 +209,14 @@ linuxTest(
   async () => {
     const { options, slotDirectory } = await fixture();
     await writeFile(join(slotDirectory, "gpu.0.0"), "");
-    await writeFile(
+    await standIn(
       options.lslocksPath,
       `#!${process.execPath}\nprocess.stderr.write("inventory denied"); process.exit(3);\n`,
     );
     expect(await gpuSlotHeld(options)).toStrictEqual({
       error: `${options.lslocksPath} exited 3: inventory denied`,
     });
-    await writeFile(
+    await standIn(
       options.lslocksPath,
       `#!${process.execPath}\nprocess.stdout.write('invalid');\n`,
     );
@@ -241,10 +240,9 @@ linuxTest(
 
     const slot = join(slotDirectory, "gpu.0.0");
     await writeFile(slot, "");
-    await writeFile(
+    await standIn(
       options.lslocksPath,
       `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ locks: [{ path: slot, pid: 2468 }] }))});\n`,
-      { mode: 0o755 },
     );
     await Bun.write(
       options.statePath,
@@ -276,10 +274,9 @@ linuxTest(
     expect(paused?.stallEvidence).toBe("prior probe stall");
     expect(await Bun.file(calls).text()).toBe("x");
 
-    await writeFile(
+    await standIn(
       options.lslocksPath,
       `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ locks: [] }))});\n`,
-      { mode: 0o755 },
     );
     expect(await runGpuSampler({ ...options, now: () => at + 60_001 })).toBe(
       "sampled",
@@ -302,10 +299,9 @@ linuxTest(
 
     const slot = join(slotDirectory, "gpu.0.0");
     await writeFile(slot, "");
-    await writeFile(
+    await standIn(
       options.lslocksPath,
       `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ locks: [{ path: slot, pid: 2468 }] }))});\n`,
-      { mode: 0o755 },
     );
     const pid = join(options.procRoot, "344072");
     await mkdir(pid);
@@ -341,10 +337,9 @@ linuxTest(
     expect(await Bun.file(calls).text()).toBe("x");
 
     await rm(pid, { recursive: true, force: true });
-    await writeFile(
+    await standIn(
       options.lslocksPath,
       `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ locks: [] }))});\n`,
-      { mode: 0o755 },
     );
     expect(await runGpuSampler({ ...options, now: () => at + 180_000 })).toBe(
       "sampled",
@@ -409,10 +404,9 @@ linuxTest(
     expect(
       (await readGpuState(failed.options.statePath))?.stallEvidence,
     ).toContain("2 consecutive probe deadlines missed");
-    await writeFile(
+    await standIn(
       failed.binary,
       `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(GPU_XML)});\n`,
-      { mode: 0o755 },
     );
     now += 60_000;
     expect(await runGpuSampler({ ...failed.options, now: () => now })).toBe(
@@ -822,7 +816,7 @@ linuxTest(
     ).toContain("60s");
     expect(await Bun.file(calls).text()).toBe("x");
     await writeFile(join(options.slotDirectory, "gpu.0.0"), "");
-    await writeFile(
+    await standIn(
       options.lslocksPath,
       `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ locks: [{ path: join(options.slotDirectory, "gpu.0.0"), pid: 9 }] }))});\n`,
     );
@@ -845,7 +839,7 @@ linuxTest(
       (await readGpuState(options.statePath))?.processIdentity,
     ).toStrictEqual(state?.processIdentity);
     expect(await Bun.file(calls).text()).toBe("x");
-    await writeFile(
+    await standIn(
       options.lslocksPath,
       `#!${process.execPath}\nprocess.stdout.write('{"locks":[]}');\n`,
     );

@@ -1,10 +1,10 @@
 import { createConsola } from "consola";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { jsonOf, z } from "#src/zod.ts";
 
 import { agxJobRunsAsync } from "#tests/support/job-runs.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import {
-  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -59,8 +59,7 @@ for (const [name, body] of Object.entries({
   git: "echo 'fatal: not a git repository' >&2; exit 128",
 })) {
   const path = join(bin, name);
-  writeFileSync(path, `#!/bin/sh\n${body}\n`);
-  chmodSync(path, 0o755);
+  await standIn(path, `#!/bin/sh\n${body}\n`);
 }
 const SESSION = "00000000-0000-0000-0000-000000000000";
 const TestMarkerSchema = z.object({

@@ -1,11 +1,11 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { test, expect, spyOn } from "bun:test";
 import {
   mkdtemp,
   mkdir,
   writeFile,
   readFile,
-  chmod,
   symlink,
   unlink,
   rename,
@@ -41,14 +41,12 @@ async function fixture(mode = "ok", codexCommand = "codex\0") {
   let command = `echo '[{"dispatcher_session":"${id}","lease":{"unit":"agt_one.service"}}]'`;
   if (mode === "timeout") command = "exec sleep 5";
   if (mode === "fail") command = "exit 1";
-  await writeFile(agx, `#!/bin/sh\necho x >> '${root}/calls'\n${command}\n`);
-  await chmod(agx, 0o755);
+  await standIn(agx, `#!/bin/sh\necho x >> '${root}/calls'\n${command}\n`);
   const nvidia = join(root, "fake-nvidia");
-  await writeFile(
+  await standIn(
     nvidia,
     `#!/bin/sh\ncase "$1" in\n  --query-compute-apps=*) printf '11, 2\\n12, 3\\n13, 4\\n20, 5\\n' ;;\n  --query-gpu=*) printf '100, 1000\\n200, 2000\\n' ;;\nesac\n`,
   );
-  await chmod(nvidia, 0o755);
   async function setSample(end: boolean) {
     await mkdir(proc, { recursive: true });
     await writeFile(
@@ -303,11 +301,10 @@ test("nvidia-smi absent makes every VRAM field null", async () => {
 test("pid absent from successful GPU query has zero VRAM", async () => {
   const f = await fixture();
   const nvidia = join(f.root, "empty-gpu");
-  await writeFile(
+  await standIn(
     nvidia,
     "#!/bin/sh\ncase \"$1\" in\n  --query-compute-apps=*) : ;;\n  --query-gpu=*) printf '100, 1000\\n' ;;\nesac\n",
   );
-  await chmod(nvidia, 0o755);
   const doc = await produce({ ...f.options, nvidia });
   expect(doc?.sessions[0]?.vram_bytes).toBe(0);
 });
@@ -373,16 +370,14 @@ test("macOS attributes ps trees and worker lease without proc or cgroups", async
     rollout,
     `${JSON.stringify({ type: "session_meta", payload: { id: codexId } })}\n`,
   );
-  await writeFile(ps, `#!/bin/sh\ncat '${sample}'\n`);
-  await writeFile(
+  await standIn(ps, `#!/bin/sh\ncat '${sample}'\n`);
+  await standIn(
     vm,
     "#!/bin/sh\nprintf 'Mach Virtual Memory Statistics: (page size of 4096 bytes)\\nPages free: 10.\\nPages inactive: 20.\\nPages speculative: 5.\\n'\n",
   );
-  await writeFile(sysctl, "#!/bin/sh\necho 1048576\n");
-  await writeFile(lsof, `#!/bin/sh\nprintf 'n%s\\n' '${rollout}'\n`);
-  for (const executable of [ps, vm, sysctl, lsof])
-    await chmod(executable, 0o755);
-  await writeFile(
+  await standIn(sysctl, "#!/bin/sh\necho 1048576\n");
+  await standIn(lsof, `#!/bin/sh\nprintf 'n%s\\n' '${rollout}'\n`);
+  await standIn(
     f.options.agx,
     `#!/bin/sh\necho '[{"dispatcher_session":"${id}","lease":{"pid":20,"unit":null}}]'\n`,
   );
@@ -439,7 +434,7 @@ test("macOS attributes ps trees and worker lease without proc or cgroups", async
   });
   expect(doc?.host.ram_bytes).toBe(1048576 - 35 * 4096);
   expect(doc?.host.vram_bytes).toBeNull();
-  await writeFile(f.options.agx, "#!/bin/sh\nexit 1\n");
+  await standIn(f.options.agx, "#!/bin/sh\nexit 1\n");
   await set(false);
   const unavailable = await produce({
     ...f.options,

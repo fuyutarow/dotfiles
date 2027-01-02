@@ -1,4 +1,5 @@
 import { REPO_ROOT } from "#src/repo-root.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { expect, test } from "bun:test";
 import { join, resolve, dirname } from "node:path";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
@@ -128,10 +129,9 @@ for await (const packagePath of new Bun.Glob("tools/*/package.json").scan({
         // The forwarding wrapper must deliver the typed token to its downstream diagnostic.
         const extraEnv: NodeJS.ProcessEnv = {};
         if (name === "btmp") {
-          await writeFile(
+          await standIn(
             join(root, "btm"),
             "#!/usr/bin/env bun\nprocess.stderr.write(`Error: Unknown flag: ${process.argv[2]}.\\n`);\nprocess.exit(1);\n",
-            { mode: 0o755 },
           );
           extraEnv["PATH"] = `${root}:${process.env["PATH"] ?? ""}`;
           extraEnv["HERDR_ENV"] = "";

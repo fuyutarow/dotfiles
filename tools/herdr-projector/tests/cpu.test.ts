@@ -1,6 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeFleetSession } from "@dotfiles/shared/src/fleet-session.ts";
@@ -29,7 +30,7 @@ test("CLI caches unchanged cycles, invalidates inputs, and retries failed writes
   };
   const fixture = join(root, "herdr");
   // A shell stand-in: the projector gives each herdr call 2.5 s, so it must start quickly.
-  await Bun.write(
+  await standIn(
     fixture,
     `#!/bin/sh
 if [ "$1" = agent ]; then
@@ -40,7 +41,6 @@ elif [ "$2" = rename ] || [ "$2" = report-metadata ]; then
 fi
 `,
   );
-  await chmod(fixture, 0o755);
   const agentsFile = join(root, "agents.json");
   const callsFile = join(root, "calls");
   const failFile = join(root, "fail");

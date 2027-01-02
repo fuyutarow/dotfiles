@@ -1,6 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { afterAll, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupTempDirs, tempHome } from "#tests/helpers.ts";
 import { ESC } from "#src/ansi.ts";
@@ -15,12 +16,11 @@ test.each([
   ["hung", "n/a", "38;5;178"],
 ])(
   "real Sys render and transcript snapshot retain tmp %s",
-  (mode, value, color) => {
+  async (mode, value, color) => {
     const home = tempHome();
     const bin = join(home, "bin");
     mkdirSync(bin);
-    writeFileSync(join(bin, "nvidia-smi"), "#!/bin/sh\nexit 1\n");
-    chmodSync(join(bin, "nvidia-smi"), 0o755);
+    await standIn(join(bin, "nvidia-smi"), "#!/bin/sh\nexit 1\n");
     const sampler = Bun.spawnSync(
       [
         process.execPath,

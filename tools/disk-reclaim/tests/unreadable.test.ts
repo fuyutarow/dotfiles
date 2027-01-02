@@ -1,7 +1,7 @@
 // Each case is a decision that once read "could not look" as "not there".
 import { afterEach, expect, test } from "bun:test";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import {
-  chmodSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -83,8 +83,7 @@ test("protection is kept when a list of protected roots cannot be read", async (
 
 test("a Homebrew that fails to answer protects instead of naming no prefix", async () => {
   const bin = temp();
-  writeFileSync(join(bin, "brew"), "#!/bin/sh\nexit 1\n");
-  chmodSync(join(bin, "brew"), 0o755);
+  await standIn(join(bin, "brew"), "#!/bin/sh\nexit 1\n");
   const source = `import { protectedReason } from "#src/lib/protected.ts";
     process.stdout.write(String(await protectedReason(${JSON.stringify(join(bin, "x"))}, { home: ${JSON.stringify(temp())} })));`;
   const child = Bun.spawn([process.execPath, "-e", source], {

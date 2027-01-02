@@ -1,13 +1,7 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, expect, test } from "bun:test";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -88,7 +82,7 @@ async function fixture(name: string) {
   };
   await writeFile(env.AGX_STATUS_FILE, JSON.stringify(status));
   await writeFile(env.AGX_ROUTING_FILE, JSON.stringify(routing));
-  await writeFile(
+  await standIn(
     join(home, "agx"),
     `#!${process.execPath}
 import { appendFileSync } from "node:fs";
@@ -97,8 +91,7 @@ process.stdout.write(await Bun.file(process.argv[2] === "worker" ? process.env.A
 process.exit(Number(process.env.AGX_STATUS_EXIT ?? 0));
 `,
   );
-  await chmod(join(home, "agx"), 0o755);
-  await writeFile(
+  await standIn(
     join(bin, "mise"),
     `#!${process.execPath}
 const args = process.argv.slice(2);
@@ -112,7 +105,6 @@ const child = Bun.spawn([${JSON.stringify(join(home, "agx"))}, ...args.slice(5)]
 process.exit(await child.exited);
 `,
   );
-  await chmod(join(bin, "mise"), 0o755);
   return env;
 }
 async function cache(

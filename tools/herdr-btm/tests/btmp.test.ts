@@ -6,7 +6,8 @@ const failTest = (why: string): never => expect.unreachable(why);
 // A value a test requires: its absence fails the test with this message.
 const present = <T>(value: T | undefined, why: string): T =>
   value ?? failTest(why);
-import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -132,8 +133,7 @@ test("reports btm lifecycle and shared host metrics to the current pane", async 
   await mkdir(binDir);
   const marker = join(root, "btm-ran");
   const fakeBtm = join(binDir, "btm");
-  await writeFile(fakeBtm, `#!/bin/sh\nprintf ran > '${marker}'\nsleep 3.4\n`);
-  await chmod(fakeBtm, 0o755);
+  await standIn(fakeBtm, `#!/bin/sh\nprintf ran > '${marker}'\nsleep 3.4\n`);
   const stateDir = join(root, "state");
   await mkdir(stateDir);
   const now = Temporal.Now.instant().epochMilliseconds;
@@ -285,9 +285,8 @@ test.each([
     const marker = join(root, "nvidia-smi-called");
     const fakeBtm = join(binDir, "btm");
     const fakeNvidiaSmi = join(binDir, "nvidia-smi");
-    await writeFile(fakeBtm, "#!/bin/sh\nsleep 3.4\n");
-    await writeFile(fakeNvidiaSmi, `#!/bin/sh\nprintf called > '${marker}'\n`);
-    await Promise.all([chmod(fakeBtm, 0o755), chmod(fakeNvidiaSmi, 0o755)]);
+    await standIn(fakeBtm, "#!/bin/sh\nsleep 3.4\n");
+    await standIn(fakeNvidiaSmi, `#!/bin/sh\nprintf called > '${marker}'\n`);
     const stateDir = join(root, "state");
     await mkdir(stateDir);
     const now = Temporal.Now.instant().epochMilliseconds;
@@ -326,8 +325,7 @@ test("reports a missing GPU owner state as n/a", async () => {
   const binDir = join(root, "bin");
   await mkdir(binDir);
   const fakeBtm = join(binDir, "btm");
-  await writeFile(fakeBtm, "#!/bin/sh\nsleep 3.4\n");
-  await chmod(fakeBtm, 0o755);
+  await standIn(fakeBtm, "#!/bin/sh\nsleep 3.4\n");
   const stateDir = join(root, "state");
   await mkdir(stateDir);
   const socketPath = join(root, "herdr.sock");
@@ -358,11 +356,10 @@ test("runs btm without any Herdr reports outside a Herdr pane", async () => {
   await mkdir(binDir);
   const marker = join(root, "btm-ran");
   const fakeBtm = join(binDir, "btm");
-  await writeFile(
+  await standIn(
     fakeBtm,
     `#!/bin/sh\nprintf '%s\\n' "$@" > '${marker}'\nexit 37\n`,
   );
-  await chmod(fakeBtm, 0o755);
   const socketPath = join(root, "herdr.sock");
   const requests = await fakeHerdrSocket(socketPath);
   const env: NodeJS.ProcessEnv = {

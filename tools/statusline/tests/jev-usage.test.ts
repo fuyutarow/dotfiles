@@ -1,8 +1,9 @@
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { readJevUsage } from "#src/jev-usage.ts";
 import { jevUsageSegment } from "#src/provider-display.ts";
 import { ESC } from "#src/ansi.ts";
@@ -35,12 +36,11 @@ const args = [
 async function fakeCli(source: string) {
   const root = await mkdtemp(join(tmpdir(), "statusline-jev-"));
   roots.push(root);
-  await writeFile(
+  await standIn(
     join(root, "mise"),
     `#!${process.execPath}
 if (JSON.stringify(process.argv.slice(2)) !== ${JSON.stringify(JSON.stringify(args))}) process.exit(9);
 ${source}`,
-    { mode: 0o755 },
   );
   return { ...process.env, PATH: root };
 }

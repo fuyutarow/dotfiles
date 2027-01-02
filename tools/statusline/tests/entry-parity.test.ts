@@ -311,7 +311,9 @@ const stateVariants: [string, (state: string) => void][] = [
   ["no summary row renders when every count is zero", () => {}],
 ];
 
-test.each(stateVariants.map(([name, setup], i) => [i, name, setup] as const))(
+test.concurrent.each(
+  stateVariants.map(([name, setup], i) => [i, name, setup] as const),
+)(
   "NEW matches the golden bytes with dispatch state %d: %s",
   (i, _name, setup) => {
     return expectGolden(`state-${i}`, FULL_INPUT, setup);
@@ -319,13 +321,39 @@ test.each(stateVariants.map(([name, setup], i) => [i, name, setup] as const))(
   SLOW,
 );
 
-test.each(fixtures.map((input, i) => [i, input] as const))(
+test.concurrent.each(fixtures.map((input, i) => [i, input] as const))(
   "NEW matches the golden bytes for fixture %d: %s",
   (i, input) => {
     return expectGolden(`fixture-${i}`, input);
   },
   SLOW,
 );
+
+// Async on purpose: a spawnSync would hold the one thread, so the concurrent tests could not run side by side.
+async function runAsync(
+  cmd: string[],
+  opts: {
+    cwd: string;
+    env: Record<string, string>;
+    stdin: string;
+    timeout: number;
+  },
+) {
+  const p = Bun.spawn(cmd, {
+    cwd: opts.cwd,
+    env: opts.env,
+    stdin: new Blob([opts.stdin]),
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: opts.timeout,
+  });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(p.stdout).text(),
+    new Response(p.stderr).text(),
+    p.exited,
+  ]);
+  return { exitCode, stdout, stderr };
+}
 
 async function expectGolden(
   name: string,
@@ -462,14 +490,16 @@ exec "${process.execPath}" -e '${AGX_FIXTURE_RUNNER}'`,
       CLAUDE_CODE_SESSION_ID: "",
       CLAUDE_CODE_BRIDGE_SESSION_ID: "bridge",
     };
-    const agxRows = Bun.spawnSync([join(bin, "agx"), "ls", "--json"], {
+    const agxRows = await runAsync([join(bin, "agx"), "ls", "--json"], {
       cwd: home,
       env,
+      stdin: "",
+      timeout: 30_000,
     });
-    expect(agxRows.exitCode, agxRows.stderr.toString()).toBe(0);
+    expect(agxRows.exitCode, agxRows.stderr).toBe(0);
     const snapshotPath = seedAgxSnapshot(
       env,
-      coreSnapshot(agxRows.stdout.toString(), NOW),
+      coreSnapshot(agxRows.stdout, NOW),
       "/fixture",
     );
     expect(existsSync(snapshotPath)).toBe(true);
@@ -485,25 +515,28 @@ exec "${process.execPath}" -e '${AGX_FIXTURE_RUNNER}'`,
     );
     const run = async (entry: string) => {
       await seed();
-      const sampler = Bun.spawnSync(
+      const sampler = await runAsync(
         [
           process.execPath,
           "--preload",
           PRELOAD,
           join(import.meta.dir, "sample-fixture.ts"),
         ],
-        { cwd: home, env, stdin: new Blob([input]), timeout: 30000 },
+        { cwd: home, env, stdin: input, timeout: 30000 },
       );
-      expect(sampler.exitCode, sampler.stderr.toString()).toBe(0);
-      const r = Bun.spawnSync([process.execPath, "--preload", PRELOAD, entry], {
-        cwd: home,
-        env,
-        stdin: new Blob([input]),
-        timeout: 30_000,
-      });
-      expect(r.exitCode, r.stderr.toString()).toBe(0);
-      expect(r.stderr.toString()).toBe("");
-      const stdout = r.stdout.toString();
+      expect(sampler.exitCode, sampler.stderr).toBe(0);
+      const r = await runAsync(
+        [process.execPath, "--preload", PRELOAD, entry],
+        {
+          cwd: home,
+          env,
+          stdin: input,
+          timeout: 30_000,
+        },
+      );
+      expect(r.exitCode, r.stderr).toBe(0);
+      expect(r.stderr).toBe("");
+      const stdout = r.stdout;
       expect(hasBareUnavailable(stdout)).toBe(false);
       return { stdout };
     };

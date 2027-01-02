@@ -8,7 +8,7 @@ import {
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readdirSync, readFileSync as readRepoFile } from "node:fs";
+import { readFileSync as readRepoFile } from "node:fs";
 
 const statusLine = [
   "thread-id",
@@ -31,16 +31,19 @@ const declared = {
 const approvals =
   'approval_policy = "on-request"\napprovals_reviewer = "auto_review"\n';
 
-function visit(path: string): string[] {
-  const entries = readdirSync(path, { withFileTypes: true });
-  return entries.flatMap((entry) => {
-    const child = join(path, entry.name);
-    if (entry.isDirectory()) {
-      if ([".git", ".jj", "node_modules"].includes(entry.name)) return [];
-      return visit(child);
-    }
-    return /\.(?:md|toml|ts|json)$/u.test(entry.name) ? [child] : [];
+// Tracked files only: other sessions keep working folders (.agents, .agent-state) in the shared checkout.
+function trackedFiles(root: string): string[] {
+  const listed = Bun.spawnSync(["jj", "file", "list"], {
+    cwd: root,
+    stdout: "pipe",
+    stderr: "pipe",
   });
+  expect(listed.exitCode, listed.stderr.toString()).toBe(0);
+  return listed.stdout
+    .toString()
+    .split("\n")
+    .filter((rel) => /\.(?:md|toml|ts|json)$/u.test(rel))
+    .map((rel) => join(root, rel));
 }
 
 describe("Codex settings convergence", () => {
@@ -50,7 +53,7 @@ describe("Codex settings convergence", () => {
       ["codex", "sandbox-network"].join(":"),
       ["codex", "sandbox-network.ts"].join("-"),
     ];
-    const hits = visit(root).flatMap((path) => {
+    const hits = trackedFiles(root).flatMap((path) => {
       const body = readRepoFile(path, "utf8");
       return stale
         .filter((name) => body.includes(name))

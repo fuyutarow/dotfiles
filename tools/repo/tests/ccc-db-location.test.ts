@@ -4,7 +4,7 @@
 // second hand-written copy of the value anywhere in the repo fails here.
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -138,24 +138,18 @@ describe("ccc index DB location: one declaration", () => {
 
   test("no tracked file names the old ~/.cache location", async () => {
     const needle = [".cache", "cocoindex-code"].join("/");
-    const skipped = new Set([
-      ".git",
-      ".jj",
-      "node_modules",
-      ".agents",
-      ".cocoindex_code",
-    ]);
+    // Tracked files only: other sessions keep working folders (.agents, .agent-state) in the shared checkout.
+    const listed = Bun.spawnSync(["jj", "file", "list"], {
+      cwd: REPO_ROOT,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(listed.exitCode, listed.stderr.toString()).toBe(0);
     const hits: string[] = [];
-    const walk = async (dir: string): Promise<void> => {
-      const entries = await readdir(dir, { withFileTypes: true });
-      for (const entry of entries) {
-        const path = join(dir, entry.name);
-        if (entry.isDirectory() && !skipped.has(entry.name)) await walk(path);
-        if (entry.isFile() && (await mentions(path, needle)))
-          hits.push(path.slice(REPO_ROOT.length + 1));
-      }
-    };
-    await walk(REPO_ROOT);
+    for (const rel of listed.stdout.toString().split("\n")) {
+      if (rel !== "" && (await mentions(join(REPO_ROOT, rel), needle)))
+        hits.push(rel);
+    }
     expect(hits).toStrictEqual([]);
   });
 });

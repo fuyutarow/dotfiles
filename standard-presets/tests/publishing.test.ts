@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { $ } from "bun";
 import { REPO_ROOT } from "@dotfiles/shared/src/repo-root.ts";
+import { standIn } from "@dotfiles/shared/src/stand-in.ts";
 import { consumers } from "#tests/consumers.ts";
 import {
   commit,
@@ -946,4 +947,179 @@ test.concurrent("a tree that a killed push left a day ago is removed with its wo
   const workspaces = await $`jj workspace list`.cwd(at).text();
   expect(workspaces).not.toContain("push-0badf00d");
   expect(workspaces).toContain("push-11111111");
+});
+
+/** A repository whose whole check writes its start and end to $LOG and ends only when $GATE exists. */
+const gated = () =>
+  remoteWith({
+    "mise.toml": `[vars]
+push_requires = "check"
+[tasks]
+"check:parts" = "echo start >> $LOG; while test ! -e $GATE; do sleep 0.05; done; echo end >> $LOG"
+`,
+  });
+
+/** publish.ts as a program, with what it writes going to a file that can be read while it runs. */
+function running(
+  cwd: string,
+  extra: Record<string, string>,
+  ...words: string[]
+) {
+  const program = join(REPO_ROOT, "standard-presets/publishing/publish.ts");
+  const output = join(scratch, `output-${crypto.randomUUID()}`);
+  const child = Bun.spawn([process.execPath, program, ...words], {
+    cwd,
+    env: {
+      ...process.env,
+      CLAUDE_CODE_SESSION_ID: "",
+      CODEX_SESSION_ID: "",
+      MISE_TRUSTED_CONFIG_PATHS: [scratch, tmpdir()].join(":"),
+      ...extra,
+    },
+    stdout: Bun.file(output),
+    stderr: "inherit",
+  });
+  const text = async () =>
+    (await Bun.file(output).exists()) ? Bun.file(output).text() : "";
+  return { child, text };
+}
+
+async function until(file: () => Promise<string>, part: string): Promise<void> {
+  while (!(await file()).includes(part)) await Bun.sleep(50);
+}
+
+const textOf = (path: string) => async () =>
+  (await Bun.file(path).exists()) ? Bun.file(path).text() : "";
+
+test.concurrent("of checks with one state folder one runs at a time, and a content that passed meanwhile is not run again", async () => {
+  const origin = await gated();
+  const one = await origin.clone("one");
+  const two = await origin.clone("two");
+  const home = dirname(one);
+  const vars = {
+    XDG_STATE_HOME: join(home, "state"),
+    LOG: join(home, "log"),
+    GATE: join(home, "gate"),
+  };
+  await Bun.write(join(one, "new.txt"), "one\n");
+  await commit(one, "one", ["new.txt"]);
+  await Bun.write(join(two, "new.txt"), "two\n");
+  const first = running(one, vars, "check");
+  await until(textOf(vars.LOG), "start");
+  // A push of the content that is checked now, and a check of another one.
+  const same = running(one, vars, "push");
+  const other = running(two, vars, "check");
+  for (const waiting of [same, other])
+    await until(
+      waiting.text,
+      `waiting for the check of ${await realpath(one)}, running since 2`,
+    );
+  expect(await textOf(vars.LOG)()).toBe("start\n");
+  await Bun.write(vars.GATE, "");
+  for (const { child, text } of [first, same, other])
+    expect(await child.exited, await text()).toBe(0);
+  expect(await textOf(vars.LOG)()).toBe("start\nend\nstart\nend\n");
+  expect(await same.text()).toContain("passed meanwhile");
+  expect((await same.text()).split("waiting for")).toHaveLength(2);
+  expect(await same.text()).toContain("the turn has come");
+  expect(await other.text()).not.toContain("passed meanwhile");
+  expect(await first.text()).not.toContain("waiting for");
+  expect(await origin.log()).toStrictEqual(["one", "base"]);
+});
+
+test.concurrent("a check whose holder was killed with SIGKILL blocks nobody, although its check:parts still runs", async () => {
+  const origin = await gated();
+  const one = await origin.clone("one");
+  const two = await origin.clone("two");
+  const home = dirname(one);
+  const vars = {
+    XDG_STATE_HOME: join(home, "state"),
+    LOG: join(home, "log"),
+    GATE: join(home, "gate"),
+  };
+  const first = running(one, vars, "check");
+  await until(textOf(vars.LOG), "start");
+  first.child.kill("SIGKILL");
+  await first.child.exited;
+  const open = join(home, "open");
+  await Bun.write(open, "");
+  const next = running(two, { ...vars, GATE: open }, "check");
+  expect(await next.child.exited, await next.text()).toBe(0);
+  expect(await next.text()).not.toContain("waiting for");
+  // The orphan is alive all along, so a handle that it had inherited would still hold the lock.
+  expect(await textOf(vars.LOG)()).toBe("start\nstart\nend\n");
+  await Bun.write(vars.GATE, "");
+  await until(textOf(vars.LOG), "start\nstart\nend\nend\n");
+});
+
+test.concurrent("a check inside a check does not wait for the one that it is part of", async () => {
+  const program = join(REPO_ROOT, "standard-presets/publishing/publish.ts");
+  const origin = await remoteWith({
+    "mise.toml": `[tasks]
+"check:parts" = "if test -z \\"$INNER\\"; then INNER=1 ${process.execPath} ${program} check; fi"
+`,
+  });
+  const at = await origin.clone("one");
+  const outer = running(at, { XDG_STATE_HOME: `${at}-state` }, "check");
+  expect(await outer.child.exited, await outer.text()).toBe(0);
+  expect(await outer.text()).not.toContain("waiting for");
+});
+
+const RACE = `Error: Failed to import refs from underlying Git repo
+Caused by:
+1: Could not traverse reference directory
+2: No such file or directory (os error 2)`;
+
+/** A push in which the jj that is found first refuses the fetch with this number, once, with this text. */
+async function pushWithRefusedFetch(number: number, refusal: string) {
+  const origin = await remoteWith({
+    "mise.toml": '[tasks]\n"push:check" = "true"\n',
+  });
+  const at = await origin.clone("one");
+  await Bun.write(join(at, "a.txt"), "a\n");
+  await commit(at, "a", ["a.txt"]);
+  const bin = join(dirname(at), "bin");
+  const fetches = join(dirname(at), "fetches");
+  await standIn(
+    join(bin, "jj"),
+    `#!/bin/sh
+if [ "$1 $2" = "git fetch" ]; then
+  echo fetch >> '${fetches}'
+  if [ "$(grep -c . '${fetches}')" = ${number} ]; then printf '%s\\n' '${refusal}' >&2; exit 1; fi
+fi
+exec '${Bun.which("jj")}' "$@"
+`,
+  );
+  const { child, text } = running(
+    at,
+    { PATH: `${bin}:${process.env["PATH"]}` },
+    "push",
+  );
+  const exit = await child.exited;
+  return {
+    exit,
+    text: await text(),
+    log: await origin.log(),
+    fetched: (await textOf(fetches)()).match(/\n/gu)?.length ?? 0,
+  };
+}
+
+test.concurrent.each([
+  ["before the check", 1],
+  ["after the push", 2],
+])(
+  "a fetch %s that meets the reference race is repeated, and the push publishes",
+  async (_when, number) => {
+    const result = await pushWithRefusedFetch(number, RACE);
+    expect(result.exit, result.text).toBe(0);
+    expect(result.log).toStrictEqual(["a", "base"]);
+    expect(result.fetched).toBe(3);
+  },
+);
+
+test.concurrent("a fetch that fails for another reason is not repeated, and nothing leaves", async () => {
+  const result = await pushWithRefusedFetch(1, "Error: could not resolve host");
+  expect(result.exit).not.toBe(0);
+  expect(result.log).toStrictEqual(["base"]);
+  expect(result.fetched).toBe(1);
 });

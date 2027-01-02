@@ -114,6 +114,8 @@ once more.
   something else judges. No check of the push sees them, `lint` and `fmt:check` included; `check` still does.
 - `[vars] push_requires = "check"` lets only a content leave that the whole `check` has passed. `push` runs it in the checkout that leaves,
   releases included, unless it is recorded. For a repository whose `alpha` others take at once; the push then takes as long as the check.
+- One whole `check` runs on a machine at a time, whether `check` or `push` started it: another says whose check it waits for, and after
+  the wait does not run a content that passed meanwhile. `push:check`, `lint` and `test` alone do not wait.
 - `push:release`, if there is one, changes files such as versions in the tree that leaves and prints the title of their commit.
 - Under `check` a test file that failed runs once more, alone, after the rest of its suite (`publishing/suite.ts`). Failing again
   refuses the content; passing does not, and the record names the failed tests, which `require` prints. A run that was killed, crashed a

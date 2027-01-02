@@ -10,7 +10,7 @@
 //     alpha@origin, leave out what another checkout stands on, check that very tree in a checkout of its own, and push it.
 //     When someone came first it starts again, up to ATTEMPTS times. No option skips the check.
 //   publish.ts check [<revision>]                   run check:parts here, or on a checkout of that revision, and record that
-//                                                   the content passed
+//                                                   the content passed. One whole check runs on this machine at a time; others wait
 //   publish.ts link                                 make .oxlint a link to the shared lint level of the commit that is named
 //   publish.ts skills                               fetch and link the agent skills of [skills]; a failure is told and stops nothing
 //   publish.ts raise                                name the newest dotfiles in mise.toml, with the Bun and jj that it brings
@@ -30,11 +30,22 @@
 // [vars] push_requires = "check" lets only a content leave that the whole check has passed; push runs it when there is no record.
 // Exit: 0 done, or nothing to push; 1 refused, the shared branch untouched; 2 usage.
 import { existsSync, rmSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, realpath, rm, stat } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { $ } from "bun";
+import { dlopen, FFIType } from "bun:ffi";
 
 const ATTEMPTS = 3;
 const BRANCH = "alpha";
@@ -93,8 +104,25 @@ const say = (line: string): void => {
   process.stdout.write(`push: ${line}\n`);
 };
 
-export const jj = (cwd: string, args: string[]): Promise<string> =>
-  $`jj ${args}`.cwd(cwd).quiet().text();
+/**
+ * In a store with several workspaces, a jj that imports the Git references can meet another process that moves them. It stops before
+ * it has done its own work, so the same command is safe to repeat. No other failure is.
+ */
+const REFERENCE_RACE =
+  /Failed to import refs from underlying Git repo[\s\S]*Could not traverse reference directory[\s\S]*No such file or directory \(os error 2\)/u;
+const RACE_TRIES = 5;
+const RACE_PAUSE_MS = 200;
+
+export const jj = (cwd: string, args: string[], tried = 1): Promise<string> => {
+  const run = $`jj ${args}`.cwd(cwd).quiet().text();
+  // Any other failure is the one of this run, as it is.
+  return run.catch((error: unknown) =>
+    tried < RACE_TRIES &&
+    REFERENCE_RACE.test(Object.assign({ stderr: "" }, error).stderr)
+      ? Bun.sleep(RACE_PAUSE_MS * tried).then(() => jj(cwd, args, tried + 1))
+      : run,
+  );
+};
 
 /** Filesets for exactly these files, whatever characters their names have. */
 export const exactly = (files: string[]): string[] =>
@@ -419,7 +447,8 @@ async function publish(
   const refused = (await own())
     ? `push:publish did not put ${target.slice(0, 12)} on ${REMOTE}`
     : await jjPush(root, target);
-  await $`jj git fetch --remote origin`.cwd(root).nothrow().quiet();
+  // A fetch that fails for another reason than the race is not told: what is here then decides, as below.
+  await jj(root, ["git", "fetch", "--remote", "origin"]).catch(() => "");
   if ((await commitId(root, `present(${REMOTE})`)) === "")
     return refuse("RemoteRefused", refused);
   // Whatever others did to it meanwhile, the bookmark here follows the remote.
@@ -988,18 +1017,96 @@ export const retriedIn = (report: string): string[] =>
     },
   );
 
+/** The token of the machine lock that the check around this one holds; see machineLock. */
+const LOCK_TOKEN = "CHECK_LOCK_TOKEN";
+const LOCK_POLL_MS = 200;
+
+/** Who holds the lock, from the lines of the lock file: the token, since when, and the repository. */
+async function holderOf(file: string) {
+  const [token = "", since = "", ...repository] = (
+    await readFile(file, "utf8")
+  ).split("\n");
+  return { token, since, repository: repository.join("\n") };
+}
+
+/**
+ * One whole check runs on this machine at a time: one already uses the whole machine. The lock is flock(2), which the system drops
+ * when its holder dies, on a handle that is closed on exec, so that no child of a check keeps it. It is asked for again and again,
+ * not waited for in the call, so that signals are handled meanwhile. A check that runs inside the check that holds the lock does not
+ * wait for it: it knows the holder's token from its environment.
+ */
+async function machineLock(repository: string) {
+  const file = join(stateHome(), "publishing", "check.lock");
+  await mkdir(dirname(file), { recursive: true });
+  const { symbols } = dlopen(
+    process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6",
+    { flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 } },
+  );
+  // Node opens every file with O_CLOEXEC.
+  const handle = await open(file, "a");
+  // LOCK_EX | LOCK_NB
+  const taken = (): boolean => symbols.flock(handle.fd, 2 | 4) === 0;
+  let waited = false;
+  while (!taken()) {
+    // Before the first word, so that a holder that has only just taken the lock has written who it is.
+    await Bun.sleep(LOCK_POLL_MS);
+    if (waited) continue;
+    const holder = await holderOf(file);
+    if (holder.token !== "" && holder.token === process.env[LOCK_TOKEN]) {
+      await handle.close();
+      return {
+        waited: false,
+        token: holder.token,
+        [Symbol.asyncDispose]: async () => {},
+      };
+    }
+    waited = true;
+    const whose =
+      holder.repository === "" ? "an unknown repository" : holder.repository;
+    const since = holder.since === "" ? "an unknown time" : holder.since;
+    process.stdout.write(
+      `check: waiting for the check of ${whose}, running since ${since}\n`,
+    );
+  }
+  const token = crypto.randomUUID();
+  const since = Temporal.Now.instant().toString({ smallestUnit: "second" });
+  await writeFile(file, `${token}\n${since}\n${repository}`);
+  if (waited) process.stdout.write("check: the turn has come\n");
+  return {
+    waited,
+    token,
+    [Symbol.asyncDispose]: () => handle.close(),
+  };
+}
+
 /** Runs everything on this checkout and records its content when that passed and is still the same. */
 async function check(
   root: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<number> {
   await forgetLink(root);
-  const refusals = await refusalsBeforeTasks(root);
-  if (refusals.length > 0) {
+  const refused = async (): Promise<boolean> => {
+    const refusals = await refusalsBeforeTasks(root);
+    if (refusals.length === 0) return false;
     process.stderr.write(`check: ${refusals.join("\n")}\n`);
-    return 1;
-  }
+    return true;
+  };
+  if (await refused()) return 1;
+  // The repository that was asked for, not the temporary tree that may be checked.
+  const repository = await jj(process.cwd(), ["root"]).then(
+    (text) => text.trim(),
+    () => process.cwd(),
+  );
+  await using lock = await machineLock(repository);
+  // The files here may have changed during a wait.
+  if (lock.waited && (await refused())) return 1;
   const before = await contentOf(root, "@");
+  if (lock.waited && (await Bun.file(recordOf(before)).exists())) {
+    process.stdout.write(
+      `check: content ${before.slice(0, 12)} passed meanwhile, so it is not run again\n`,
+    );
+    return 0;
+  }
   const scratch = await mkdtemp(join(tmpdir(), "check-"));
   const report = join(scratch, "report.xml");
   await using _report = {
@@ -1007,7 +1114,7 @@ async function check(
   };
   const run = await $`mise run check:parts`
     .cwd(root)
-    .env({ ...env, CHECK_REPORT: report })
+    .env({ ...env, CHECK_REPORT: report, [LOCK_TOKEN]: lock.token })
     .nothrow();
   if (run.exitCode !== 0) return 1;
   if ((await contentOf(root, "@")) !== before) {

@@ -139,19 +139,27 @@ test("a check that is told to stop leaves no folder behind", async () => {
     '[tasks."lint:slow"]\nrun = "touch $TMPDIR/started; sleep 30"\n',
   );
   const own = await mkdtemp(join(scratch, "tmpdir-"));
+  // A state folder of this check's own: its tree goes to publishing/trees below it, not to the temporary folder.
+  const state = await mkdtemp(join(scratch, "state-"));
+  const trees = join(state, "publishing", "trees");
   const program = join(REPO_ROOT, "standard-presets/publishing/publish.ts");
   const child = Bun.spawn([process.execPath, program, "check", "@-"], {
     cwd: repo,
-    env: { ...env, TMPDIR: own },
+    env: { ...env, TMPDIR: own, XDG_STATE_HOME: state },
     stdout: "ignore",
     stderr: "ignore",
     timeout: 60_000,
   });
-  const taken = async (): Promise<string[]> =>
-    (await readdir(own)).filter((name) => /^(?:push|check)-/u.test(name));
+  // The report folder of a check is in the temporary folder; the tree of a check is in the state folder.
+  const left = async () => ({
+    temporary: (await readdir(own)).filter((name) => name.startsWith("check-")),
+    trees: (await readdir(trees)).filter((name) => name.startsWith("push-")),
+  });
   while (!(await Bun.file(join(own, "started")).exists())) await Bun.sleep(50);
-  expect(await taken()).toHaveLength(2);
+  const running = await left();
+  expect(running.temporary).toHaveLength(1);
+  expect(running.trees).toHaveLength(1);
   child.kill("SIGTERM");
   expect(await child.exited).toBe(143);
-  expect(await taken()).toStrictEqual([]);
+  expect(await left()).toStrictEqual({ temporary: [], trees: [] });
 });

@@ -5,7 +5,7 @@ alias = "t"
 description = "Run every test of the repo. Bun finds the *.test.ts files and runs them side by side; pass paths to run some: mise run test:ts -- tools/smart-copy"
 depends = ["test:ts", "test:zsh", "test:mise-scope"]
 
-# The limit per test is in tools/repo/tests/support/hang-limit.ts, a preload of bunfig.toml.
+# The hang limit per test is tools/shared/src/hang-limit.ts; read there how far it reaches.
 ["test:ts"]
 hide = true
 description = "Every *.test.ts outside archives/, in parallel; pass paths to run some of them"

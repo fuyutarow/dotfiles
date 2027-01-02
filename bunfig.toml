@@ -3,8 +3,8 @@
 # calls mkdtemp(join(tmpdir(), …)) and never cleans up) leaves nothing in /tmp. lint-tmp-leaks.ts
 # proves it in the gate.
 [test]
-# hang-limit.ts: the one limit per test; it only ends a hang (test-tmp.ts sets a shorter one first).
-preload = ["./tools/shared/src/test-tmp.ts", "./tools/repo/tests/support/hang-limit.ts"]
+# The preload also sets the hang limit of tools/shared/src/hang-limit.ts; read there how far it reaches.
+preload = ["./tools/shared/src/test-tmp.ts"]
 # Every other *.test.ts of the tree runs in `mise run test`: Bun finds them, no list names them.
 # archives: retired skills, kept as reference; their tests are history.
 pathIgnorePatterns = ["archives/**"]

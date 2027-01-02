@@ -29,7 +29,7 @@ import {
   loadRegistry,
   wire,
 } from "#root/hook-registry.ts";
-import { HANG_LIMIT_MS } from "#tests/support/hang-limit.ts";
+import { HANG_LIMIT_MS } from "@dotfiles/shared/src/hang-limit.ts";
 import {
   isolatedTestEnv,
   TEST_TMPDIR,

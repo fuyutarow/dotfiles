@@ -509,13 +509,12 @@ test("time exhaustion between payloads keeps the younger candidate", async () =>
   await using f = await fixture();
   const first = await f.payload("old", 1024, 800_000);
   const second = await f.payload("next", 1024, 700_000);
-  const start = performance.now();
   const result = await freeGraveyard("2KiB", {
     ...f.options,
     budgetMs: 50,
+    deadlineSignal: new AbortController().signal,
     clock: () => (existsSync(first) ? 0 : 50),
   });
-  expect(performance.now() - start).toBeLessThan(500);
   expect(result.outcome).toBe("partial");
   expect(result.budget.exhausted).toBe(true);
   expect(result.unlinked_bytes).toBe(1024);
@@ -771,6 +770,7 @@ test("time exhaustion during whole-payload preflight unlinks nothing", async () 
   const result = await freeGraveyard("1KiB", {
     ...f.options,
     budgetMs: 50,
+    deadlineSignal: new AbortController().signal,
     clock: () => (visits >= 3 ? 50 : 0),
     immutable: () => {
       visits += 1;

@@ -31,6 +31,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pidAlive } from "#src/dir-lock.ts";
+import { HANG_LIMIT_MS } from "#src/hang-limit.ts";
 import { errorMessage, Result, TaggedError } from "#src/result.ts";
 import { fileFailure } from "#src/files.ts";
 
@@ -213,12 +214,11 @@ process.env["MISE_DATA_DIR"] ??= join(
   process.env["XDG_DATA_HOME"] ?? join(homedir(), ".local/share"),
   "mise",
 );
-// Subprocess integration tests have 30 s child guards. Bun's 5 s default otherwise kills an
-// awaited child under load before its own guard can report a result. This is a hang guard;
-// deadline behavior is asserted separately with injected clocks.
+// Bun's 5 s default kills an awaited child under load before the child's own guard can report a result.
+// This is a hang guard; deadline behavior is asserted separately with injected clocks.
 Result.try({
   try: () => {
-    setDefaultTimeout(30_000);
+    setDefaultTimeout(HANG_LIMIT_MS);
   },
   catch: outsideTestRun,
 });

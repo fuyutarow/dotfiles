@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HANG_LIMIT_MS } from "#tests/support/hang-limit.ts";
+import { HANG_LIMIT_MS } from "@dotfiles/shared/src/hang-limit.ts";
 
 const script = join(REPO_ROOT, "tools/repo/lint-bun.ts");
 

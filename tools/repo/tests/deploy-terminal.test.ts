@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { standIn } from "@dotfiles/shared/src/stand-in.ts";
-import { HANG_LIMIT_MS } from "#tests/support/hang-limit.ts";
+import { HANG_LIMIT_MS } from "@dotfiles/shared/src/hang-limit.ts";
 
 const script = join(REPO_ROOT, "tools/repo/deploy.ts");
 const wrapper = join(REPO_ROOT, "tools/repo/tests/support/without-terminal.ts");
@@ -22,7 +22,7 @@ afterEach(() => {
     rmSync(path, { recursive: true, force: true });
 });
 
-/** Whether it came to be within 15 s. */
+/** Whether it came to be before the hang limit. */
 // The limit only ends a hang; what is waited for is the condition itself.
 async function until(
   done: () => boolean,

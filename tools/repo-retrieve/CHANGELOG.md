@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.2 — 2027-01-02
+
+- rr absent no longer reports an absence when git, rg or ccc failed, was too slow or gave no readable answer; it ends with 3 and the reason
+
 ## 2.7.1 — 2027-01-01
 
 - The ccc engine is uv's own script, not a ccc-backend link beside the public command; ccc on PATH is a bin of this repository
